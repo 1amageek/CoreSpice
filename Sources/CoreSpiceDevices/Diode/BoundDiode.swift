@@ -9,7 +9,7 @@ import CoreSpiceDiodeContracts
 /// - Reverse saturation current in reverse bias
 /// - Junction capacitance for transient analysis
 /// - Voltage limiting to prevent numerical overflow
-public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateCommittingDevice, NoisyDevice, Sendable {
+public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientSessionDevice, NoisyDevice, Sendable {
 
     public let instance: Instance
     private let anode: Node
@@ -28,16 +28,11 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
     private let stampCC: Int?
     private let stampAC: Int?
     private let stampCA: Int?
-    private let capacitanceStore: TransientCapacitanceStore
+    private let history: DiodeTransientHistory
+    private let breakdownAmplitude: Double?
 
     /// Convergence tolerance for diode voltage (V).
     private static let voltageTolerance: Double = 1e-6
-
-    /// Maximum exponential argument to prevent overflow.
-    private static let maxExpArg: Double = 40.0
-
-    /// Minimum conductance to ensure matrix non-singularity.
-    private static let gmin: Double = 1e-12
 
     init(
         instance: Instance,
@@ -48,6 +43,7 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         parameters: DiodeModelParameters,
         effectiveSaturationCurrent: Double,
         preparationReceipt: DiodePreparationReceipt,
+        breakdownAmplitude: Double?,
         stampAA: Int? = nil,
         stampCC: Int? = nil,
         stampAC: Int? = nil,
@@ -65,7 +61,8 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         self.stampCC = stampCC
         self.stampAC = stampAC
         self.stampCA = stampCA
-        self.capacitanceStore = TransientCapacitanceStore()
+        self.history = DiodeTransientHistory()
+        self.breakdownAmplitude = breakdownAmplitude
     }
 
     // MARK: - Index-Based Voltage Helpers
@@ -77,23 +74,10 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         return 0.0
     }
 
-    /// Returns the previous voltage at a node using a pre-resolved index.
-    @inline(__always)
-    private func nodePreviousVoltage(_ idx: Int?, state: SolutionState) -> Double {
-        if let idx { return state.previousValue(at: idx) }
-        return 0.0
-    }
-
     /// Returns the diode voltage (anode - cathode) from the current state.
     @inline(__always)
     private func diodeVoltage(state: SolutionState) -> Double {
         nodeVoltage(anodeIdx, state: state) - nodeVoltage(cathodeIdx, state: state)
-    }
-
-    /// Returns the diode voltage (anode - cathode) from the previous state.
-    @inline(__always)
-    private func diodePreviousVoltage(state: SolutionState) -> Double {
-        nodePreviousVoltage(anodeIdx, state: state) - nodePreviousVoltage(cathodeIdx, state: state)
     }
 
     // MARK: - BoundDevice
@@ -101,94 +85,56 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws {
         try requireAnalysis(.dc)
         let op = try operatingPoint(state: state)
-        stampLinearized(into: &stamper, op: op)
+        try stampLinearized(into: &stamper, op: op)
     }
 
     public func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) throws {
         try requireAnalysis(.ac)
-        guard omega.isFinite, omega >= 0 else { throw DiodePreparationFailure.nonfiniteEvaluation }
+        guard omega.isFinite, omega >= 0 else { throw DiodeNumericalFailure.nonfiniteEvaluation }
         let op = try operatingPoint(state: state)
 
-        // Small-signal conductance
-        let aIdx = stamper.nodeIndex(anode)
-        let cIdx = stamper.nodeIndex(cathode)
+        let charge = try chargeEvaluation(op)
+        let susceptance = omega * charge[1]
+        guard susceptance.isFinite else { throw DiodeNumericalFailure.nonfiniteEvaluation }
+        // Validate every product before the first external stamping callback.
+        stampACValues(into: &stamper, conductance: op.gd, susceptance: susceptance)
+    }
 
-        // Conductance stamp
-        if op.gd != 0 {
-            if let aIdx {
-                stamper.stampMatrix(aIdx, aIdx, op.gd, 0.0)
-            }
-            if let cIdx {
-                stamper.stampMatrix(cIdx, cIdx, op.gd, 0.0)
-            }
-            if let aIdx, let cIdx {
-                stamper.stampMatrix(aIdx, cIdx, -op.gd, 0.0)
-                stamper.stampMatrix(cIdx, aIdx, -op.gd, 0.0)
-            }
-        }
-
-        // Junction capacitance: depletion + diffusion (susceptance = jωC)
-        let cjDepl = junctionCapacitance(vd: op.vd)
-        let cDiff = parameters.transitTime * op.gd
-        let cj = cjDepl + cDiff
-        if cj > 0 {
-            let susceptance = omega * cj
-            if let aIdx {
-                stamper.stampMatrix(aIdx, aIdx, 0.0, susceptance)
-            }
-            if let cIdx {
-                stamper.stampMatrix(cIdx, cIdx, 0.0, susceptance)
-            }
-            if let aIdx, let cIdx {
-                stamper.stampMatrix(aIdx, cIdx, 0.0, -susceptance)
-                stamper.stampMatrix(cIdx, aIdx, 0.0, -susceptance)
-            }
+    private func stampACValues(into stamper: inout ComplexMatrixStamper, conductance: Double, susceptance: Double) {
+        if let a = anodeIdx { stamper.stampMatrix(a, a, conductance, susceptance) }
+        if let c = cathodeIdx { stamper.stampMatrix(c, c, conductance, susceptance) }
+        if let a = anodeIdx, let c = cathodeIdx {
+            stamper.stampMatrix(a, c, -conductance, -susceptance)
+            stamper.stampMatrix(c, a, -conductance, -susceptance)
         }
     }
 
-    public func stampTransient(
-        into stamper: inout MatrixStamper,
-        state: SolutionState,
-        integration: IntegrationState
-    ) throws {
+    public func beginTransientSession(initialState: SolutionState) throws {
         try requireAnalysis(.transient)
-        // DC part (I-V linearization)
-        stampLinearized(into: &stamper, op: try operatingPoint(state: state))
+        let charge = try chargeEvaluation(operatingPoint(state: initialState))
+        try history.begin(charge: charge[0])
+    }
 
-        // FIXME(INCOMPLETE_IMPLEMENTATION): Generic diode transient uses variable-capacitance history without a charge law.
-        // Checked generic preparation reaches this branch; 07N must prove Q, dQ/dV and accepted/rejected BE/TR session history before numerical graduation.
-        // Junction capacitance companion model: depletion + diffusion
+    public func endTransientSession() { history.end() }
+
+    public func stampTransient(into stamper: inout MatrixStamper, state: SolutionState,
+                               integration: IntegrationState) throws {
+        try requireAnalysis(.transient)
         let op = try operatingPoint(state: state)
-        let cjDepl = junctionCapacitance(vd: op.vd)
-        let cDiff = parameters.transitTime * op.gd
-        let cj = cjDepl + cDiff
-        guard cj > 0 else { return }
-
-        let aIdx = stamper.nodeIndex(anode)
-        let cIdx = stamper.nodeIndex(cathode)
-
-        capacitanceStore.stamp(
-            key: "junction",
-            into: &stamper,
-            node1: aIdx, node2: cIdx,
-            capacitance: cj,
-            state: state,
-            integration: integration
-        )
+        guard parameters.junctionCapacitance > 0 || parameters.transitTime > 0 else {
+            try stampLinearized(into: &stamper, op: op)
+            return
+        }
+        let charge = try chargeEvaluation(op)
+        let dynamic = try history.trial(charge: charge[0], capacitance: charge[1], integration: integration)
+        try stampLinearized(into: &stamper, op: .init(id: op.id + dynamic[1], gd: op.gd + dynamic[0],
+            vd: op.vd, forwardCurrent: op.forwardCurrent, forwardConductance: op.forwardConductance))
     }
 
     public func commitTransientStep(state: SolutionState, integration: IntegrationState) throws {
-        let op = try operatingPoint(state: state)
-        let cjDepl = junctionCapacitance(vd: op.vd)
-        let cDiff = parameters.transitTime * op.gd
-        capacitanceStore.commit(
-            key: "junction",
-            node1: anodeIdx,
-            node2: cathodeIdx,
-            capacitance: cjDepl + cDiff,
-            state: state,
-            integration: integration
-        )
+        try requireAnalysis(.transient)
+        let charge = try chargeEvaluation(operatingPoint(state: state))
+        try history.commit(charge: charge[0], capacitance: charge[1], integration: integration)
     }
 
     public func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult {
@@ -205,10 +151,10 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
     public func noiseContributions(state: SolutionState, frequency: Double) throws -> [NoiseSource] {
         try requireAnalysis(.noise)
         let op = try operatingPoint(state: state)
-        guard frequency.isFinite, frequency > 0 else { throw DiodePreparationFailure.nonfiniteEvaluation }
+        guard frequency.isFinite, frequency > 0 else { throw DiodeNumericalFailure.nonfiniteEvaluation }
         let q = 1.602176634e-19
         let shotNoise = 2.0 * q * abs(op.id)
-        guard shotNoise.isFinite else { throw DiodePreparationFailure.nonfiniteEvaluation }
+        guard shotNoise.isFinite, shotNoise > 0 || op.id == 0 else { throw DiodeNumericalFailure.nonfiniteEvaluation }
         guard shotNoise > 0 else { return [] }
         return [
             NoiseSource(
@@ -227,84 +173,58 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
     // MARK: - Internal Model
 
     private struct OperatingPointResult {
-        let id: Double   // diode current
-        let gd: Double   // small-signal conductance
-        let vd: Double   // diode voltage
-    }
-
-    private func operatingPoint(state: SolutionState) throws(DiodePreparationFailure) -> OperatingPointResult {
-        let vd = diodeVoltage(state: state)
-        let vt = parameters.thermalVoltage
-        let n = parameters.emissionCoefficient
-        let isat = effectiveSaturationCurrent
-
-        let nvt = n * vt
-
-        guard vd.isFinite else { throw .nonfiniteEvaluation }
-        if preparationReceipt.identity.resolved.profile == .coreDiodeV1 {
-            let argument = vd / nvt
-            let current = isat * expm1(argument)
-            let conductance = isat / nvt * exp(argument)
-            guard current.isFinite, conductance.isFinite, conductance >= 0 else { throw .nonfiniteEvaluation }
-            return OperatingPointResult(id: current, gd: conductance, vd: vd)
-        }
-        // FIXME(INCOMPLETE_IMPLEMENTATION): Generic diode current/breakdown uses the legacy numerical branches.
-        // Checked generic preparation reaches this branch; 07N must prove consistent finite I/G and breakdown boundaries before numerical graduation.
-        // Calculate current and conductance
         let id: Double
         let gd: Double
-
-        if vd >= -5 * nvt {
-            // Forward and moderate reverse bias: Shockley equation
-            // Limit exponential argument to prevent overflow
-            let expArg = min(vd / nvt, Self.maxExpArg)
-            let expVal = exp(expArg)
-
-            id = isat * (expVal - 1.0)
-            gd = isat / nvt * expVal + Self.gmin
-        } else if vd >= -parameters.breakdownVoltage {
-            // Deep reverse bias (before breakdown)
-            id = -isat
-            gd = isat / nvt + Self.gmin
-        } else {
-            // Reverse breakdown region
-            // Use exponential model for soft breakdown
-            let vbr = parameters.breakdownVoltage
-            let ibv = parameters.breakdownCurrent
-            let vBreak = vd + vbr
-
-            // Breakdown current: exponentially increasing past BV
-            let breakdownExp = exp((-vBreak - vbr) / nvt)
-            id = -isat - ibv * breakdownExp
-            gd = ibv / nvt * breakdownExp + Self.gmin
-        }
-
-        guard id.isFinite, gd.isFinite, gd >= 0 else { throw .nonfiniteEvaluation }
-        return OperatingPointResult(id: id, gd: gd, vd: vd)
+        let vd: Double
+        let forwardCurrent: Double
+        let forwardConductance: Double
     }
 
-    /// Calculate voltage-dependent junction capacitance.
-    ///
-    /// Uses the standard SPICE model:
-    /// - Reverse bias: Cj = Cjo / (1 - Vd/Vj)^m
-    /// - Forward bias: Linear extrapolation to prevent singularity
-    private func junctionCapacitance(vd: Double) -> Double {
-        let cjo = parameters.junctionCapacitance
-        if cjo == 0 { return 0 }
-
-        let vj = parameters.junctionPotential
-        let m = parameters.gradingCoefficient
-
-        if vd < 0.5 * vj {
-            // Reverse and low forward bias: standard model
-            return cjo / pow(1.0 - vd / vj, m)
-        } else {
-            // Forward bias: linear extrapolation to avoid singularity
-            // C = Cjo * (1 + m * vd / vj) when vd > 0.5*vj
-            let c_half = cjo / pow(0.5, m)
-            let slope = c_half * m / (vj * 0.5)
-            return c_half + slope * (vd - 0.5 * vj)
+    private func operatingPoint(state: SolutionState) throws -> OperatingPointResult {
+        let va = try anodeIdx.map { try state.checkedValue(at: $0) } ?? 0
+        let vc = try cathodeIdx.map { try state.checkedValue(at: $0) } ?? 0
+        let vd = va - vc
+        let u = parameters.emissionCoefficient * parameters.thermalVoltage
+        let argument = vd / u
+        let forward = effectiveSaturationCurrent * expm1(argument)
+        let forwardG = effectiveSaturationCurrent / u * exp(argument)
+        var current = forward, conductance = forwardG
+        if let amplitude = breakdownAmplitude, amplitude > 0 {
+            let baseline = exp(-parameters.breakdownVoltage / u)
+            let reverse = exp(-(vd + parameters.breakdownVoltage) / u)
+            // Preserve cancellation accuracy near zero without losing deep reverse current.
+            let difference = abs(argument) < 0.5 ? baseline * expm1(-argument) : reverse - baseline
+            current -= amplitude * difference
+            conductance += amplitude / u * reverse
         }
+        guard vd.isFinite, current.isFinite, conductance.isFinite, conductance >= 0,
+              forward.isFinite, forwardG.isFinite else { throw DiodeNumericalFailure.nonfiniteEvaluation }
+        return .init(id: current, gd: conductance, vd: vd, forwardCurrent: forward, forwardConductance: forwardG)
+    }
+
+    /// Integral of the depletion law plus forward minority-carrier charge.
+    private func chargeEvaluation(_ op: OperatingPointResult) throws(DiodeNumericalFailure) -> SIMD2<Double> {
+        let cjo = parameters.junctionCapacitance, vj = parameters.junctionPotential
+        let m = parameters.gradingCoefficient, a = 1 - m
+        var charge = 0.0, capacitance = 0.0
+        if cjo > 0 {
+            let threshold = vj / 2
+            if op.vd < threshold {
+                let logarithm = log1p(-op.vd / vj)
+                charge = -cjo * vj / a * expm1(a * logarithm)
+                capacitance = cjo * exp(-m * logarithm)
+            } else {
+                let cf = cjo * pow(2, m), slope = 2 * m * cf / vj
+                let qf = -cjo * vj / a * expm1(a * log(0.5))
+                let delta = op.vd - threshold
+                charge = qf + cf * delta + slope * delta * delta / 2
+                capacitance = cf + slope * delta
+            }
+        }
+        charge += parameters.transitTime * op.forwardCurrent
+        capacitance += parameters.transitTime * op.forwardConductance
+        guard charge.isFinite, capacitance.isFinite, capacitance >= 0 else { throw .nonfiniteEvaluation }
+        return SIMD2(charge, capacitance)
     }
 
     // MARK: - VoltageLimitingDevice
@@ -325,7 +245,12 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         let vdNew = vaNew - vcNew
         let vdOld = vaOld - vcOld
 
-        let vdLimited = PNJunctionLimiter.limit(vNew: vdNew, vOld: vdOld, vt: vt, isat: isat)
+        let vdLimited: Double
+        if let amplitude = breakdownAmplitude, amplitude > 0, vdNew < -parameters.breakdownVoltage {
+            let shift = parameters.breakdownVoltage
+            vdLimited = -shift - PNJunctionLimiter.limit(vNew: -(vdNew + shift), vOld: -(vdOld + shift),
+                vt: vt, isat: amplitude)
+        } else { vdLimited = PNJunctionLimiter.limit(vNew: vdNew, vOld: vdOld, vt: vt, isat: isat) }
 
         if vdLimited != vdNew {
             let correction = vdLimited - vdNew
@@ -344,7 +269,9 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
     ///           = gd * Vd + (Id0 - gd * Vd0)
     ///
     /// The last term is the equivalent current source (RHS).
-    private func stampLinearized(into stamper: inout MatrixStamper, op: OperatingPointResult) {
+    private func stampLinearized(into stamper: inout MatrixStamper, op: OperatingPointResult) throws(DiodeNumericalFailure) {
+        let ieq = op.id - op.gd * op.vd
+        guard op.id.isFinite, op.gd.isFinite, ieq.isFinite else { throw .nonfiniteEvaluation }
         // Conductance stamp (fast path when CSR indices available)
         if let sv = stamper.stampValue, stampAA != nil || stampCC != nil {
             if let idx = stampAA { sv(idx, op.gd) }
@@ -369,8 +296,6 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         }
 
         // Equivalent current source: Ieq = Id - gd * Vd
-        let ieq = op.id - op.gd * op.vd
-
         // Current flows from anode to cathode (use pre-resolved indices)
         if let aIdx = anodeIdx {
             stamper.stampRHS(aIdx, -ieq)

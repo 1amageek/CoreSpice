@@ -14,6 +14,7 @@ struct PreparedDiodeFixture {
     }
     static func prepare(instance: Instance, conditions: OperatingConditions = .nominal,
                         profile: DiodeInputProfile = .genericDiodeV1,
+                        instanceAssignments: [DiodeScalarAssignment] = [],
                         limits: DiodePreparationLimits? = nil,
                         control: any DiodePreparationControlling = DiodeFixtureControl()) throws -> NativePreparedDiodeDevice {
         let environment = EvaluationEnvironment(ambient: try .init(conditions.temperatureKelvin),
@@ -28,7 +29,7 @@ struct PreparedDiodeFixture {
         let inputLimits = try DiodeInputLimits(maximumAssignments: 32, maximumParameterNameBytes: 64)
         let model = try DiodeModelInput(schema: schema, assignments: assignments.span,
             environment: environment, limits: inputLimits)
-        let inputs: [DiodeScalarAssignment] = []
+        let inputs = instanceAssignments
         let input = try DiodeInstanceInput(schema: schema, assignments: inputs.span, environment: environment,
             scale: .init(1), limits: inputLimits)
         let resolved = try ResolvedDiodeInstance.sourceFree(instance: instance.name, model: model, input: input, profile: profile)

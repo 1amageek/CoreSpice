@@ -4,7 +4,7 @@ import CoreSpiceEvaluationContracts
 
 /// Once-resolved preparation; the schema owns input roles and feature requirements.
 public struct NativeDiodeDevicePreparer: DiodeDevicePreparing {
-    public static let implementationIdentity = "CoreSpice.NativeDiode.Preparation.v1"
+    public static let implementationIdentity = "CoreSpice.NativeDiode.Preparation.v2"
     public init() {}
     public func prepare(_ input: borrowing DiodePreparationInput, limits: DiodePreparationLimits,
                         control: any DiodePreparationControlling)
@@ -15,9 +15,9 @@ public struct NativeDiodeDevicePreparer: DiodeDevicePreparing {
         let supported: DiodeFeatureSet = resolved.profile == .coreDiodeV1 ? .none
             : .init([.breakdown, .depletionCharge, .diffusionCharge])
         do { try features.requireSupport(by: supported) } catch { throw .schema(error) }
-        let retained = UInt64(MemoryLayout<NativePreparedDiodeDevice>.stride)
+        let retained = UInt64(MemoryLayout<NativePreparedDiodeDevice>.stride + DiodeTransientHistory.retainedCapacityBytes)
         let temporary = UInt64(MemoryLayout<DiodeModelParameters>.stride)
-        let work: UInt64 = 32
+        let work: UInt64 = 48
         guard retained <= limits.maximumRetainedBytes, temporary <= limits.maximumTemporaryBytes else {
             throw .capacityExceeded
         }
@@ -38,7 +38,7 @@ public struct NativeDiodeDevicePreparer: DiodeDevicePreparing {
         let parameters = DiodeModelParameters(saturationCurrent: try required(.saturationCurrent),
             emissionCoefficient: try required(.ideality), seriesResistance: 0,
             breakdownVoltage: model.value(for: .breakdownVoltage) ?? 1e100,
-            breakdownCurrent: try required(.breakdownCurrent),
+            breakdownCurrent: try required(.breakdownCurrent) * scale,
             junctionCapacitance: try required(.junctionCapacitance) * scale,
             junctionPotential: try required(.junctionPotential), gradingCoefficient: try required(.gradingCoefficient),
             transitTime: try required(.transitTime), energyGap: try required(.energyGap),
@@ -54,12 +54,33 @@ public struct NativeDiodeDevicePreparer: DiodeDevicePreparing {
               originalCapacitance == 0 || parameters.junctionCapacitance > 0 else {
             throw .invalidEffectiveValue(.junctionCapacitance)
         }
+        let breakdownAmplitude: Double?
+        if let bv = model.value(for: .breakdownVoltage) {
+            let b = bv / nvt
+            let fraction = -expm1(-b)
+            guard b.isFinite, b > 0, fraction.isFinite, fraction > 0 else {
+                throw .invalidEffectiveValue(.breakdownVoltage)
+            }
+            let ibv = parameters.breakdownCurrent
+            let baselineCurrent = saturation * fraction
+            guard baselineCurrent.isFinite, baselineCurrent > 0,
+                  ibv.isFinite, ibv > 0, ibv >= baselineCurrent else {
+                throw .invalidEffectiveValue(.breakdownCurrent)
+            }
+            // Equality is valid; never silently raise an incompatible IBV.
+            let amplitude = (ibv - baselineCurrent) / fraction
+            guard amplitude.isFinite, amplitude >= 0,
+                  amplitude > 0 || ibv == baselineCurrent else {
+                throw .invalidEffectiveValue(.breakdownCurrent)
+            }
+            breakdownAmplitude = amplitude
+        } else { breakdownAmplitude = nil }
         let identity = DiodePreparationIdentity(input: input, effectiveTemperature: temperature,
             implementationIdentity: Self.implementationIdentity)
         let receipt = try DiodePreparationReceipt(identity: identity, requiredFeatures: features,
             retainedBytes: retained, peakTemporaryBytes: temporary, workUnits: work, limits: limits)
         try control.checkCancellation()
         return NativePreparedDiodeDevice(receipt: receipt, parameters: parameters,
-            effectiveSaturationCurrent: saturation, control: control)
+            effectiveSaturationCurrent: saturation, breakdownAmplitude: breakdownAmplitude, control: control)
     }
 }

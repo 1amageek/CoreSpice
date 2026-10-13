@@ -532,9 +532,15 @@ separate. Its affected production path and behavioral tests are verified in D3.
 [Devices Diode](Sources/CoreSpiceDevices/Diode/DESIGN.md), IR, compiler and native
 composition provide checked once-resolved preparation. coreDiodeV1 remains the
 restricted memoryless profile. genericDiodeV1 preserves the existing generic
-breakdown/Cjo/Tt input profile through the same typed owner; 07N owns its remaining
-numerical fixes. Raw descriptor binding does not authorize either profile.
+breakdown/Cjo/Tt input profile through the same typed owner; the
+[07N numerical law](Sources/CoreSpiceDevices/Diode/DESIGN.md#07n-generic-numerical-law)
+is verified on the native CPU path. Raw descriptor binding does not authorize either profile.
 This preparation sprint does not graduate numerical generic physics, complete CLI
 model receipt encoding or process qualification. The [optional process backend](Sources/CoreSpiceProcessBackend/DESIGN.md)
 adopts typed SignoffToolSupport failure and cleanup ownership independently of
 native numerical execution.
+
+07N qualifies the generic diode numerical law through the
+[owning diode contract](Sources/CoreSpiceDevices/Diode/DESIGN.md#07n-generic-numerical-law).
+It preserves the distinct restricted core law. Full CLI/admission/receipt integration
+is 07C; this numerical stage does not imply portable numerical backend qualification.

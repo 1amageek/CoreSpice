@@ -137,3 +137,7 @@ silently choosing a second nominal or operating temperature.
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [EvaluationContracts](../CoreSpiceEvaluationContracts/DESIGN.md) | depends on | Checked environment identity | D2 temperature meaning | Standard Library only; source policy stays outside this module |
+
+07N replaces generic diode legacy I/G and variable-C history with the exact
+[diode-owned numerical and session contract](Diode/DESIGN.md#07n-generic-numerical-law).
+The shared capacitance store and unrelated model families remain independent.

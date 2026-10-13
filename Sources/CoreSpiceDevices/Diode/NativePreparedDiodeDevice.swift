@@ -6,11 +6,12 @@ public struct NativePreparedDiodeDevice: ~Copyable, PreparedDiodeDevice {
     public let receipt: DiodePreparationReceipt
     private let parameters: DiodeModelParameters
     private let effectiveSaturationCurrent: Double
+    private let breakdownAmplitude: Double?
     private let control: any DiodePreparationControlling
     package init(receipt: DiodePreparationReceipt, parameters: DiodeModelParameters,
-                 effectiveSaturationCurrent: Double, control: any DiodePreparationControlling) {
+                 effectiveSaturationCurrent: Double, breakdownAmplitude: Double?, control: any DiodePreparationControlling) {
         self.receipt = receipt; self.parameters = parameters
-        self.effectiveSaturationCurrent = effectiveSaturationCurrent; self.control = control
+        self.effectiveSaturationCurrent = effectiveSaturationCurrent; self.breakdownAmplitude = breakdownAmplitude; self.control = control
     }
     public consuming func bind(instance: Instance, context: inout BindingContext)
         throws(DiodePreparationFailure) -> any BoundDevice {
@@ -58,6 +59,6 @@ public struct NativePreparedDiodeDevice: ~Copyable, PreparedDiodeDevice {
         try control.checkCancellation()
         return BoundDiode(instance: instance, anode: anode, cathode: cathode, anodeIdx: a,
             cathodeIdx: c, parameters: parameters, effectiveSaturationCurrent: effectiveSaturationCurrent,
-            preparationReceipt: receipt, stampAA: aa, stampCC: cc, stampAC: ac, stampCA: ca)
+            preparationReceipt: receipt, breakdownAmplitude: breakdownAmplitude, stampAA: aa, stampCC: cc, stampAC: ac, stampCA: ca)
     }
 }
