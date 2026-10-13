@@ -7,6 +7,7 @@ import CoreSpiceEvent
 import CoreSpiceMOSContracts
 import CoreSpiceParsedIR
 import CoreSpiceIO
+import CoreSpiceDiodeContracts
 
 internal enum NativeCircuitExecution {
     static func check(_ cancellation: CancellationToken) throws {
@@ -38,6 +39,12 @@ internal enum NativeCircuitExecution {
         for receipt in record.mosPreparationReceipts {
             guard receipt.identity.conditions.analysisCapabilities.isSuperset(of: capabilities) else {
                 throw SPICENativeExecutionError.mosPreparation(.invalidConditions)
+            }
+        }
+        let diodeCapabilities = DiodeAnalysisCapabilities(rawValue: capabilities.rawValue)
+        for receipt in record.diodePreparationReceipts {
+            guard receipt.identity.analyses.isSuperset(of: diodeCapabilities) else {
+                throw SPICENativeExecutionError.unsupportedCapability("Diode analysis was not prepared")
             }
         }
         let (scalars, overflow) = points.multipliedReportingOverflow(by: record.plan.topology.dimension + 1)

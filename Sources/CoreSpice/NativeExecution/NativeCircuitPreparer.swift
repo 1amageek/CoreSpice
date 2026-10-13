@@ -4,6 +4,8 @@ import CoreSpiceDevices
 import CoreSpiceAnalysis
 import CoreSpiceMOSContracts
 import CoreSpiceParsedIR
+import CoreSpiceDiodeContracts
+import CoreSpiceEvaluationContracts
 
 /// The single owner of native MOS preparation, compilation and consuming binding.
 public struct NativeCircuitPreparer: NativeCircuitPreparing {
@@ -25,10 +27,18 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         do { try numericalLimits.validate() } catch { throw SPICENativePreparationError.invalidLimits }
         do { try operatingConditions.validateEvaluationEnvironment(ir.evaluationEnvironment) }
         catch { throw SPICENativePreparationError.evaluationEnvironment(error) }
-        // FIXME(INCOMPLETE_IMPLEMENTATION): D3 resolves diode input without a numerical preparation owner.
-        // The public native path refuses before any MOS setup/allocation until D4 owner transfer is implemented.
-        guard !ir.instances.contains(where: { $0.diode != nil }) else {
-            throw SPICENativePreparationError.unsupportedCapability("Resolved diode numerical preparation requires D4")
+        var diodeCount = 0
+        for instance in ir.instances where instance.diode != nil || instance.typeName == "diode" {
+            guard case .resolved = instance.diode else {
+                throw SPICENativePreparationError.diodePreparation(.missingPreparedReceipt)
+            }
+            diodeCount += 1
+        }
+        if diodeCount > 0 {
+            guard limits.diodePreparationLimits != nil, let analyses = limits.diodeAnalyses,
+                  !analyses.isEmpty, analyses.subtracting(.all).isEmpty else {
+                throw SPICENativePreparationError.diodePreparation(.invalidConditions)
+            }
         }
         let originalCircuit = ir
         var mosCount = 0
@@ -59,20 +69,24 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         let irBytes = try multiply(try add(UInt64(circuit.instances.count), irExtent), 4096)
         let mosRetainedBytes = try multiply(UInt64(mosCount), limits.mosPreparationLimits?.maximumRetainedBytes ?? 0)
         let mosTemporaryBytes = try multiply(UInt64(mosCount), limits.mosPreparationLimits?.maximumTemporaryBytes ?? 0)
-        let preparationBytes = try add(irBytes, mosRetainedBytes)
-        let preparationTemporaryBytes = try add(irBytes, mosTemporaryBytes)
+        let diodeRetainedBytes = try multiply(UInt64(diodeCount), limits.diodePreparationLimits?.maximumRetainedBytes ?? 0)
+        let diodeTemporaryBytes = try multiply(UInt64(diodeCount), limits.diodePreparationLimits?.maximumTemporaryBytes ?? 0)
+        let preparationBytes = try add(try add(irBytes, mosRetainedBytes), diodeRetainedBytes)
+        let preparationTemporaryBytes = try add(try add(irBytes, mosTemporaryBytes), diodeTemporaryBytes)
         guard try add(preparationBytes, preparationTemporaryBytes) <= limits.maximumAllocationBytes else {
             throw SPICENativePreparationError.capacityExceeded
         }
         try resources.checkCancellation()
         let preparationReservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: preparationBytes)
         var mosOwners = UniqueArray<NativePreparedMOSDevice?>()
+        var diodeOwners = UniqueArray<NativePreparedDiodeDevice?>()
         let preparedCircuit: CircuitIR = try {
             let scratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: preparationTemporaryBytes)
             defer { withExtendedLifetime(scratch) {} }
             mosOwners.reserveCapacity(circuit.instances.count)
-            return try prepareMOSCircuit(circuit, resources: resources, limits: limits,
+            let mosCircuit = try prepareMOSCircuit(circuit, resources: resources, limits: limits,
                 matrixCeiling: matrixCeiling, baseDimension: baseDimension, owners: &mosOwners)
+            return try prepareDiodeCircuit(mosCircuit, resources: resources, limits: limits, owners: &diodeOwners)
         }()
         var dimension = preparedCircuit.branches.count
         for node in preparedCircuit.nodes where node != preparedCircuit.groundNode {
@@ -99,7 +113,8 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         guard plan.topology.dimension == dimension else { throw SPICENativePreparationError.capacityExceeded }
         try resources.checkCancellation()
         let devices: [any BoundDevice]
-        do { devices = try bind(plan: plan, operatingConditions: operatingConditions, registry: registry, resources: resources, mosOwners: &mosOwners) }
+        do { devices = try bind(plan: plan, operatingConditions: operatingConditions, registry: registry, resources: resources, mosOwners: &mosOwners, diodeOwners: &diodeOwners) }
+        catch let error as SPICENativePreparationError { throw error }
         catch let error as MOSBindingFailure { throw SPICENativePreparationError.mosBinding(error) }
         catch { throw SPICENativePreparationError.binding(error) }
         // Admit the concrete numerical topology before executing or publishing the prepared owner.
@@ -110,12 +125,14 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             plan = ExecutionPlan(ir: plan.ir, topology: plan.topology, matrixStructure: plan.matrixStructure,
                 deviceNames: plan.deviceNames, opticalNetwork: graph)
         }
+        var diodeReceipts: [DiodePreparationReceipt] = []
         var receipts: [MOSPreparationReceipt] = []
         var bsim4: [NativeBSIM4PreparationRecord] = []
         var bsim45: [NativeBSIM45PreparationRecord] = []
         receipts.reserveCapacity(mosCount)
         for device in devices {
             if case .prepared(let receipt) = device.instance.mos { receipts.append(receipt) }
+            if case .prepared(let receipt) = device.instance.diode { diodeReceipts.append(receipt) }
             if let model = device as? BoundBSIM45, case .prepared(let receipt) = model.instance.mos {
                 bsim45.append(.init(device: model.instance.name,
                     implementationIdentity: receipt.identity.implementationIdentity, diagnostics: model.diagnostics))
@@ -127,7 +144,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         }
         try resources.checkCancellation()
         return PreparedNativeCircuit(record: .init(plan: plan, operatingConditions: operatingConditions,
-            limits: limits, numericalLimits: numericalLimits, mosPreparationReceipts: receipts,
+            limits: limits, numericalLimits: numericalLimits, diodePreparationReceipts: diodeReceipts, mosPreparationReceipts: receipts,
             bsim45Models: bsim45, bsim4Models: bsim4, resources: resources, compileCapacity: compileBytes, reservations: [preparationReservation, compilationReservation]), devices: devices)
     }
     private func context(plan: ExecutionPlan, operatingConditions: OperatingConditions) throws -> BindingContext {
@@ -137,15 +154,19 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             stampIndexResolver: { row, column in structure.index(row: row, col: column) })
     }
     private func bind(plan: ExecutionPlan, operatingConditions: OperatingConditions, registry: DeviceRegistry,
-                      resources: any SPICESourceResourceAccounting, mosOwners: inout UniqueArray<NativePreparedMOSDevice?>) throws -> [any BoundDevice] {
+                      resources: any SPICESourceResourceAccounting, mosOwners: inout UniqueArray<NativePreparedMOSDevice?>,
+                      diodeOwners: inout UniqueArray<NativePreparedDiodeDevice?>) throws -> [any BoundDevice] {
         var context = try context(plan: plan, operatingConditions: operatingConditions)
         var devices: [any BoundDevice] = []; devices.reserveCapacity(plan.ir.instances.count)
         for (index, instance) in plan.ir.instances.enumerated() {
             try resources.checkCancellation()
             if let owner = mosOwners[index].take() {
                 devices.append(try owner.bind(instance: instance, context: &context))
+            } else if let owner = diodeOwners[index].take() {
+                do { devices.append(try owner.bind(instance: instance, context: &context)) }
+                catch { throw SPICENativePreparationError.diodePreparation(error) }
             } else {
-                guard instance.mos == nil, let descriptor = registry.descriptor(for: instance.typeName) else {
+                guard instance.mos == nil, instance.diode == nil, let descriptor = registry.descriptor(for: instance.typeName) else {
                     throw SPICENativePreparationError.unsupportedCapability(instance.typeName)
                 }
                 devices.append(try descriptor.bind(instance: instance, context: &context))

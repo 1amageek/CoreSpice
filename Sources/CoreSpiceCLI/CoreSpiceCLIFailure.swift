@@ -139,6 +139,7 @@ extension CoreSpiceCLIFailure {
     case let preparation as SPICENativePreparationError:
       switch preparation {
       case .compile(let cause), .binding(let cause), .resource(let cause): self.init(error: cause)
+      case .diodePreparation(let cause): self.init(code: "diode.preparation", message: Self.describe(cause), stage: "preparation")
       case .mosPreparation(let cause): self.init(code: "mos.preparation", message: Self.describe(cause), stage: "preparation")
       case .mosBinding(let cause): self.init(code: "mos.binding", message: Self.describe(cause), stage: "preparation")
       case .evaluationEnvironment: self.init(code: "native.environment-mismatch", message: "Operating conditions differ from source evaluation", stage: "preparation")

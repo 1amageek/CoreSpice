@@ -525,3 +525,16 @@ The [D3 resolution owner](Sources/CoreSpiceLowering/DiodeResolution/DESIGN.md) d
 evaluation, immutable result transport and explicit numerical refusal. This layer
 consumes that contract; D4 numerical preparation and D5 downstream adoption remain
 separate. Its affected production path and behavioral tests are verified in D3.
+
+## D4 Exact and Generic Diode Preparation
+
+[Preparation values](Sources/CoreSpiceDiodeContracts/Preparation/DESIGN.md),
+[Devices Diode](Sources/CoreSpiceDevices/Diode/DESIGN.md), IR, compiler and native
+composition provide checked once-resolved preparation. coreDiodeV1 remains the
+restricted memoryless profile. genericDiodeV1 preserves the existing generic
+breakdown/Cjo/Tt input profile through the same typed owner; 07N owns its remaining
+numerical fixes. Raw descriptor binding does not authorize either profile.
+This preparation sprint does not graduate numerical generic physics, complete CLI
+model receipt encoding or process qualification. The [optional process backend](Sources/CoreSpiceProcessBackend/DESIGN.md)
+adopts typed SignoffToolSupport failure and cleanup ownership independently of
+native numerical execution.

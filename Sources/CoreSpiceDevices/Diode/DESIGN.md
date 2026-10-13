@@ -2,12 +2,11 @@
 
 ## Purpose and Scope
 
-Status: proposed component. Parent: [Devices module](../DESIGN.md). No children.
-It will own the diode implementation currently in Devices/DiodeDescriptor.swift,
-Devices/DiodeModelParameters.swift and Devices/BoundDiode.swift; move those production
-files here when implementing this boundary. This document defines the new checked
-path, not a claim that today's descriptor implements it. No solver replacement or
-Sky130 Level-3 physics is included.
+Status: D4 checked preparation implemented; generic numerical graduation remains 07N. Parent: [Devices module](../DESIGN.md). No children.
+It owns DiodeDescriptor.swift, DiodeModelParameters.swift, BoundDiode.swift and the
+checked preparation owner in this directory. No solver replacement or Sky130
+Level-3 physics is included. Generic numerical branches retain explicit incomplete
+markers until the separate 07N numerical contract is proven.
 
 ## Responsibilities and Boundaries
 
@@ -44,7 +43,7 @@ flowchart TD
 ## Contracts and Invariants
 
 ```swift
-// Proposed APIs, not existing declarations.
+// Implemented preparation and executable ownership boundary.
 public protocol DiodeDevicePreparing: Sendable {
     associatedtype Prepared: PreparedDiodeDevice & ~Copyable
     func prepare(_ input: borrowing DiodePreparationInput,
@@ -53,10 +52,9 @@ public protocol DiodeDevicePreparing: Sendable {
         throws(DiodePreparationFailure) -> Prepared
 }
 public protocol PreparedDiodeDevice: ~Copyable, Sendable {
-    associatedtype Bound: BoundDevice
     var receipt: DiodePreparationReceipt { get }
-    consuming func bind(_ mapping: borrowing DiodeBindingMapping)
-        throws(DiodeBindingFailure) -> Bound
+    consuming func bind(instance: Instance, context: inout BindingContext)
+        throws(DiodePreparationFailure) -> any BoundDevice
 }
 ```
 
@@ -100,7 +98,9 @@ disabled, zero tt and zero cjo, with zero pj. It still exercises direct A/M role
 through DC, AC, memoryless transient and shot noise. Its I and G must come from the
 same finite analytic evaluation (no exp clamp with an unclamped derivative, and no
 constant reverse current with an unrelated slope). Nonfinite I/G fails explicitly.
-No legacy branch may execute behind this new preparation path.
+No legacy branch executes for coreJunctionV1. The distinct genericJunctionV1
+profile retains legacy dynamic/breakdown behavior with explicit incomplete markers
+until 07N replaces and qualifies those branches.
 
 Nonzero rs, explicit breakdown, depletion/diffusion charge and sidewall remain
 recognized feature refusals until their respective diode-law units have independent
@@ -154,7 +154,7 @@ contract. No callback, I/O or await executes under the history Mutex.
 
 ## Verification and Change Impact
 
-Proposed DiodePreparationTests in CoreSpiceDevicesTests owns identity, feature
+DiodePreparationTests in CoreSpiceDevicesTests owns identity, feature
 refusals, exact effective temperature/A/M values, topology and consuming binding,
 budget boundary, cancellation at each stage and cleanup after partial batches.
 DiodeExecutionConsistencyTests checks independent analytic I/G, finite differences,
@@ -173,3 +173,50 @@ The [D3 resolution owner](../../CoreSpiceLowering/DiodeResolution/DESIGN.md) def
 evaluation, immutable result transport and explicit numerical refusal. This layer
 consumes that contract; D4 numerical preparation and D5 downstream adoption remain
 separate. Its affected production path and behavioral tests are verified in D3.
+
+## D4 Preparation Boundary
+
+D4 owns coreDiodeV1/coreJunctionV1 and genericDiodeV1/genericJunctionV1 checked
+preparation and consuming binding. Generic Cjo/Tt/breakdown inputs remain admitted;
+their numerical correction and graduation belong to 07N. This restricted exact
+law does not remove those existing public cells.
+
+| Boundary | Owner | Falsifying evidence |
+|---|---|---|
+| Checked input and frozen environment | DiodePreparationInput | Mixed model/instance/environment refusal |
+| Effective thermal current and AREA/M | NativeDiodeDevicePreparer | Independent formula, overflow/underflow, unsupported feature refusal |
+| Receipt and executable authority | NativePreparedDiodeDevice | Forged/mismatched receipt or raw descriptor cannot bind |
+| Exact terminals and sparse mapping | Consuming bind | Missing/reordered terminal, mismatched conditions and matrix mapping refusal |
+| Native circuit composition | NativeCircuitPreparer | Mixed MOS/diode preparation, cancellation and batch storage release |
+
+Preparation capabilities name DC, AC, transient and noise explicitly. Admission
+is implementation-owned and cannot be enlarged by the caller. Input/receipt
+construction validates the environment before numerical work. The prepared owner
+retains one immutable resolved input and effective values; no source map merging,
+coefficient copies or model-name lookup occurs in bind/evaluation. Each owner
+performs one setup and moves into one bound device. Bias evaluation is finite
+Shockley I/G with no physical gmin or inconsistent exponent clamp. This law has no
+mutable history or private nodes; its memoryless transient is the same law at the
+trial voltage. Its shot-noise output is validated before publication.
+
+Caller limits bound preparation retained bytes, temporary bytes and work. The
+native batch reserves storage before preparing and transfers that reservation
+through binding. Failure/cancellation publishes no partial owner array. All shared
+state remains under the existing common resource owner; no target-specific raw
+state or Sendable branch is introduced. Portable values are verified separately
+from the Native-only numerical backend.
+
+### D4 Ownership and Verification Scope
+
+| State | Native | Ordinary WASM | Embedded WASM | Owner/lifetime |
+|---|---|---|---|---|
+| Checked input, identity and receipt | Immutable Sendable | Same declarations | Same declarations | Shared immutable source/typed backing |
+| Prepared diode owner | Noncopyable immutable value | Native evaluator not claimed | Native evaluator not claimed | Consumed once into binding |
+| Generic capacitance history | Existing Mutex store | Numerical backend not claimed | Numerical backend not claimed | Bound device; session correction belongs to 07N |
+| Native batch resources | Existing common synchronized accounting | Numerical backend not claimed | Numerical backend not claimed | Reservation transferred to run/results |
+
+Preparation work and retained/temporary byte facts describe admitted owner value
+capacity, not measured allocator utilization. Native circuit capacity separately
+owns bound arrays, compiled topology and result storage. Generic history is not
+qualified by the immutable portable value probe. Known incomplete branches remain
+visible to source audit and are not replaced by a false unsupported generic cell.

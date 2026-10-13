@@ -47,3 +47,5 @@ memberwise initializers; those stages require their own adversarial integration 
 runtime. Verify fixed Swift 6.4.0 Native/WASM/Embedded compile/link/minimal runtime,
 with no claim of portable numerical diode execution. Schema changes require both
 resolver and Devices consumer evidence before public admission changes.
+
+D4 preparation contracts are owned by [Preparation](Preparation/DESIGN.md).

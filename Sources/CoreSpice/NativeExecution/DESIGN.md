@@ -450,3 +450,16 @@ StandardCircuitDeviceBinding enforces the same guard for direct analysis consume
 D3 resolved diode stages are refused before MOS setup or native reservation.
 The [IR stage contract](../../CoreSpiceIR/DiodeInstances/DESIGN.md) owns transport;
 D4/D5 must provide numerical preparation before changing this refusal.
+
+## D4 Exact Diode Preparation
+
+The common native owner stages one noncopyable diode owner per resolved diode,
+independently from MOS owners, before compiling the complete prepared IR. Caller
+supplies exact diode preparation limits and requested analyses. Batch reservations
+include diode owners and their temporary/work envelopes before preparation;
+consuming binding transfers executable authority without a second setup. Missing
+policy, unsupported features, environment mismatch, capacity overflow and
+cancellation are failures. No partial prepared circuit is returned. Receipts are
+retained in preparation records and checked by each concrete analysis before its
+allocation. Complete CLI/configuration receipt encoding belongs to the next
+consumer stage and is not claimed by these in-memory preparation records.

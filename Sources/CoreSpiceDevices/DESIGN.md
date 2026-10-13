@@ -6,7 +6,7 @@ This SwiftPM module owns native electrical device binding and stamping. Its
 parent is the [CoreSpice package](../../DESIGN.md), and its device implementation
 children are [Devices](Devices/DESIGN.md), [BSIM3](BSIM3/DESIGN.md),
 [BSIM4](BSIM4/DESIGN.md), [MOSPreparation](MOSPreparation/DESIGN.md), and
-[output-referred noise](OutputReferredNoise/DESIGN.md).
+[output-referred noise](OutputReferredNoise/DESIGN.md), and [Diode](Diode/DESIGN.md).
 
 ## Responsibilities and Boundaries
 
@@ -21,6 +21,7 @@ typed numerical failures; devices never label an analysis successful.
 |---|---|---|---|---|
 | [CoreSpice](../../DESIGN.md) | parent | Simulation domain | Package composition | Native evidence does not qualify a foundry model |
 | [Devices](Devices/DESIGN.md) | child | Descriptors and bound devices | Physical models | Current and Jacobian must change together |
+| [Diode](Diode/DESIGN.md) | child | Checked exact/generic input and consuming preparation | Diode ownership boundary | Generic numerical graduation remains separate |
 | [MOSPreparation](MOSPreparation/DESIGN.md) | child | Single-owner preparation and consuming binding | Approved S3 boundary | Runtime evidence remains migration-owned |
 | [BSIM3](BSIM3/DESIGN.md) | child | Exact 3.3.0 bound owner | Electrical and history behavior | Preserve both Mutex owners |
 | [BSIM45](BSIM45/DESIGN.md) | child | Exact 4.5 prepared/bound owner | Existing Analysis composition | Original wrappers need independent qualification |

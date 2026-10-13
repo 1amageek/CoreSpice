@@ -148,6 +148,8 @@ public struct BindingContext: Sendable {
         inductanceByBranch[branch]
     }
 
+    package var hasStampIndexResolver: Bool { stampIndexResolver != nil }
+
     /// Pre-resolves the CSR value index for a matrix position.
     ///
     /// Returns `nil` when no stamp index resolver is available

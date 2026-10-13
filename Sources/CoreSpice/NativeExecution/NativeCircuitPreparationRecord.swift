@@ -3,6 +3,7 @@ import CoreSpiceDevices
 import CoreSpiceAnalysis
 import CoreSpiceMOSContracts
 import CoreSpiceParsedIR
+import CoreSpiceDiodeContracts
 
 /// Immutable preparation evidence with no executable authority.
 public struct NativeCircuitPreparationRecord: Sendable {
@@ -10,6 +11,7 @@ public struct NativeCircuitPreparationRecord: Sendable {
     public let operatingConditions: OperatingConditions
     public let limits: SPICENativeExecutionLimits
     public let numericalLimits: TransientExecutionLimits
+    public let diodePreparationReceipts: [DiodePreparationReceipt]
     public let mosPreparationReceipts: [MOSPreparationReceipt]
     public let bsim45Models: [NativeBSIM45PreparationRecord]
     public let bsim4Models: [NativeBSIM4PreparationRecord]

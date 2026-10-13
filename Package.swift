@@ -8,7 +8,7 @@ let circuiteFoundationDependency: Package.Dependency = .package(
 
 let signoffToolSupportDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/SignoffToolSupport.git",
-    exact: "26.812.0"
+    revision: "9cca85eb46bdec65d5c054d43a9f00a892490160"
 )
 
 let package = Package(
@@ -28,7 +28,7 @@ let package = Package(
         .executable(name: "corespice", targets: ["CoreSpiceCLI"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/1amageek/ToolQualification.git", revision: "7a69d2ba4e3c4c2262478312f9217de4293a7ab7"),
+        .package(url: "https://github.com/1amageek/ToolQualification.git", revision: "9b0eec37ffd94ec34d705c37bdbf8354d960b971"),
         circuiteFoundationDependency,
         signoffToolSupportDependency,
     ],
@@ -42,7 +42,7 @@ let package = Package(
         // --- Portable evaluation and diode input contracts ---
         .target(name: "CoreSpiceEvaluationContracts", exclude: ["DESIGN.md", "Environment/DESIGN.md"]),
         .target(name: "CoreSpiceDiodeContracts", dependencies: ["CoreSpiceEvaluationContracts"],
-                exclude: ["DESIGN.md", "Input/DESIGN.md"]),
+                exclude: ["DESIGN.md", "Input/DESIGN.md", "Preparation/DESIGN.md"]),
 
         // --- Portable MOS interpretation boundary ---
         .target(name: "CoreSpiceMOSContracts", dependencies: ["CoreSpiceEvaluationContracts"], exclude: ["DESIGN.md", "Values/DESIGN.md", "Schema/DESIGN.md", "Preparation/DESIGN.md"]),
@@ -73,13 +73,13 @@ let package = Package(
             exclude: ["DESIGN.md", "BSIM3/DESIGN.md", "BSIM4/DESIGN.md", "BSIM45/DESIGN.md", "PreparationStorage/DESIGN.md"]),
 
         // --- Devices ---
-        .target(name: "CoreSpiceDevices", dependencies: ["CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceCompactModels", "CoreSpiceMOSContracts", "CoreSpiceEvaluationContracts"],
+        .target(name: "CoreSpiceDevices", dependencies: ["CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceCompactModels", "CoreSpiceMOSContracts", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts"],
                 exclude: ["README.md", "DESIGN.md", "Devices/DESIGN.md", "BSIM3/DESIGN.md", "BSIM4/DESIGN.md", "BSIM45/DESIGN.md", "OutputReferredNoise/DESIGN.md", "MOSPreparation/DESIGN.md", "Diode/DESIGN.md"]),
 
         // --- Compile ---
         .target(
             name: "CoreSpiceCompile",
-            dependencies: ["CoreSpiceIR", "CoreSpiceLAPACK", "CoreSpiceMOSContracts"],
+            dependencies: ["CoreSpiceIR", "CoreSpiceLAPACK", "CoreSpiceMOSContracts", "CoreSpiceDiodeContracts"],
             exclude: ["README.md", "DESIGN.md"]
         ),
 
@@ -109,7 +109,7 @@ let package = Package(
         .target(name: "CoreSpice",
                 dependencies: ["CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
                                "CoreSpiceAnalysis", "CoreSpiceBackend", "CoreSpiceEvent",
-                               "CoreSpiceOptoelectronics", "CoreSpiceIO", "CoreSpiceWaveform", "CoreSpiceMOSContracts", "CoreSpiceCompactModels", "CoreSpiceParsedIR",
+                               "CoreSpiceOptoelectronics", "CoreSpiceIO", "CoreSpiceWaveform", "CoreSpiceMOSContracts", "CoreSpiceCompactModels", "CoreSpiceParsedIR", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts",
                                .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
                                .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
                                .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation")],
@@ -124,7 +124,8 @@ let package = Package(
                 .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation"),
                 .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"),
                 .product(name: "SignoffToolSupport", package: "SignoffToolSupport")
-            ]
+            ],
+            exclude: ["DESIGN.md"]
         ),
 
         // ==========================================================================
@@ -240,6 +241,8 @@ let package = Package(
         .testTarget(
             name: "CoreSpiceDevicesTests",
             dependencies: [
+                "CoreSpiceDiodeContracts",
+                "CoreSpiceEvaluationContracts",
                 "CoreSpiceMOSContracts",
                 "CoreSpiceMOSResolution",
                 "CoreSpiceDevices",
@@ -250,7 +253,7 @@ let package = Package(
             ]
         ),
         .testTarget(name: "CoreSpiceCompileTests", dependencies: ["CoreSpiceCompile", "CoreSpiceMOSContracts"]),
-        .testTarget(name: "CoreSpiceAnalysisTests", dependencies: ["CoreSpiceAnalysis", "CoreSpice", "CoreSpiceIO", "CoreSpiceMOSContracts", "CoreSpiceMOSResolution", "CoreSpiceParsedIR"]),
+        .testTarget(name: "CoreSpiceAnalysisTests", dependencies: ["CoreSpiceAnalysis", "CoreSpice", "CoreSpiceIO", "CoreSpiceMOSContracts", "CoreSpiceMOSResolution", "CoreSpiceParsedIR", "CoreSpiceDiodeContracts", "CoreSpiceEvaluationContracts"]),
         .testTarget(name: "CoreSpiceBackendTests", dependencies: ["CoreSpiceBackend"]),
         .testTarget(name: "PluginsPhotonicTests", dependencies: ["PluginsPhotonic"]),
         .testTarget(
@@ -266,7 +269,8 @@ let package = Package(
                 "CoreSpiceProcessBackend",
                 .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
                 .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation"),
-                .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation")
+                .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"),
+                .product(name: "SignoffToolSupport", package: "SignoffToolSupport")
             ],
             resources: [.copy("Fixtures")]
         ),

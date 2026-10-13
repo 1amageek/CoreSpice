@@ -1,5 +1,6 @@
 import Foundation
 import CoreSpiceIR
+import CoreSpiceDiodeContracts
 
 /// A PN junction diode bound to circuit nodes.
 ///
@@ -14,6 +15,8 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
     private let anode: Node
     private let cathode: Node
     private let parameters: DiodeModelParameters
+    private let effectiveSaturationCurrent: Double
+    public let preparationReceipt: DiodePreparationReceipt
 
     /// Pre-resolved matrix index for the anode node (nil for ground).
     private let anodeIdx: Int?
@@ -43,6 +46,8 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         anodeIdx: Int?,
         cathodeIdx: Int?,
         parameters: DiodeModelParameters,
+        effectiveSaturationCurrent: Double,
+        preparationReceipt: DiodePreparationReceipt,
         stampAA: Int? = nil,
         stampCC: Int? = nil,
         stampAC: Int? = nil,
@@ -54,6 +59,8 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         self.anodeIdx = anodeIdx
         self.cathodeIdx = cathodeIdx
         self.parameters = parameters
+        self.effectiveSaturationCurrent = effectiveSaturationCurrent
+        self.preparationReceipt = preparationReceipt
         self.stampAA = stampAA
         self.stampCC = stampCC
         self.stampAC = stampAC
@@ -91,13 +98,16 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
 
     // MARK: - BoundDevice
 
-    public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {
-        let op = operatingPoint(state: state)
+    public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws {
+        try requireAnalysis(.dc)
+        let op = try operatingPoint(state: state)
         stampLinearized(into: &stamper, op: op)
     }
 
-    public func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) {
-        let op = operatingPoint(state: state)
+    public func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) throws {
+        try requireAnalysis(.ac)
+        guard omega.isFinite, omega >= 0 else { throw DiodePreparationFailure.nonfiniteEvaluation }
+        let op = try operatingPoint(state: state)
 
         // Small-signal conductance
         let aIdx = stamper.nodeIndex(anode)
@@ -140,12 +150,15 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         into stamper: inout MatrixStamper,
         state: SolutionState,
         integration: IntegrationState
-    ) {
+    ) throws {
+        try requireAnalysis(.transient)
         // DC part (I-V linearization)
-        stampDC(into: &stamper, state: state)
+        stampLinearized(into: &stamper, op: try operatingPoint(state: state))
 
+        // FIXME(INCOMPLETE_IMPLEMENTATION): Generic diode transient uses variable-capacitance history without a charge law.
+        // Checked generic preparation reaches this branch; 07N must prove Q, dQ/dV and accepted/rejected BE/TR session history before numerical graduation.
         // Junction capacitance companion model: depletion + diffusion
-        let op = operatingPoint(state: state)
+        let op = try operatingPoint(state: state)
         let cjDepl = junctionCapacitance(vd: op.vd)
         let cDiff = parameters.transitTime * op.gd
         let cj = cjDepl + cDiff
@@ -164,8 +177,8 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         )
     }
 
-    public func commitTransientStep(state: SolutionState, integration: IntegrationState) {
-        let op = operatingPoint(state: state)
+    public func commitTransientStep(state: SolutionState, integration: IntegrationState) throws {
+        let op = try operatingPoint(state: state)
         let cjDepl = junctionCapacitance(vd: op.vd)
         let cDiff = parameters.transitTime * op.gd
         capacitanceStore.commit(
@@ -189,10 +202,13 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         return .notConverged(maxDelta: delta, deviceName: instance.name)
     }
 
-    public func noiseContributions(state: SolutionState, frequency: Double) -> [NoiseSource] {
-        let op = operatingPoint(state: state)
+    public func noiseContributions(state: SolutionState, frequency: Double) throws -> [NoiseSource] {
+        try requireAnalysis(.noise)
+        let op = try operatingPoint(state: state)
+        guard frequency.isFinite, frequency > 0 else { throw DiodePreparationFailure.nonfiniteEvaluation }
         let q = 1.602176634e-19
         let shotNoise = 2.0 * q * abs(op.id)
+        guard shotNoise.isFinite else { throw DiodePreparationFailure.nonfiniteEvaluation }
         guard shotNoise > 0 else { return [] }
         return [
             NoiseSource(
@@ -204,6 +220,10 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         ]
     }
 
+    private func requireAnalysis(_ capability: DiodeAnalysisCapabilities) throws(DiodePreparationFailure) {
+        guard preparationReceipt.identity.analyses.contains(capability) else { throw .unsupportedAnalysis }
+    }
+
     // MARK: - Internal Model
 
     private struct OperatingPointResult {
@@ -212,14 +232,24 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
         let vd: Double   // diode voltage
     }
 
-    private func operatingPoint(state: SolutionState) -> OperatingPointResult {
+    private func operatingPoint(state: SolutionState) throws(DiodePreparationFailure) -> OperatingPointResult {
         let vd = diodeVoltage(state: state)
         let vt = parameters.thermalVoltage
         let n = parameters.emissionCoefficient
-        let isat = parameters.effectiveSaturationCurrent
+        let isat = effectiveSaturationCurrent
 
         let nvt = n * vt
 
+        guard vd.isFinite else { throw .nonfiniteEvaluation }
+        if preparationReceipt.identity.resolved.profile == .coreDiodeV1 {
+            let argument = vd / nvt
+            let current = isat * expm1(argument)
+            let conductance = isat / nvt * exp(argument)
+            guard current.isFinite, conductance.isFinite, conductance >= 0 else { throw .nonfiniteEvaluation }
+            return OperatingPointResult(id: current, gd: conductance, vd: vd)
+        }
+        // FIXME(INCOMPLETE_IMPLEMENTATION): Generic diode current/breakdown uses the legacy numerical branches.
+        // Checked generic preparation reaches this branch; 07N must prove consistent finite I/G and breakdown boundaries before numerical graduation.
         // Calculate current and conductance
         let id: Double
         let gd: Double
@@ -249,6 +279,7 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
             gd = ibv / nvt * breakdownExp + Self.gmin
         }
 
+        guard id.isFinite, gd.isFinite, gd >= 0 else { throw .nonfiniteEvaluation }
         return OperatingPointResult(id: id, gd: gd, vd: vd)
     }
 
@@ -284,7 +315,7 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
 
     public func limitVoltages(solution: inout [Double], previousSolution: [Double]) {
         let vt = parameters.emissionCoefficient * parameters.thermalVoltage
-        let isat = parameters.effectiveSaturationCurrent
+        let isat = effectiveSaturationCurrent
 
         let vaNew = anodeIdx.map { solution[$0] } ?? 0.0
         let vcNew = cathodeIdx.map { solution[$0] } ?? 0.0
@@ -300,6 +331,8 @@ public struct BoundDiode: BoundDevice, VoltageLimitingDevice, TransientStateComm
             let correction = vdLimited - vdNew
             if let aIdx = anodeIdx {
                 solution[aIdx] += correction
+            } else if let cIdx = cathodeIdx {
+                solution[cIdx] -= correction
             }
         }
     }

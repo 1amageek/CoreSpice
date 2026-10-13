@@ -23,10 +23,14 @@ public struct StandardCompiler: CircuitCompiler {
             throw CompileError.emptyCircuit
         }
 
-        // FIXME(INCOMPLETE_IMPLEMENTATION): D3 publishes resolved diode input, not a numerical owner.
-        // Public compile refuses this stage until D4 supplies checked consuming preparation and binding.
-        if let diode = ir.instances.first(where: { $0.diode != nil }) {
-            throw CompileError.diodePreparationRequired(instance: diode.name)
+        for diode in ir.instances where diode.diode != nil {
+            guard case .prepared(let receipt) = diode.diode,
+                  diode.typeName == "diode", diode.name == receipt.identity.resolved.instance,
+                  diode.nodes.count == 2, diode.nodes[0].id == receipt.identity.anodeNodeID,
+                  diode.nodes[1].id == receipt.identity.cathodeNodeID,
+                  diode.ownedNodes.isEmpty, diode.ownedBranches.isEmpty else {
+                throw CompileError.diodePreparationRequired(instance: diode.name)
+            }
         }
         try admitMOSInstances(in: ir)
         let topology = MatrixTopology(ir: ir)

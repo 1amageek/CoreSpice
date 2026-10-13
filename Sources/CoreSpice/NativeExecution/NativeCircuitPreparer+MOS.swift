@@ -44,7 +44,7 @@ extension NativeCircuitPreparer {
             }
             instances.append(Instance(name: instance.name, typeName: instance.typeName, nodes: instance.nodes,
                 parameters: instance.parameters, model: instance.model, mos: .prepared(receipt),
-                modelConsumption: instance.modelConsumption, ownedNodes: auxiliary, ownedBranches: instance.ownedBranches,
+                diode: instance.diode, modelConsumption: instance.modelConsumption, ownedNodes: auxiliary, ownedBranches: instance.ownedBranches,
                 referencedBranches: instance.referencedBranches, referencedNodes: instance.referencedNodes,
                 opticalNodes: instance.opticalNodes))
             owners.append(consume owner)
