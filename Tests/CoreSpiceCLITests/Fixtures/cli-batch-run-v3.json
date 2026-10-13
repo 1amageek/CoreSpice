@@ -2,6 +2,11 @@
   "analyses": [
     "tran"
   ],
+  "bsim45Models": [],
+  "bsim4Models": [],
+  "bsim4NoisePreparationRequested": false,
+  "diodeModels": [],
+  "diodeResolutionProfile": "genericDiodeV1",
   "inputArtifacts": [
     {
       "descriptor": {
@@ -47,22 +52,19 @@
     "kind": "tool",
     "version": "0.1.0"
   },
+  "resolutionPolicy": "corespice-cli-developer-v1",
+  "resolutionProfile": "pinnedNgspiceNormalV1",
+  "resolutionSeed": 1,
   "schemaVersion": {
-    "major": 2,
+    "major": 3,
     "minor": 0,
     "patch": 0
   },
-  "resolutionProfile": "pinnedNgspiceNormalV1",
-  "resolutionSeed": 1,
-  "resolutionPolicy": "corespice-cli-developer-v1",
   "status": "succeeded",
   "waveform": {
     "points": 32,
     "variables": [
       "V(out)"
     ]
-  },
-  "bsim4NoisePreparationRequested": false,
-  "bsim4Models": [],
-  "bsim45Models": []
+  }
 }

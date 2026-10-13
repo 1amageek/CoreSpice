@@ -405,7 +405,8 @@ and public-path regression, with no implicit release/tag or dependency downgrade
 
 ## Diode Boundary Design and Implementation Units
 
-Status: D1-D3 implemented; D4/D5 remain designed. Designed on 2026-10-12
+Status: D1-D4 implemented; D5 CoreSpice API/CLI admission is implemented by 07C,
+with downstream package adoption owned by workspace integration. Designed on 2026-10-12
 against f2bd586. This is the
 composition authority for the new diode boundary. Existing MOS release/owner and
 numerical solver contracts remain in force. Child documents distinguish confirmed
@@ -421,12 +422,15 @@ current behavior, new contracts and unavailable physical features.
 D1 registers and implements the two pure SwiftPM targets: [EvaluationContracts](Sources/CoreSpiceEvaluationContracts/DESIGN.md) and
 [DiodeContracts](Sources/CoreSpiceDiodeContracts/DESIGN.md). Their dependency direction
 is enforced by the manifest and independent verification. D2 adopts the existing evaluator, shared environment and circuit-wide native guard;
-D3 source resolution is implemented; D4 numerical preparation and D5 downstream adoption remain deferred. No second evaluator is introduced. Lowering remains independent of Devices and numerical kernels.
+D3 source resolution and D4 exact/generic numerical preparation are implemented.
+D5 CoreSpice consumers are described below; downstream package adoption remains
+a separate integration responsibility. No second evaluator is introduced. Lowering
+remains independent of Devices and numerical kernels.
 
 The following diagram is the full D1-D5 target design; D1 adopts EC-to-DC and D2 adopts the evaluation/IR/native temperature edges.
 The historical evidence table describes the pre-D1/D2 behavior. D3 replaces
-source diode lowering with checked staged input and explicit numerical refusal;
-D4/D5 are required for executable diode adoption.
+source diode lowering with checked staged input; D4/07N supply numerical owners
+and 07C closes CoreSpice public admission and original evidence publication.
 
 ```mermaid
 flowchart TD
@@ -450,8 +454,8 @@ flowchart TD
 | D1 Contracts/schema | EvaluationContracts and DiodeContracts; no lower implementation dependency | Role/unit/default/domain tables; known vs unknown fields; finite/underflow/identity checks; Native/WASM/Embedded pure runtime |
 | D2 Evaluation environment | Existing MOSResolution evaluator + Frontend/IO condition planning and common IR/native condition guard; depends D1 | One memo/RNG across bootstrap/freeze; scalar temper success, indirect cycle refusal, source/caller precedence, no model/local T contamination; MOS/resistor regressions |
 | D3 Diode resolution | Lowering/DiodeResolution and parser occurrence admission; depends D1/D2 | Raw-source and direct-ParsedIR counterexamples, exact scope/duplicates, m separation, normalization once, model sharing and independent GPU-free resolver tests |
-| D4 Native preparation | Devices/Diode typed owner and minimal correct admitted junction law; depends D1, independently construct checked fixtures without D2/D3 | Identity/temperature/A/M, consuming bind, finite analytic I/G, limits/cancel/cleanup; reject rs, breakdown, nonzero cjo/tt/pj before execution |
-| D5 Public adoption/integration | IR stage/clone transport, NativeExecution batch accounting, IO/API/CLI/downstream consumers; depends D2/D3/D4 | Actual parse->freeze->resolve->prepare->compile->bind->DC/AC/memoryless transient/shot-noise; no raw descriptor bypass, one setup per diode, failure atomicity and exact diagnostics |
+| D4 Native preparation | Devices/Diode typed owner and minimal correct admitted junction law; depends D1, independently construct checked fixtures without D2/D3 | Identity/temperature/A/M, consuming bind, finite analytic I/G, limits/cancel/cleanup; core rejects breakdown/nonzero Cjo/Tt; generic supports its declared dynamic/breakdown law; both reject unsupported Rs/Pj |
+| D5 Public adoption/integration | IR stage/clone transport, NativeExecution batch accounting, IO/API/CLI/downstream consumers; depends D2/D3/D4 | Actual parse->freeze->resolve->prepare->compile->bind->DC/AC/transient/shot-noise under the selected law; no raw descriptor bypass, one setup per diode, failure atomicity and exact diagnostics |
 
 D2 and D4 may be developed independently after D1; they do not share production
 files or mutable state. D3 follows the frozen-session contract. D5 owns composition
@@ -522,9 +526,10 @@ D2 does not update those pinned downstream dependency graphs.
 ## D3 Change Impact
 
 The [D3 resolution owner](Sources/CoreSpiceLowering/DiodeResolution/DESIGN.md) defines occurrence admission, frozen
-evaluation, immutable result transport and explicit numerical refusal. This layer
-consumes that contract; D4 numerical preparation and D5 downstream adoption remain
-separate. Its affected production path and behavioral tests are verified in D3.
+evaluation and immutable result transport. D4 preparation and CoreSpice D5
+API/CLI adoption are implemented by their owning contracts below; downstream
+package graph adoption remains workspace-owned. D3 evidence remains scoped to
+source resolution.
 
 ## D4 Exact and Generic Diode Preparation
 
@@ -542,5 +547,6 @@ native numerical execution.
 
 07N qualifies the generic diode numerical law through the
 [owning diode contract](Sources/CoreSpiceDevices/Diode/DESIGN.md#07n-generic-numerical-law).
-It preserves the distinct restricted core law. Full CLI/admission/receipt integration
-is 07C; this numerical stage does not imply portable numerical backend qualification.
+It preserves the distinct restricted core law. Full CoreSpice CLI/admission/receipt integration is owned by the
+[07C CLI contract](Sources/CoreSpiceCLI/DESIGN.md#07c-diode-and-original-evidence-admission).
+Native CPU evidence does not imply portable numerical backend qualification.

@@ -4,6 +4,8 @@ import CoreSpiceDevices
 /// Reproducible machine-readable record for one completed batch simulation.
 public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   public let schemaVersion: SchemaVersion
+  public let diodeResolutionProfile: String
+  public let diodeModels: [CoreSpiceCLIDiodeRecord]
   public let resolutionProfile: String
   public let resolutionSeed: UInt64
   public let resolutionPolicy: String
@@ -23,6 +25,8 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   public init(
     producer: ProducerIdentity,
     resolutionProfile: String,
+    diodeResolutionProfile: String = "genericDiodeV1",
+    diodeModels: [CoreSpiceCLIDiodeRecord] = [],
     resolutionSeed: UInt64,
     resolutionPolicy: String,
     invocation: ExecutionInvocation,
@@ -36,6 +40,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     bsim4Models: [CoreSpiceCLIBSIM4Record] = [],
     bsim45Models: [CoreSpiceCLIBSIM45Record] = []
   ) {
+    self.diodeResolutionProfile = diodeResolutionProfile; self.diodeModels = diodeModels
     self.resolutionProfile = resolutionProfile
     self.resolutionSeed = resolutionSeed
     self.resolutionPolicy = resolutionPolicy
@@ -43,7 +48,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     self.bsim4PreparationPolicy = bsim4PreparationPolicy
     self.bsim4Models = bsim4Models
     self.bsim45Models = bsim45Models
-    self.schemaVersion = .v2
+    self.schemaVersion = .v3
     self.status = "succeeded"
     self.producer = producer
     self.invocation = invocation

@@ -116,7 +116,7 @@ struct RunRecordTests {
   func versionedBatchRunFixtureDecodesFoundationArtifactReferences() throws {
     let fixtureURL = try #require(
       Bundle.module.url(
-        forResource: "cli-batch-run-v2",
+        forResource: "cli-batch-run-v3",
         withExtension: "json",
         subdirectory: "Fixtures"
       )
@@ -126,7 +126,7 @@ struct RunRecordTests {
       from: Data(contentsOf: fixtureURL)
     )
 
-    #expect(record.schemaVersion == .v2)
+    #expect(record.schemaVersion == .v3)
     #expect(record.resolutionProfile == "pinnedNgspiceNormalV1")
     #expect(record.resolutionSeed == 1)
     #expect(record.resolutionPolicy == "corespice-cli-developer-v1")

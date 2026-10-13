@@ -4,6 +4,7 @@ import CoreSpice
 import CoreSpiceDevices
 import CoreSpiceIO
 import CoreSpiceMOSContracts
+import CoreSpiceDiodeContracts
 import Foundation
 
 /// Explicit source catalog CLI adapter; all grammar, settings and numerical dispatch belong to CoreSpice.
@@ -17,6 +18,8 @@ struct CoreSpicePreparedCommand {
         var routes: [SPICESourceCatalogRoute] = []
         var profile: MOSInputProfile = .pinnedNgspiceNormalV1
         var seed: UInt64 = 1
+        var diodeProfile: DiodeInputProfile = .genericDiodeV1
+        var hasDiodeProfile = false
         var hasProfile = false
         var hasSeed = false
         var hasJSON = false
@@ -34,6 +37,14 @@ struct CoreSpicePreparedCommand {
                     throw CLIError.invalidArguments("--mos-profile expects coreStrictV1 or pinnedNgspiceNormalV1")
                 }
                 profile = selected; index += 1; continue
+            }
+            if flag == "--diode-profile" {
+                guard !hasDiodeProfile else { throw CLIError.invalidArguments("duplicate --diode-profile") }
+                hasDiodeProfile = true
+                guard index < arguments.count, let selected = CoreSpiceCLIDiodeRecord.profile(named: arguments[index]) else {
+                    throw CLIError.invalidArguments("--diode-profile expects coreDiodeV1 or genericDiodeV1")
+                }
+                diodeProfile = selected; index += 1; continue
             }
             if flag == "--seed" {
                 guard !hasSeed else { throw CLIError.invalidArguments("duplicate --seed") }
@@ -53,7 +64,7 @@ struct CoreSpicePreparedCommand {
                 selectedSection:flag == "--library" ? arguments[index+3] : nil)) }
             index += count
         }
-        let policy = try CoreSpiceCLIExecutionPolicy.developerV1(profile: profile, seed: seed)
+        let policy = try CoreSpiceCLIExecutionPolicy.developerV1(profile: profile, seed: seed, diodeProfile: diodeProfile)
         // CLI finite developer policy v1; source-declared complete numerical policy remains authoritative.
         let resources = try policy.resources()
         var sources: [SPICECheckedSource] = []
@@ -81,7 +92,7 @@ struct CoreSpicePreparedCommand {
         let input = try await SPICESimulationPreparer().prepare(.init(root:sources[0],environment:environment,
             catalog:sources.map(\.binding),routes:routes,provider:Provider(sources:sources),configuration:parser,
             operatingPolicy:.recordActual,limits:.init(maximumElements:policy.maximumElements,maximumTransformBytes:policy.maximumTemporaryBytes,
-                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:profile,seed:seed,resolutionLimits:policy.resolutionLimits),resources:resources)
+                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:profile,seed:seed,resolutionLimits:policy.resolutionLimits,diodeProfile:diodeProfile),resources:resources)
         let native = SPICENativeSimulation()
         let conditions = try input.configuration.options.operatingConditions()
         let capabilities: MOSAnalysisCapabilities
@@ -98,7 +109,8 @@ struct CoreSpicePreparedCommand {
             mosPreparationLimits:policy.preparationLimits,
             mosPreparationConditions:try .init(ambientKelvin:conditions.temperatureKelvin,
                 nominalKelvin:conditions.nominalTemperatureKelvin,analysisCapabilities:capabilities,
-                maximumStressIterations:input.configuration.options.bsim4PreparationPolicy?.maximumStressIterations ?? 1)))
+                maximumStressIterations:input.configuration.options.bsim4PreparationPolicy?.maximumStressIterations ?? 1),
+            diodePreparationLimits:policy.diodePreparationLimits,diodeAnalyses:.init(rawValue:capabilities.rawValue)))
         return try await native.execute(prepared,cancellation:.init())
     }
     private struct Provider: SPICEExactSourceProviding {

@@ -422,7 +422,7 @@ the corresponding existing analysis actually completes.
 
 ## Designed Diode Owner Adoption
 
-Status: proposed. Compose the [Diode owner](../../CoreSpiceDevices/Diode/DESIGN.md)
+Status: implemented on the native CPU path. Compose the [Diode owner](../../CoreSpiceDevices/Diode/DESIGN.md)
 with the existing MOS preparation owner in NativeCircuitPreparer. IR carries checked
 stages; prepare both families before compiling topology and consume each owner in
 binding. The child contract owns feature admission, temperature identity, resource
@@ -447,9 +447,9 @@ StandardCircuitDeviceBinding enforces the same guard for direct analysis consume
 
 ### D3 Admission Guard
 
-D3 resolved diode stages are refused before MOS setup or native reservation.
-The [IR stage contract](../../CoreSpiceIR/DiodeInstances/DESIGN.md) owns transport;
-D4/D5 must provide numerical preparation before changing this refusal.
+D3 originally refused resolved stages before native reservations. Checked D4
+preparation now consumes those stages; raw metadata-only stages remain refused.
+The [IR stage contract](../../CoreSpiceIR/DiodeInstances/DESIGN.md) owns transport.
 
 ## D4 Exact Diode Preparation
 
@@ -461,5 +461,33 @@ consuming binding transfers executable authority without a second setup. Missing
 policy, unsupported features, environment mismatch, capacity overflow and
 cancellation are failures. No partial prepared circuit is returned. Receipts are
 retained in preparation records and checked by each concrete analysis before its
-allocation. Complete CLI/configuration receipt encoding belongs to the next
-consumer stage and is not claimed by these in-memory preparation records.
+allocation. The following 07C contract owns complete CLI/configuration receipt
+encoding; preparation records alone remain non-executed evidence.
+
+## 07C Diode Consumer and Receipt Contract
+
+The source-native configuration digest encodes requested diode limits/capabilities
+and complete prepared identity: profile/law/schema, captured declaration content and
+occurrence, coefficients with origins/dispositions, raw/normalized geometry,
+multiplicity, thermal input, frozen environment, effective temperature and native
+implementation identity. Length-framed bounded encoding preserves source relocation
+semantics and never invokes evaluation. Successful model/execution facts expose
+DiodePreparationReceipt beside MOS receipt; preparation alone never produces an
+executed receipt. The source-native op/DC/transient capability set must cover the actual
+requested schedule; extra prepared capability never claims completed execution. Caller capacity ceilings remain explicit semantics.
+
+Sensitivity convenience wrappers preserve the built-in registry and record-owned
+conditions. Checked numeric diode perturbations retain their basis identity and
+obtain fresh preparation/consume binding. The invocation reserves an additional
+bounded perturbation/binding scratch envelope through NativeExecutionStorage and
+holds it until all perturbations finish/fail/cancel; production preparation control
+charges the existing work owner. Arbitrary raw descriptor rebinding remains refused.
+Completed changed receipts retain a separate live-owned envelope derived from the actual
+supplied/active schema parameter count (at most 12 model plus 5 instance roles),
+model ownedByteCount, result/facts entry strides and UTF-8 identity payload extents through the returned result/facts storage owner. Scratch leases end
+at invocation exit; result/facts release ends their retained claim. Twofold array/string
+growth coexistence is reserved capacity, not measured RSS or allocated bytes. Admission fails
+before perturbation when the combined allocation envelope exceeds the caller limit.
+Existing unsupported MOS fresh-source behavior and sensitivity case publication are
+not claimed completed. Tests exercise API configuration differences, execution,
+receipts, retained-input rerun, numerical typed perturbations and bounded failure.

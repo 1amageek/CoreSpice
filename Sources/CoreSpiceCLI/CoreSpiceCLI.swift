@@ -12,6 +12,7 @@ import CoreSpiceIO
 import CoreSpiceIR
 import CoreSpiceLowering
 import CoreSpiceMOSContracts
+import CoreSpiceDiodeContracts
 import CoreSpiceOptoelectronics
 import CircuiteFoundation
 import Foundation
@@ -143,7 +144,7 @@ struct CLI {
   private func runBatch(
     options: CoreSpiceBatchOptions
   ) async throws {
-    var session = try Session(policy: .developerV1(profile: options.profile, seed: options.randomSeed ?? 1))
+    var session = try Session(policy: .developerV1(profile: options.profile, seed: options.randomSeed ?? 1, diodeProfile: options.diodeProfile))
     let summary = try await executeBatch(options: options, session: &session)
     if options.jsonOutput {
       print(try CoreSpiceCLIJSON.encode(summary))
@@ -159,7 +160,7 @@ struct CLI {
     options: CoreSpiceBatchOptions,
     session: inout Session
   ) async throws -> CoreSpiceCLIBatchRunRecord {
-    guard session.policy.profile == options.profile else {
+    guard session.policy.profile == options.profile, session.policy.diodeProfile == options.diodeProfile else {
       throw CLIError.invalidArguments("batch profile differs from the explicit Session policy")
     }
     let loadedDeck = try await SPICEDeckLoader.loadFile(at: options.deckPath)
@@ -220,6 +221,8 @@ struct CLI {
     return CoreSpiceCLIBatchRunRecord(
       producer: artifactReferencer.producer,
       resolutionProfile: session.policy.profile.rawValue,
+      diodeResolutionProfile: CoreSpiceCLIDiodeRecord.identifier(session.policy.diodeProfile),
+      diodeModels: session.completedDiodeModels,
       resolutionSeed: options.randomSeed ?? session.monteCarloSpec?.seed.map(UInt64.init) ?? session.policy.seed,
       resolutionPolicy: "corespice-cli-developer-v1",
       invocation: try ExecutionInvocation.externalProcess(
@@ -389,11 +392,11 @@ struct CLI {
     print(
       """
       Usage:
-        corespice prepared <root.cir> [--json] [--mos-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
+        corespice prepared <root.cir> [--json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
         corespice --action-domain [--json]
         corespice metric-improvement-objective --measurement-report report.json --specification spec.json --parameter-space bounds.json [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
         corespice convergence-recovery-objective --diagnostic-report diagnostics.json --netlist deck.cir --analysis-options options.json [--retry-policy policy.json] [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
-        corespice -b <deck.cir> [--json] [--mos-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
+        corespice -b <deck.cir> [--json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
         corespice measure --waveform <path.csv> --measure "<spec>" [--measure "<spec>" ...] [--json]
         corespice            # interactive shell
 
@@ -406,6 +409,9 @@ struct CLI {
 
       Source evaluation policy:
         --mos-profile coreStrictV1|pinnedNgspiceNormalV1 selects explicit MOS input semantics.
+        --diode-profile coreDiodeV1|genericDiodeV1 selects checked diode semantics (default genericDiodeV1).
+        Diode preparation admits 64 KiB retained, 4 KiB temporary and 1024 logical work per owner.
+        Nonzero Rs/sidewall and unsupported law/version selectors fail explicitly.
         The named developerV1 policy selects pinnedNgspiceNormalV1 and seed 1 unless overridden
         by --mos-profile or --seed. Monte Carlo uses a new scalar session per seed.
         Resolution admits 8192 elements, depth 64, 16 MiB retained source evaluation,
@@ -490,6 +496,7 @@ struct Session {
   private(set) var lastMeasurements: [SPICEMeasurementResult] = []
   private(set) var lastSource = ""
   private(set) var completedBSIM45Models: [CoreSpiceCLIBSIM45Record] = []
+  private(set) var completedDiodeModels: [CoreSpiceCLIDiodeRecord] = []
   private(set) var completedBSIM4Models: [CoreSpiceCLIBSIM4Record] = []
   private var compiled: CompiledNetlist?
   private var loadedSeed: UInt64
@@ -515,7 +522,7 @@ struct Session {
     // Publish only a complete immutable source evaluation; failed replacement keeps the prior deck.
     compiled = candidate; resolved = values; loadedSeed = seed; lastSource = deck.source
     plan = nil; phaseCollector = nil; lastWaveform = nil; lastParametric = nil
-    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []
+    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []
   }
 
   mutating func run(_ command: AnalysisCommand, cancellation: CancellationToken = CancellationToken()) async throws -> WaveformData {
@@ -675,7 +682,7 @@ struct Session {
 
   private mutating func beginRun() throws {
     phaseCollector = try phaseCollector?.emptyCopy()
-    lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []
+    lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []
   }
 
   private mutating func finish(_ waveform: WaveformData, controls: [ParsedControlStatement]) throws -> WaveformData {
@@ -704,15 +711,18 @@ struct Session {
     return try NativeCircuitPreparer().prepare(ir: values.lowered.circuit, registry: registry,
       operatingConditions: conditions,
       limits: .init(maximumDeviceCount: policy.maximumElements, maximumMatrixDimension: numericalLimits.maximumMatrixDimension,
-        maximumAllocationBytes: policy.maximumAllocationBytes, mosPreparationLimits: policy.preparationLimits,
+        maximumAllocationBytes: policy.maximumAllocationBytes,
+        mosPreparationLimits: policy.preparationLimits,
         mosPreparationConditions: try .init(ambientKelvin: conditions.temperatureKelvin,
           nominalKelvin: conditions.nominalTemperatureKelvin, analysisCapabilities: requestedCapabilities,
-          maximumStressIterations: stress)),
+          maximumStressIterations: stress), diodePreparationLimits: policy.diodePreparationLimits,
+        diodeAnalyses: .init(rawValue: requestedCapabilities.rawValue)),
       numericalLimits: numericalLimits, resources: values.resources)
   }
 
   private mutating func retain(_ phases: [NativeCircuitExecutionFacts], record: NativeCircuitPreparationRecord,
-                               waveform: WaveformData, prefix: String, collectPhases: Bool = true) throws {
+                               waveform: WaveformData, prefix: String, collectPhases: Bool = true,
+                               poleZeroResult: PoleZeroResult? = nil) throws {
     plan = record.plan
     for (index, facts) in phases.enumerated() {
       let phaseID: String
@@ -721,7 +731,17 @@ struct Session {
       } else { phaseID = prefix + facts.analysis }
       if collectPhases {
         try phaseCollector?.record(id: phaseID, facts: facts,
-          compiled: recordCompiled(), waveform: waveform)
+          compiled: recordCompiled(), waveform: waveform, poleZeroResult: poleZeroResult)
+      }
+      for (perturbation, receipt) in facts.diodePerturbationReceipts.enumerated() {
+        let model = try recordCompiled().modelName(for: receipt.identity.resolved)
+        completedDiodeModels.append(.init(phase: phaseID + ":diode-perturbation:" + String(perturbation),
+          receipt: receipt, modelName: model, completedPointCount: facts.completedPointCount))
+      }
+      for receipt in record.diodePreparationReceipts {
+        let model = try recordCompiled().modelName(for: receipt.identity.resolved)
+        completedDiodeModels.append(.init(phase: phaseID, receipt: receipt, modelName: model,
+          completedPointCount: facts.completedPointCount))
       }
       completedBSIM45Models += record.bsim45Models.map {
         .init(phase: phaseID, device: $0.device, implementationIdentity: $0.implementationIdentity,
@@ -760,6 +780,7 @@ struct Session {
     let plan = record.plan
     let solver = SparseLUSolver()
     let waveform: WaveformData
+    var poleZeroResult: PoleZeroResult?
     let phases: [NativeCircuitExecutionFacts]
     switch analysis {
     case .op:
@@ -831,6 +852,7 @@ struct Session {
         .run(circuit: owner, solver: solver, observer: nil, cancellation: cancellation)
       let filtered = try PoleZeroResult(poles: spec.analysisType == .zeros ? [] : run.result.poles,
         zeros: spec.analysisType == .poles ? [] : run.result.zeros, dcGain: run.result.dcGain, variableMap: run.result.variableMap)
+      poleZeroResult = filtered
       waveform = .from(poleZeroResult: filtered, title: "Pole-Zero"); phases = run.phases
     case .fourier(let spec):
       guard let transient = values.analyses.compactMap({ if case .transient(let value) = $0 { return value }; return nil }).first else {
@@ -845,7 +867,7 @@ struct Session {
     }
     let collectPhases: Bool
     if case .dc = analysis { collectPhases = false } else { collectPhases = true }
-    try retain(phases, record: record, waveform: waveform, prefix: phasePrefix, collectPhases: collectPhases)
+    try retain(phases, record: record, waveform: waveform, prefix: phasePrefix, collectPhases: collectPhases, poleZeroResult: poleZeroResult)
     return waveform
   }
 

@@ -1,9 +1,11 @@
 import CoreSpiceCompile
+import CoreSpiceDiodeContracts
 
 /// Frequency-dependent sensitivity of one output voltage to circuit parameters.
 public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
     package let retainedStorage: (any Sendable)?
     public struct ParameterSensitivity: Sendable {
+        public let diodePreparation: DiodePreparationReceipt?
         public let deviceName: String
         public let parameterName: String
         public let nominalValue: Double
@@ -15,8 +17,10 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
             parameterName: String,
             nominalValue: Double,
             sensitivities: [ComplexPair],
-            normalizedSensitivities: [ComplexPair?]
+            normalizedSensitivities: [ComplexPair?],
+            diodePreparation: DiodePreparationReceipt? = nil
         ) {
+            self.diodePreparation = diodePreparation
             self.deviceName = deviceName
             self.parameterName = parameterName
             self.nominalValue = nominalValue

@@ -72,7 +72,7 @@ that one retained expression can be rebound at different operating temperatures.
 
 ## Designed Typed Diode Stage
 
-Status: proposed. Depend on [DiodeContracts](../CoreSpiceDiodeContracts/DESIGN.md) and
+Status: implemented. Depend on [DiodeContracts](../CoreSpiceDiodeContracts/DESIGN.md) and
 transport `Instance.diode` as resolved input or immutable preparation receipt. The
 [Input child contract](../CoreSpiceDiodeContracts/Input/DESIGN.md) owns its meaning.
 Physical diode inputs must not be reconstructed from Instance.parameters/model maps.
@@ -100,8 +100,8 @@ is not a claim of numerical execution or physical accuracy.
 ## D3 Change Impact
 
 The [D3 resolution owner](../CoreSpiceLowering/DiodeResolution/DESIGN.md) defines occurrence admission, frozen
-evaluation, immutable result transport and explicit numerical refusal. This layer
-consumes that contract; D4 numerical preparation and D5 downstream adoption remain
-separate. Its affected production path and behavioral tests are verified in D3.
+evaluation and immutable result transport. This layer consumes that contract;
+D4 numerical preparation and D5 API/CLI adoption are separate implemented owners
+linked by the package design. Its own affected path and tests remain the D3 proof.
 
 The [DiodeInstances child](DiodeInstances/DESIGN.md) owns staged diode transport.

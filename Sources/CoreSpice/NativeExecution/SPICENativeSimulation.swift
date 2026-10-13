@@ -20,6 +20,9 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         if input.circuit.instances.contains(where: { $0.mos != nil }) {
             try validateMOSConditions(input: input, limits: limits)
         }
+        if input.circuit.instances.contains(where: { $0.diode != nil }) {
+            try validateDiodeConditions(input: input, limits: limits)
+        }
         let circuit = try NativeCircuitPreparer().prepare(ir: input.circuit,
             registry: .standard(),
             operatingConditions: input.configuration.options.operatingConditions(), limits: limits,
@@ -27,13 +30,14 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         let common = circuit.record
         let plan = common.plan
         let resources = input.resources
-        let identity = try SPICEPreparationEncoding.digest(domain: "CoreSpice.native-configuration.v1",
+        let identity = try SPICEPreparationEncoding.digest(domain: "CoreSpice.native-configuration.v2.diode",
             maximumBytes: input.maximumTransformBytes, resources: resources) { encoding in
             try encoding.field(input.configuration.identity.hexadecimalValue)
             try encoding.field("CoreSpice.NativeCPU.op-dc-tran.v1")
             try encoding.field("CoreSpice.SparseLU.Accelerate.v1")
             try encoding.integer(UInt64(limits.maximumDeviceCount)); try encoding.integer(UInt64(limits.maximumMatrixDimension))
             try encoding.integer(limits.maximumAllocationBytes)
+            try encodeDiodePolicy(limits, encoding: &encoding)
             for instance in plan.ir.instances {
                 try encoding.field(instance.name); try encoding.field(instance.typeName)
                 try encoding.field(instance.model?.name ?? "")
@@ -49,6 +53,9 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
             for instance in plan.ir.instances {
                 if case .prepared(let receipt) = instance.mos {
                     try encodeMOS(receipt, input: input, encoding: &encoding)
+                }
+                if case .prepared(let receipt) = instance.diode {
+                    try encodeDiode(receipt, input: input, encoding: &encoding)
                 }
             }
         }
@@ -104,11 +111,20 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         var receipts: [SPICENativeModelReceipt] = []; receipts.reserveCapacity(plan.ir.instances.count)
         for instance in plan.ir.instances {
             try NativeCircuitExecution.check(cancellation)
+            let selectedModelIdentifier: String?
+            if let resolved = instance.diode?.resolved {
+                selectedModelIdentifier = try input.lowered.compiled.modelName(for: resolved)
+            } else {
+                selectedModelIdentifier = instance.model?.name
+            }
             receipts.append(.init(instanceName: instance.name, deviceType: instance.typeName,
                 model: instance.model, mosPreparation: {
                     if case .prepared(let receipt) = instance.mos { return receipt }
                     return nil
-                }(), completedPointCount: pointCount))
+                }(), diodePreparation: {
+                    if case .prepared(let receipt) = instance.diode { return receipt }
+                    return nil
+                }(), selectedModelIdentifier: selectedModelIdentifier, completedPointCount: pointCount))
         }
         return SPICENativeSimulationOutput(prepared: record, waveform: waveform, executedModels: receipts,
                                            statistics: statistics, reservation: reservation)

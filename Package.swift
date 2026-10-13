@@ -90,6 +90,7 @@ let package = Package(
         // --- Analysis ---
         .target(name: "CoreSpiceAnalysis",
                 dependencies: ["CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
+                               "CoreSpiceDiodeContracts", "CoreSpiceEvaluationContracts",
                                "CoreSpiceLAPACK",
                                "CoreSpiceBackend", "CoreSpiceEvent"],
                 exclude: ["README.md", "DESIGN.md"]),
@@ -190,6 +191,8 @@ let package = Package(
                 "CoreSpice",
                 "CoreSpiceIO",
                 "CoreSpiceLowering",
+                "CoreSpiceDiodeContracts",
+                "CoreSpiceEvaluationContracts",
                 "CoreSpiceMOSContracts",
                 "CoreSpiceMOSResolution",
                 "CoreSpiceAnalysis",
@@ -208,7 +211,7 @@ let package = Package(
                 .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation")
             ],
             path: "Sources/CoreSpiceCLI",
-            exclude: ["README.md", "DESIGN.md"]
+            exclude: ["README.md", "DESIGN.md", "DiodeEvidence/DESIGN.md", "MetricEvidence/DESIGN.md"]
         ),
         .executableTarget(
             name: "CoreSpiceCLI",

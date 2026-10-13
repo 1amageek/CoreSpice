@@ -1,12 +1,16 @@
 import CoreSpiceIR
 import CoreSpiceDevices
 import CoreSpiceMOSContracts
+import CoreSpiceDiodeContracts
 import CoreSpiceParsedIR
 
 /// Published only after a concrete numerical phase completes with these actual inputs.
 public struct NativeCircuitExecutionFacts: Sendable {
     public let instances: [Instance]
     public let conditions: OperatingConditions
+    /// Baseline binding plus every changed diode binding consumed by sensitivity.
+    public let diodePerturbationReceipts: [DiodePreparationReceipt]
+    public let diodePreparationReceipts: [DiodePreparationReceipt]
     public let mosPreparationReceipts: [MOSPreparationReceipt]
     public let analysis: String
     public let completedPointCount: Int
@@ -15,9 +19,12 @@ public struct NativeCircuitExecutionFacts: Sendable {
     private let preparation: NativeCircuitPreparationRecord
     private let reservation: NativeExecutionStorage
     internal init(record: NativeCircuitPreparationRecord, instances: [Instance], analysis: String,
-                  completedPointCount: Int, reservation: NativeExecutionStorage, sourceName: String? = nil, sourceValue: Double? = nil) {
+                  completedPointCount: Int, reservation: NativeExecutionStorage, sourceName: String? = nil, sourceValue: Double? = nil,
+                  diodePerturbationReceipts: [DiodePreparationReceipt] = []) {
         preparation = record; self.reservation = reservation
         self.instances = instances; conditions = record.operatingConditions
+        self.diodePerturbationReceipts = diodePerturbationReceipts
+        diodePreparationReceipts = record.diodePreparationReceipts
         mosPreparationReceipts = record.mosPreparationReceipts; self.analysis = analysis
         self.completedPointCount = completedPointCount; self.sourceName = sourceName; self.sourceValue = sourceValue
     }

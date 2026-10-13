@@ -629,3 +629,9 @@ The [D3 resolution owner](../DiodeResolution/DESIGN.md) defines occurrence admis
 evaluation, immutable result transport and explicit numerical refusal. This layer
 consumes that contract; D4 numerical preparation and D5 downstream adoption remain
 separate. Its affected production path and behavioral tests are verified in D3.
+
+07C checked diode modelOrigin/modelName inspection validates the actual frontend
+model index, lexical scope and captured occurrence against ResolvedDiodeInstance.
+It never interprets that index as a MOS declaration ID or selects by model name.
+Wrong identity throws the existing frontend conditionMismatch failure; missing
+origin stays absent and cannot authorize canonical source-bound receipt publication.

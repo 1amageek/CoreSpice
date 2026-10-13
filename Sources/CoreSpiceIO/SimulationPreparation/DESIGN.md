@@ -339,3 +339,7 @@ compiled diagnostic owner. Releasing the session must not release accounting whi
 the thrown diagnostic still retains the parsed/compiled values. Reservation copies
 share one exactly-once release owner. Native preparation rejects resolved diodes
 before allocating or preparing unrelated MOS owners.
+
+07C effective-settings.v4.diode-profile includes the explicit diode interpretation
+profile (or its absence) in bounded semantic identity, independently from source
+availability. Native configuration adds prepared execution identity and policy.

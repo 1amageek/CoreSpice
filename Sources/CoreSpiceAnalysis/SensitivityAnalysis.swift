@@ -73,7 +73,8 @@ public struct SensitivityAnalysis: Analysis, Sendable {
             let perturbations = try CircuitParameterPerturbation.makeAll(
                 instances: plan.ir.instances,
                 fraction: perturbationFraction,
-                minimumDelta: minimumPerturbation
+                minimumDelta: minimumPerturbation,
+                cancellation: cancellation
             )
             // Phase 1: Baseline DC operating point
             var dcAnalysis = DCAnalysis(config: dcConfig)
@@ -137,7 +138,11 @@ public struct SensitivityAnalysis: Analysis, Sendable {
                     parameterName: perturbation.parameterName,
                     nominalValue: perturbation.nominalValue,
                     sensitivity: sensitivity,
-                    normalizedSensitivity: normalizedSensitivity
+                    normalizedSensitivity: normalizedSensitivity,
+                    diodePreparation: {
+                        if case .prepared(let receipt) = perturbedCircuit.devices[perturbation.instanceIndex].instance.diode { return receipt }
+                        return nil
+                    }()
                 ))
             }
 

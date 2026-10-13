@@ -1,5 +1,6 @@
 import CoreSpiceAnalysis
 import CoreSpiceMOSContracts
+import CoreSpiceDiodeContracts
 
 struct CoreSpiceBatchOptions {
   let deckPath: String
@@ -7,6 +8,7 @@ struct CoreSpiceBatchOptions {
   let overrideAnalysis: AnalysisCommand?
   let jsonOutput: Bool
   let profile: MOSInputProfile
+  let diodeProfile: DiodeInputProfile
   let randomSeed: UInt64?
   let caseOutput: String?
   let caseID: String?
@@ -18,6 +20,7 @@ struct CoreSpiceBatchOptions {
     var overrideAnalysis: AnalysisCommand?
     var jsonOutput: Bool?
     var profile: MOSInputProfile?
+    var diodeProfile: DiodeInputProfile?
     var randomSeed: UInt64?
     var caseOutput: String?
     var caseID: String?
@@ -70,6 +73,13 @@ struct CoreSpiceBatchOptions {
           throw CLIError.invalidArguments("--mos-profile expects coreStrictV1 or pinnedNgspiceNormalV1")
         }
         profile = parsed
+      case "--diode-profile":
+        try Self.rejectDuplicate(diodeProfile, argument: argument)
+        let raw = try cursor.nonOptionValue(after: argument)
+        guard let parsed = CoreSpiceCLIDiodeRecord.profile(named: raw) else {
+          throw CLIError.invalidArguments("--diode-profile expects coreDiodeV1 or genericDiodeV1")
+        }
+        diodeProfile = parsed
       case "--seed":
         try Self.rejectDuplicate(randomSeed, argument: argument)
         let rawSeed = try cursor.nonOptionValue(after: argument)
@@ -92,6 +102,7 @@ struct CoreSpiceBatchOptions {
       throw CLIError.invalidArguments("--case-output and --case-id must be supplied together")
     }
     self.profile = profile ?? .pinnedNgspiceNormalV1
+    self.diodeProfile = diodeProfile ?? .genericDiodeV1
     self.caseOutput = caseOutput
     self.caseID = caseID
     self.deckPath = deckPath

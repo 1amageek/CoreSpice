@@ -1,4 +1,5 @@
 import CoreSpiceIR
+import CoreSpiceDiodeContracts
 
 /// The result of a sensitivity (.sens) analysis.
 ///
@@ -10,6 +11,7 @@ public struct SensitivityResult: Sendable, AnalysisResultStorageRetaining {
     /// Sensitivity of the output to a single device parameter.
     public struct ParameterSensitivity: Sendable {
         /// The device instance name (e.g., "R1").
+        public let diodePreparation: DiodePreparationReceipt?
         public let deviceName: String
         /// The parameter name (e.g., "r").
         public let parameterName: String
@@ -26,8 +28,10 @@ public struct SensitivityResult: Sendable, AnalysisResultStorageRetaining {
             parameterName: String,
             nominalValue: Double,
             sensitivity: Double,
-            normalizedSensitivity: Double?
+            normalizedSensitivity: Double?,
+            diodePreparation: DiodePreparationReceipt? = nil
         ) {
+            self.diodePreparation = diodePreparation
             self.deviceName = deviceName
             self.parameterName = parameterName
             self.nominalValue = nominalValue

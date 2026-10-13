@@ -569,7 +569,7 @@ to this lane only.
 ## Canonical Original Case Evidence
 
 Use `corespice -b <deck.cir> --case-output <new-directory> --case-id <id> --json`
-to publish canonical original execution and model-receipt schema v2 artifacts.
+to publish canonical original execution schema3, metric-definition schema1 and model-receipt schema2 artifacts.
 The directory contains the exact parser inputs, the executable captured before
 execution, `execution.json`, `model-receipt-*.json`, and a ToolQualification CLI
 `availability.json` inventory. Existing destinations and incomplete publication
@@ -599,3 +599,40 @@ capacity refusals report the owning boundary, configured limit and requested
 count; shared invocation work/storage/hash failures remain distinct. Inspect the
 [policy and ownership contract](DESIGN.md) before choosing an explicit API caller
 policy. CLI admission refusal does not establish model execution or process accuracy.
+
+
+## Checked Diode Execution
+
+The named developerV1 policy selects `genericDiodeV1` for ordinary batch, REPL and
+prepared-source execution. `--diode-profile coreDiodeV1|genericDiodeV1` overrides
+that selection; duplicate/unknown selections fail. The restricted core law is
+memoryless Shockley. Generic retains calibrated breakdown and Cjo/Tt charge laws.
+Nonzero Rs/perimeter, unsupported level/version/selectors and incompatible numerical
+coefficient combinations fail explicitly. The source-selected environment is frozen
+before expressions/model resolution; AREA and instance M stay separate from model m.
+
+```text
+source profile -> checked resolved input -> bounded preparation -> consuming bind
+ -> numerical completion -> source/model/profile receipt -> output/canonical case
+```
+
+Diode preparation uses 64 KiB retained, 4 KiB temporary and 1024 logical work per
+owner under the existing invocation/analysis ceilings. Exceeding limits is a failure,
+not a hardware sizing or physical qualification statement. Generic ordinary CLI
+keeps op/DC/AC/tran/noise/TF/PZ/Fourier/seeded Monte Carlo and DC/AC sensitivity.
+Sensitivity names are role-qualified (`model.is`, `model.m`, `instance.m`); every
+changed diode gets fresh checked values and a fresh executable owner. Its receipt
+retains the original source basis and explicitly marks numeric perturbation evidence.
+Existing source-level MOS sensitivity and sensitivity case-publication limitations
+remain explicit refusals. The prepared-source command keeps its op/DC/transient subset.
+
+Batch JSON schema3 requires `diodeResolutionProfile` and `diodeModels`; model and
+instance dictionaries are separate, with canonical units/origins/dispositions,
+local/effective temperatures, source occurrence and preparation implementation/facts.
+Prepared JSON schema2 includes completed diode receipts and rejects unsupported
+schema/status on reload. Decoding an inspection record grants no execution authority.
+Original case execution uses current ToolQualification schema3 with one retained
+metric definition per observation and a retained domain meaning/extraction artifact.
+Waveform header units are identified as declared metadata; unavailable noise PSD
+physical units are explicit and cannot claim physical noise qualification. No original
+case artifact or successful model receipt is published for failed/unsupported runs.

@@ -282,3 +282,19 @@ cells. Existing diode/temperature28, diode convergence/sensitivity/MonteCarlo7 a
 source-to-native5 cells pass. No incomplete generic numerical branch remains.
 The immutable portable preparation evidence is unaffected; this evidence does not
 qualify a WASM/Embedded or Metal numerical backend, Rs/sidewall or CLI07C receipts.
+
+## 07C Checked Numeric Perturbations
+
+DiodeNumericPerturbation owns a typed role, canonical value, immutable original
+basis and checked replacement resolved input. Construction revalidates the same
+schema/profile and environment, reconstructs only originally supplied assignments
+plus the explicit replacement, preserving raw geometry/scale and model/instance
+roles. Canonical Kelvin overrides convert through source Celsius at this checked
+input boundary. No parser lookup, expression reevaluation, dictionary merging or
+raw descriptor binding occurs. Perturbed source-assignment evidence is false;
+original declaration/occurrence/environment/seed remain the basis. Sensitivity
+names use model.<sourceName> / instance.<sourceName> to prevent M role collision.
+Fresh checked preparation owns feature/physical admission, limits and executable
+lifetime. DiodeCLIAdmissionTests and native sensitivity tests falsify model/instance
+role collision, stale-owner reuse and unmodified-parameter masquerading as a fresh
+perturbation. Immutable perturbation values have no history or resource release.

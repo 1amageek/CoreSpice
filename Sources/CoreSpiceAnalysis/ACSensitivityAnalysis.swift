@@ -46,7 +46,8 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
         let perturbations = try CircuitParameterPerturbation.makeAll(
             instances: plan.ir.instances,
             fraction: perturbationFraction,
-            minimumDelta: minimumPerturbation
+            minimumDelta: minimumPerturbation,
+                cancellation: cancellation
         )
         let analysisID = AnalysisID()
         let startTimestamp = Timestamp()
@@ -127,7 +128,11 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
                     parameterName: perturbation.parameterName,
                     nominalValue: perturbation.nominalValue,
                     sensitivities: derivatives,
-                    normalizedSensitivities: normalized
+                    normalizedSensitivities: normalized,
+                    diodePreparation: {
+                        if case .prepared(let receipt) = prepared.devices[perturbation.instanceIndex].instance.diode { return receipt }
+                        return nil
+                    }()
                 ))
                 await observer?.emit(.progressUpdate(try ProgressInfo(
                     id: analysisID,

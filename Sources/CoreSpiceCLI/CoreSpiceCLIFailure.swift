@@ -3,6 +3,7 @@ import CoreSpiceMOSResolution
 import CoreSpice
 import CoreSpiceCompile
 import CoreSpiceMOSContracts
+import CoreSpiceDiodeContracts
 import CoreSpiceDevices
 import CoreSpiceCompactModels
 import CoreSpiceExporterCSV
@@ -54,6 +55,12 @@ extension CoreSpiceCLIFailure {
       }
       self.init(code: code, message: caseError.localizedDescription, stage: "case-publication")
 
+    case let diode as DiodeNumericalFailure:
+      self.init(code: "diode.numerical", message: Self.describe(diode), stage: "analysis")
+    case let diode as DiodePreparationFailure:
+      self.init(code: "diode.preparation", message: Self.describe(diode), stage: "preparation")
+    case let diode as DiodeSchemaFailure:
+      self.init(code: "diode.schema", message: Self.describe(diode), stage: "admission")
     case let diode as DiodeResolutionFailure:
       self.init(code: "diode.resolution", message: "\(diode.instance ?? "diode"): \(diode.cause); source \(diode.assignment?.location?.description ?? "unavailable")", stage: "resolution",
         suggestedActions: ["inspect the explicit diode profile and selected source assignments"])

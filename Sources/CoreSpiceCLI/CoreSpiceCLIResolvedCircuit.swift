@@ -26,7 +26,7 @@ struct CoreSpiceCLIResolvedCircuit: Sendable {
         var session = try NetlistLowering.beginEvaluation(compiled, profile: policy.profile,
             limits: policy.resolutionLimits, seed: seed, control: control)
         let options = try SPICEAnalysisOptions.resolve(from: compiled, session: &session)
-        do { try session.lower(geometryScale: options.geometryScale) }
+        do { try session.lower(geometryScale: options.geometryScale, diodeProfile: policy.diodeProfile) }
         catch let failure as DiodeResolutionFailure {
             throw SPICESimulationPreparationError.diodeResolution(failure, resourceCause: nil, reservation: retained)
         }

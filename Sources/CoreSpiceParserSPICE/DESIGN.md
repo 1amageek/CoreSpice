@@ -676,11 +676,10 @@ bytes and records the next boundary; intake success does not qualify its models.
 
 ## Designed Diode Source Admission
 
-Status: proposed. [DiodeResolution](../CoreSpiceLowering/DiodeResolution/DESIGN.md)
+Status: implemented in D3. [DiodeResolution](../CoreSpiceLowering/DiodeResolution/DESIGN.md)
 owns source roles; parser grammar must preserve every supplied named assignment
-and reject unsupported trailing positional/flag tokens with a location. Current
-D parsing can consume such tokens without retaining them; fix that grammar path
-before claiming unknown-parameter rejection through the public API. Do not expand
+and rejects unsupported trailing positional/flag tokens with a location. The D3
+public-path proof covers unknown-parameter and dropped-token refusal. Do not expand
 the MOS profile into a general SPICE/diode compatibility promise.
 
 D2 parses one scalar .temp value and refuses trailing temperature sweep values
@@ -690,6 +689,6 @@ Parser preserves expressions without evaluating them.
 ## D3 Change Impact
 
 The [D3 resolution owner](../CoreSpiceLowering/DiodeResolution/DESIGN.md) defines occurrence admission, frozen
-evaluation, immutable result transport and explicit numerical refusal. This layer
-consumes that contract; D4 numerical preparation and D5 downstream adoption remain
-separate. Its affected production path and behavioral tests are verified in D3.
+evaluation and immutable result transport. This layer consumes that contract;
+D4 numerical preparation and D5 API/CLI adoption are separate implemented owners
+linked by the package design. Its own affected path and tests remain the D3 proof.

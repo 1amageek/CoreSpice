@@ -2,10 +2,13 @@ import CoreSpice
 import CoreSpiceAnalysis
 import CoreSpiceIO
 import CoreSpiceMOSContracts
+import CoreSpiceDiodeContracts
 
 /// Explicit finite developer admission, independent of hardware or model qualification.
 struct CoreSpiceCLIExecutionPolicy: Sendable {
     let profile: MOSInputProfile
+    let diodeProfile: DiodeInputProfile
+    let diodePreparationLimits: DiodePreparationLimits
     let seed: UInt64
     let resolutionLimits: MOSResolutionLimits
     let preparationLimits: MOSPreparationLimits
@@ -15,10 +18,11 @@ struct CoreSpiceCLIExecutionPolicy: Sendable {
     let maximumTemporaryBytes: UInt64
 
     static func developerV1(profile: MOSInputProfile = .pinnedNgspiceNormalV1,
-                            seed: UInt64 = 1) throws -> Self {
+                            seed: UInt64 = 1, diodeProfile: DiodeInputProfile = .genericDiodeV1) throws -> Self {
         // These ceilings select the existing prepared CLI invocation envelope.
         let elements = 8192
-        return Self(profile: profile, seed: seed,
+        return Self(profile: profile, diodeProfile: diodeProfile,
+            diodePreparationLimits: try .init(maximumRetainedBytes: 64 * 1024, maximumTemporaryBytes: 4096, maximumWorkUnits: 1024), seed: seed,
             resolutionLimits: try MOSResolutionLimits(maximumRetainedBytes: 16 * 1024 * 1024,
                 maximumDiagnosticBytes: 1024 * 1024, maximumScopeDepth: 64,
                 maximumSymbols: elements, maximumScopes: elements, maximumInvocations: elements,

@@ -1,3 +1,4 @@
+import CoreSpiceDiodeContracts
 import CoreSpiceMOSContracts
 import CoreSpiceMOSResolution
 import CoreSpiceParsedIR
@@ -46,6 +47,26 @@ public final class CompiledNetlist: Sendable {
             throw MOSResolutionFailure.conditionMismatch
         }
         return modelOrigins[Int(result.declaration.rawValue)]
+    }
+    /// Checked selected diode declaration; indices are frontend model coordinates, not MOS IDs.
+    public func modelOrigin(for result: ResolvedDiodeInstance) throws -> ParsedModelOrigin? {
+        try checkedDiodeModel(result).origin
+    }
+    public func modelName(for result: ResolvedDiodeInstance) throws -> String {
+        try checkedDiodeModel(result).name
+    }
+    private func checkedDiodeModel(_ result: ResolvedDiodeInstance) throws -> ParsedModel {
+        guard let index = Int(exactly: result.model.declaration.declaration), models.indices.contains(index) else {
+            throw MOSResolutionFailure.conditionMismatch
+        }
+        let template = models[index], identity = result.model.declaration
+        let source = frontendModelSource(template.model)
+        guard template.model.type == .diode, template.scope.rawValue == identity.scope,
+              source.captureID == identity.captureID, source.occurrenceID == identity.occurrence,
+              source.line == identity.line, source.statementOrdinal == identity.statementOrdinal else {
+            throw MOSResolutionFailure.conditionMismatch
+        }
+        return template.model
     }
     func model(named name: String, scope: MOSScopeID) -> FrontendModelTemplate? {
         var current: MOSScopeID? = scope

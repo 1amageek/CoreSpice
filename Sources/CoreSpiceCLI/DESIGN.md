@@ -265,10 +265,11 @@ records are projected to host Codable values only at the artifact boundary. No
 Codable dependency enters the portable evaluator. Unsupported original versions
 fail schema admission before execution artifacts can be published.
 
-The completed batch record uses schema v2: `bsim45Models` is required, including
-an empty array for a run without 4.5 devices. The v2 fixture and actual CLI
-round-trip tests consume this shape; missing release evidence is a decoding
-failure, not an inferred empty record. No v1 compatibility decoder is provided.
+The completed batch record uses schema v3: `bsim45Models`, `diodeModels` and
+`diodeResolutionProfile` are required. Empty model arrays explicitly denote runs
+without that family. The v3 fixture and actual CLI round-trip tests consume this
+shape; missing evidence is a decoding failure. No legacy compatibility decoder
+is provided. Prepared completion uses its separate strict schema2.
 
 ## D3 Resolution Diagnostic Lifetime
 
@@ -276,4 +277,38 @@ The [diode resolution owner](../CoreSpiceLowering/DiodeResolution/DESIGN.md)
 defines bounded source-backed failures. The direct CLI lowering path transfers
 its frontend reservation into the IO diode failure wrapper before throwing, so
 accounting survives until diagnostic conversion releases its compiled source.
-The CLI does not infer a diode profile or authorize numerical diode execution.
+07C supplies the explicit developer/override diode profile and checked numerical
+preparation described below.
+
+## 07C Diode and Original Evidence Admission
+
+Parent CLI composes [DiodeEvidence](DiodeEvidence/DESIGN.md) and
+[MetricEvidence](MetricEvidence/DESIGN.md); their documents own schema projection
+and original metric definitions. developerV1 explicitly selects genericDiodeV1,
+with --diode-profile coreDiodeV1|genericDiodeV1 override and a retained finite diode
+preparation envelope. Both ordinary/REPL and prepared command pass that profile
+into the same source lowering; every numerical operation passes its actual DC/AC/
+transient/noise capability union into preparation. No descriptor bypass is restored.
+
+```text
+capture/compile -> freeze conditions -> resolve selected profile -> prepare/consume
+ -> complete actual analysis -> typed receipts + metric definitions -> atomic publish
+```
+
+Generic op/DC/AC/tran/noise/TF/PZ/Fourier/seeded MC retain their existing concrete
+algorithms. DC and AC sensitivity create role-qualified checked numeric diode
+perturbations and fresh executable owners; original declaration/environment identity
+is retained as the basis, while perturbed ordered-source evidence is explicitly
+false. The existing source-level MOS sensitivity refusal remains independent.
+Case sensitivity remains an explicit refusal until complete perturbation receipts
+exist; it never emits a successful original case containing baseline-only receipts.
+Unsupported model law/features, limits, cancellation and failed numerical schedules
+publish no completed model/case receipt. The prepared-source command retains its
+existing op/DC/transient schedule subset, while the common native API supplies the
+other existing analyses. No portable numerical or physical qualification is implied.
+
+Verification: DiodeCLIAdmissionTests owns actual ordinary/prepared success and
+unsupported/refusal/reload; PreparedDiodeNativeExecutionTests owns exact native
+settings digest, typed executed receipts and retained-source rerun; existing case
+and CLI suites recheck affected original publication. Actual built binary commands
+execute the declared supported analysis matrix and inspect generated/reloaded output.

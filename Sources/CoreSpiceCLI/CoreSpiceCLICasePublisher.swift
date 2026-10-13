@@ -157,6 +157,23 @@ struct CoreSpiceCLICasePublisher: Sendable {
                     effective["as"] = selected.normalizedGeometry.sourceArea
                     effective["pd"] = selected.normalizedGeometry.drainPerimeter
                     effective["ps"] = selected.normalizedGeometry.sourcePerimeter
+                } else if case .prepared(let receipt) = instance.diode {
+                    let selected = receipt.identity.resolved
+                    guard let origin = try phase.compiled.modelOrigin(for: selected),
+                          origins[origin.declarationID] != nil, selected.orderedAssignmentEvidence,
+                          selected.model.orderedAssignmentEvidence else {
+                        throw CoreSpiceCLICaseError.missingModelOrigin(instance.name)
+                    }
+                    declaration = origin.declarationID
+                    modelName = try phase.compiled.modelName(for: selected)
+                    let projection = CoreSpiceCLIDiodeRecord(phase: phase.id, receipt: receipt,
+                        modelName: modelName, completedPointCount: phase.facts.completedPointCount)
+                    version = projection.law
+                    var coefficients = projection.modelParameters
+                    // Canonical receipt labels make Kelvin distinct from source Celsius.
+                    if let nominal = coefficients.removeValue(forKey: "tnom") { coefficients["tnom_kelvin"] = nominal }
+                    resolved = coefficients; effective = projection.instanceParameters
+                    effective["operating.effectiveTemperatureKelvin"] = projection.effectiveKelvin
                 } else {
                     switch instance.modelConsumption {
                     case .unrecorded: throw CoreSpiceCLICaseError.unrecordedModelConsumption(instance.name)
@@ -211,7 +228,32 @@ struct CoreSpiceCLICasePublisher: Sendable {
                 }
             }
         }
-        let executionCharge = 4096 + (inputs.count + receipts.count) * 1024
+        let semantics = phases.metricSemantics
+        guard Set(semantics.keys) == Set(phases.metrics.keys) else {
+            throw CoreSpiceCLICaseError.incompleteOutput("metric meaning is missing")
+        }
+        let semanticCharge = 4096 + semantics.reduce(0) {
+            $0 + $1.key.utf8.count * 6 + ($1.value.unitID.utf8.count + $1.value.declaredUnit.utf8.count
+                + $1.value.quantity.utf8.count + $1.value.extractionID.utf8.count + $1.value.unitMeaning.utf8.count) * 6 + 256
+        }
+        try admitEncoded(semanticCharge)
+        let semanticEncoder = JSONEncoder()
+        semanticEncoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        try write(semanticEncoder.encode(semantics), name: "metric-domain.json")
+        let domain = try referencer.output(path: staging.appendingPathComponent("metric-domain.json").path, kind: .report, format: .json)
+        outputs.append(domain); try retain(domain, name: "metric-domain.json")
+        var definitions: [String: ArtifactReference] = [:]
+        for (index, metric) in semantics.keys.sorted().enumerated() {
+            guard let meaning = semantics[metric] else { throw CoreSpiceCLICaseError.incompleteOutput("metric meaning changed") }
+            try admitEncoded(4096 + tokenCharge([metric, meaning.unitID, meaning.extractionID]))
+            let definition = ToolQualificationMetricDefinition(metricID: metric, unitID: meaning.unitID,
+                extractionID: meaning.extractionID, domainArtifact: domain)
+            let name = "metric-definition-\(index).json"
+            try write(definition.canonicalData(), name: name)
+            let reference = try referencer.output(path: staging.appendingPathComponent(name).path, kind: .report, format: .json)
+            definitions[metric] = reference; outputs.append(reference); try retain(reference, name: name)
+        }
+        let executionCharge = 4096 + (inputs.count + receipts.count + definitions.count) * 1024
             + tokenCharge([caseID, executionID]) + tokenCharge(phases.phases.map(\.id))
             + numericCharge(phases.metrics) + phases.metricPhases.reduce(2) {
                 $0 + $1.key.utf8.count * 6 + 8 + tokenCharge($1.value)
@@ -220,7 +262,7 @@ struct CoreSpiceCLICasePublisher: Sendable {
         let execution = ToolQualificationCaseExecution(caseID: caseID, executionID: executionID,
             producer: referencer.producer, executableArtifact: executable, inputArtifacts: inputs,
             phaseIDs: phases.phases.map(\.id), metricPhaseIDs: phases.metricPhases,
-            modelReceiptArtifacts: receipts, observedMetrics: phases.metrics)
+            metricDefinitionArtifacts: definitions, modelReceiptArtifacts: receipts, observedMetrics: phases.metrics)
         try write(execution.canonicalData(), name: "execution.json")
         let reference = try referencer.output(path: staging.appendingPathComponent("execution.json").path,
             kind: .report, format: .json)

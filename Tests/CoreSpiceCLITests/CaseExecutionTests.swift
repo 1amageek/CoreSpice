@@ -112,8 +112,8 @@ struct CaseExecutionTests {
             .filter { $0.lastPathComponent.hasPrefix("model-receipt-") }.map {
                 try ToolQualificationModelExecutionReceipt.decodeCanonical(from: Data(contentsOf: $0))
             }
-        #expect(record.outputArtifacts.count == receipts.count + 1)
-        #expect(record.schemaVersion == .v2)
+        #expect(record.outputArtifacts.count == receipts.count + execution.metricDefinitionArtifacts.count + 2)
+        #expect(record.schemaVersion == .v3)
         let persisted = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: JSONEncoder().encode(record))
         #expect(persisted.bsim45Models == record.bsim45Models)
         #expect(persisted.bsim45Models.map(\.device) == session.completedBSIM45Models.map(\.device))
@@ -488,7 +488,7 @@ struct CaseExecutionTests {
         #expect(!phaseLimitedCollector.isComplete)
         var session = try Session(policy: .developerV1()); try session.loadNetlist(loaded)
         session.phaseCollector = try CoreSpiceCLIPhaseCollector(maximumRetainedBytes: 16 * 1024,
-            maximumEncodedBytes: 8192)
+            maximumEncodedBytes: 32 * 1024)
         _ = try await session.runParsed(try session.requiredDefaultRunnableAnalysis())
         let collector = try #require(session.phaseCollector)
         let measurements = (0..<40).map { index in

@@ -235,3 +235,16 @@ StandardCircuitDeviceBinding checks plan.ir evaluationEnvironment against its
 OperatingConditions before binding any instances. Monte Carlo/sensitivity retain
 the plan and guard through this same binding entry. Source-free typed plans remain
 bindable under explicitly supplied conditions.
+
+## 07C Checked Diode Sensitivity Binding
+
+CircuitParameterPerturbation enumerates supplied active diode coefficients and
+instance assignments using the [typed diode owner](../CoreSpiceDevices/Diode/DESIGN.md#07c-checked-numeric-perturbations).
+Role-qualified parameter names and checked resolved replacements preserve the
+original source basis; flat overlays cannot alter a prepared receipt. Existing
+StandardCircuitDeviceBinding receives explicit diode limits/capabilities/control,
+validates basis and topology against the plan, prepares fresh checked owners and
+consumes them. Native wrappers own extra scratch/work admission. Direct callers
+must inject the same explicit policy; missing policy fails. Existing raw legacy
+fixtures remain test-owned and do not become a production bypass. Current MOS
+fresh-source and case sensitivity receipt limitations remain explicit.

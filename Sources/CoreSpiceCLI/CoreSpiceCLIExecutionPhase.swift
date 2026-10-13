@@ -1,4 +1,5 @@
 import CoreSpice
+import CoreSpiceAnalysis
 import CoreSpiceIR
 import CoreSpiceLowering
 import CoreSpiceDevices
@@ -22,6 +23,7 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
         var phases: [CoreSpiceCLIExecutionPhase] = []
         var metrics: [String: Double] = [:]
         var metricPhases: [String: [String]] = [:]
+        var metricSemantics: [String: CoreSpiceCLIMetricSemantics] = [:]
         var complete = false
         var instanceRecordCount = 0
         var observationCount = 0
@@ -48,14 +50,34 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
     var phases: [CoreSpiceCLIExecutionPhase] { state.withLock { $0.phases } }
     var metrics: [String: Double] { state.withLock { $0.metrics } }
     var metricPhases: [String: [String]] { state.withLock { $0.metricPhases } }
+    var metricSemantics: [String: CoreSpiceCLIMetricSemantics] { state.withLock { $0.metricSemantics } }
     var isComplete: Bool { state.withLock { $0.complete } }
 
     func record(id: String, facts: NativeCircuitExecutionFacts, compiled: CompiledNetlist,
-                waveform: WaveformData) throws {
+                waveform: WaveformData, poleZeroResult: PoleZeroResult? = nil) throws {
         try Task.checkCancellation()
         guard waveform.pointCount > 0, facts.completedPointCount > 0 else { throw CoreSpiceCLICaseError.incompleteOutput("empty phase waveform") }
         let instances = facts.instances
         var observations: [String: Double] = [:]
+        var semantics: [String: CoreSpiceCLIMetricSemantics] = [:]
+        if let result = poleZeroResult {
+            guard waveform.metadata.analysisType == .poleZero, facts.analysis == "pz" else {
+                throw CoreSpiceCLICaseError.incompleteOutput("pole-zero observation does not match the completed phase")
+            }
+            func add(_ name: String, _ value: Double, gain: Bool = false) throws {
+                let observation = try CoreSpiceCLIMetricObservation(name: name,value: value,
+                    meaning: .poleZero(name: name,gain: gain))
+                observations[observation.name]=observation.value
+                semantics[observation.name]=observation.meaning
+            }
+            try add("dc-gain",result.dcGain,gain: true)
+            for (index,pole) in result.poles.enumerated() {
+                try add("pole:\(index):real",pole.real); try add("pole:\(index):imag",pole.imag)
+            }
+            for (index,zero) in result.zeros.enumerated() {
+                try add("zero:\(index):real",zero.real); try add("zero:\(index):imag",zero.imag)
+            }
+        } else {
         for (index, variable) in waveform.variables.enumerated() {
             if waveform.isComplex {
                 guard let value = waveform.complexValue(variable: index, point: waveform.pointCount - 1),
@@ -64,15 +86,22 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
                 }
                 observations["last:\(variable.name):real"] = value.real
                 observations["last:\(variable.name):imag"] = value.imag
+                semantics["last:\(variable.name):real"] = .waveform(variable, complexPart: "real")
+                semantics["last:\(variable.name):imag"] = .waveform(variable, complexPart: "imag")
             } else {
                 guard let value = waveform.realValue(variable: index, point: waveform.pointCount - 1), value.isFinite else {
                     throw CoreSpiceCLICaseError.incompleteOutput("invalid phase sample")
                 }
                 observations["last:\(variable.name)"] = value
+                semantics["last:\(variable.name)"] = .waveform(variable)
             }
+        }
         }
         var charge = id.utf8.count * (1 + observations.count) + observations.keys.reduce(0) { $0 + $1.utf8.count + 128 }
         for instance in instances {
+            if case .prepared(let receipt) = instance.diode {
+                charge += Int(receipt.retainedBytes) + 4096
+            }
             if case .prepared(let receipt) = instance.mos {
                 charge += Int(receipt.retainedBytes) + Int(receipt.identity.resolved.retainedBytes)
             }
@@ -90,11 +119,15 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
                 }
             }
         }
+        charge += semantics.values.reduce(0) { $0 + $1.unitID.utf8.count + $1.extractionID.utf8.count
+            + $1.declaredUnit.utf8.count + $1.quantity.utf8.count + $1.unitMeaning.utf8.count + 128 }
         guard charge <= maximumRetainedBytes else {
             throw CoreSpiceCLICaseError.incompleteOutput("phase retained-byte budget exceeded")
         }
         // JSON escaping costs at most six bytes per UTF-8 byte; numeric entries reserve 64 bytes.
-        let encodedCharge = id.utf8.count * 6 + 16 + observations.keys.reduce(0) {
+        let semanticEncodedCharge = semantics.values.reduce(0) { $0 + ($1.unitID.utf8.count
+            + $1.extractionID.utf8.count + $1.declaredUnit.utf8.count + $1.quantity.utf8.count + $1.unitMeaning.utf8.count) * 6 + 256 }
+        let encodedCharge = semanticEncodedCharge + id.utf8.count * 6 + 16 + observations.keys.reduce(0) {
             $0 + (id.utf8.count * 3 + $1.utf8.count * 2) * 6 + 160
         }
         let phase = CoreSpiceCLIExecutionPhase(id: id, facts: facts, compiled: compiled, observations: observations)
@@ -118,6 +151,7 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
                 let key = "\(id):\(name)"
                 state.metrics[key] = value
                 state.metricPhases[key] = [id]
+                state.metricSemantics[key] = semantics[name]
             }
         }
     }
@@ -134,8 +168,8 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
                     throw CoreSpiceCLICaseError.incompleteOutput("invalid measurement or contributors")
                 }
                 let keyBytes = prefix.utf8.count + 8 + measurement.name.utf8.count
-                let retainedCharge = keyBytes + 128 + phaseIDs.count * 8
-                let encodedCharge = keyBytes * 12 + 128
+                let retainedCharge = keyBytes + 512 + measurement.unit.utf8.count + measurement.name.utf8.count + phaseIDs.count * 8
+                let encodedCharge = keyBytes * 12 + 512 + measurement.unit.utf8.count * 6 + measurement.name.utf8.count * 6
                     + phaseIDs.reduce(0) { $0 + $1.utf8.count * 6 + 8 }
                 guard retainedCharge <= maximumRetainedBytes - state.retainedByteCharge,
                       encodedCharge <= maximumEncodedBytes - state.encodedByteCharge else {
@@ -149,6 +183,7 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
                 }
                 state.metrics[key] = measurement.value
                 state.metricPhases[key] = phaseIDs
+                state.metricSemantics[key] = .measurement(name: measurement.name, unit: measurement.unit)
             }
         }
     }
