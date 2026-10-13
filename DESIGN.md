@@ -403,6 +403,17 @@ qualification builds use `--force-resolved-versions`. Local edits/overrides are
 not final execution evidence. Updating this lock requires actual target build
 and public-path regression, with no implicit release/tag or dependency downgrade.
 
+The Native compatibility adoption pins CircuiteFoundation `c952ac5` and
+ToolQualification `4a2f804` in both the manifest and root lock. The Foundation
+change is limited to Linux secure filesystem handling; Native APIs, persisted
+schemas and numerical/Metal sources are unchanged. The fixed Swift 6.4.0 build
+consumes clean normal checkouts without automatic resolution. The existing diode
+operating-point CLI exports a CSV with reloaded input/output content identities
+and Kirchhoff current consistency; unsupported series resistance remains an
+explicit preparation failure. [Compatibility evidence](../.verification/runs/s3-stageIII-20261013-2e1f3af7/s3m-core-native/proof.json)
+records this Native CPU scope and reuses the unchanged `spice07C` proofs without
+extending Metal, portable numerical or physical qualification.
+
 ## Diode Boundary Design and Implementation Units
 
 Status: D1-D4 implemented; D5 CoreSpice API/CLI admission is implemented by 07C,
