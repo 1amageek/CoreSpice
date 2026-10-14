@@ -447,3 +447,12 @@ when it materializes selected real or complex samples. Identity projection retur
 the original value. Output copies retain the existing native admission owner
 without reserving prepared topology twice. Native lifetime tests and full IO/CLI
 tests verify this output boundary.
+
+### Preferred transient integration method
+
+The SPICE `METHOD` option selects `SPICETransientOptions.preferredMethod`, which
+composes `TransientConfig.preferredMethod`. An absent option selects trapezoidal
+after the [Analysis checked startup contract](../CoreSpiceAnalysis/DESIGN.md#checked-variable-step-lte-and-startup).
+The renamed public field does not promise an unchecked first-step method; source
+option syntax remains unchanged. Effective-intent encoding binds the selected
+preferred method.

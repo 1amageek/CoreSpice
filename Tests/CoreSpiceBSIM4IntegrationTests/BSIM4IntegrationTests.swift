@@ -335,7 +335,7 @@ struct BSIM4IntegrationTests {
             }
             for method in [IntegrationMethod.backwardEuler] {
                 let transient = try await TransientAnalysis(config: .init(stopTime: 2e-9, executionLimits: .validationFixture,
-                    maxTimeStep: 2e-12, initialTimeStep: 2e-12, initialMethod: method),
+                    maxTimeStep: 2e-12, initialTimeStep: 2e-12, preferredMethod: method),
                     convergenceConfig: .init(gmin: 0))
                     .run(circuit: try await prepared(fixture.source), solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken()).result
                 #expect(transient.timePoints.last == 2e-9)

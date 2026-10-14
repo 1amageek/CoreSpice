@@ -284,7 +284,7 @@ public struct SPICEAnalysisOptions: Sendable {
             maxTimeStep: selectedMaxStep,
             initialTimeStep: selectedInitialStep,
             minTimeStep: selectedMinTimeStep,
-            initialMethod: transient.initialMethod ?? .backwardEuler,
+            preferredMethod: transient.preferredMethod ?? .trapezoidal,
             lteTolerance: selectedLTETolerance,
             maxTimeStepReductions: selectedMaxTimeStepReductions,
             shrinkFactor: selectedShrinkFactor,
@@ -358,7 +358,7 @@ public struct SPICEAnalysisOptions: Sendable {
             try validateFinite(temperature, optionName: name)
             options.temperatureCelsius = temperature
         case "method":
-            options.transient.initialMethod = try integrationMethodOption(value, name: name)
+            options.transient.preferredMethod = try integrationMethodOption(value, name: name)
         case "maxstep", "delmax":
             options.transient.maxTimeStep = try positiveNumericOption(value, name: name)
         case "initstep", "initialstep", "tstep":

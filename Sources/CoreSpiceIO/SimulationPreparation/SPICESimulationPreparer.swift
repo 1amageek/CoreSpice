@@ -428,10 +428,11 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 for value in values { try e.number(value) }
             case .transient(let t):
                 try e.field("tran")
+                try e.field("transient.checked-be-bootstrap.v1.preferred-method.v1.voltage-lte-d3.v1")
                 for value in [t.stopTime, t.maxTimeStep, t.initialTimeStep ?? 0, t.minTimeStep,
                               t.lteTolerance, t.shrinkFactor, t.gminStepping.initialGmin,
                               t.gminStepping.finalGmin, t.gminStepping.reductionFactor] { try e.number(value) }
-                try e.field(String(describing: t.initialMethod)); try e.integer(t.useInitialConditions ? 1 : 0)
+                try e.field(String(describing: t.preferredMethod)); try e.integer(t.useInitialConditions ? 1 : 0)
                 for value in [t.maxTimeStepReductions, t.gminSteppingThreshold, t.gminStepping.maxSteps] { try e.integer(UInt64(value)) }
             }
             for owner in [initial, nodeset] {

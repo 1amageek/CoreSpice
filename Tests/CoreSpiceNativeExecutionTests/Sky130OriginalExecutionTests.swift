@@ -161,7 +161,7 @@ struct Sky130OriginalExecutionTests {
         let transientStart = ContinuousClock.now
         let tran = try await TransientAnalysis(config: .init(stopTime: 1e-8,
             executionLimits: Sky130OriginalSourceFixture.numerical, maxTimeStep: 1e-10,
-            initialTimeStep: 1e-10, initialMethod: .trapezoidal), convergenceConfig: convergence)
+            initialTimeStep: 1e-10, preferredMethod: .trapezoidal), convergenceConfig: convergence)
             .run(circuit: fixture.prepareNative(capabilities: [.dc, .transient]), solver: SparseLUSolver(),
                 observer: nil, cancellation: .init())
         let transientSeconds = seconds(since: transientStart)

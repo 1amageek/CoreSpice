@@ -117,14 +117,14 @@ struct BSIM45IntegrationTests {
     }
 
     @Test func publicBEAndTRReplayAcceptedHistoryAndDeficit() async throws {
-        for nqs in [false, true] { for initialMethod in [IntegrationMethod.backwardEuler, .trapezoidal] {
+        for nqs in [false, true] { for preferredMethod in [IntegrationMethod.backwardEuler, .trapezoidal] {
             let deck = source(nqs: nqs, dynamic: true)
             let circuit = try await NativeBSIM45Fixture.prepare(deck, capabilities: [.dc, .transient])
             let plan = circuit.plan, (instance, receipt) = try NativeBSIM45Fixture.mos(circuit)
             #expect(receipt.coldSetupCount == 1)
             let result = try await TransientAnalysis(config: .init(stopTime: 5e-10,
                 executionLimits: NativeBSIM45Fixture.numericalLimits, maxTimeStep: 1e-11,
-                initialTimeStep: 1e-11, initialMethod: initialMethod),
+                initialTimeStep: 1e-11, preferredMethod: preferredMethod),
                 convergenceConfig: .init(abstol: 1e-13, reltol: 1e-8, vntol: 1e-10, gmin: 0))
                 .run(circuit: consume circuit, solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken()).result
             #expect(result.timePoints.last == 5e-10 && result.timeSteps > 20)
@@ -135,7 +135,7 @@ struct BSIM45IntegrationTests {
             for point in 1..<result.timePoints.count {
                 let values = try result.withSolution(at: point) { Array($0) }
                 let dt = result.timePoints[point] - result.timePoints[point - 1]
-                let method: BSIM45Analysis = point == 1 && initialMethod == .backwardEuler
+                let method: BSIM45Analysis = (point <= 2 || preferredMethod == .backwardEuler)
                     ? .backwardEuler(timeStep: dt) : .trapezoidal(timeStep: dt)
                 let deficit = q == 0 ? 0 : values[try #require(plan.topology.nodeIndex(instance.ownedNodes[q - 5]))]
                 let evaluated = try owner.evaluate(bias: local(values, instance: instance, plan: plan, chargeNode: q),

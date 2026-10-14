@@ -11,7 +11,7 @@ import Foundation
 /// estimation. The algorithm:
 ///
 /// 1. Find the DC operating point for `t = 0`.
-/// 2. Start with Backward Euler for the first step.
+/// 2. Validate Backward Euler startup using independent half and full trials.
 /// 3. For each timestep:
 ///    a. Constrain `dt` by `maxTimeStep` and breakpoints.
 ///    b. Run Newton-Raphson with `stampTransient`.
@@ -19,7 +19,7 @@ import Foundation
 ///    d. Estimate LTE; if too large, reduce `dt` and reject the step.
 ///    e. Save the accepted solution.
 ///    f. Compute the optimal next `dt` from LTE.
-///    g. Switch to Trapezoidal after the first accepted step.
+///    g. Use the preferred method after three smooth accepted samples.
 /// 4. Return all saved time points and solutions.
 public struct TransientAnalysis: Analysis, Sendable {
     package var executionBudget: TransientExecutionBudget?
@@ -146,7 +146,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             var previousBuf = [Double](repeating: 0, count: dim)
             var twoPreviousBuf = [Double](repeating: 0, count: dim)
             var newtonSolutionBuf = [Double](repeating: 0, count: dim)
-            var hasTwoPrevious = false
+            var smoothHistoryCount = 1
             // Initialize previousBuf to initialSolution
             for i in 0..<dim { previousBuf[i] = initialSolution[i] }
 
@@ -154,6 +154,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             let evaluator = OpticalNetworkEvaluator()
             let opticalNodeCount = plan.opticalNetwork?.opticalNodeCount ?? 0
             var currentOpticalState = OpticalState(nodeCount: opticalNodeCount)
+            var acceptedOpticalState = currentOpticalState
 
             // Saved results (pre-allocate estimated capacity)
             let initialDt = try config.effectiveInitialTimeStep()
@@ -174,7 +175,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             // Timestep control
             var dt = initialDt
             var previousDt: Double? = nil
-            var method = config.initialMethod
+            var twoPreviousDt: Double? = nil
             var acceptedSteps = 0
             var rejectedSteps = 0
 
@@ -251,311 +252,115 @@ public struct TransientAnalysis: Analysis, Sendable {
                     }
 
                     try Self.validateAdvance(time: currentTime, step: dt)
-                    let currentIntegration = IntegrationState(
-                        method: method,
-                        timeStep: dt,
-                        currentTime: currentTime + dt,
-                        previousTimeStep: previousDt
-                    )
-
-                    // Newton-Raphson solve
-                    var nr = NewtonRaphsonSolver(config: convergenceConfig)
-                    nr.executionBudget = budget
-                    var newtonIterations: Int
-
+                    let bootstrapping = smoothHistoryCount < 3
+                    let method: IntegrationMethod = bootstrapping ? .backwardEuler : config.preferredMethod
+                    let currentIntegration = IntegrationState(method: method, timeStep: dt,
+                        currentTime: currentTime + dt, previousTimeStep: previousDt)
+                    let allowGmin = try TransientExecutionBudget.add(reductions, 1, "recovery threshold") == config.gminSteppingThreshold
+                    var newtonIterations = 0
                     do {
-                        newtonIterations = try await nr.solve(
-                            initialGuess: currentBuf,
-                            solution: &newtonSolutionBuf,
-                            matrix: &matrix,
-                            rhs: &rhs,
-                            devices: devices,
-                            variableMap: variableMap,
-                            solver: &mutableSolver,
-                            stampFunction: { stamper, state in
-                                let transientState = SolutionState(
-                                    variables: state.variables,
-                                    previousVariables: currentBuf,
-                                    twoPreviousVariables: previousBuf,
-                                    variableMap: variableMap
-                                )
-                                // Evaluate optical network at each NR iteration
-                                if let graph = plan.opticalNetwork {
-                                    currentOpticalState = evaluator.evaluate(
-                                        graph: graph,
-                                        devices: devices,
-                                        electricalState: transientState,
-                                        previousOpticalState: currentOpticalState
-                                    )
-                                }
-                                for device in devices {
-                                    if let optoDevice = device as? OptoelectronicDevice {
-                                        optoDevice.stampTransient(
-                                            into: &stamper,
-                                            state: transientState,
-                                            opticalState: currentOpticalState,
-                                            integration: currentIntegration
-                                        )
-                                    } else {
-                                        try device.stampTransient(
-                                            into: &stamper,
-                                            state: transientState,
-                                            integration: currentIntegration
-                                        )
-                                    }
-                                }
-                            },
-                            observer: observer,
-                            analysisID: analysisID,
-                            cancellation: cancellation
-                        )
+                        if bootstrapping {
+                            // The invalid oldest-history slot is scratch until three accepted samples exist.
+                            let half = dt / 2
+                            try Self.validateAdvance(time: currentTime, step: half)
+                            newtonIterations = try await solveTransientTrial(
+                                currentBuf: currentBuf, previousBuf: previousBuf, solution: &twoPreviousBuf,
+                                acceptedOpticalState: acceptedOpticalState, opticalState: &currentOpticalState,
+                                evaluator: evaluator, opticalNetwork: plan.opticalNetwork, matrix: &matrix, rhs: &rhs,
+                                devices: devices, variableMap: variableMap, solver: &mutableSolver,
+                                integration: IntegrationState(method: .backwardEuler, timeStep: half,
+                                    currentTime: currentTime + half, previousTimeStep: previousDt),
+                                allowGmin: allowGmin, observer: observer, analysisID: analysisID,
+                                cancellation: cancellation, executionBudget: budget)
+                        }
+                        let fullIterations = try await solveTransientTrial(
+                            currentBuf: currentBuf, previousBuf: previousBuf, solution: &newtonSolutionBuf,
+                            acceptedOpticalState: acceptedOpticalState, opticalState: &currentOpticalState,
+                            evaluator: evaluator, opticalNetwork: plan.opticalNetwork, matrix: &matrix, rhs: &rhs,
+                            devices: devices, variableMap: variableMap, solver: &mutableSolver,
+                            integration: currentIntegration, allowGmin: allowGmin, observer: observer,
+                            analysisID: analysisID, cancellation: cancellation, executionBudget: budget)
+                        newtonIterations = try TransientExecutionBudget.add(newtonIterations, fullIterations, "trial iterations")
                     } catch let error as AnalysisError {
                         guard case .convergenceFailure = error else { throw error }
-                        // Newton failed: try GMIN stepping before reducing timestep
                         reductions = try TransientExecutionBudget.add(reductions, 1, "timeStepReductions")
-
-                        if reductions == config.gminSteppingThreshold {
-                            do {
-                                let gminResult = try await tryGminStepping(
-                                    currentBuf: currentBuf,
-                                    previousBuf: previousBuf,
-                                    solution: &newtonSolutionBuf,
-                                    opticalState: &currentOpticalState,
-                                    evaluator: evaluator,
-                                    opticalNetwork: plan.opticalNetwork,
-                                    matrix: &matrix,
-                                    rhs: &rhs,
-                                    devices: devices,
-                                    variableMap: variableMap,
-                                    solver: &mutableSolver,
-                                    integration: currentIntegration,
-                                    observer: observer,
-                                    analysisID: analysisID,
-                                    cancellation: cancellation,
-                                    executionBudget: budget
-                                )
-                                // GMIN stepping succeeded — use this solution
-                                newtonIterations = gminResult
-                            } catch let error as AnalysisError {
-                                guard case .convergenceFailure = error else { throw error }
-                                // GMIN stepping failed — fall through to timestep reduction
-                                let oldDt = dt
-                                dt *= config.shrinkFactor
-                                try budget.rejectStep()
-                                rejectedSteps = try TransientExecutionBudget.add(rejectedSteps, 1, "rejectedSteps")
-
-                                await observer?.emit(.timeStepRejected(TimeStepRejectInfo(
-                                    id: analysisID,
-                                    time: currentTime,
-                                    rejectedStep: oldDt,
-                                    newStep: dt,
-                                    reason: "Newton-Raphson + GMIN stepping failure: \(error)"
-                                )))
-
-                                if dt < config.minTimeStep {
-                                    throw AnalysisError.timestepTooSmall(dt)
-                                }
-                                continue
-                            }
-                        } else {
-                            // Normal timestep reduction
-                            let oldDt = dt
-                            dt *= config.shrinkFactor
-                            try budget.rejectStep()
-                            rejectedSteps = try TransientExecutionBudget.add(rejectedSteps, 1, "rejectedSteps")
-
-                            await observer?.emit(.timeStepRejected(TimeStepRejectInfo(
-                                id: analysisID,
-                                time: currentTime,
-                                rejectedStep: oldDt,
-                                newStep: dt,
-                                reason: "Newton-Raphson convergence failure"
-                            )))
-
-                            if dt < config.minTimeStep {
-                                throw AnalysisError.timestepTooSmall(dt)
-                            }
-                            continue
-                        }
+                        let oldDt = dt
+                        dt *= config.shrinkFactor
+                        try budget.rejectStep()
+                        rejectedSteps = try TransientExecutionBudget.add(rejectedSteps, 1, "rejectedSteps")
+                        await observer?.emit(.timeStepRejected(TimeStepRejectInfo(id: analysisID,
+                            time: currentTime, rejectedStep: oldDt, newStep: dt,
+                            reason: "Newton-Raphson convergence failure")))
+                        if dt < config.minTimeStep { throw AnalysisError.timestepTooSmall(dt) }
+                        continue
                     }
 
-                    // LTE check (skip for the very first step)
-                    if acceptedSteps > 0 {
-                        let lte = lteEstimator.estimate(
-                            current: newtonSolutionBuf,
-                            previous: currentBuf,
-                            twoPrevious: hasTwoPrevious ? previousBuf : nil,
-                            timeStep: dt,
-                            previousTimeStep: previousDt,
-                            method: method,
-                            branchCurrentIndices: branchCurrentIndices,
-                            reltol: convergenceConfig.reltol,
-                            vntol: convergenceConfig.vntol,
-                            abstol: convergenceConfig.abstol
-                        )
-
-                        guard lte.isFinite else { throw TransientExecutionError.nonFiniteLTE(lte) }
-                        if lte > config.lteTolerance {
-                            // LTE too large: reduce timestep and reject
-                            let optDt = lteEstimator.optimalTimeStep(
-                                currentStep: dt,
-                                lte: lte,
-                                tolerance: config.lteTolerance,
-                                method: method
-                            )
-                            let oldDt = dt
-                            guard dt > config.minTimeStep else { throw AnalysisError.timestepTooSmall(dt) }
-                            dt = max(optDt, config.minTimeStep)
-                            reductions = try TransientExecutionBudget.add(reductions, 1, "timeStepReductions")
-                            try budget.rejectStep()
-                            rejectedSteps = try TransientExecutionBudget.add(rejectedSteps, 1, "rejectedSteps")
-
-                            await observer?.emit(.timeStepRejected(TimeStepRejectInfo(
-                                id: analysisID,
-                                time: currentTime,
-                                rejectedStep: oldDt,
-                                newStep: dt,
-                                reason: "LTE exceeded tolerance (\(lte) > \(config.lteTolerance))"
-                            )))
-
-                            if dt < config.minTimeStep {
-                                throw AnalysisError.timestepTooSmall(dt)
-                            }
-                            continue
-                        }
-
-                        // Compute optimal next dt from LTE
-                        let optimalNext = lteEstimator.optimalTimeStep(
-                            currentStep: dt,
-                            lte: lte,
-                            tolerance: config.lteTolerance,
-                            method: method
-                        )
-
-                        // Update dt for the next step (will be clamped by maxTimeStep later)
-                        let nextDt = min(optimalNext, config.maxTimeStep)
-
-                        try budget.admitSavedPoint(accepted: true)
-                        try reserveResultPoint(timePoints.count + 1, capacity: &reservedPointCapacity,
-                            maximumPoints: executionLimits.maximumSavedScalars / (dim + 1),
-                            timePoints: &timePoints, trace: &solutionTrace)
-                        // Accept this step — O(1) buffer rotation
-                        stepAccepted = true
-                        swap(&twoPreviousBuf, &previousBuf)
-                        swap(&previousBuf, &currentBuf)
-                        swap(&currentBuf, &newtonSolutionBuf)
-                        hasTwoPrevious = true
-
-                        // Commit transient device state for trapezoidal companion models.
-                        // After buffer rotation: currentBuf=V_n, previousBuf=V_{n-1}.
-                        let commitState = SolutionState(
-                            variables: currentBuf,
-                            previousVariables: previousBuf,
-                            variableMap: variableMap
-                        )
-                        let commitIntegration = IntegrationState(
-                            method: method,
-                            timeStep: dt,
-                            currentTime: currentTime + dt,
-                            previousTimeStep: previousDt
-                        )
-                        for device in devices {
-                            if let committingDevice = device as? any TransientStateCommittingDevice {
-                                try committingDevice.commitTransientStep(state: commitState, integration: commitIntegration)
-                            }
-                        }
-
-                        previousDt = dt
-                        currentTime += dt
-                        acceptedSteps += 1
-
-                        // Save the time point
-                        timePoints.append(currentTime)
-                        try currentBuf.withUnsafeBufferPointer { try solutionTrace.append($0) }
-                        onStepAccepted?(currentTime, currentBuf)
-
-                        await observer?.emit(.timeStepCompleted(TimeStepInfo(
-                            id: analysisID,
-                            time: currentTime,
-                            timeStep: dt,
-                            iterations: newtonIterations,
-                            lte: lte
-                        )))
-
-                        // Emit progress
-                        let fraction = min(currentTime / config.stopTime, 1.0)
-                        await observer?.emit(.progressUpdate(try ProgressInfo(
-                            id: analysisID,
-                            fraction: fraction,
-                            message: "Transient: t = \(currentTime) s"
-                        )))
-
-                        // If we landed on a breakpoint, reset integration state
-                        // to avoid LTE artifacts from the 3-point formula spanning
-                        // across a waveform discontinuity.
-                        if breakpointMgr.isAtBreakpoint(currentTime) {
-                            hasTwoPrevious = false
-                            method = .backwardEuler
-                        } else if method == .backwardEuler && hasTwoPrevious {
-                            // Restore trapezoidal after completing one backward Euler
-                            // step past the breakpoint (standard SPICE approach).
-                            method = .trapezoidal
-                        }
-
-                        // Update dt for next iteration
-                        dt = nextDt
+                    try budget.chargeWork(TransientExecutionBudget.multiply(dim, bootstrapping ? 8 : 20, "LTE vector work"))
+                    if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+                    let lte: Double
+                    if bootstrapping {
+                        lte = try lteEstimator.estimateBootstrap(current: newtonSolutionBuf, half: twoPreviousBuf,
+                            previous: currentBuf, branchCurrentIndices: branchCurrentIndices,
+                            reltol: convergenceConfig.reltol, vntol: convergenceConfig.vntol)
                     } else {
-                        try budget.admitSavedPoint(accepted: true)
-                        try reserveResultPoint(timePoints.count + 1, capacity: &reservedPointCapacity,
-                            maximumPoints: executionLimits.maximumSavedScalars / (dim + 1),
-                            timePoints: &timePoints, trace: &solutionTrace)
-                        // First step: no LTE check, just accept — O(1) buffer rotation
-                        stepAccepted = true
-                        swap(&previousBuf, &currentBuf)
-                        swap(&currentBuf, &newtonSolutionBuf)
-                        // hasTwoPrevious stays false
-
-                        // Commit transient device state (first step is always BE).
-                        let commitState = SolutionState(
-                            variables: currentBuf,
-                            previousVariables: previousBuf,
-                            variableMap: variableMap
-                        )
-                        let commitIntegration = IntegrationState(
-                            method: method,
-                            timeStep: dt,
-                            currentTime: currentTime + dt,
-                            previousTimeStep: previousDt
-                        )
-                        for device in devices {
-                            if let committingDevice = device as? any TransientStateCommittingDevice {
-                                try committingDevice.commitTransientStep(state: commitState, integration: commitIntegration)
-                            }
-                        }
-
-                        previousDt = dt
-                        currentTime += dt
-                        acceptedSteps += 1
-
-                        timePoints.append(currentTime)
-                        try currentBuf.withUnsafeBufferPointer { try solutionTrace.append($0) }
-                        onStepAccepted?(currentTime, currentBuf)
-
-                        await observer?.emit(.timeStepCompleted(TimeStepInfo(
-                            id: analysisID,
-                            time: currentTime,
-                            timeStep: dt,
-                            iterations: newtonIterations,
-                            lte: 0.0
-                        )))
-
-                        // Switch to Trapezoidal for subsequent steps
-                        // (unless we landed on a breakpoint, in which case
-                        // stay on backward Euler to avoid LTE artifacts)
-                        if !breakpointMgr.isAtBreakpoint(currentTime) {
-                            method = .trapezoidal
+                        lte = try lteEstimator.estimate(current: newtonSolutionBuf, previous: currentBuf,
+                            twoPrevious: previousBuf, timeStep: dt, previousTimeStep: previousDt,
+                            method: method, branchCurrentIndices: branchCurrentIndices,
+                            reltol: convergenceConfig.reltol, vntol: convergenceConfig.vntol,
+                            abstol: convergenceConfig.abstol, earlyExitThreshold: config.lteTolerance,
+                            threePrevious: twoPreviousBuf, twoPreviousTimeStep: twoPreviousDt)
+                    }
+                    guard lte.isFinite else { throw TransientExecutionError.nonFiniteLTE(lte) }
+                    if lte > config.lteTolerance {
+                        let optimal = lteEstimator.optimalTimeStep(currentStep: dt, lte: lte,
+                            tolerance: config.lteTolerance, method: method)
+                        let oldDt = dt
+                        guard dt > config.minTimeStep else { throw AnalysisError.timestepTooSmall(dt) }
+                        dt = max(optimal, config.minTimeStep)
+                        reductions = try TransientExecutionBudget.add(reductions, 1, "timeStepReductions")
+                        try budget.rejectStep()
+                        rejectedSteps = try TransientExecutionBudget.add(rejectedSteps, 1, "rejectedSteps")
+                        await observer?.emit(.timeStepRejected(TimeStepRejectInfo(id: analysisID,
+                            time: currentTime, rejectedStep: oldDt, newStep: dt,
+                            reason: "LTE exceeded tolerance (\(lte) > \(config.lteTolerance))")))
+                        continue
+                    }
+                    let nextDt = min(lteEstimator.optimalTimeStep(currentStep: dt, lte: lte,
+                        tolerance: config.lteTolerance, method: method), config.maxTimeStep)
+                    try budget.admitSavedPoint(accepted: true)
+                    try reserveResultPoint(timePoints.count + 1, capacity: &reservedPointCapacity,
+                        maximumPoints: executionLimits.maximumSavedScalars / (dim + 1),
+                        timePoints: &timePoints, trace: &solutionTrace)
+                    stepAccepted = true
+                    swap(&twoPreviousBuf, &previousBuf)
+                    swap(&previousBuf, &currentBuf)
+                    swap(&currentBuf, &newtonSolutionBuf)
+                    let commitState = SolutionState(variables: currentBuf,
+                        previousVariables: previousBuf, variableMap: variableMap)
+                    for device in devices {
+                        if let committing = device as? any TransientStateCommittingDevice {
+                            try committing.commitTransientStep(state: commitState, integration: currentIntegration)
                         }
                     }
+                    acceptedOpticalState = currentOpticalState
+                    twoPreviousDt = previousDt
+                    previousDt = dt
+                    smoothHistoryCount = min(3, smoothHistoryCount + 1)
+                    currentTime += dt
+                    acceptedSteps += 1
+                    timePoints.append(currentTime)
+                    try currentBuf.withUnsafeBufferPointer { try solutionTrace.append($0) }
+                    onStepAccepted?(currentTime, currentBuf)
+                    await observer?.emit(.timeStepCompleted(TimeStepInfo(id: analysisID,
+                        time: currentTime, timeStep: dt, iterations: newtonIterations, lte: lte)))
+                    await observer?.emit(.progressUpdate(try ProgressInfo(id: analysisID,
+                        fraction: min(currentTime / config.stopTime, 1), message: "Transient: t = \(currentTime) s")))
+                    if breakpointMgr.isAtBreakpoint(currentTime) {
+                        smoothHistoryCount = 1
+                        previousDt = nil
+                        twoPreviousDt = nil
+                    }
+                    dt = nextDt
                 }
 
                 if !stepAccepted {
@@ -621,6 +426,77 @@ public struct TransientAnalysis: Analysis, Sendable {
         timePoints.reserveCapacity(next)
         try trace.reservePointCapacity(next)
         capacity = next
+    }
+
+    /// Solves one trial from immutable accepted electrical and optical histories.
+    private func solveTransientTrial(
+        currentBuf: [Double], previousBuf: [Double], solution: inout [Double],
+        acceptedOpticalState: OpticalState, opticalState: inout OpticalState,
+        evaluator: OpticalNetworkEvaluator, opticalNetwork: OpticalNetworkGraph?,
+        matrix: inout SparseMatrix, rhs: inout [Double], devices: [any BoundDevice],
+        variableMap: [MNAVariable: Int], solver: inout any LinearSolver,
+        integration: IntegrationState, allowGmin: Bool, observer: EventDispatcher?,
+        analysisID: AnalysisID, cancellation: CancellationToken, executionBudget: TransientExecutionBudget
+    ) async throws -> Int {
+        opticalState = acceptedOpticalState
+        var nr = NewtonRaphsonSolver(config: convergenceConfig)
+        nr.executionBudget = executionBudget
+        do {
+            return try await nr.solve(
+                initialGuess: currentBuf,
+                solution: &solution,
+                matrix: &matrix,
+                rhs: &rhs,
+                devices: devices,
+                variableMap: variableMap,
+                solver: &solver,
+                stampFunction: { stamper, state in
+                    let transientState = SolutionState(
+                        variables: state.variables,
+                        previousVariables: currentBuf,
+                        twoPreviousVariables: previousBuf,
+                        variableMap: variableMap
+                    )
+                    // Evaluate optical network at each NR iteration
+                    if let graph = opticalNetwork {
+                        opticalState = evaluator.evaluate(
+                            graph: graph,
+                            devices: devices,
+                            electricalState: transientState,
+                            previousOpticalState: opticalState
+                        )
+                    }
+                    for device in devices {
+                        if let optoDevice = device as? OptoelectronicDevice {
+                            optoDevice.stampTransient(
+                                into: &stamper,
+                                state: transientState,
+                                opticalState: opticalState,
+                                integration: integration
+                            )
+                        } else {
+                            try device.stampTransient(
+                                into: &stamper,
+                                state: transientState,
+                                integration: integration
+                            )
+                        }
+                    }
+                },
+                observer: observer,
+                analysisID: analysisID,
+                cancellation: cancellation
+            )
+        } catch let error as AnalysisError {
+            guard case .convergenceFailure = error, allowGmin else { throw error }
+            opticalState = acceptedOpticalState
+            return try await tryGminStepping(currentBuf: currentBuf, previousBuf: previousBuf,
+                solution: &solution, opticalState: &opticalState, evaluator: evaluator,
+                opticalNetwork: opticalNetwork, matrix: &matrix, rhs: &rhs, devices: devices,
+                variableMap: variableMap, solver: &solver, integration: integration,
+                observer: observer, analysisID: analysisID, cancellation: cancellation,
+                executionBudget: executionBudget)
+        }
     }
 
     /// Attempts GMIN stepping at the current timestep to find a converged solution.

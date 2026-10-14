@@ -248,3 +248,68 @@ consumes them. Native wrappers own extra scratch/work admission. Direct callers
 must inject the same explicit policy; missing policy fails. Existing raw legacy
 fixtures remain test-owned and do not become a production bypass. Current MOS
 fresh-source and case sensitivity receipt limitations remain explicit.
+
+## Checked Variable-Step LTE and Startup
+
+Analysis owns local-error estimation, smooth accepted-sample history and step
+acceptance. Devices retain their existing trial/accepted-history authority;
+numerical tolerances, whole-run quotas and source RC models are unchanged.
+The numerical basis is [NIST DLMF 3.5.1](https://dlmf.nist.gov/3.5.E1) and
+[divided differences](https://dlmf.nist.gov/3.3#iii). Local estimates are not
+rigorous global-error bounds or physical qualification.
+
+```text
+Accepted electrical/device/optical state
+ -> insufficient smooth history: independent BE half trial, then BE full trial
+ -> otherwise preferred method candidate plus accepted samples
+ -> checked normalized LTE / cumulative execution budget
+ -> reject without accepted commit OR commit full candidate once
+ -> rotate accepted vectors/actual intervals; breakpoint resets smooth history
+```
+
+Trapezoidal uses candidate plus three accepted vectors with their three actual
+positive finite intervals. Its raw estimate is `abs(h*h*h*d3/2)`, where `d3` is
+the third divided difference on those nonuniform time nodes. Backward Euler
+retains `abs(h*h*d2)` from candidate plus two accepted vectors. Both normalize
+voltage error by the existing `reltol*abs(current)+vntol`. Existing auxiliary
+branch-current exclusion remains unchanged; `abstol` does not participate in
+that voltage-only estimator. Missing history, mismatched dimensions and invalid
+intervals/tolerances throw typed estimator errors rather than returning zero.
+The corresponding next-step exponents remain 1/3 for TRAP and 1/2 for BE.
+
+The breaking public `preferredMethod` name replaces `initialMethod`; its default
+is trapezoidal. Startup and post-breakpoint bootstrap always use checked BE until
+three smooth accepted samples exist, then use the requested preferred method.
+An explicit preferred BE stays BE after bootstrap. Each bootstrap computes BE at
+h/2 and h independently from the same accepted electrical/device history and
+accepted optical snapshot, using `abs(full-2*half+accepted)` as the leading BE
+local error. Only the full candidate can be accepted/committed/saved. Half trials
+are never committed and are not output samples. Both trials' Newton/GMIN work,
+retry work, estimator scans and cancellation use the same run budget/control.
+
+During bootstrap the unavailable oldest accepted-vector slot is reusable half
+trial scratch; trial stamps read only the current and previous accepted vectors.
+The existing accepted-buffer rotation restores the older accepted sample before
+smooth history becomes usable. No additional dimension-sized vector allocation
+is needed. Valid accepted intervals rotate only on acceptance. Explicit waveform
+breakpoints reset smooth history and interval availability, preventing a divided
+difference across a derivative discontinuity. Optical trial iteration begins
+from the same accepted value snapshot for every half/full/retry; accepted optical
+state changes only when the full candidate is accepted.
+
+[Independent polynomial references](../../Tests/CoreSpiceAnalysisTests/LTEPolynomialReferenceTests.swift)
+verify quadratic zero, cubic third-order scaling, nonuniform intervals and existing
+normalization/exclusion. Estimator, bounded transient, configuration and accuracy
+tests and [startup lifecycle regressions](../../Tests/CoreSpiceAnalysisTests/TransientStartupContractTests.swift) verify missing-history rejection, checked startup, breakpoint behavior,
+trial versus commit counts, real accepted-bias commits, quotas and cancellation.
+Existing integration-order tests remain numerical regressions, not LTE proofs.
+Physical clock callers adopt the renamed method explicitly and revalidate actual
+CTS separately; this correction alone does not prove its transient horizon or
+resource-profile sufficiency.
+
+Adaptive RC threshold regressions enforce their existing absolute waveform and
+crossing-time accuracy bounds. Halving only a maximum step does not create nested
+meshes because local error and breakpoint bootstrap select actual steps, so it
+cannot guarantee pointwise monotonic crossing error. Controlled integration-order
+ratios remain owned by `TransientAccuracyTests.convergenceOrder`, independently
+of the polynomial estimator and adaptive threshold checks.

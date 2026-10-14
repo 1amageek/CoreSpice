@@ -98,6 +98,22 @@ struct SPICESimulationFrontendTests {
         #expect(strict.configuration.identity != pinned.configuration.identity)
     }
 
+    @Test func transientMethodIdentityBindsCheckedStartupAndLTESemantics() async throws {
+        let text = "transient semantic identity\n.options method=be\nR1 out 0 1k\nC1 out 0 1u\n.tran 1u 10u uic\n.end\n"
+        let first = try await prepare(text, resources: resources())
+        let repeated = try await prepare(text, resources: resources())
+        guard case .transient(let configuration) = first.configuration.analysis else {
+            Issue.record("Missing transient configuration"); return
+        }
+        #expect(configuration.preferredMethod == .backwardEuler)
+        #expect(first.configuration.identity == repeated.configuration.identity)
+        // Captured from this exact preparation before the transient rule marker was added.
+        // The former METHOD=be semantics used BE only initially, then switched to TRAP.
+        let legacyIdentity = "2f28659b70f1e34192399c7750e038129a0708e6ae7ed5ed1208c563a851711a"
+        #expect(first.configuration.identity.hexadecimalValue != legacyIdentity)
+        print("TRANSIENT_EFFECTIVE_RULE_DIGEST \(first.configuration.identity)")
+    }
+
     @Test func finalPreparedCopyOwnsFrontendCapacityUntilRelease() async throws {
         let owner = try resources()
         var first: PreparedSPICESimulation? = try await prepare("retention\nR1 out 0 1k\n.op\n.end\n", resources: owner)

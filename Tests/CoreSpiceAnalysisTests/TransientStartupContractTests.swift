@@ -1,0 +1,173 @@
+import Testing
+import Synchronization
+import CoreSpiceCompile
+import CoreSpiceDevices
+import CoreSpiceEvent
+import CoreSpiceIR
+@testable import CoreSpiceAnalysis
+
+@Suite("Checked transient startup", .timeLimit(.minutes(1)))
+struct TransientStartupContractTests {
+    private func limits() -> TransientExecutionLimits {
+        .init(maximumAcceptedSteps: 10_000, maximumSolveAttempts: 50_000,
+            maximumNewtonIterations: 100_000, maximumSavedScalars: 100_000,
+            maximumMatrixDimension: 8, maximumWorkUnits: 100_000_000, maximumBreakpoints: 16)
+    }
+
+    private func fixture(token: CancellationToken? = nil) throws -> (ExecutionPlan, [any BoundDevice], StartupHistoryProbe, Node) {
+        var netlist = Netlist()
+        _ = netlist.node("in")
+        let output = netlist.node("out")
+        _ = netlist.branch()
+        try netlist.addInstance(name: "V", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["pwl": .realVector([0, 0, 0.3, 0, 0.6, 0.1])])
+        try netlist.addInstance(name: "R", typeName: "resistor", nodes: ["in", "out"], parameters: ["r": .real(1)])
+        try netlist.addInstance(name: "C", typeName: "capacitor", nodes: ["out", "0"], parameters: ["c": .real(1)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let probe = StartupHistoryProbe(base: devices[2], cancellation: token)
+        var wrapped = devices
+        wrapped[2] = probe
+        return (plan, wrapped, probe, output)
+    }
+
+    private func config(output: Node, policy: TransientExecutionLimits) -> TransientConfig {
+        .init(stopTime: 0.6, executionLimits: policy, maxTimeStep: 0.2, initialTimeStep: 0.2,
+            preferredMethod: .trapezoidal, useInitialConditions: true,
+            initialNodeVoltages: [output: 1], gminSteppingThreshold: Int.max)
+    }
+
+    @Test func startupAndBreakpointTrialsShareAcceptedHistoryAndCommitOnlyFullSolutions() async throws {
+        let (plan, devices, probe, output) = try fixture()
+        let buffer = try BufferingObserver(capacity: 10_000)
+        let result = try await TransientAnalysis(config: config(output: output, policy: limits()),
+            convergenceConfig: .init(reltol: 1e-12, vntol: 0.005, gmin: 0)).run(
+                plan: plan, devices: devices, solver: SparseLUSolver(), observer: EventDispatcher(observers: [buffer]),
+                cancellation: CancellationToken())
+        let observed = probe.snapshot
+        #expect(!observed.historyMismatch)
+        #expect(observed.ends == 1)
+        #expect(observed.commits.count == result.timeSteps)
+        #expect(observed.commits[0].method == .backwardEuler)
+        #expect(observed.commits[1].method == .backwardEuler)
+        #expect(observed.commits[2].method == .trapezoidal)
+        let breakpoint = try #require(observed.commits.firstIndex { $0.currentTime == 0.3 })
+        #expect(observed.commits[breakpoint + 1].method == .backwardEuler)
+        #expect(observed.commits[breakpoint + 2].method == .backwardEuler)
+        let events = buffer.events
+        let accepted = events.compactMap { event -> TimeStepInfo? in
+            if case .timeStepCompleted(let info) = event { return info }; return nil
+        }
+        #expect(accepted.count == result.timeSteps)
+        #expect(try #require(accepted.first).lte > 0)
+        #expect(accepted.allSatisfy { $0.lte <= 1 })
+        let statistics = try #require(result.executionStatistics)
+        #expect(statistics.rejectedSteps > 0)
+        #expect(statistics.solveAttempts >= statistics.acceptedSteps + 4)
+        // The .3 breakpoint constrains the first full trial to .15, half to .075.
+        // RC BE bootstrap defect is approximately .0091, above this fixture's .005.
+        let firstHalf = try #require(observed.stamps.first)
+        #expect(firstHalf.method == .backwardEuler)
+        #expect(firstHalf.currentTime == firstHalf.timeStep)
+        #expect(observed.stamps.contains {
+            $0.currentTime == 2 * firstHalf.currentTime && $0.timeStep == 2 * firstHalf.timeStep
+        })
+        #expect(!observed.commits.contains {
+            $0.currentTime == firstHalf.currentTime && $0.timeStep == firstHalf.timeStep
+        })
+        #expect(!observed.commits.contains {
+            $0.currentTime == 2 * firstHalf.currentTime && $0.timeStep == 2 * firstHalf.timeStep
+        })
+        let rejections = events.compactMap { event -> TimeStepRejectInfo? in
+            if case .timeStepRejected(let info) = event { return info }; return nil
+        }
+        #expect(try #require(rejections.first).reason.hasPrefix("LTE exceeded tolerance"))
+    }
+
+    @Test func exactCumulativeWorkAndNewtonQuotasReleaseSessions() async throws {
+        let (plan, devices, _, output) = try fixture()
+        let convergence = ConvergenceConfig(reltol: 1e-12, vntol: 0.005, gmin: 0)
+        let baseline = try await TransientAnalysis(config: config(output: output, policy: limits()), convergenceConfig: convergence)
+            .run(plan: plan, devices: devices, solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken())
+        let statistics = try #require(baseline.executionStatistics)
+        print("STARTUP_EXACT_QUOTAS work=\(statistics.workUnits) newton=\(statistics.newtonIterations) solves=\(statistics.solveAttempts)")
+        for resource in ["workUnits", "newtonIterations"] {
+            let exact = resource == "workUnits" ? statistics.workUnits : statistics.newtonIterations
+            for deficit in [0, 1] {
+                let (plan, devices, probe, output) = try fixture()
+                var policy = limits()
+                if resource == "workUnits" { policy.maximumWorkUnits = exact - deficit }
+                else { policy.maximumNewtonIterations = exact - deficit }
+                do {
+                    let result = try await TransientAnalysis(config: config(output: output, policy: policy), convergenceConfig: convergence)
+                        .run(plan: plan, devices: devices, solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken())
+                    #expect(deficit == 0)
+                    let actual = try #require(result.executionStatistics)
+                    #expect((resource == "workUnits" ? actual.workUnits : actual.newtonIterations) == exact)
+                } catch let error as TransientExecutionError {
+                    #expect(deficit == 1)
+                    guard case .limitExceeded(let actual, let limit, _) = error else { Issue.record("Unexpected error: \(error)"); return }
+                    #expect(actual == resource && limit == exact - 1)
+                }
+                #expect(probe.snapshot.ends == 1)
+                #expect(!probe.snapshot.historyMismatch)
+            }
+        }
+    }
+
+    @Test func cancellationDuringHalfTrialCommitsNothingAndReleasesSession() async throws {
+        let token = CancellationToken()
+        let (plan, devices, probe, output) = try fixture(token: token)
+        do {
+            _ = try await TransientAnalysis(config: config(output: output, policy: limits()))
+                .run(plan: plan, devices: devices, solver: SparseLUSolver(), observer: nil, cancellation: token)
+            Issue.record("Cancelled trial returned a complete result")
+        } catch let error as AnalysisError {
+            guard case .cancelled = error else { Issue.record("Unexpected cancellation: \(error)"); return }
+        }
+        #expect(probe.snapshot.ends == 1)
+        #expect(probe.snapshot.commits.isEmpty)
+    }
+}
+
+private final class StartupHistoryProbe: TransientSessionDevice {
+    struct State: Sendable {
+        var accepted: [Double] = []
+        var commits: [IntegrationState] = []
+        var stamps: [IntegrationState] = []
+        var historyMismatch = false
+        var ends = 0
+    }
+    private let state = Mutex(State())
+    let base: any BoundDevice
+    let cancellation: CancellationToken?
+    init(base: any BoundDevice, cancellation: CancellationToken?) { self.base = base; self.cancellation = cancellation }
+    var instance: Instance { base.instance }
+    var snapshot: State { state.withLock { $0 } }
+    func beginTransientSession(initialState: SolutionState) throws {
+        try (base as? any TransientSessionDevice)?.beginTransientSession(initialState: initialState)
+        state.withLock { $0.accepted = initialState.variables }
+    }
+    func endTransientSession() {
+        (base as? any TransientSessionDevice)?.endTransientSession()
+        state.withLock { $0.ends += 1 }
+    }
+    func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws { try base.stampDC(into: &stamper, state: state) }
+    func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) throws {
+        try base.stampAC(into: &stamper, state: state, omega: omega)
+    }
+    func stampTransient(into stamper: inout MatrixStamper, state solution: SolutionState, integration: IntegrationState) throws {
+        state.withLock {
+            $0.historyMismatch = $0.historyMismatch || solution.previousVariables != $0.accepted
+            $0.stamps.append(integration)
+        }
+        try base.stampTransient(into: &stamper, state: solution, integration: integration)
+        cancellation?.cancel()
+    }
+    func commitTransientStep(state solution: SolutionState, integration: IntegrationState) throws {
+        try (base as? any TransientStateCommittingDevice)?.commitTransientStep(state: solution, integration: integration)
+        state.withLock { $0.accepted = solution.variables; $0.commits.append(integration) }
+    }
+    func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult {
+        base.checkConvergence(state: state, previousState: previousState)
+    }
+}
