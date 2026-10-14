@@ -111,6 +111,9 @@ struct SPICESimulationFrontendTests {
         // The former METHOD=be semantics used BE only initially, then switched to TRAP.
         let legacyIdentity = "2f28659b70f1e34192399c7750e038129a0708e6ae7ed5ed1208c563a851711a"
         #expect(first.configuration.identity.hexadecimalValue != legacyIdentity)
+        // Same source/settings under checked startup before minimum-step admission was corrected.
+        let previousCheckedIdentity = "946806ebe37c3a5da354f2f0f28645da457fc1e8d097b5106055bba3e9f0818e"
+        #expect(first.configuration.identity.hexadecimalValue != previousCheckedIdentity)
         print("TRANSIENT_EFFECTIVE_RULE_DIGEST \(first.configuration.identity)")
     }
 

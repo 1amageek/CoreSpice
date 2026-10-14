@@ -230,10 +230,17 @@ public struct TransientAnalysis: Analysis, Sendable {
                 dt = min(dt, config.maxTimeStep, deviceMaximumTimeStep)
 
                 // Constrain by breakpoints
+                let proposedDt = dt
                 dt = breakpointMgr.constrainTimeStep(
                     currentTime: currentTime,
                     proposedStep: dt
                 )
+                // Optional half-distance approaches must not invalidate an admitted proposal.
+                if proposedDt >= config.minTimeStep, dt < config.minTimeStep,
+                   currentTime + dt != config.stopTime,
+                   !breakpointMgr.isAtBreakpoint(currentTime + dt) {
+                    dt = proposedDt
+                }
 
                 // Guard against zero or negative timestep
                 try Self.validateAdvance(time: currentTime, step: dt)
@@ -325,8 +332,9 @@ public struct TransientAnalysis: Analysis, Sendable {
                             reason: "LTE exceeded tolerance (\(lte) > \(config.lteTolerance))")))
                         continue
                     }
-                    let nextDt = min(lteEstimator.optimalTimeStep(currentStep: dt, lte: lte,
-                        tolerance: config.lteTolerance, method: method), config.maxTimeStep)
+                    let nextDt = max(config.minTimeStep,
+                        min(lteEstimator.optimalTimeStep(currentStep: dt, lte: lte,
+                            tolerance: config.lteTolerance, method: method), config.maxTimeStep))
                     try budget.admitSavedPoint(accepted: true)
                     try reserveResultPoint(timePoints.count + 1, capacity: &reservedPointCapacity,
                         maximumPoints: executionLimits.maximumSavedScalars / (dim + 1),

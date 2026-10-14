@@ -91,10 +91,11 @@ digest can override computed identity. Paths, run IDs, timestamps, source budget
 ceilings and scheduling observations stay outside semantic configuration identity.
 Defaulted effective values carry an algorithm/default-rule version; they are not
 presented as observations from source text. Transient encoding additionally binds
-`transient.checked-be-bootstrap.v1.preferred-method.v1.voltage-lte-d3.v1` to the
+`transient.checked-be-bootstrap.v1.preferred-method.v1.voltage-lte-d3.v1.minimum-step-admission.v1` to the
 [Analysis startup and local-error contract](../../CoreSpiceAnalysis/DESIGN.md#checked-variable-step-lte-and-startup).
 This separates the former first-step-only method semantics from the preferred
-steady method and checked bootstrap. Changes to these numerical rules require a
+steady method, checked bootstrap, and minimum-bounded accepted proposals and
+optional breakpoint approaches. Changes to these numerical rules require a
 new transient marker; OP/DC encoding and the outer identity domain remain unchanged. Ordered bindings/model precedence are
 not sorted away; nonfinite values and framing overflow fail.
 

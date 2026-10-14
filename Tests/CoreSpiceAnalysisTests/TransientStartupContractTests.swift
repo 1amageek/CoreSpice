@@ -83,6 +83,56 @@ struct TransientStartupContractTests {
         #expect(try #require(rejections.first).reason.hasPrefix("LTE exceeded tolerance"))
     }
 
+    @Test("Accepted LTE proposals stay at the configured minimum", arguments: [2.0, 1.5])
+    func acceptedProposalRespectsMinimumTimeStep(stopTime: Double) async throws {
+        try await checkMinimumStepRamp(stopTime: stopTime, waveformEnd: 4)
+    }
+
+    @Test("Breakpoint approach does not split below the configured minimum")
+    func breakpointApproachRespectsMinimumTimeStep() async throws {
+        try await checkMinimumStepRamp(stopTime: 1.5, waveformEnd: 1.5)
+    }
+
+    private func checkMinimumStepRamp(stopTime: Double, waveformEnd: Double) async throws {
+        var netlist = Netlist()
+        _ = netlist.node("in")
+        let output = netlist.node("out")
+        _ = netlist.branch()
+        try netlist.addInstance(name: "V", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["pwl": .realVector([0, 0, waveformEnd, waveformEnd])])
+        try netlist.addInstance(name: "R", typeName: "resistor", nodes: ["in", "out"], parameters: ["r": .real(1)])
+        try netlist.addInstance(name: "C", typeName: "capacitor", nodes: ["out", "0"], parameters: ["c": .real(1)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let observer = try BufferingObserver(capacity: 1_000)
+        let config = TransientConfig(stopTime: stopTime, executionLimits: limits(), maxTimeStep: 1,
+            initialTimeStep: 1, minTimeStep: 1, preferredMethod: .backwardEuler, useInitialConditions: true,
+            gminSteppingThreshold: Int.max)
+        do {
+            let result = try await TransientAnalysis(config: config,
+                convergenceConfig: .init(reltol: 1e-12, vntol: 0.2, gmin: 0)).run(
+                    plan: plan, devices: devices, solver: SparseLUSolver(),
+                    observer: EventDispatcher(observers: [observer]), cancellation: CancellationToken())
+            #expect(result.timePoints == [0, 1, stopTime])
+            #expect(result.timeSteps == 2)
+            #expect(result.rejectedSteps == 0)
+            #expect(abs(try result.voltage(at: output, timeIndex: 1) - 0.5) < 1e-12)
+            let finalVoltage = stopTime == 2 ? 1.25 : 5.0 / 6.0
+            #expect(abs(try result.voltage(at: output, timeIndex: 2) - finalVoltage) < 1e-12)
+        } catch {
+            let accepted = observer.events.compactMap { event -> TimeStepInfo? in
+                if case .timeStepCompleted(let info) = event { return info }; return nil
+            }
+            print("ACCEPTED_MINIMUM_PROPOSAL_REFUSAL stop=\(stopTime) waveformEnd=\(waveformEnd) accepted=\(accepted.count) firstTime=\(accepted.first?.time ?? -1) firstStep=\(accepted.first?.timeStep ?? -1) firstLTE=\(accepted.first?.lte ?? -1) error=\(error)")
+            throw error
+        }
+        let accepted = observer.events.compactMap { event -> TimeStepInfo? in
+            if case .timeStepCompleted(let info) = event { return info }; return nil
+        }
+        #expect(accepted.count == 2)
+        #expect(abs(try #require(accepted.first).lte - 5.0 / 6.0) < 1e-10)
+        #expect(accepted.allSatisfy { $0.lte <= 1 })
+    }
+
     @Test func exactCumulativeWorkAndNewtonQuotasReleaseSessions() async throws {
         let (plan, devices, _, output) = try fixture()
         let convergence = ConvergenceConfig(reltol: 1e-12, vntol: 0.005, gmin: 0)

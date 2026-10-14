@@ -277,6 +277,25 @@ that voltage-only estimator. Missing history, mismatched dimensions and invalid
 intervals/tolerances throw typed estimator errors rather than returning zero.
 The corresponding next-step exponents remain 1/3 for TRAP and 1/2 for BE.
 
+After a step passes LTE, its next adaptive proposal is clamped to
+`[minTimeStep, maxTimeStep]`. The safety factor may suggest a smaller step even
+when the accepted minimum step meets tolerance; this is not a failed trial.
+Analysis owns this minimum and applies stop/max/device constraints before
+breakpoint scheduling. The scheduler's only shortening that does not land on a
+breakpoint is its optional half-distance approach when the breakpoint is farther
+away than the proposal. If that approach falls below the minimum, Analysis keeps
+the already constrained proposal: it cannot cross the farther breakpoint or
+exceed a stop/max/device bound. A proposal already below the minimum gains no
+such exception. Exact stop-time/breakpoint intervals may still be shorter.
+A rejected trial at the minimum still fails with `timestepTooSmall`; clamping a
+future proposal never accepts a failed trial.
+
+The startup regressions `acceptedProposalRespectsMinimumTimeStep` and
+`breakpointApproachRespectsMinimumTimeStep` check analytic RC steps, a short final
+interval, and a nearby breakpoint with an unsafe half-distance approach. The
+bounded regression `rejectedMinimumStepCannotLoopOrComplete` verifies the
+unchanged rejection boundary.
+
 The breaking public `preferredMethod` name replaces `initialMethod`; its default
 is trapezoidal. Startup and post-breakpoint bootstrap always use checked BE until
 three smooth accepted samples exist, then use the requested preferred method.

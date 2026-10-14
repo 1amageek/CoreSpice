@@ -19,8 +19,10 @@ public struct TransientConfig: Sendable {
     /// Initial timestep, or `nil` to auto-compute from `maxTimeStep`.
     public var initialTimeStep: Double?
 
-    /// Minimum allowed timestep (seconds). The simulation fails if the
-    /// adaptive controller tries to go below this value.
+    /// Minimum adaptive timestep proposal (seconds).
+    /// Accepted steps clamp their next proposal to this value; a rejected trial
+    /// that requires a smaller step fails. Exact stop-time or breakpoint
+    /// intervals may be shorter.
     public var minTimeStep: Double
 
     /// Integration method after checked backward-Euler startup and smooth history formation.
