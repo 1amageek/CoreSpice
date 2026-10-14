@@ -57,7 +57,16 @@ NE-02: Execute has no reader, String, filename, source list, parser or replaceme
 settings argument. Consume the private mutable devices bound once during preparation,
 and allocate invocation-local solver state. Independent runs prepare fresh owners
 from the copyable record's input. DC points replace only the recorded independent
-source target/value; all other devices retain their history; `.tran` passes the
+source target/value. A DC evaluation projects that already admitted independent
+source to its constant `v`/`i` family by removing its SIN/PULSE/PWL and timing
+parameters from an invocation-local copy. It preserves `ac`, unrelated parameters
+and all instance metadata; the immutable original source remains unchanged.
+Preparation still rejects mixed, malformed or unsupported original source families
+before any override. `NativeCircuitCompositionTests` verifies voltage/current
+SIN/PULSE/PWL/constant sweeps, fresh seeded MC inner-DC samples, original OP/AC
+reuse and typed invalid-original/override refusal. This is the shared native
+`runSweep` contract; the checked-source IO frontend's explicit nonconstant `.dc`
+refusal remains unchanged. All other devices retain their history; `.tran` passes the
 resolved initial voltages, guesses and UIC into TransientConfig. `.op` applies
 supported nodeset semantics explicitly; an unsupported assignment/analysis
 combination refuses instead of silently ignoring it. `.ic` effects follow the

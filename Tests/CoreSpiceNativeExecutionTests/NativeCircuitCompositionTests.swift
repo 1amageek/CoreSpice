@@ -20,6 +20,163 @@ extension PreparedNativeExecutionTests {
             resources: resources)
     }
 
+    private func sourceScalar(_ instance: Instance, _ key: String) throws -> Double {
+        guard case .real(let value) = try #require(instance.parameters[key]) else {
+            throw AnalysisError.invalidConfiguration("Expected a real source parameter")
+        }
+        return value
+    }
+
+    @Test(arguments: [false, true], ["SIN(.1 .01 1meg)", "PULSE(.1 .2 1n 1n 1n 1u 2u)", "PWL(0 .1 1u .2)", ".1"])
+    func dcSweepProjectsWaveformSourceToConstant(current: Bool, waveform: String) async throws {
+        let name = current ? "I1" : "V1"
+        let key = current ? "i" : "v"
+        let input = try await self.input("source sweep\n\(name) in 0 \(waveform) AC 1\nR1 in out 1k\nR2 out 0 1k\n.op\n.end\n")
+        let owner = try common(input)
+        let record = owner.record
+        let original = try #require(record.plan.ir.instances.first { $0.name.lowercased() == name.lowercased() })
+        let out = try #require(owner.plan.ir.nodeNames.first { $0.value == "out" }?.key)
+        let conductance = 1.0 / 1000
+        let gmin = ConvergenceConfig().gmin
+        // Solve the resistor network with the public DC/AC diagonal conductance, independently of observed results.
+        let factor = current ? -conductance / ((conductance + gmin) * (2 * conductance + gmin) - conductance * conductance)
+            : conductance / (2 * conductance + gmin)
+        let run = try await DCAnalysis().runSweep(circuit: owner, source: name, values: [0, 0.1, 0.2],
+            solver: SparseLUSolver(), observer: nil, cancellation: .init())
+        #expect(run.result.results.count == 3 && run.phases.count == 3)
+        for (index, point) in run.result.results.enumerated() {
+            let value = run.result.values[index]
+            #expect(abs(try point.voltage(at: out) - value * factor) < 1e-8)
+            let facts = run.phases[index]
+            let actual = try #require(facts.instances.first { $0.name == original.name })
+            #expect(facts.sourceName == name && facts.sourceValue == value && facts.completedPointCount == 1)
+            #expect(Set(actual.parameters.keys) == Set([key, "ac"]))
+            #expect(try sourceScalar(actual, key) == value && sourceScalar(actual, "ac") == 1)
+            #expect(actual.nodes == original.nodes && actual.ownedBranches == original.ownedBranches)
+            #expect(actual.ownedNodes == original.ownedNodes && actual.referencedNodes == original.referencedNodes)
+            #expect(actual.referencedBranches == original.referencedBranches && actual.opticalNodes == original.opticalNodes)
+            #expect(actual.typeName == original.typeName && actual.model == nil && actual.mos == nil && actual.diode == nil)
+        }
+        let retained = try #require(record.plan.ir.instances.first { $0.name == original.name })
+        #expect(Set(retained.parameters.keys) == Set(original.parameters.keys))
+        for (key, parameter) in original.parameters {
+            switch parameter {
+            case .real(let expected): #expect(try sourceScalar(retained, key) == expected)
+            case .realVector(let expected):
+                guard case .realVector(let actual) = retained.parameters[key] else {
+                    Issue.record("Original waveform parameter changed type"); return
+                }
+                #expect(actual == expected)
+            default: Issue.record("Unexpected source fixture parameter type")
+            }
+        }
+        #expect(try sourceScalar(retained, "ac") == 1)
+        if waveform != ".1" { #expect(retained.parameters[key] == nil) }
+        guard case .op = input.configuration.analysis else { Issue.record("Original analysis changed"); return }
+        let originalDC = try await DCAnalysis().run(circuit: common(input), solver: SparseLUSolver(),
+            observer: nil, cancellation: .init())
+        #expect(abs(try originalDC.result.voltage(at: out) - 0.1 * factor) < 1e-8)
+        let originalAC = try await ACAnalysis(sweep: .single(1000)).run(circuit: common(input),
+            solver: SparseLUSolver(), observer: nil, cancellation: .init())
+        #expect(abs(try originalAC.result.voltage(at: out, frequencyIndex: 0).real - factor) < 1e-8)
+    }
+
+    @Test func freshMonteCarloCurrentSourceInnerDCSweepPreservesSamples() async throws {
+        let parsed = try await SPICEParser().parse(source: "current MC\n.param load={1000+100*rand()}\nI1 out 0 SIN(1m .1m 1meg) AC 1\nR1 out 0 {load}\n.mc 2 dc I1 0 2m 1m seed=17\n.end\n").get()
+        let limits = try resolutionLimits()
+        let compiled = try NetlistLowering.compile(parsed, limits: limits)
+        var resistances: [Double] = []
+        var completed: [[Double]] = []
+        for seed in [UInt64(17), 18, 17] {
+            var session = try NetlistLowering.beginEvaluation(compiled, profile: .coreStrictV1, limits: limits, seed: seed)
+            let options = try SPICEAnalysisOptions.resolve(from: compiled, session: &session)
+            guard case .monteCarlo(let sample) = try SPICEAnalysisCommands.resolve(compiled.source.analyses[0],
+                at: 0, from: compiled, session: &session), case .dc(let spec) = sample.analysis,
+                case .numeric(let start) = spec.startValue, case .numeric(let stop) = spec.stopValue,
+                case .numeric(let step) = spec.stepValue else { Issue.record("Missing resolved MC DC command"); return }
+            #expect(sample.iterations == 2 && sample.seed == 17)
+            #expect(start == 0 && stop == 0.002 && step == 0.001)
+            try session.lower()
+            let lowered = try session.finish()
+            let resistance = try sourceScalar(try #require(lowered.circuit.instances.first { $0.typeName == "resistor" }), "r")
+            let owner = try NativeCircuitPreparer().prepare(ir: lowered.circuit, registry: .standard(),
+                operatingConditions: options.operatingConditions(), limits: mosLimits(),
+                numericalLimits: .init(maximumAcceptedSteps: 100, maximumSolveAttempts: 100,
+                    maximumNewtonIterations: 1000, maximumSavedScalars: 100, maximumMatrixDimension: 8,
+                    maximumWorkUnits: 100000, maximumBreakpoints: 100), resources: SourceBoundaryTestResources())
+            let out = try #require(owner.plan.ir.nodeNames.first { $0.value == "out" }?.key)
+            let record = owner.record
+            let run = try await DCAnalysis().runSweep(circuit: owner, source: spec.source, values: [start, start + step, stop],
+                solver: SparseLUSolver(), observer: nil, cancellation: .init())
+            var voltages: [Double] = []
+            for (value, point) in zip(run.result.values, run.result.results) {
+                let voltage = try point.voltage(at: out)
+                #expect(abs(voltage + value * resistance) < 1e-8)
+                voltages.append(voltage)
+            }
+            let original = try #require(record.plan.ir.instances.first { $0.typeName == "isource" })
+            #expect(original.parameters["i"] == nil && original.parameters["io"] != nil && original.parameters["ia"] != nil)
+            #expect(try sourceScalar(original, "ac") == 1)
+            #expect(lowered.evaluationProvenance.randomDraws == 1)
+            resistances.append(resistance); completed.append(voltages)
+        }
+        #expect(resistances[0] == resistances[2] && completed[0] == completed[2])
+        #expect(resistances[0] != resistances[1] && completed[0] != completed[1])
+    }
+
+    @Test(arguments: ["mixed", "malformed", "unknown"])
+    func originalInvalidSourceRefusesBeforeDCOverride(_ kind: String) async throws {
+        let input = try await self.input("invalid source\nV1 out 0 SIN(.1 .01 1meg) AC 1\nR1 out 0 1k\n.op\n.end\n")
+        let source = try #require(input.circuit.instances.first { $0.typeName == "vsource" })
+        var parameters = source.parameters
+        let expected: String
+        switch kind {
+        case "mixed": parameters["v"] = .real(0); expected = "waveform"
+        case "malformed": parameters["freq"] = .real(0); expected = "sine"
+        default: parameters["unsupported"] = .real(1); expected = "unsupported"
+        }
+        let invalid = Instance(name: source.name, typeName: source.typeName, nodes: source.nodes,
+            parameters: parameters, ownedBranches: source.ownedBranches)
+        let ir = CircuitIR(nodes: input.circuit.nodes, branches: input.circuit.branches,
+            instances: input.circuit.instances.map { $0.name == source.name ? invalid : $0 },
+            nodeNames: input.circuit.nodeNames, branchNames: input.circuit.branchNames,
+            evaluationEnvironment: input.circuit.evaluationEnvironment)
+        do {
+            let owner = try NativeCircuitPreparer().prepare(ir: ir, registry: .standard(),
+                operatingConditions: input.configuration.options.operatingConditions(), limits: mosLimits(),
+                numericalLimits: input.configuration.numericalLimits, resources: SourceBoundaryTestResources())
+            _ = try await DCAnalysis().runSweep(circuit: owner, source: source.name, values: [0],
+                solver: SparseLUSolver(), observer: nil, cancellation: .init())
+            Issue.record("Invalid original source was legalized by DC override")
+        } catch SPICENativePreparationError.binding(let error) {
+            guard let binding = error as? DeviceBindingError,
+                case .invalidParameterValue(let device, let parameter, _) = binding else {
+                Issue.record("Expected typed original-source binding refusal"); return
+            }
+            #expect(device == source.name && parameter == expected)
+        }
+    }
+
+    @Test(arguments: ["nonfinite", "missing", "dependent"])
+    func dcSourceOverrideRetainsTypedRefusals(_ kind: String) async throws {
+        let input = try await self.input("refused sweep\nV1 out 0 SIN(.1 .01 1meg) AC 1\nR1 out 0 1k\n.op\n.end\n")
+        let callbacks = ObservedValues()
+        let resources = SourceBoundaryTestResources()
+        let baseline = resources.used(.liveOwnedBytes)
+        do {
+            let owner = try common(input, resources: resources)
+            do {
+                _ = try await DCAnalysis().runSweep(circuit: owner,
+                    source: kind == "missing" ? "absent" : kind == "dependent" ? "R1" : "V1",
+                    values: [kind == "nonfinite" ? .infinity : 0], solver: SparseLUSolver(),
+                    observer: nil, cancellation: .init()) { _, value, _, _ in callbacks.append(value) }
+                Issue.record("Invalid source override completed")
+            } catch SPICENativeExecutionError.invalidOutput { #expect(kind == "nonfinite") }
+            catch SPICENativeExecutionError.unsupportedCapability { #expect(kind != "nonfinite") }
+        }
+        #expect(callbacks.values.isEmpty && resources.used(.liveOwnedBytes) == baseline)
+    }
+
     @Test func commonOwnerAdmitsActualACAndRefusesUnpreparedCapabilities() async throws {
         let input = try await mosInput(sweep: false)
         let resources = SourceBoundaryTestResources()
