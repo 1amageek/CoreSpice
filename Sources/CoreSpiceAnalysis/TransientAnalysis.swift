@@ -293,6 +293,7 @@ public struct TransientAnalysis: Analysis, Sendable {
                         reductions = try TransientExecutionBudget.add(reductions, 1, "timeStepReductions")
                         let oldDt = dt
                         dt *= config.shrinkFactor
+                        if oldDt > config.minTimeStep { dt = max(dt, config.minTimeStep) }
                         try budget.rejectStep()
                         rejectedSteps = try TransientExecutionBudget.add(rejectedSteps, 1, "rejectedSteps")
                         await observer?.emit(.timeStepRejected(TimeStepRejectInfo(id: analysisID,

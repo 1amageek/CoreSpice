@@ -133,6 +133,62 @@ struct TransientStartupContractTests {
         #expect(accepted.allSatisfy { $0.lte <= 1 })
     }
 
+    @Test("Newton rejection tries the minimum before failing", arguments: [
+        (1.5, 2.0, 1.0), (1.0, 2.0, 0.0), (1.5, 0.75, 0.0)
+    ])
+    func newtonRejectionTriesMinimumBeforeFailing(initialStep: Double, stopTime: Double,
+                                                maximumConvergingStep: Double) async throws {
+        var netlist = Netlist()
+        _ = netlist.node("in")
+        let output = netlist.node("out")
+        _ = netlist.branch()
+        try netlist.addInstance(name: "V", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["pwl": .realVector([0, 0, 4, 4])])
+        try netlist.addInstance(name: "R", typeName: "resistor", nodes: ["in", "out"], parameters: ["r": .real(1)])
+        try netlist.addInstance(name: "C", typeName: "capacitor", nodes: ["out", "0"], parameters: ["c": .real(1)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let probe = StartupHistoryProbe(base: devices[2], cancellation: nil, maximumConvergingStep: maximumConvergingStep)
+        var wrapped = devices
+        wrapped[2] = probe
+        let observer = try BufferingObserver(capacity: 1_000)
+        let config = TransientConfig(stopTime: stopTime, executionLimits: limits(), maxTimeStep: 1.5,
+            initialTimeStep: initialStep, minTimeStep: 1, preferredMethod: .backwardEuler,
+            useInitialConditions: true, gminSteppingThreshold: Int.max)
+        do {
+            let result = try await TransientAnalysis(config: config,
+                convergenceConfig: .init(reltol: 1e-12, vntol: 0.2, maxIterations: 2, gmin: 0)).run(
+                    plan: plan, devices: wrapped, solver: SparseLUSolver(),
+                    observer: EventDispatcher(observers: [observer]), cancellation: CancellationToken())
+            #expect(maximumConvergingStep == 1)
+            #expect(result.timePoints == [0, 1, 2])
+            #expect(result.rejectedSteps == 1)
+            #expect(abs(try result.voltage(at: output, timeIndex: 1) - 0.5) < 1e-12)
+            #expect(abs(try result.voltage(at: output, timeIndex: 2) - 1.25) < 1e-12)
+            #expect(probe.snapshot.commits.count == 2)
+            let statistics = try #require(result.executionStatistics)
+            #expect(statistics.solveAttempts == 6)
+            #expect(statistics.newtonIterations == 12)
+            #expect(statistics.acceptedSteps == 2 && statistics.rejectedSteps == 1)
+        } catch let error as AnalysisError {
+            print("NR_MINIMUM_RETRY_REFUSAL initial=\(initialStep) stop=\(stopTime) maximumConverging=\(maximumConvergingStep) commits=\(probe.snapshot.commits.count) error=\(error)")
+            #expect(maximumConvergingStep == 0)
+            guard case .timestepTooSmall(let step) = error else { Issue.record("Unexpected error: \(error)"); return }
+            #expect(step == (stopTime < 1 ? 0.375 : 0.5))
+            #expect(probe.snapshot.commits.isEmpty)
+        }
+        let rejected = observer.events.compactMap { event -> TimeStepRejectInfo? in
+            if case .timeStepRejected(let info) = event { return info }; return nil
+        }
+        #expect(rejected.count == 1)
+        #expect(try #require(rejected.first).reason == "Newton-Raphson convergence failure")
+        if maximumConvergingStep == 1 {
+            #expect(try #require(rejected.first).newStep == 1)
+            #expect(probe.snapshot.stamps.contains { $0.timeStep == 1 && $0.currentTime == 1 })
+        }
+        #expect(probe.snapshot.ends == 1)
+        #expect(!probe.snapshot.historyMismatch)
+    }
+
     @Test func exactCumulativeWorkAndNewtonQuotasReleaseSessions() async throws {
         let (plan, devices, _, output) = try fixture()
         let convergence = ConvergenceConfig(reltol: 1e-12, vntol: 0.005, gmin: 0)
@@ -186,11 +242,15 @@ private final class StartupHistoryProbe: TransientSessionDevice {
         var stamps: [IntegrationState] = []
         var historyMismatch = false
         var ends = 0
+        var lastTrialStep = 0.0
     }
     private let state = Mutex(State())
     let base: any BoundDevice
     let cancellation: CancellationToken?
-    init(base: any BoundDevice, cancellation: CancellationToken?) { self.base = base; self.cancellation = cancellation }
+    let maximumConvergingStep: Double?
+    init(base: any BoundDevice, cancellation: CancellationToken?, maximumConvergingStep: Double? = nil) {
+        self.base = base; self.cancellation = cancellation; self.maximumConvergingStep = maximumConvergingStep
+    }
     var instance: Instance { base.instance }
     var snapshot: State { state.withLock { $0 } }
     func beginTransientSession(initialState: SolutionState) throws {
@@ -209,6 +269,7 @@ private final class StartupHistoryProbe: TransientSessionDevice {
         state.withLock {
             $0.historyMismatch = $0.historyMismatch || solution.previousVariables != $0.accepted
             $0.stamps.append(integration)
+            $0.lastTrialStep = integration.timeStep
         }
         try base.stampTransient(into: &stamper, state: solution, integration: integration)
         cancellation?.cancel()
@@ -218,6 +279,9 @@ private final class StartupHistoryProbe: TransientSessionDevice {
         state.withLock { $0.accepted = solution.variables; $0.commits.append(integration) }
     }
     func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult {
-        base.checkConvergence(state: state, previousState: previousState)
+        if let maximumConvergingStep, self.state.withLock({ $0.lastTrialStep > maximumConvergingStep }) {
+            return .notConverged(maxDelta: 1, deviceName: instance.name)
+        }
+        return base.checkConvergence(state: state, previousState: previousState)
     }
 }

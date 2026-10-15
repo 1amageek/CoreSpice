@@ -428,7 +428,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 for value in values { try e.number(value) }
             case .transient(let t):
                 try e.field("tran")
-                try e.field("transient.checked-be-bootstrap.v1.preferred-method.v1.voltage-lte-d3.v1.minimum-step-admission.v1")
+                try e.field("transient.checked-be-bootstrap.v1.preferred-method.v1.voltage-lte-d3.v1.minimum-step-admission.v1.newton-minimum-retry.v1")
                 for value in [t.stopTime, t.maxTimeStep, t.initialTimeStep ?? 0, t.minTimeStep,
                               t.lteTolerance, t.shrinkFactor, t.gminStepping.initialGmin,
                               t.gminStepping.finalGmin, t.gminStepping.reductionFactor] { try e.number(value) }

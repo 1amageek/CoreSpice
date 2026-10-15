@@ -290,6 +290,16 @@ such exception. Exact stop-time/breakpoint intervals may still be shorter.
 A rejected trial at the minimum still fails with `timestepTooSmall`; clamping a
 future proposal never accepts a failed trial.
 
+A Newton rejection above `minTimeStep` clamps its shrunken retry to that minimum,
+so a shrink factor cannot skip the last admissible candidate. A failure at the
+minimum, or at an admitted shorter exact endpoint, retains the existing failure,
+rejection accounting and event path. Each failed attempt still consumes its
+Newton/work quota and one rejection; a clamped retry is a fresh uncommitted
+half/full trial from the same accepted state. Retry-count exhaustion and
+cancellation remain independent limits. `newtonRejectionTriesMinimumBeforeFailing`
+uses a test-only device convergence gate to isolate this retry contract from RC
+physics, with minimum-success, minimum-failure and short-endpoint-failure cases.
+
 The startup regressions `acceptedProposalRespectsMinimumTimeStep` and
 `breakpointApproachRespectsMinimumTimeStep` check analytic RC steps, a short final
 interval, and a nearby breakpoint with an unsafe half-distance approach. The

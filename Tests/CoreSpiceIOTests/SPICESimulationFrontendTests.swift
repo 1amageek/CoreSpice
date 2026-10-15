@@ -114,6 +114,9 @@ struct SPICESimulationFrontendTests {
         // Same source/settings under checked startup before minimum-step admission was corrected.
         let previousCheckedIdentity = "946806ebe37c3a5da354f2f0f28645da457fc1e8d097b5106055bba3e9f0818e"
         #expect(first.configuration.identity.hexadecimalValue != previousCheckedIdentity)
+        // Same preparation before Newton rejection was allowed to retry the exact minimum.
+        let previousMinimumProposalIdentity = "3c8f75f810c573fac69ff9d9da9fcf69dca752a23dda635a0ae23f612ba6df89"
+        #expect(first.configuration.identity.hexadecimalValue != previousMinimumProposalIdentity)
         print("TRANSIENT_EFFECTIVE_RULE_DIGEST \(first.configuration.identity)")
     }
 
