@@ -117,7 +117,23 @@ struct SPICESimulationFrontendTests {
         // Same preparation before Newton rejection was allowed to retry the exact minimum.
         let previousMinimumProposalIdentity = "3c8f75f810c573fac69ff9d9da9fcf69dca752a23dda635a0ae23f612ba6df89"
         #expect(first.configuration.identity.hexadecimalValue != previousMinimumProposalIdentity)
+        let previousNewtonMinimumIdentity = "aed4de28b3b0807fac3579de5616df74bdea099c679eeebed963a399cfc6eec8"
+        #expect(first.configuration.identity.hexadecimalValue != previousNewtonMinimumIdentity)
         print("TRANSIENT_EFFECTIVE_RULE_DIGEST \(first.configuration.identity)")
+    }
+
+    @Test(arguments: ["op", "dc", "tran"])
+    func newtonNumericalRuleIdentity(_ kind: String) async throws {
+        let directive = kind == "op" ? ".op" : kind == "dc" ? ".dc V1 0 1 .5" : ".tran 1u 10u uic"
+        let text = "Newton numerical identity\nV1 in 0 1\nR1 in out 1k\nC1 out 0 1u\n\(directive)\n.end\n"
+        let first = try await prepare(text, resources: resources())
+        let repeated = try await prepare(text, resources: resources())
+        #expect(first.configuration.identity == repeated.configuration.identity)
+        let previous = ["op": "ecfad889d8f57a79edfd4a0c2a902c6fd9d02ed5665d73855085f70a3ecdf514",
+            "dc": "1cdbb33afb1e350342f31ef8166f46ddba66b9ef1a488f9501af167b70e15fc6",
+            "tran": "7257ca9b71b16c7076958a44e60a190455108a8d821a133c57587ca6f3f01efa"]
+        #expect(first.configuration.identity.hexadecimalValue != previous[kind])
+        print("NEWTON_RULE_IDENTITY kind=\(kind) digest=\(first.configuration.identity.hexadecimalValue)")
     }
 
     @Test func finalPreparedCopyOwnsFrontendCapacityUntilRelease() async throws {

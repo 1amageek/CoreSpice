@@ -401,8 +401,9 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         conditions: [SPICEInstanceOperatingConditions], temperatureDefaulted: Bool,
         provenance: NetlistEvaluationProvenance,
         resources: any SPICESourceResourceAccounting) throws -> ContentDigest {
-        return try SPICEPreparationEncoding.digest(domain: "CoreSpice.effective-settings.v4.diode-profile",
+        return try SPICEPreparationEncoding.digest(domain: "CoreSpice.effective-settings.v5.newton-refinement",
             maximumBytes: request.limits.maximumTransformBytes, resources: resources) { e in
+            try e.field("newton.accurate-residual.factor-reuse-refinement.v1")
             try e.integer(UInt64(index)); try e.integer(request.seed)
             try e.field(request.profile.rawValue); try e.field(request.diodeProfile.map { $0 == .coreDiodeV1 ? "coreDiodeV1" : "genericDiodeV1" } ?? "none"); try e.field(provenance.randomGeneratorVersion)
             try e.field(provenance.evaluation.evaluatorVersion)

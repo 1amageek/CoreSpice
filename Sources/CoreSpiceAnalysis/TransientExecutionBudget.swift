@@ -78,6 +78,28 @@ package final class TransientExecutionBudget: Sendable {
         }
     }
 
+    /// Charges a stored-factor correction, without another factorization or Newton iteration.
+    func beginRefinementSolve() throws {
+        let square = try Self.multiply(dimension, dimension, "refinement square")
+        let work = try Self.add(Self.multiply(square, 4, "refinement substitution work"),
+            Self.multiply(dimension, 16, "refinement vector work"), "refinement work")
+        try state.withLock { state in
+            let attempts = try Self.add(state.solveAttempts, 1, "solveAttempts")
+            let total = try Self.add(state.workUnits, work, "workUnits")
+            try Self.admit(attempts, limit: limits.maximumSolveAttempts, resource: "solveAttempts")
+            try Self.admit(total, limit: limits.maximumWorkUnits, resource: "workUnits")
+            state.solveAttempts = attempts
+            state.workUnits = total
+        }
+    }
+
+    /// Weighted loop envelope for accurate residual evaluation and the row-quality scan.
+    func chargeAccurateResidual(nonZeroCount: Int) throws {
+        let work = try Self.add(Self.multiply(nonZeroCount, 40, "accurate residual terms"),
+            Self.multiply(dimension, 48, "accurate residual rows"), "accurate residual work")
+        try chargeWork(work)
+    }
+
     func chargeWork(_ units: Int) throws {
         guard units >= 0 else { throw TransientExecutionError.invalidLimit(name: "workUnits", value: units) }
         try state.withLock { state in

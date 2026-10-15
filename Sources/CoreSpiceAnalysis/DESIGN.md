@@ -342,3 +342,47 @@ meshes because local error and breakpoint bootstrap select actual steps, so it
 cannot guarantee pointwise monotonic crossing error. Controlled integration-order
 ratios remain owned by `TransientAccuracyTests.convergenceOrder`, independently
 of the polynomial estimator and adaptive threshold checks.
+
+## Bounded Linear Refinement
+
+Newton owns improvement of each raw linear solution against its original stamped
+matrix/RHS before device limiting and damping. The existing LinearSolver contract
+admits repeated RHS solves with one stored factorization. Corrections solve
+`A*delta = b-A*x`; a candidate is retained only when the maximum normalized
+accurate residual strictly improves. Tolerances remain
+`(branch ? vntol : abstol) + reltol*abs(rhs)`. Stop at tolerance, unchanged bits,
+no improvement, cancellation, a caller budget failure, or `config.maxIterations`
+corrections. No additional public policy or concrete-solver dependency is added.
+The existing nonlinear iteration and post-limiting physical gate remain in force.
+The physical gate and terminal failure residual use the same
+[accurate residual kernel](../CoreSpiceCompile/DESIGN.md#accurate-newton-residual-kernel).
+
+```text
+stamp -> factorize once -> raw solve -> accurate original-system residual
+ -> bounded reused-factor correction -> retain only improved raw candidate
+ -> existing limiting/damping/update/device checks -> accurate restamped gate
+ -> accept OR original Newton failure/retry path
+```
+
+Refinement reuses the exclusively mutable `vdspTemp` for correction/candidate and
+`residualProduct` for signed residual, before their ordinary iteration roles.
+They are not retained by the helper. A candidate swap occurs only after checking
+improvement; no new dimension-sized working vector is requested. This is an
+ownership/allocation design, not a measured zero-copy or performance claim.
+
+Each correction charges one additional solveAttempts and a conservative
+`4*n*n + 16*n` stored-factor solve/vector envelope before dispatch. It does not
+charge a factorization or increment newtonIterations. Each accurate residual and
+quality scan charges `40*nnz + 48*n` weighted work before calculation. These are
+operation-count envelopes for the implemented loops, not measured FLOPs.
+Checked arithmetic, original solve/work limits, cancellation between passes and
+original failure propagation remain mandatory. Native results expose these actual
+charges through their existing statistics; caller remaining allowances subtract
+those statistics without a new policy or schema. Physical budgets stay unchanged.
+
+Generic Newton precision rules affect OP, DC and transient preparation identity;
+all effective configurations bind a new global numerical-rule marker. Source
+identity, tolerances, public result fields, accepted device state and GMIN order
+remain unchanged. Anonymous retained D455/D847 systems plus independent rounded
+reference solutions define the strict-gate regression. They establish numerical
+solve/gate behavior, not new TRAP assembly or full physical horizon success.

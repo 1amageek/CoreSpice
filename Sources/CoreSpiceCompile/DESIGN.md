@@ -62,3 +62,43 @@ The [D3 resolution owner](../CoreSpiceLowering/DiodeResolution/DESIGN.md) define
 evaluation and immutable result transport. This layer consumes that contract;
 D4 numerical preparation and D5 API/CLI adoption are separate implemented owners
 linked by the package design. Its own affected path and tests remain the D3 proof.
+
+## Accurate Newton Residual Kernel
+
+SparseMatrix owns `package checkedResidual(vector:rhs:into:)`, a signed residual
+`A*x - rhs` over the original CSR system. Analysis reverses this sign when it
+needs a correction right-hand side. Each rounded product `p = a*x` contributes
+its FMA error `(-p).addingProduct(a, x)`. Neumaier error-free sum transforms
+accumulate both the product and its error; `-rhs` participates before the final
+compensated result is rounded. Summation compensation alone cannot recover a
+rounded product's error.
+
+The fixed Swift 6.4.0 module interface implements `Double.addProduct` with
+`Builtin.int_fma_FPIEEE64`; `addingProduct` delegates to that formal API. Exact
+binary regression tests verify its compiled behavior through this kernel.
+
+Vector, RHS, and caller-owned result lengths must equal the matrix dimension.
+All input floating values must be finite. Nonfinite operands and overflow in a
+product, sum, correction, or final residual throw typed `SparseMatrixError`.
+Finite subnormal rounding retains binary64 semantics; the kernel does not claim
+an exact rational result for arbitrary ill-conditioned inputs. A thrown call
+invalidates the output, whose earlier rows may already have been written.
+
+The kernel borrows its inputs and uses scalar accumulators without allocating a
+dimension-sized work vector. The caller owns result storage and its uniqueness;
+aliased Array storage may detach under Swift copy-on-write. Work is one input
+validation pass and one CSR pass: a conservative envelope is
+`40*nonZeroCount + 40*dimension` scalar work units per call.
+The public ordinary multiply and LinearSolver contracts remain unchanged.
+Analysis owns refinement policy and convergence tolerances; this layer does not
+reinterpret a failed residual as convergence.
+
+[Analysis](../CoreSpiceAnalysis/DESIGN.md#bounded-linear-refinement) composes this
+kernel with a caller-supplied factorized LinearSolver. Exact binary counterexamples
+and independently solved frozen systems verify product and sum roundoff rather
+than merely checking structure or coefficient existence. This contract does not
+establish transient assembly or physical process qualification.
+
+`Tests/CoreSpiceCompileTests/SparseResidualTests.swift` owns the exact product
+cancellation witness, RHS cancellation and signed results, empty rows, shape
+failures, nonfinite input failures, and product/accumulator overflow boundaries.

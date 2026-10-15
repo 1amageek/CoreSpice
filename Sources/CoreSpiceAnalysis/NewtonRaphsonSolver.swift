@@ -195,6 +195,13 @@ public struct NewtonRaphsonSolver: Sendable {
                 )
             }
 
+            // Improve the original linear system before nonlinear limiting or damping.
+            // The two existing scratch buffers remain exclusively mutable here.
+            try refineLinearSolution(matrix: localMatrix, rhs: localRHS, solution: &dx,
+                scratch: &vdspTemp, residual: &residualProduct, solver: &solver,
+                branchCurrentIndices: branchCurrentIndices, iteration: iter,
+                cancellation: cancellation)
+
             // Compute raw update norm for adaptive damping (vDSP — SIMD accelerated)
             vDSP_vsubD(solution, 1, dx, 1, &vdspTemp, 1, vDSP_Length(n))
             var rawUpdateNorm = 0.0
@@ -293,9 +300,11 @@ public struct NewtonRaphsonSolver: Sendable {
                 for i in 0..<n {
                     residualMatrix.addValue(row: i, col: i, value: config.gmin)
                 }
-                try residualMatrix.checkedMultiply(vector: solution, into: &residualProduct)
+                if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+                try executionBudget?.chargeAccurateResidual(nonZeroCount: residualMatrix.structure.nonZeroCount)
+                try residualMatrix.checkedResidual(vector: solution, rhs: residualRHS, into: &residualProduct)
                 for i in 0..<n {
-                    let residual = abs(residualProduct[i] - residualRHS[i])
+                    let residual = abs(residualProduct[i])
                     guard residual.isFinite else {
                         throw AnalysisError.nonFiniteResidual(
                             iteration: iter,
@@ -355,12 +364,14 @@ public struct NewtonRaphsonSolver: Sendable {
         for i in 0..<n {
             residualMatrix.addValue(row: i, col: i, value: config.gmin)
         }
-        try residualMatrix.checkedMultiply(vector: solution, into: &residualProduct)
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+        try executionBudget?.chargeAccurateResidual(nonZeroCount: residualMatrix.structure.nonZeroCount)
+        try residualMatrix.checkedResidual(vector: solution, rhs: residualRHS, into: &residualProduct)
 
         var residual = 0.0
         var worstIndex: Int?
         for i in 0..<n {
-            let physicalResidual = abs(residualProduct[i] - residualRHS[i])
+            let physicalResidual = abs(residualProduct[i])
             guard physicalResidual.isFinite else {
                 throw AnalysisError.nonFiniteResidual(
                     iteration: config.maxIterations,
@@ -395,6 +406,74 @@ public struct NewtonRaphsonSolver: Sendable {
             iterations: config.maxIterations,
             residualNorm: residual
         )
+    }
+
+    /// Reuses the stored factors and existing Newton scratch buffers. No iterate is
+    /// published until the unchanged nonlinear update/device/physical gates pass.
+    private func refineLinearSolution(
+        matrix: borrowing SparseMatrix, rhs: borrowing [Double],
+        solution: inout [Double], scratch: inout [Double], residual: inout [Double],
+        solver: inout any LinearSolver, branchCurrentIndices: Set<Int>,
+        iteration: Int, cancellation: CancellationToken
+    ) throws {
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+        try executionBudget?.chargeAccurateResidual(nonZeroCount: matrix.structure.nonZeroCount)
+        try matrix.checkedResidual(vector: solution, rhs: rhs, into: &residual)
+        var bestQuality = try maximumNormalizedResidual(residual, rhs: rhs,
+            branchCurrentIndices: branchCurrentIndices, iteration: iteration)
+        for _ in 0..<config.maxIterations {
+            if bestQuality <= 1 { break }
+            if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+            try executionBudget?.beginRefinementSolve()
+            for i in residual.indices { residual[i] = -residual[i] }
+            do {
+                try solver.solve(rhs: residual, into: &scratch)
+            } catch {
+                throw AnalysisError.singularMatrix
+            }
+            var changed = false
+            for i in solution.indices {
+                scratch[i] += solution[i]
+                guard scratch[i].isFinite else {
+                    throw AnalysisError.nonFiniteSolution(iteration: iteration,
+                        variableIndex: i, value: scratch[i])
+                }
+                changed = changed || scratch[i].bitPattern != solution[i].bitPattern
+            }
+            if !changed { break }
+            if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+            try executionBudget?.chargeAccurateResidual(nonZeroCount: matrix.structure.nonZeroCount)
+            try matrix.checkedResidual(vector: scratch, rhs: rhs, into: &residual)
+            let quality = try maximumNormalizedResidual(residual, rhs: rhs,
+                branchCurrentIndices: branchCurrentIndices, iteration: iteration)
+            if quality >= bestQuality { break }
+            swap(&solution, &scratch)
+            bestQuality = quality
+        }
+    }
+
+    private func maximumNormalizedResidual(
+        _ residual: borrowing [Double], rhs: borrowing [Double],
+        branchCurrentIndices: Set<Int>, iteration: Int
+    ) throws -> Double {
+        var maximum = 0.0
+        for i in residual.indices {
+            let value = abs(residual[i])
+            guard value.isFinite else {
+                throw AnalysisError.nonFiniteResidual(iteration: iteration,
+                    variableIndex: i, value: value)
+            }
+            let tolerance = (branchCurrentIndices.contains(i) ? config.vntol : config.abstol)
+                + config.reltol * abs(rhs[i])
+            guard tolerance.isFinite, tolerance >= 0 else {
+                throw AnalysisError.invalidConfiguration("Newton residual tolerance must be finite and nonnegative")
+            }
+            // Infinity is an ordered quality for a finite residual at zero tolerance;
+            // it is never a successful gate or a non-finite physical residual.
+            let quality = tolerance == 0 ? (value == 0 ? 0 : Double.infinity) : value / tolerance
+            maximum = max(maximum, quality)
+        }
+        return maximum
     }
 
     private func variableName(

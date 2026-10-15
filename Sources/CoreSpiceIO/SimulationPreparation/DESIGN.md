@@ -350,3 +350,12 @@ before allocating or preparing unrelated MOS owners.
 07C effective-settings.v4.diode-profile includes the explicit diode interpretation
 profile (or its absence) in bounded semantic identity, independently from source
 availability. Native configuration adds prepared execution identity and policy.
+
+## Newton Numerical Rule Identity
+
+All prepared OP, DC and transient configurations use effective-settings.v5.newton-refinement
+and bind `newton.accurate-residual.factor-reuse-refinement.v1`. This identifies the
+[Analysis-owned refinement rule](../../CoreSpiceAnalysis/DESIGN.md#bounded-linear-refinement)
+under unchanged caller tolerances. Source identity and public artifact fields are
+unchanged. Exact previous preparation digests are rejected by the OP/DC/transient
+identity regression; repeat preparation remains deterministic.
