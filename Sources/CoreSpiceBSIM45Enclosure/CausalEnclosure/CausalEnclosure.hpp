@@ -21,7 +21,7 @@ public:
     enum class Status : std::uint8_t {
         ok, invalidInput, unsupportedProfile, unsupportedEnvironment, arithmeticFailure,
         preparationFailure, topologyMismatch, notCertified, capacity, cancelled, ownerRefused,
-        derivativesNotImplemented, allocationFailure, internalFailure
+        allocationFailure = 12, internalFailure = 13, seamNotCertified = 14
     };
     struct Assignment {
         Role role;
@@ -49,6 +49,12 @@ public:
         std::uint32_t maximumStressIterations;
     };
     struct Budget {
+        struct FailureContext {
+            Status status{Status::ok};
+            enclosure::Status arithmeticStatus{enclosure::Status::ok};
+            std::uint32_t sourceOrdinal{UINT32_MAX};
+        };
+        FailureContext lastFailure{};
         std::uint64_t workUnits{0}, branchReplays{0};
         std::size_t inputBoxes{0}, peakStorageBytes{0};
         Status (*checkpoint)(void*) noexcept{nullptr};
@@ -72,8 +78,16 @@ public:
         std::array<Diagnostic, 128> diagnostics{};
     };
 
+    struct DerivativeOutput {
+        Output values;
+        std::array<Interval, 169> dCurrent_dBias{}, dCharge_dBias{};
+    };
+
     /// All possible branches must succeed; failure leaves output unchanged.
     static Status enclose(const Input&, const Limits&, Budget&, Output&) noexcept;
+
+    /// Same-source partials on strictly smooth bias boxes; no equality-face authority.
+    static Status encloseDerivatives(const Input&, const Limits&, Budget&, DerivativeOutput&) noexcept;
 };
 
 }

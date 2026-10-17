@@ -178,7 +178,7 @@ int main() {
             invalid=in;invalid.bias[0]={1,1};refusal(invalid,limits(),{},C::Status::invalidInput,"ground-slot");
             invalid=in;invalid.bias[1]={2,1};refusal(invalid,limits(),{},C::Status::arithmeticFailure,"reversed-bias");
             invalid=in;invalid.capability=C::Capability::constitutiveDerivatives;
-            refusal(invalid,limits(),{},C::Status::derivativesNotImplemented,"derivative-capability");
+            refusal(invalid,limits(),{},C::Status::invalidInput,"derivative-capability");
             auto bounded=limits();bounded.maximumWorkUnits=1;refusal(in,bounded,{},C::Status::capacity,"work");
             bounded=limits();bounded.maximumStorageBytes=1;refusal(in,bounded,{},C::Status::capacity,"storage");
             bounded=limits();bounded.maximumBranchReplays=1;C::Budget used{};used.branchReplays=1;

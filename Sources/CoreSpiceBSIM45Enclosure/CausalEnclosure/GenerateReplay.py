@@ -187,12 +187,180 @@ def ast(clang, source, name_filter, timeout):
     return list(stream_json(data)), receipt
 
 
+def audit_convergence(function):
+    """Admit only the pinned load's non-observable convergence subtree."""
+    if function.get("kind") != "FunctionDecl" or function.get("name") != "cs_bsim45_load":
+        raise GenerationFailure("Convergence audit requires the canonical load function")
+    locals_written = {"Idtot", "Ibtot", *("tol" + str(n) for n in range(7))}
+    def references(node):
+        return {x.get("referencedDecl", {}).get("name") for x in walk(node)
+                if x.get("kind") == "DeclRefExpr"}
+    def members(node):
+        return {x.get("name") for x in walk(node) if x.get("kind") == "MemberExpr"}
+    def assignments(node):
+        return [x for x in walk(node) if x.get("kind") in {"BinaryOperator", "CompoundAssignOperator"}
+                and x.get("opcode") in {"=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "<<=", ">>="}]
+    candidates = []
+    for node in walk(function):
+        if node.get("kind") != "IfStmt" or not children(node):
+            continue
+        if members(children(node)[0]) != {"BSIM4off", "CKTmode"}:
+            continue
+        names = {x.get("referencedDecl", {}).get("name") for item in assignments(node)
+                 for x in children(item)[:1] if x.get("kind") == "DeclRefExpr"}
+        if locals_written <= names:
+            candidates.append(node)
+    if len(candidates) != 1:
+        raise GenerationFailure("Missing or ambiguous canonical convergence subtree")
+    scope = candidates[0]
+    if len(children(scope)) != 2:
+        raise GenerationFailure("Canonical convergence scope cannot have an outer else")
+    allowed_members = {"BSIM4off", "CKTmode", "CKTnoncon", "BSIM4mode", "BSIM4cd", "BSIM4csub",
+                       "BSIM4Igidl", "BSIM4cbd", "CKTreltol", "CKTabstol", "BSIM4cbs", "BSIM4Igisl"}
+    allowed_references = locals_written | {"here", "ckt", "Check", "fabs", "cdhat", "cseshat", "Isestot",
+                         "cdedhat", "Idedtot", "cgshat", "Igstot", "cgdhat", "Igdtot", "cgbhat", "Igbtot", "cbhat"}
+    if members(scope) != allowed_members or references(scope) != allowed_references:
+        raise GenerationFailure("Canonical convergence read set changed")
+    forbidden = {"ReturnStmt", "GotoStmt", "IndirectGotoStmt", "LabelStmt", "ForStmt", "WhileStmt", "DoStmt",
+                 "SwitchStmt", "BreakStmt", "ContinueStmt", "DeclStmt", "VarDecl"}
+    increments, writes = 0, collections.Counter()
+    for node in walk(scope):
+        if node.get("kind") in forbidden:
+            raise GenerationFailure("Convergence scope contains escaping control or a declaration")
+        if node.get("kind") == "MemberExpr":
+            base = children(node)
+            expected = "ckt" if node.get("name", "").startswith("CKT") else "here"
+            # A member may borrow only these original owner-local parameters.
+            while len(base) == 1 and base[0].get("kind") in {"ImplicitCastExpr", "ParenExpr"}:
+                base = children(base[0])
+            if len(base) != 1 or base[0].get("kind") != "DeclRefExpr" or references(base[0]) != {expected}:
+                raise GenerationFailure("Convergence member owner changed")
+        if node.get("kind") == "CallExpr":
+            if references(children(node)[0]) != {"fabs"}:
+                raise GenerationFailure("Convergence scope contains an unknown call")
+        if node.get("kind") == "UnaryOperator" and node.get("opcode") in {"++", "--"}:
+            operand = children(node)
+            if node.get("opcode") != "++" or len(operand) != 1 or operand[0].get("kind") != "MemberExpr" \
+                    or operand[0].get("name") != "CKTnoncon":
+                raise GenerationFailure("Convergence scope contains an unknown increment")
+            increments += 1
+    for node in assignments(scope):
+        lhs = children(node)[0]
+        name = lhs.get("referencedDecl", {}).get("name")
+        if node.get("kind") != "BinaryOperator" or node.get("opcode") != "=" \
+                or lhs.get("kind") != "DeclRefExpr" or name not in locals_written:
+            raise GenerationFailure("Convergence scope contains an observable write")
+        writes[name] += 1
+    expected_writes = collections.Counter({name: 1 for name in locals_written})
+    expected_writes["Idtot"] = 2
+    if writes != expected_writes or increments != 4:
+        raise GenerationFailure("Canonical convergence write set changed")
+    flattened = list(walk(function))
+    inside = {id(x) for x in walk(scope)}
+    last = max(n for n, node in enumerate(flattened) if id(node) in inside)
+    for node in flattened[last + 1:]:
+        if node.get("kind") == "DeclRefExpr" and references(node) & locals_written:
+            raise GenerationFailure("Convergence temporary reaches later observable execution")
+    for node in flattened:
+        if id(node) not in inside and node.get("kind") == "MemberExpr" and node.get("name") == "CKTnoncon":
+            raise GenerationFailure("Convergence counter reaches execution outside its audited scope")
+    return scope
+
+
+def _vdseff_parts(function):
+    if function.get("kind") != "FunctionDecl" or function.get("name") != "cs_bsim45_load":
+        raise GenerationFailure("Vdseff audit requires the canonical load function")
+    def unwrap(node):
+        while node.get("kind") in {"ImplicitCastExpr", "ParenExpr", "ConstantExpr"} and len(children(node)) == 1:
+            node = children(node)[0]
+        return node
+    candidates = []
+    observables = {"Vdseff", "dVdseff_dVg", "dVdseff_dVd", "dVdseff_dVb"}
+    for parent in walk(function):
+        if parent.get("kind") != "CompoundStmt":
+            continue
+        for index, scope in enumerate(children(parent)):
+            if scope.get("kind") != "IfStmt" or len(children(scope)) != 3:
+                continue
+            condition = unwrap(children(scope)[0])
+            if condition.get("kind") != "BinaryOperator" or condition.get("opcode") != ">=":
+                continue
+            operands = children(condition)
+            if len(operands) != 2:
+                continue
+            left, right = unwrap(operands[0]), unwrap(operands[1])
+            if left.get("referencedDecl", {}).get("name") != "T1" or right.get("kind") != "FloatingLiteral" \
+                    or float(right["value"]) != 0:
+                continue
+            written = {children(x)[0].get("referencedDecl", {}).get("name") for x in walk(scope)
+                       if x.get("kind") == "BinaryOperator" and x.get("opcode") == "="}
+            if observables <= written:
+                if index < 11:
+                    raise GenerationFailure("Missing Vdseff definition chain")
+                candidates.append((scope, children(parent)[index - 11:index], children(parent)[index + 1:]))
+    if len(candidates) != 1:
+        raise GenerationFailure("Missing or ambiguous canonical Vdseff stability subtree")
+    return candidates[0]
+
+
+def _semantic_fingerprint(function, nodes):
+    labels = {x["declId"]: x["name"] for x in walk(function) if x.get("kind") == "LabelStmt"}
+    def normalize(value):
+        if isinstance(value, list):
+            return [normalize(x) for x in value]
+        if not isinstance(value, dict):
+            return value
+        result = {key: normalize(item) for key, item in value.items()
+                  if key not in {"id", "declId", "targetLabelDeclId", "loc", "range"}}
+        if "targetLabelDeclId" in value:
+            target = labels.get(value["targetLabelDeclId"])
+            if target is None:
+                raise GenerationFailure("Unknown Vdseff tail goto target")
+            result["targetLabelName"] = target
+        return result
+    return digest(json.dumps(normalize(nodes), sort_keys=True, separators=(",", ":")).encode())
+
+
+def audit_vdseff(function):
+    """Pin the proved analytic-equivalence branch and its scratch noninterference."""
+    scope, prelude, tail = _vdseff_parts(function)
+    expected = (
+        (prelude, "9660233dd5a10c3c441aecff9315c3a109b95bf9924fc44c37f0d07ad632c989"),
+        (scope, "24902aebf5af87f574c1d91aba3e1545ec8a9888b092bac2ec24b2757d2ed784"),
+        (tail, "dc55430268591de9c0280a503cf871a2c250c4cd6941f70bf40112bce8fdac31"),
+    )
+    for nodes, fingerprint in expected:
+        if _semantic_fingerprint(function, nodes) != fingerprint:
+            raise GenerationFailure("Canonical Vdseff definition, observable branch or scratch tail changed")
+    return scope
+
+
+def audit_vdseff_upper_bound(function):
+    """Select only the source-pinned clamp after the pinned zero override."""
+    audit_vdseff(function)
+    _, _, tail = _vdseff_parts(function)
+    # The existing semantic tail fingerprint binds both statements, their exact
+    # assignments, and the absence of any intervening Vdseff write.
+    return tail[1]
+
+
+def audit_vdseff_difference(function):
+    """Select only the pinned source subtraction for one jet range contraction."""
+    audit_vdseff(function)
+    _, _, tail = _vdseff_parts(function)
+    return children(tail[2])[1]
+
+
 class Emitter:
     def __init__(self, functions):
         self.functions = set(functions)
         self.labels = {}
         self.sites = []
         self.function = ""
+        self.convergence = None
+        self.vdseff_condition = None
+        self.vdseff_upper_condition = None
+        self.vdseff_difference = None
 
     def condition(self, node):
         value = self.expression(node)
@@ -254,9 +422,15 @@ class Emitter:
                         raise GenerationFailure(f"Unsupported numeric compound {op}")
                     return "(" + left + ' = replayContext.' + method + "(" + left + ", " + right + ", " + self.site(node) + "))"
                 return "(" + left + " " + op + " " + right + ")"
+            if node is self.vdseff_difference:
+                return 'replayContext.vdseffDifference(' + left + ", " + right + ", Vdsat, (pParam)->BSIM4delta, " + self.site(node) + ")"
             if numeric and op in {"+", "-", "*", "/"}:
                 method = {"+": "add", "-": "sub", "*": "mul", "/": "div"}[op]
                 return 'replayContext.' + method + "(" + left + ", " + right + ", " + self.site(node) + ")"
+            if node is self.vdseff_condition:
+                return 'replayContext.vdseffStability(' + left + ", " + right + ", Vdsat, (pParam)->BSIM4delta, " + self.site(node) + ")"
+            if node is self.vdseff_upper_condition:
+                return 'replayContext.vdseffUpperBound(' + left + ", " + right + ", Vdsat, (pParam)->BSIM4delta, " + self.site(node) + ")"
             if numeric and op in {"==", "!=", "<", "<=", ">", ">="}:
                 method = {"==": "equal", "!=": "notEqual", "<": "less", "<=": "lessEqual",
                           ">": "greater", ">=": "greaterEqual"}[op]
@@ -306,6 +480,14 @@ class Emitter:
         return value
 
     def statement(self, node, indent=0):
+        if node is self.convergence:
+            self.convergence = None
+            try:
+                body = self.statement(node, indent + 2)
+            finally:
+                self.convergence = node
+            pad = " " * indent
+            return pad + "{\n" + pad + "  auto generatedConvergenceScope = replayContext.convergenceValues();\n" + body + "\n" + pad + "}"
         kind, items, pad = node.get("kind"), children(node), " " * indent
         if kind is None:
             return ""
@@ -359,6 +541,12 @@ class Emitter:
         bodies = [x for x in children(node) if x.get("kind") == "CompoundStmt"]
         if len(bodies) != 1:
             raise GenerationFailure("Expected exactly one function definition")
+        self.convergence = audit_convergence(node) if self.function == "cs_bsim45_load" else None
+        self.vdseff_condition = children(audit_vdseff(node))[0] if self.function == "cs_bsim45_load" else None
+        self.vdseff_upper_condition = children(audit_vdseff_upper_bound(node))[0] if self.function == "cs_bsim45_load" else None
+        self.vdseff_difference = audit_vdseff_difference(node) if self.function == "cs_bsim45_load" else None
+        if self.convergence and any(x.get("name") == "generatedConvergenceScope" for x in walk(node)):
+            raise GenerationFailure("Canonical source collides with the convergence scope name")
         return self.signature(node) + " " + self.statement(bodies[0])
 
 

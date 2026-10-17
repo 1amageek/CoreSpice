@@ -43,7 +43,10 @@ mathematical raw inputs under an explicit numeric profile and budgets
 The existing point target remains unchanged and independently usable. A bare
 `enclose` output is a conditional mathematical I/Q enclosure for its supplied
 assignments, profile and conditions; it is not source-qualified Sky130 evidence,
-a checked derivative or a model/causal-response proof. The host proof record must
+a checked derivative or a model/causal-response proof. The separate J1 derivative
+entry supplies smooth-box first-order partials only; unproved equality faces and
+global seam continuity remain explicit refusals. It does not upgrade that output
+to descriptor regularity or history/crossing authority. The host proof record must
 bind the exact input JSON, deck/include/bin and resolver provenance, raw parameter
 bits, generated-source/generator/arithmetic/runtime code hashes, conditions and
 output. Actual-TT proof receipts supply this binding. The numeric kernel neither

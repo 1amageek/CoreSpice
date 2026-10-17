@@ -3,6 +3,7 @@
 #include <new>
 #include <numeric>
 #include <stdexcept>
+#include <type_traits>
 
 namespace core_spice::bsim45::replay {
 #include "../../CoreSpiceBSIM45/Kernel/admission.inc"
@@ -50,7 +51,7 @@ static void rawPrepare(Replay& r, SourceOwner& h, const E::Input& input,
         IFvalue native;
         if (kind == 1) native.rValue = value;
         else {
-            native.iValue = r.integer(value, 0);
+            native.iValue = r.integer(value, UINT32_MAX);
             const auto v = r.get(value);
             if (v.lower != native.iValue || v.upper != native.iValue ||
                 (kind == 3 && native.iValue != 0 && native.iValue != 1)) r.fail(E::Status::invalidInput);
@@ -78,7 +79,18 @@ static void rawPrepare(Replay& r, SourceOwner& h, const E::Input& input,
     if (i.pParam != &h.geometry || h.circuit.nodeCount > 12) r.fail(E::Status::notCertified);
 }
 
-static E::Output onePath(Replay& r, const E::Input& input,
+template<class Result> static E::Output& valueOutput(Result& output) {
+    if constexpr (std::is_same_v<Result, E::DerivativeOutput>) return output.values;
+    else return output;
+}
+
+template<class Result> static const E::Output& valueOutput(const Result& output) {
+    if constexpr (std::is_same_v<Result, E::DerivativeOutput>) return output.values;
+    else return output;
+}
+
+template<class Result>
+static Result onePath(Replay& r, const E::Input& input,
                          const std::vector<enclosure::Interval>& box) {
     SourceOwner h;
     initialize(r, h, input, box); rawPrepare(r, h, input, box);
@@ -87,7 +99,8 @@ static E::Output onePath(Replay& r, const E::Input& input,
         const auto value = box[offset + 4 + n];
         if ((n == 0 || n > h.circuit.nodeCount || n == h.instance.BSIM4qNode) &&
             (value.lower != 0 || value.upper != 0)) r.fail(E::Status::invalidInput);
-        h.bias[n] = r.input(value);
+        const bool active = n != 0 && n <= h.circuit.nodeCount && n != h.instance.BSIM4qNode;
+        h.bias[n] = r.biasInput(value, static_cast<std::size_t>(n), active);
     }
     h.circuit.CKTmode = 8;
     seed_exact_bias(r, &h);
@@ -97,32 +110,47 @@ static E::Output onePath(Replay& r, const E::Input& input,
     if (cs_bsim45_load(r, &h.model, &h.circuit)) r.fail(E::Status::notCertified);
     for (int row = 0; row < 13; ++row) {
         if (h.instance.BSIM4qNode && row == h.instance.BSIM4qNode) continue;
-        h.result.current[row] = r.sub(r.literal(0), h.rhs[row], 0);
+        h.result.current[row] = r.sub(r.literal(0), h.rhs[row], UINT32_MAX);
         for (int column = 0; column < 13; ++column) {
             if (h.instance.BSIM4qNode && column == h.instance.BSIM4qNode) continue;
             const auto value = h.matrix.values[row][column][0];
             h.result.conductance[row * 13 + column] = value;
-            h.result.current[row] = r.add(h.result.current[row], r.mul(value, h.bias[column], 0), 0);
+            h.result.current[row] = r.add(h.result.current[row], r.mul(value, h.bias[column], UINT32_MAX), UINT32_MAX);
         }
     }
     static_charge(r, &h);
     if (h.circuit.fatalSeen || h.circuit.diagnosticOverflow) r.fail(E::Status::notCertified);
-    E::Output result;
+    if constexpr (std::is_same_v<Result, E::DerivativeOutput>) r.charge(676);
+    Result result;
+    auto& values = valueOutput(result);
     const auto multiplier = r.input(box[offset + 2]);
     for (int n = 0; n < 13; ++n) {
-        result.current[n] = r.get(r.mul(multiplier, h.result.current[n], 0));
-        result.charge[n] = r.get(r.mul(multiplier, h.result.charge[n], 0));
+        const auto current = r.mul(multiplier, h.result.current[n], UINT32_MAX);
+        const auto charge = r.mul(multiplier, h.result.charge[n], UINT32_MAX);
+        values.current[n] = r.get(current);
+        values.charge[n] = r.get(charge);
+        if constexpr (std::is_same_v<Result, E::DerivativeOutput>) {
+            for (std::size_t column = 0; column < 13; ++column) {
+                r.charge(4);
+                result.dCurrent_dBias[n * 13 + column] = r.partial(current, column);
+                result.dCharge_dBias[n * 13 + column] = r.partial(charge, column);
+            }
+        }
     }
     const auto& i = h.instance;
-    result.topology = {h.circuit.nodeCount, i.BSIM4dNodePrime, i.BSIM4sNodePrime, i.BSIM4gNodePrime,
+    values.topology = {h.circuit.nodeCount, i.BSIM4dNodePrime, i.BSIM4sNodePrime, i.BSIM4gNodePrime,
         i.BSIM4gNodeMid, i.BSIM4bNodePrime, i.BSIM4dbNode, i.BSIM4sbNode, i.BSIM4qNode};
-    result.maximumPathDiagnostics = result.diagnosticCount = h.circuit.diagnosticCount;
-    result.diagnostics = h.circuit.diagnostics;
+    values.maximumPathDiagnostics = values.diagnosticCount = h.circuit.diagnosticCount;
+    values.diagnostics = h.circuit.diagnostics;
+    if constexpr (std::is_same_v<Result, E::DerivativeOutput>) r.charge(676);
     r.checkpoint();
     return result;
 }
 
-static void merge(Replay& r, E::Output& a, const E::Output& b) {
+template<class Result>
+static void merge(Replay& r, Result& target, const Result& source) {
+    auto& a = valueOutput(target);
+    const auto& b = valueOutput(source);
     if (a.topology != b.topology) r.fail(E::Status::topologyMismatch);
     for (std::size_t n = 0; n < 13; ++n) {
         r.charge();
@@ -131,6 +159,16 @@ static void merge(Replay& r, E::Output& a, const E::Output& b) {
         a.current[n] = r.get(r.checked(currentStatus, out));
         const auto chargeStatus = enclosure::hull(a.charge[n], b.charge[n], out);
         a.charge[n] = r.get(r.checked(chargeStatus, out));
+    }
+    if constexpr (std::is_same_v<Result, E::DerivativeOutput>) {
+        for (std::size_t n = 0; n < 169; ++n) {
+            r.charge(2);
+            enclosure::Interval out;
+            auto status = enclosure::hull(target.dCurrent_dBias[n], source.dCurrent_dBias[n], out);
+            target.dCurrent_dBias[n] = r.get(r.checked(status, out));
+            status = enclosure::hull(target.dCharge_dBias[n], source.dCharge_dBias[n], out);
+            target.dCharge_dBias[n] = r.get(r.checked(status, out));
+        }
     }
     a.maximumPathDiagnostics = std::max(a.maximumPathDiagnostics, b.maximumPathDiagnostics);
     for (std::size_t n = 0; n < b.diagnosticCount; ++n) {
@@ -162,34 +200,40 @@ static bool nextPrefix(std::vector<Replay::Decision>& choices) {
 
 struct SplitFrame { std::size_t index; enclosure::Interval parent; double midpoint; bool second; };
 
+template<class Result>
 static std::size_t storage(const E::Input& input, const E::Limits& limits) {
     auto add = [](std::size_t a, std::size_t b) {
-        if (b > std::numeric_limits<std::size_t>::max() - a) throw Replay::Failure{E::Status::capacity, enclosure::Status::ok, 0};
+        if (b > std::numeric_limits<std::size_t>::max() - a) throw Replay::Failure{E::Status::capacity, enclosure::Status::ok, UINT32_MAX};
         return a + b;
     };
     auto multiply = [](std::size_t a, std::size_t b) {
-        if (a != 0 && b > std::numeric_limits<std::size_t>::max() / a) throw Replay::Failure{E::Status::capacity, enclosure::Status::ok, 0};
+        if (a != 0 && b > std::numeric_limits<std::size_t>::max() / a) throw Replay::Failure{E::Status::capacity, enclosure::Status::ok, UINT32_MAX};
         return a * b;
     };
-    auto value = add(sizeof(SourceOwner), 4 * sizeof(E::Output));
+    auto value = add(sizeof(SourceOwner), 4 * sizeof(Result));
+    if constexpr (std::is_same_v<Result, E::DerivativeOutput>) {
+        // Bound replay metadata and fixed operand/result jet scratch separately
+        // from the arena's checked simultaneous old/new backing buffers.
+        value = add(value, add(sizeof(Replay), 3 * 13 * sizeof(enclosure::Interval)));
+    }
     value = add(value, multiply(add(input.assignments.size(), 17), sizeof(enclosure::Interval)));
     value = add(value, multiply(limits.maximumBranchDecisions, sizeof(Replay::Decision)));
     return add(value, multiply(limits.maximumInputBoxes, sizeof(SplitFrame)));
 }
 
-static E::Output run(const E::Input& input, const E::Limits& limits, E::Budget& budget) {
+template<class Result>
+static Result run(const E::Input& input, const E::Limits& limits, E::Budget& budget) {
     std::vector<Replay::Decision> choices;
     Replay control(limits, budget, choices);
     control.checkpoint();
     const auto environment = enclosure::validate_environment();
-    if (environment != enclosure::Status::ok) control.fail(E::Status::unsupportedEnvironment, 0, environment);
+    if (environment != enclosure::Status::ok) control.fail(E::Status::unsupportedEnvironment, UINT32_MAX, environment);
     if (input.numericProfile != E::numericProfileIdentity || (input.polarity != 1 && input.polarity != -1) ||
         limits.maximumDiagnostics > 128 || limits.maximumStressIterations == 0) control.fail(E::Status::invalidInput);
-    // FIXME(INCOMPLETE_IMPLEMENTATION): Only raw preparation and I/Q value inclusion are implemented.
-    // Native causal callers requesting derivative authority must fail until same-source chain-rule
-    // and exact branch-seam proofs establish all required dI/dV and dQ/dV enclosures.
-    if (input.capability != E::Capability::values) control.fail(E::Status::derivativesNotImplemented);
-    const auto bytes = storage(input, limits);
+    constexpr bool derivatives = std::is_same_v<Result, E::DerivativeOutput>;
+    const auto requiredCapability = derivatives ? E::Capability::constitutiveDerivatives : E::Capability::values;
+    if (input.capability != requiredCapability) control.fail(E::Status::invalidInput);
+    const auto bytes = storage<Result>(input, limits);
     if (bytes > limits.maximumStorageBytes) control.fail(E::Status::capacity);
     budget.peakStorageBytes = std::max(budget.peakStorageBytes, bytes);
     choices.reserve(limits.maximumBranchDecisions);
@@ -209,22 +253,28 @@ static E::Output run(const E::Input& input, const E::Limits& limits, E::Budget& 
         control.fail(E::Status::invalidInput);
     for (auto bias : input.bias) box.push_back(control.get(control.input(bias)));
     std::vector<SplitFrame> splits; splits.reserve(limits.maximumInputBoxes);
-    E::Output aggregate;
+    if constexpr (derivatives) control.charge(676);
+    Result aggregate;
     bool hasAggregate = false;
     for (;;) {
         if (budget.inputBoxes >= limits.maximumInputBoxes) control.fail(E::Status::capacity);
         ++budget.inputBoxes; choices.clear();
-        E::Output local;
+        if constexpr (derivatives) control.charge(676);
+        Result local;
         bool hasLocal = false, requiresSplit = false;
         do {
             control.checkpoint();
             if (budget.branchReplays >= limits.maximumBranchReplays) control.fail(E::Status::capacity);
             ++budget.branchReplays;
-            Replay replay(limits, budget, choices);
+            Replay replay(limits, budget, choices, derivatives, bytes);
             try {
-                const auto result = onePath(replay, input, box);
+                const auto result = onePath<Result>(replay, input, box);
                 choices.resize(replay.decision);
-                if (hasLocal) merge(control, local, result); else { local = result; hasLocal = true; }
+                if (hasLocal) merge(control, local, result);
+                else {
+                    if constexpr (derivatives) control.charge(676);
+                    local = result; hasLocal = true;
+                }
             } catch (const Replay::Failure& error) {
                 if (error.status != E::Status::arithmeticFailure || error.arithmetic != enclosure::Status::domain) throw;
                 requiresSplit = true; break;
@@ -249,7 +299,11 @@ static E::Output run(const E::Input& input, const E::Limits& limits, E::Budget& 
             continue;
         }
         if (!hasLocal) control.fail(E::Status::notCertified);
-        if (hasAggregate) merge(control, aggregate, local); else { aggregate = local; hasAggregate = true; }
+        if (hasAggregate) merge(control, aggregate, local);
+        else {
+            if constexpr (derivatives) control.charge(676);
+            aggregate = local; hasAggregate = true;
+        }
         bool more = false;
         while (!splits.empty()) {
             auto& frame = splits.back();
@@ -259,7 +313,11 @@ static E::Output run(const E::Input& input, const E::Limits& limits, E::Budget& 
             }
             splits.pop_back();
         }
-        if (!more) { control.checkpoint(); return aggregate; }
+        if (!more) {
+            // Cover the return and final atomic public-output copy before either occurs.
+            if constexpr (derivatives) control.charge(1352);
+            control.checkpoint(); return aggregate;
+        }
     }
 }
 }
@@ -267,13 +325,44 @@ static E::Output run(const E::Input& input, const E::Limits& limits, E::Budget& 
 namespace core_spice::bsim45 {
 CausalEnclosure::Status CausalEnclosure::enclose(const Input& input, const Limits& limits,
                                                Budget& budget, Output& output) noexcept {
+    budget.lastFailure = {};
     try {
-        const auto candidate = replay::run(input, limits, budget);
+        const auto candidate = replay::run<Output>(input, limits, budget);
         output = candidate;
         return Status::ok;
-    } catch (const replay::Replay::Failure& error) { return error.status; }
-      catch (const std::bad_alloc&) { return Status::allocationFailure; }
-      catch (const std::length_error&) { return Status::capacity; }
-      catch (...) { return Status::internalFailure; }
+    } catch (const replay::Replay::Failure& error) {
+        budget.lastFailure = {error.status, error.arithmetic, error.site};
+        return error.status;
+    } catch (const std::bad_alloc&) {
+        budget.lastFailure = {Status::allocationFailure, enclosure::Status::ok, UINT32_MAX};
+        return Status::allocationFailure;
+    } catch (const std::length_error&) {
+        budget.lastFailure = {Status::capacity, enclosure::Status::ok, UINT32_MAX};
+        return Status::capacity;
+    } catch (...) {
+        budget.lastFailure = {Status::internalFailure, enclosure::Status::ok, UINT32_MAX};
+        return Status::internalFailure;
+    }
+}
+CausalEnclosure::Status CausalEnclosure::encloseDerivatives(const Input& input, const Limits& limits,
+                                                          Budget& budget, DerivativeOutput& output) noexcept {
+    budget.lastFailure = {};
+    try {
+        const auto candidate = replay::run<DerivativeOutput>(input, limits, budget);
+        output = candidate;
+        return Status::ok;
+    } catch (const replay::Replay::Failure& error) {
+        budget.lastFailure = {error.status, error.arithmetic, error.site};
+        return error.status;
+    } catch (const std::bad_alloc&) {
+        budget.lastFailure = {Status::allocationFailure, enclosure::Status::ok, UINT32_MAX};
+        return Status::allocationFailure;
+    } catch (const std::length_error&) {
+        budget.lastFailure = {Status::capacity, enclosure::Status::ok, UINT32_MAX};
+        return Status::capacity;
+    } catch (...) {
+        budget.lastFailure = {Status::internalFailure, enclosure::Status::ok, UINT32_MAX};
+        return Status::internalFailure;
+    }
 }
 }

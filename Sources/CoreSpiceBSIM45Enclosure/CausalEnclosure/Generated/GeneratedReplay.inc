@@ -7926,7 +7926,7 @@ int cs_bsim45_load(Replay& replayContext, GENmodel * inModel, CKTcircuit * ckt) 
           (dT2_dVg = replayContext.add(replayContext.mul(T0, dT1_dVg, 4014), replayContext.mul(T3, dVdsat_dVg, 4015), 4016));
           (dT2_dVd = replayContext.add(replayContext.mul(T0, dT1_dVd, 4017), replayContext.mul(T3, dVdsat_dVd, 4018), 4019));
           (dT2_dVb = replayContext.add(replayContext.mul(T0, dT1_dVb, 4020), replayContext.mul(T3, dVdsat_dVb, 4021), 4022));
-          if (replayContext.compare(Comparison::greaterEqual, T1, replayContext.literal(0x0.0p+0), 4023)) {
+          if (replayContext.vdseffStability(T1, replayContext.literal(0x0.0p+0), Vdsat, (pParam)->BSIM4delta, 4023)) {
             (Vdseff = replayContext.sub(Vdsat, replayContext.mul(replayContext.literal(0x1.0000000000000p-1), (replayContext.add(T1, T2, 4024)), 4025), 4026));
             (dVdseff_dVg = replayContext.sub(dVdsat_dVg, replayContext.mul(replayContext.literal(0x1.0000000000000p-1), (replayContext.add(dT1_dVg, dT2_dVg, 4027)), 4028), 4029));
             (dVdseff_dVd = replayContext.sub(dVdsat_dVd, replayContext.mul(replayContext.literal(0x1.0000000000000p-1), (replayContext.add(dT1_dVd, dT2_dVd, 4030)), 4031), 4032));
@@ -7945,8 +7945,8 @@ int cs_bsim45_load(Replay& replayContext, GENmodel * inModel, CKTcircuit * ckt) 
             (dVdseff_dVg = replayContext.literal(0x0.0p+0));
             (dVdseff_dVb = replayContext.literal(0x0.0p+0));
           }
-          if (replayContext.compare(Comparison::greater, Vdseff, Vds, 4056))           (Vdseff = Vds);
-          (diffVds = replayContext.sub(Vds, Vdseff, 4057));
+          if (replayContext.vdseffUpperBound(Vdseff, Vds, Vdsat, (pParam)->BSIM4delta, 4056))           (Vdseff = Vds);
+          (diffVds = replayContext.vdseffDifference(Vds, Vdseff, Vdsat, (pParam)->BSIM4delta, 4057));
           ((here)->BSIM4Vdseff = Vdseff);
           if ((static_cast<int>(((model)->BSIM4lambdaGiven)) && (replayContext.compare(Comparison::greater, (model)->BSIM4lambda, replayContext.literal(0x0.0p+0), 4058)))) {
             (T1 = replayContext.mul(Leff, ueff, 4059));
@@ -9531,30 +9531,33 @@ int cs_bsim45_load(Replay& replayContext, GENmodel * inModel, CKTcircuit * ckt) 
                 ((here)->BSIM4capbd = replayContext.add(T0, T1, 7003));
               }
             }
-          if (((((here)->BSIM4off == 0)) || ((!(((ckt)->CKTmode & ((1 << 6)))))))) {
-            if ((Check == 1)) {
-              ((ckt)->CKTnoncon++);
-            } else {
-              if (((here)->BSIM4mode >= 0)) {
-                (Idtot = replayContext.sub(replayContext.add(replayContext.add((here)->BSIM4cd, (here)->BSIM4csub, 7004), (here)->BSIM4Igidl, 7005), (here)->BSIM4cbd, 7006));
-              } else {
-                (Idtot = replayContext.sub(replayContext.add((here)->BSIM4cd, (here)->BSIM4cbd, 7007), (here)->BSIM4Igidl, 7008));
-              }
-              (tol0 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cdhat, 7009)), (replayContext.abs(Idtot, 7010)), 7011) ? (replayContext.abs(cdhat, 7012)) : (replayContext.abs(Idtot, 7013)))), 7014), (ckt)->CKTabstol, 7015));
-              (tol1 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cseshat, 7016)), (replayContext.abs(Isestot, 7017)), 7018) ? (replayContext.abs(cseshat, 7019)) : (replayContext.abs(Isestot, 7020)))), 7021), (ckt)->CKTabstol, 7022));
-              (tol2 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cdedhat, 7023)), (replayContext.abs(Idedtot, 7024)), 7025) ? (replayContext.abs(cdedhat, 7026)) : (replayContext.abs(Idedtot, 7027)))), 7028), (ckt)->CKTabstol, 7029));
-              (tol3 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cgshat, 7030)), (replayContext.abs(Igstot, 7031)), 7032) ? (replayContext.abs(cgshat, 7033)) : (replayContext.abs(Igstot, 7034)))), 7035), (ckt)->CKTabstol, 7036));
-              (tol4 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cgdhat, 7037)), (replayContext.abs(Igdtot, 7038)), 7039) ? (replayContext.abs(cgdhat, 7040)) : (replayContext.abs(Igdtot, 7041)))), 7042), (ckt)->CKTabstol, 7043));
-              (tol5 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cgbhat, 7044)), (replayContext.abs(Igbtot, 7045)), 7046) ? (replayContext.abs(cgbhat, 7047)) : (replayContext.abs(Igbtot, 7048)))), 7049), (ckt)->CKTabstol, 7050));
-              if ((((replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cdhat, Idtot, 7051), 7052), tol0, 7053)) || (replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cseshat, Isestot, 7054), 7055), tol1, 7056))) || (replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cdedhat, Idedtot, 7057), 7058), tol2, 7059)))) {
-                ((ckt)->CKTnoncon++);
-              } else               if ((((replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cgshat, Igstot, 7060), 7061), tol3, 7062)) || (replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cgdhat, Igdtot, 7063), 7064), tol4, 7065))) || (replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cgbhat, Igbtot, 7066), 7067), tol5, 7068)))) {
+          {
+            auto generatedConvergenceScope = replayContext.convergenceValues();
+            if (((((here)->BSIM4off == 0)) || ((!(((ckt)->CKTmode & ((1 << 6)))))))) {
+              if ((Check == 1)) {
                 ((ckt)->CKTnoncon++);
               } else {
-                (Ibtot = replayContext.sub(replayContext.sub(replayContext.sub(replayContext.add((here)->BSIM4cbs, (here)->BSIM4cbd, 7069), (here)->BSIM4Igidl, 7070), (here)->BSIM4Igisl, 7071), (here)->BSIM4csub, 7072));
-                (tol6 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cbhat, 7073)), (replayContext.abs(Ibtot, 7074)), 7075) ? (replayContext.abs(cbhat, 7076)) : (replayContext.abs(Ibtot, 7077)))), 7078), (ckt)->CKTabstol, 7079));
-                if (replayContext.compare(Comparison::greater, replayContext.abs(replayContext.sub(cbhat, Ibtot, 7080), 7081), tol6, 7082)) {
+                if (((here)->BSIM4mode >= 0)) {
+                  (Idtot = replayContext.sub(replayContext.add(replayContext.add((here)->BSIM4cd, (here)->BSIM4csub, 7004), (here)->BSIM4Igidl, 7005), (here)->BSIM4cbd, 7006));
+                } else {
+                  (Idtot = replayContext.sub(replayContext.add((here)->BSIM4cd, (here)->BSIM4cbd, 7007), (here)->BSIM4Igidl, 7008));
+                }
+                (tol0 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cdhat, 7009)), (replayContext.abs(Idtot, 7010)), 7011) ? (replayContext.abs(cdhat, 7012)) : (replayContext.abs(Idtot, 7013)))), 7014), (ckt)->CKTabstol, 7015));
+                (tol1 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cseshat, 7016)), (replayContext.abs(Isestot, 7017)), 7018) ? (replayContext.abs(cseshat, 7019)) : (replayContext.abs(Isestot, 7020)))), 7021), (ckt)->CKTabstol, 7022));
+                (tol2 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cdedhat, 7023)), (replayContext.abs(Idedtot, 7024)), 7025) ? (replayContext.abs(cdedhat, 7026)) : (replayContext.abs(Idedtot, 7027)))), 7028), (ckt)->CKTabstol, 7029));
+                (tol3 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cgshat, 7030)), (replayContext.abs(Igstot, 7031)), 7032) ? (replayContext.abs(cgshat, 7033)) : (replayContext.abs(Igstot, 7034)))), 7035), (ckt)->CKTabstol, 7036));
+                (tol4 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cgdhat, 7037)), (replayContext.abs(Igdtot, 7038)), 7039) ? (replayContext.abs(cgdhat, 7040)) : (replayContext.abs(Igdtot, 7041)))), 7042), (ckt)->CKTabstol, 7043));
+                (tol5 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cgbhat, 7044)), (replayContext.abs(Igbtot, 7045)), 7046) ? (replayContext.abs(cgbhat, 7047)) : (replayContext.abs(Igbtot, 7048)))), 7049), (ckt)->CKTabstol, 7050));
+                if ((((replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cdhat, Idtot, 7051), 7052), tol0, 7053)) || (replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cseshat, Isestot, 7054), 7055), tol1, 7056))) || (replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cdedhat, Idedtot, 7057), 7058), tol2, 7059)))) {
                   ((ckt)->CKTnoncon++);
+                } else                 if ((((replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cgshat, Igstot, 7060), 7061), tol3, 7062)) || (replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cgdhat, Igdtot, 7063), 7064), tol4, 7065))) || (replayContext.compare(Comparison::greaterEqual, replayContext.abs(replayContext.sub(cgbhat, Igbtot, 7066), 7067), tol5, 7068)))) {
+                  ((ckt)->CKTnoncon++);
+                } else {
+                  (Ibtot = replayContext.sub(replayContext.sub(replayContext.sub(replayContext.add((here)->BSIM4cbs, (here)->BSIM4cbd, 7069), (here)->BSIM4Igidl, 7070), (here)->BSIM4Igisl, 7071), (here)->BSIM4csub, 7072));
+                  (tol6 = replayContext.add(replayContext.mul((ckt)->CKTreltol, ((replayContext.compare(Comparison::greater, (replayContext.abs(cbhat, 7073)), (replayContext.abs(Ibtot, 7074)), 7075) ? (replayContext.abs(cbhat, 7076)) : (replayContext.abs(Ibtot, 7077)))), 7078), (ckt)->CKTabstol, 7079));
+                  if (replayContext.compare(Comparison::greater, replayContext.abs(replayContext.sub(cbhat, Ibtot, 7080), 7081), tol6, 7082)) {
+                    ((ckt)->CKTnoncon++);
+                  }
                 }
               }
             }

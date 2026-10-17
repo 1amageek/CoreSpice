@@ -82,6 +82,18 @@ import Foundation
                           resources: resources, maximumPageByteCount: 65536)
     }
 
+    static func libertyReference(_ data: Data) throws -> ArtifactReference {
+        let bytes = Array(data)
+        let maximum = max(UInt64(bytes.count), 1)
+        let hash = try SHA256ContentDigester().digest(using: .sha256,
+            limits: .init(maximumChunkByteCount: maximum, maximumTotalByteCount: maximum, maximumUpdateCount: 1)) {
+                (lease: borrowing ContentDigestUpdateLease) throws(ContentDigestError) in
+            try lease.update(bytes)
+        }
+        return try ArtifactReference(digest: hash.digest, byteCount: UInt64(data.count),
+            descriptor: .init(role: .input, kind: .technology, format: .liberty))
+    }
+
     static func main() async {
         do {
             try await export()
@@ -119,7 +131,8 @@ import Foundation
         }
         try trace("start")
         let args = Array(CommandLine.arguments.dropFirst())
-        try require(args.count == 4, "actual-source-input-export <original-sky130A-root> <fresh-output.json> <ambient-C> <nominal-C>")
+        try require(args.count == 4 || (args.count == 6 && args[4] == "--corner"),
+                    "actual-source-input-export <original-sky130A-root> <fresh-output.json> <ambient-C> <nominal-C> [--corner tt|ss|ff]")
         let root = URL(fileURLWithPath: args[0], isDirectory: true).standardizedFileURL
         let output = URL(fileURLWithPath: args[1]).standardizedFileURL
         try require(!FileManager.default.fileExists(atPath: output.path), "Output must be fresh")
@@ -127,17 +140,33 @@ import Foundation
             throw Failure.invalid("Explicit finite ambient and nominal Celsius inputs required")
         }
         try require(ambientC.isFinite && nominalC.isFinite, "Nonfinite temperature input")
+        let explicitCorner = args.count == 6
+        let corner = explicitCorner ? args[5] : "tt"
+        let pvt: (condition: String, voltage: Double, ambientC: Double)
+        switch corner {
+        case "tt": pvt = ("tt_025C_1v80", 1.80, 25)
+        case "ss": pvt = ("ss_100C_1v60", 1.60, 100)
+        case "ff": pvt = ("ff_n40C_1v95", 1.95, -40)
+        default: throw Failure.invalid("Explicit primitive corner must be tt, ss or ff")
+        }
+        if explicitCorner {
+            try require(ambientC.bitPattern == pvt.ambientC.bitPattern,
+                        "Explicit process corner ambient differs from its bound Liberty condition")
+        }
         let resources = try SPICESimulationResources(maximumLiveBytes: 3_000_000_000,
             maximumTemporaryBytes: 2_000_000_000, maximumWorkUnits: 100_000_000_000,
             maximumHashedBytes: 64_000_000)
         let primitive = root.appending(path: "libs.ref/sky130_fd_pr/spice")
         let files: [(String, URL)] = [
             ("original-standard-cells", root.appending(path: "libs.ref/sky130_fd_sc_hd/spice/sky130_fd_sc_hd.spice")),
-            ("original-nfet-tt", primitive.appending(path: "sky130_fd_pr__nfet_01v8__tt.pm3.spice")),
+            ("original-nfet-\(corner)", primitive.appending(path: "sky130_fd_pr__nfet_01v8__\(corner).pm3.spice")),
             ("original-nfet-mismatch", primitive.appending(path: "sky130_fd_pr__nfet_01v8__mismatch.corner.spice")),
-            ("original-pfet-tt", primitive.appending(path: "sky130_fd_pr__pfet_01v8_hvt__tt.pm3.spice")),
+            ("original-pfet-\(corner)", primitive.appending(path: "sky130_fd_pr__pfet_01v8_hvt__\(corner).pm3.spice")),
             ("original-pfet-mismatch", primitive.appending(path: "sky130_fd_pr__pfet_01v8_hvt__mismatch.corner.spice"))]
         let reader = LocalSPICESourceReader()
+        let libertyPath = root.appending(path: "libs.ref/sky130_fd_sc_hd/lib/sky130_fd_sc_hd__\(pvt.condition).lib")
+        let libertyBytes = explicitCorner ? try reader.read(at: libertyPath.path,
+            maximumByteCount: 16_000_000, maximumPageByteCount: 65536) : nil
         var sources: [SPICECheckedSource] = []
         try trace("captures.begin")
         for (name, path) in files {
@@ -332,6 +361,10 @@ import Foundation
             try require(try reader.read(at: file.1.path, maximumByteCount: 8_000_000, maximumPageByteCount: 65536)
                 == captured.bytes, "Original source changed during export")
         }
+        if let libertyBytes {
+            try require(try reader.read(at: libertyPath.path, maximumByteCount: 16_000_000,
+                maximumPageByteCount: 65536) == libertyBytes, "Original PVT Liberty changed during export")
+        }
         try trace("source-recheck.end")
         try trace("document.begin")
         let provenance = input.lowered.evaluationProvenance
@@ -349,8 +382,8 @@ import Foundation
                 "callerInvocationID": invocation.callerInvocationID as Any? ?? NSNull(),
                 "source": occurrence(invocation.source), "actuals": actuals]
         }
-        let document: [String: Any] = try ["schemaVersion": 1, "numericProfile": numericProfile,
-            "inputMeaning": "Exact resolved SI binary64 inputs; no unrounded SPICE-expression enclosure or foundry-accuracy claim",
+        var document: [String: Any] = try ["schemaVersion": 1, "numericProfile": numericProfile,
+            "inputMeaning": "Exact resolved binary64 inputs in original native-setter units; explicit ambient/nominal fields are Kelvin; no unrounded SPICE-expression enclosure or foundry-accuracy claim",
             "givenMeaning": "Winning post-lowering setter presence; omitted parameters remain source-defaulted during original preparation",
             "selectorFilter": "none; all winning raw setters retained; no prepared coefficient snapshots",
             "sourceInputIdentity": json(input.sourceInputIdentity), "configurationIdentity": json(input.configuration.identity),
@@ -366,6 +399,15 @@ import Foundation
                 "evaluatorVersion": provenance.evaluation.evaluatorVersion,
                 "randomGeneratorVersion": provenance.randomGeneratorVersion, "randomDraws": provenance.randomDraws,
                 "steps": provenance.evaluationSteps], "invocations": invocations, "instances": instances]
+        if let libertyBytes {
+            document["processCornerInput"] = try ["corner": corner, "conditionName": pvt.condition,
+                "numericProcess": scalar(1), "supplyVolts": scalar(pvt.voltage),
+                "ambientCelsius": scalar(pvt.ambientC), "callerNominalCelsius": scalar(nominalC),
+                "liberty": ["path": libertyPath.path, "reference": json(libertyReference(libertyBytes))],
+                "conditionAuthority": "Explicit fixture condition table bound to original Liberty bytes; no Liberty parsing",
+                "modelTemperatureAuthority": "Each original model TNOM setter is retained independently in assignments, in native setter units",
+                "scope": "Resolved constitutive input capture; not a cell characterization or all-corner STA result"]
+        }
         try trace("document.end")
         try trace("serialize.begin")
         let data = try JSONSerialization.data(withJSONObject: document, options: [.prettyPrinted, .sortedKeys])

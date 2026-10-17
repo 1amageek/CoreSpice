@@ -2,7 +2,7 @@
   "commands": [
     {
       "astBytes": 17379667,
-      "astSHA256": "5a6aab68a1e58468b5b13ec55a7c0facaa54c12b17864d50f3f3c109a1019f16",
+      "astSHA256": "39f78bf6f7100a15f1ee477a01e87f4b2248c4f5b69acf797731adde7e2298a8",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -14,15 +14,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=cs_bsim45_",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4set.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4set.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.2853258750110399
+      "seconds": 0.23780504197929986
     },
     {
       "astBytes": 21527798,
-      "astSHA256": "bd3aba59bed5179aacf0dff8d4d16c0efb6645b027adc43e2f26db199d01b0a2",
+      "astSHA256": "a59184a42dd1c70f2bf098027d86ffaafb2e0adba8b2f391d5ad359fd0eed643",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -34,15 +34,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=cs_bsim45_",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4temp.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4temp.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.136094416026026
+      "seconds": 0.13570300000719726
     },
     {
       "astBytes": 3038624,
-      "astSHA256": "17e1e893c87eb0ec036f7251a13fe5cd1036648c93b7d2fca7e2d1dbd961b8d2",
+      "astSHA256": "17f3c01accf21ea68f93d0708a9daa7552b52ec88c9c240dce3be72951d2252c",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -54,15 +54,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=cs_bsim45_",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4geo.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4geo.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.07411187500110827
+      "seconds": 0.04149141698144376
     },
     {
       "astBytes": 6023353,
-      "astSHA256": "9f41310b49360e65cabcdb06cfa399e745a9e165555aa9f4c84ff11d82d05275",
+      "astSHA256": "c5a4a44ba974db279da554d38793c4ef374c0782b27dc03bf1caae79a9619890",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -74,15 +74,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=cs_bsim45_",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4check.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4check.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.08053683300386183
+      "seconds": 0.0757404169999063
     },
     {
       "astBytes": 1418212,
-      "astSHA256": "d8d84a5c9444f66093c7a66be7ec082990d8f58b5c417cdb0bb460751200391a",
+      "astSHA256": "51049aa2d165d2525ec3af7236d1218bdfc50052908d3a3baa14410b55af92e9",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -94,15 +94,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=cs_bsim45_",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4par.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4par.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.04278245900059119
+      "seconds": 0.04166212500422262
     },
     {
       "astBytes": 18858796,
-      "astSHA256": "911561da86aec58f6e37c9337664c9f2d22992b272ec9547894eacf469ce5d62",
+      "astSHA256": "96f2824bdc12765f327e22d9af3410075a5a8bfddcd043a79a851fbad248bd31",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -114,15 +114,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=cs_bsim45_",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4mpar.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4mpar.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.1616246250050608
+      "seconds": 0.13480191698181443
     },
     {
       "astBytes": 74052866,
-      "astSHA256": "3f02bc89fd77e0049f7d739ca1bbccc663cf07369c761cb5572161614042cc29",
+      "astSHA256": "3c32cbec903252cc86c5eccac3fe3b03de8401ea15d1e05ee8f01643e53c5f44",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -134,15 +134,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=cs_bsim45_",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4ld.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4ld.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.3181562079989817
+      "seconds": 0.25302345800446346
     },
     {
       "astBytes": 496472,
-      "astSHA256": "3427c941f7711f35bf037c70a84397a5c281a20e36b3a8f79860f4891cadc395",
+      "astSHA256": "984bbfbe5a6aae1687042c3e1bc34df8579f4e0f6c757d8343eca71f2d72c63d",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -154,15 +154,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=selector_valid",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/PreparationOwner.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/PreparationOwner.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.07932166598038748
+      "seconds": 0.07864945800974965
     },
     {
       "astBytes": 241865,
-      "astSHA256": "c413eb5dda2e243aa393cfc7eb651dca18b942d41e676c16d547a13788a4833e",
+      "astSHA256": "4f3bfa658bcb7dfdaa6d4c842487c89e0513fce143a0c28045e90ff1c0683c0b",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -174,15 +174,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=seed_exact_bias",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/PreparationOwner.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/PreparationOwner.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.0721899580094032
+      "seconds": 0.07369008401292376
     },
     {
       "astBytes": 109403,
-      "astSHA256": "54163d4b53cf536494f6233cb234c259ddec3ef6258061d5d41df5e9560b62b1",
+      "astSHA256": "ef0c768b4cbdc1e5b4568fa49e32a6ce1d7c522dcff2e4767f590e711b3d8852",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -194,15 +194,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=static_pair",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/PreparationOwner.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/PreparationOwner.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.07893454100121744
+      "seconds": 0.07847179198870435
     },
     {
       "astBytes": 629600,
-      "astSHA256": "3dc098c0dea92e0e28a1c1d7ea9f72a5a4b5fa339caf3cd92477217fe9b1f68f",
+      "astSHA256": "584783ba28c2ea4d0671d47ba03bdb1f63fc640e6b829e0ffd62a0a58fac0ea8",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -214,15 +214,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=static_charge",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/PreparationOwner.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/PreparationOwner.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.0767982910037972
+      "seconds": 0.07963145797839388
     },
     {
       "astBytes": 368978,
-      "astSHA256": "b6e49bc6535d78e59520ed2a70a0554a435159b7d7617d2b400caaabb8aa40c2",
+      "astSHA256": "dcb6a8f258c78bce5433a8758f1cd37b6ff55d81fc6366b246cdf49e38d041c2",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -234,15 +234,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=sBSIM4instance",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4ld.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4ld.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.07367970902123488
+      "seconds": 0.04221795799094252
     },
     {
       "astBytes": 188819,
-      "astSHA256": "fbf9fb00174a86ea80dc0721521527f53df6f57c965066cc101d73ab701814b2",
+      "astSHA256": "cb88babd857334e34c4a897cad2146e837fec193dccdc0b60510464539518c3a",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -254,15 +254,15 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=bsim4SizeDependParam",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4ld.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4ld.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.07922708298428915
+      "seconds": 0.04160154200508259
     },
     {
       "astBytes": 2814516,
-      "astSHA256": "dd11fbd24583a0c738da880ed7058595106ac11a281ff1f327f6dd4510b28ccd",
+      "astSHA256": "79f48e24b3fdda5f14cb6d3644b3a3baaa94205f36ec961199c2752c5b32ffa3",
       "command": [
         "/usr/bin/clang",
         "-x",
@@ -274,19 +274,19 @@
         "-ast-dump=json",
         "-Xclang",
         "-ast-dump-filter=sBSIM4model",
-        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui/Kernel/b4ld.c"
+        "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2/Kernel/b4ld.c"
       ],
       "diagnostics": "",
       "exitCode": 0,
-      "seconds": 0.08083679201081395
+      "seconds": 0.08277412501047365
     }
   ],
   "compiler": "Apple clang version 21.0.0 (https://github.com/swiftlang/llvm-project.git 903b9faaae5c43ecc9b7e33f8db9c94c7429374a)\nTarget: arm64-apple-darwin27.0.0\nThread model: posix\nInstalledDir: /Users/1amageek/Library/Developer/Toolchains/swift-6.4.0-RELEASE.xctoolchain/usr/bin\n",
-  "generatorSHA256": "4fbefb1a31b5309fd55bc9806ab7d49ec4d05681bf53e2d8ffb7ec621d06e44f",
+  "generatorSHA256": "73a765b2650c20ff76d3ed6288bbc1560aa08dee15a37798bacfa5f2a81857a2",
   "outputs": {
     "GeneratedClear.inc": "243bcf44617e0ac21851b1d6ce88df8ceeda4b53b607929e39331f1fef99cc97",
     "GeneratedRecords.inc": "62747d3fffcb44258bc29510d1042c478b257f69b2caff751c165b2d394bc60d",
-    "GeneratedReplay.inc": "fe6ad858e8b2943caecde33d646c1659ece0686bc51dae36978dc59f690f7bd6"
+    "GeneratedReplay.inc": "f772b6a662a91b7b543afe1d2bd564135154d32228058328557338a45402874f"
   },
   "schema": 1,
   "sites": [
@@ -49768,7 +49768,7 @@
     "include/CoreSpiceBSIM45.h": "cc12cbcc345c2779a2e845fd0f4a8627a30b36c726804b83245f57a8161d00b2"
   },
   "sourceCapture": {
-    "capturedRoot": "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-1_b_lzui",
+    "capturedRoot": "/var/folders/c4/bcbjzcj556d3xj45z64rzjmw0000gn/T/bsim45-source-capture-5jv22uy2",
     "files": {
       "Kernel/PreparationOwner.c": "5cf7d8df2c9d89f5e254037c3d215367961cd084fa2bc01b827ed2afd8c1808e",
       "Kernel/ac_evaluation.inc": "38a844ff45907c7c50e567f65c8dfc86a7b38c203ed40254355ea070459add48",

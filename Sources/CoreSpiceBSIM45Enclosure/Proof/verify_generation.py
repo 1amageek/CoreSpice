@@ -1,6 +1,7 @@
 """Independent checks of the source-specific BSIM45 generator, not physical I/Q qualification."""
 from pathlib import Path
 import argparse
+import copy
 import hashlib
 import importlib.util
 import json
@@ -118,6 +119,103 @@ def main():
         assert digest(live)==lock['files']['Kernel/b4ld.c'],'Isolated source was not restored'
         spec=importlib.util.spec_from_file_location('owned_bsim45_generator',generator)
         owned=importlib.util.module_from_spec(spec);spec.loader.exec_module(owned)
+        audit_source=out/'audit-source';copy_source(audit_source)
+        functions,ast_receipt=owned.ast(clang,audit_source/'Kernel/b4ld.c','cs_bsim45_load',60)
+        report['convergenceAuditAST']=ast_receipt
+        load=[node for node in functions if node.get('kind')=='FunctionDecl' and node.get('name')=='cs_bsim45_load'
+              and any(child.get('kind')=='CompoundStmt' for child in owned.children(node))]
+        assert len(load)==1
+        owned.audit_convergence(load[0])
+        audit_refusals=[]
+        for mutation in ['observable-write','unknown-call','control-escape','later-local-read']:
+            function=copy.deepcopy(load[0]);scope=owned.audit_convergence(function)
+            scope_nodes=list(owned.walk(scope))
+            if mutation=='observable-write':
+                assignment=next(node for node in scope_nodes if node.get('kind')=='BinaryOperator'
+                    and node.get('opcode')=='=' and owned.children(node)[0].get('referencedDecl',{}).get('name')=='Idtot')
+                member=next(node for node in scope_nodes if node.get('kind')=='MemberExpr' and node.get('name')=='BSIM4cd')
+                assignment['inner'][0]=copy.deepcopy(member)
+            elif mutation=='unknown-call':
+                call=next(node for node in scope_nodes if node.get('kind')=='CallExpr')
+                callee=next(node for node in owned.walk(owned.children(call)[0]) if node.get('kind')=='DeclRefExpr')
+                callee['referencedDecl']['name']='unproved_side_effect'
+            elif mutation=='control-escape':
+                body=next(node for node in scope_nodes if node.get('kind')=='CompoundStmt')
+                body.setdefault('inner',[]).append({'kind':'ReturnStmt'})
+            else:
+                local=next(node for node in scope_nodes if node.get('kind')=='DeclRefExpr'
+                    and node.get('referencedDecl',{}).get('name')=='Idtot')
+                body=next(node for node in owned.children(function) if node.get('kind')=='CompoundStmt')
+                body.setdefault('inner',[]).append(copy.deepcopy(local))
+            try:owned.audit_convergence(function)
+            except owned.GenerationFailure as error:audit_refusals.append({'mutation':mutation,'error':str(error)})
+            else:raise AssertionError('Non-observability audit accepted '+mutation)
+        assert len(audit_refusals)==4
+        report['convergenceAuditRefusals']=audit_refusals
+        owned.audit_vdseff(load[0])
+        stability_refusals=[]
+        for mutation in ['observable-expression','tail-scratch-read']:
+            function=copy.deepcopy(load[0]);scope=owned.audit_vdseff(function)
+            if mutation=='observable-expression':
+                assignment=next(node for node in owned.walk(scope) if node.get('kind')=='BinaryOperator'
+                    and node.get('opcode')=='=' and owned.children(node)[0].get('referencedDecl',{}).get('name')=='Vdseff')
+                expression=next(node for node in owned.walk(owned.children(assignment)[1])
+                    if node.get('kind')=='BinaryOperator' and node.get('opcode')=='-')
+                expression['opcode']='+'
+            else:
+                scratch=next(node for node in owned.walk(scope) if node.get('kind')=='DeclRefExpr'
+                    and node.get('referencedDecl',{}).get('name')=='T4')
+                parent=next(node for node in owned.walk(function) if node.get('kind')=='CompoundStmt'
+                    and any(child is scope for child in owned.children(node)))
+                index=next(index for index,child in enumerate(parent['inner']) if child is scope)
+                parent['inner'].insert(index+1,copy.deepcopy(scratch))
+            try:owned.audit_vdseff(function)
+            except owned.GenerationFailure as error:stability_refusals.append({'mutation':mutation,'error':str(error)})
+            else:raise AssertionError('Vdseff source audit accepted '+mutation)
+        assert len(stability_refusals)==2
+        report['vdseffAuditRefusals']=stability_refusals
+        owned.audit_vdseff_upper_bound(load[0])
+        upper_refusals=[]
+        for mutation in ['zero-override','intervening-observable-write','upper-tail-comparison']:
+            function=copy.deepcopy(load[0]);scope=owned.audit_vdseff_upper_bound(function)
+            parent=next(node for node in owned.walk(function) if node.get('kind')=='CompoundStmt'
+                and any(child is scope for child in owned.children(node)))
+            index=next(index for index,child in enumerate(parent['inner']) if child is scope)
+            if mutation=='zero-override':
+                zero=parent['inner'][index-1]
+                assignment=next(node for node in owned.walk(zero) if node.get('kind')=='BinaryOperator'
+                    and node.get('opcode')=='=' and owned.children(node)[0].get('referencedDecl',{}).get('name')=='Vdseff')
+                literal=next(node for node in owned.walk(owned.children(assignment)[1]) if node.get('kind')=='FloatingLiteral')
+                literal['value']='1'
+            elif mutation=='intervening-observable-write':
+                assignment=next(node for node in owned.walk(scope) if node.get('kind')=='BinaryOperator'
+                    and node.get('opcode')=='=' and owned.children(node)[0].get('referencedDecl',{}).get('name')=='Vdseff')
+                parent['inner'].insert(index,copy.deepcopy(assignment))
+            else:
+                comparison=next(node for node in owned.walk(owned.children(scope)[0])
+                    if node.get('kind')=='BinaryOperator' and node.get('opcode')=='>')
+                comparison['opcode']='>='
+            try:owned.audit_vdseff_upper_bound(function)
+            except owned.GenerationFailure as error:upper_refusals.append({'mutation':mutation,'error':str(error)})
+            else:raise AssertionError('Vdseff upper-bound audit accepted '+mutation)
+        assert len(upper_refusals)==3
+        report['vdseffUpperBoundAuditRefusals']=upper_refusals
+        owned.audit_vdseff_difference(load[0])
+        difference_refusals=[]
+        for mutation in ['difference-rhs-operator','difference-operand-provenance']:
+            function=copy.deepcopy(load[0]);difference=owned.audit_vdseff_difference(function)
+            assert difference.get('kind')=='BinaryOperator' and difference.get('opcode')=='-'
+            if mutation=='difference-rhs-operator':
+                difference['opcode']='+'
+            else:
+                operand=next(node for node in owned.walk(owned.children(difference)[0])
+                    if node.get('kind')=='DeclRefExpr' and node.get('referencedDecl',{}).get('name')=='Vds')
+                operand['referencedDecl']['name']='Vdsat'
+            try:owned.audit_vdseff_difference(function)
+            except owned.GenerationFailure as error:difference_refusals.append({'mutation':mutation,'error':str(error)})
+            else:raise AssertionError('Vdseff difference audit accepted '+mutation)
+        assert len(difference_refusals)==2
+        report['vdseffDifferenceAuditRefusals']=difference_refusals
         emitter=owned.Emitter([]);refusals=[]
         for method,node in [('expression',{'kind':'CXXNewExpr'}),('statement',{'kind':'AsmStmt'})]:
             try:getattr(emitter,method)(node)
