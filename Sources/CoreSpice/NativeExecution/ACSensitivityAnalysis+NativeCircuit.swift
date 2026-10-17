@@ -30,6 +30,6 @@ extension ACSensitivityAnalysis {
                     instances: record.plan.ir.instances, analysis: "sens-ac", completedPointCount: points, reservation: reservation,
                     diodePerturbationReceipts: result.sensitivities.compactMap(\.diodePreparation))], reservation: reservation, statistics: budget.statistics)
             } onCancel: { cancellation.cancel() }
-        } catch { throw NativeCircuitExecution.failure(error) }
+        } catch { throw NativeCircuitExecution.failure(error, closing: record) }
     }
 }

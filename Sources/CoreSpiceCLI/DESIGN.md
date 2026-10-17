@@ -312,3 +312,63 @@ unsupported/refusal/reload; PreparedDiodeNativeExecutionTests owns exact native
 settings digest, typed executed receipts and retained-source rerun; existing case
 and CLI suites recheck affected original publication. Actual built binary commands
 execute the declared supported analysis matrix and inspect generated/reloaded output.
+
+## S3 OSDI Native CLI Adoption
+
+```text
+explicit --osdi-catalog schema1 JSON -> checked host catalog + exact artifacts
+ -> explicit typed lowered N instances -> same NativeCircuitPreparer
+ -> same DCAnalysis .op -> waveform + completed exact binding records
+```
+
+The optional catalog is a host input carrying exact artifact reference/path,
+descriptor selection, model/instance-scoped typed assignments, explicit previous
+state, and finite loading/preparation/evaluation policy. The native host owner
+acquires artifacts without invoking a compiler. Batch and prepared commands
+supply the same typed values to source lowering and native preparation; .op is
+the only admitted OSDI analysis. Unsupported analysis, unknown catalog schema,
+artifact drift, wrong descriptor/type/scope or numerical failure cannot publish
+a completed OSDI output.
+
+Completed records derive exact artifact/descriptor/scoped assignments, actual
+frozen Kelvin environment and preparation identities from the consumed native
+owner. Host JSON projection is separate from portable IR. Saved records are
+inspection evidence; rerun requires fresh checked native preparation from the
+retained source and catalog. Tests execute both command paths and reload actual
+waveform/JSON artifacts; source parsing or record shape alone is insufficient.
+
+### S3 Generic Catalog and Completion Records
+
+Catalog schema1 requires `libraryRootPath`, `stagingParentDirectory`, exact
+`artifacts` (reference, relativePath and accessBudget), `instances` (exact normalized
+flattened instanceName, modelName, artifact reference, descriptor index/name,
+modelParameters, instanceParameters and previousState), loadLimits,
+evaluationLimits, maximumInstanceCount, maximumAdapterBytes and tolerances.
+Parameter entries explicitly state name, scope, type and value. No device-family
+enum or inferred numeric kind is introduced. The named CLI input ceiling is 4 MiB;
+all foreign load/workspace bounds remain explicit catalog inputs. Root paths are
+absolute availability; artifact relative paths remain capability-scoped.
+
+Batch and prepared accept `--osdi-catalog`; prepared additionally accepts `--csv`
+to save its actual completed waveform. Existing non-OSDI output schemas remain
+unchanged through optional additive `osdiModels`. Every emitted OSDI model record
+has strict schema1 and profile `nativeOSDI.op.v1`, and projects completed native
+execution facts: exact artifact/descriptor, typed requested and actual resolved
+parameters, explicit previous state, effective Kelvin and raw-node/global-row
+mapping with units. Optional `osdiVariables` joins actual compiled rows to observed
+source net/branch identity, units and actual finite values from the completed full
+waveform before output projection. Saved raw/global candidates therefore do not
+depend on CSV display-column order, omitted variables or display-name inference.
+Existing `.save`/`.print` selection and ordering remain waveform presentation
+semantics. A subset/reorder regression verifies both retained complete values and
+the separately selected CSV. Requested catalog entries alone cannot create receipts.
+Only actual `.op` is admitted; Monte Carlo and case qualification publication are
+outside this initial profile and fail explicitly. Completed records are inspection
+evidence; rerun requires fresh digest-checked native acquisition.
+
+Catalog/schema/type/descriptor/artifact/analysis failures occur before waveform
+publication. Retained runtime configuration opens and closes a fresh root
+capability per load. Tests use bounded subprocess polling and never perform a
+redundant blocking `waitUntilExit` after observing termination. Available-family
+execution evidence is scoped to its exact artifacts; missing SOI source permission
+continues to block an all-four-family qualification claim.

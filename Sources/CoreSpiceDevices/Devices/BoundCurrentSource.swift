@@ -6,7 +6,7 @@ import CoreSpiceIR
 /// source, to the negative node, so current is drawn from the positive node and
 /// injected into the negative node.
 /// No branch variable is needed; only the RHS is stamped.
-public struct BoundCurrentSource: BoundDevice, Sendable {
+public struct BoundCurrentSource: BoundDevice, DCPhysicalResidualContributing, Sendable {
 
     public let instance: Instance
     private let posNode: Node
@@ -38,6 +38,19 @@ public struct BoundCurrentSource: BoundDevice, Sendable {
         self.waveform = waveform
         self.posIdx = posIdx
         self.negIdx = negIdx
+    }
+
+    public func accumulatePhysicalResidual(state: SolutionState, add: (Int, Double) -> Void) throws {
+        let positive = try state.checkedVoltage(at: posNode)
+        let negative = try state.checkedVoltage(at: negNode)
+        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
+        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
+        guard positive.isFinite, negative.isFinite, dcCurrent.isFinite else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name,
+                parameter: "dcResidual", message: "Physical DC source current is nonfinite")
+        }
+        if let index = posIdx { add(index, dcCurrent) }
+        if let index = negIdx { add(index, -dcCurrent) }
     }
 
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {

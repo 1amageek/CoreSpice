@@ -6,6 +6,8 @@ import CoreSpiceMOSContracts
 import CoreSpiceParsedIR
 import CoreSpiceDiodeContracts
 import CoreSpiceEvaluationContracts
+import CoreSpiceOSDI
+import CoreSpiceOSDIContracts
 
 /// The single owner of native MOS preparation, compilation and consuming binding.
 public struct NativeCircuitPreparer: NativeCircuitPreparing {
@@ -14,14 +16,81 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
                         limits: SPICENativeExecutionLimits, numericalLimits: TransientExecutionLimits,
                         resources: any SPICESourceResourceAccounting)
         throws(SPICENativePreparationError) -> PreparedNativeCircuit {
-        do { return try checkedPrepare(ir: ir, registry: registry, operatingConditions: operatingConditions,
-            limits: limits, numericalLimits: numericalLimits, resources: resources) }
+        var batch: OSDIPreparedCircuit? = nil
+        do {
+            guard !ir.instances.contains(where: { $0.osdi != nil || $0.typeName == "osdi" }) else {
+                throw SPICENativePreparationError.unsupportedCapability("OSDI requires explicit runtime inputs")
+            }
+            return try checkedPrepare(ir: ir, registry: registry, operatingConditions: operatingConditions,
+                limits: limits, numericalLimits: numericalLimits, resources: resources,
+                osdiBatch: &batch, osdiInputs: nil, osdiReservation: nil, osdiCapacity: 0)
+        }
         catch let error as SPICENativePreparationError { throw error }
         catch { throw .resource(error) }
     }
+    public func prepare(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
+                        limits: SPICENativeExecutionLimits, numericalLimits: TransientExecutionLimits,
+                        resources: any SPICESourceResourceAccounting, osdi: SPICEOSDIRuntimeInputs)
+        async throws(SPICENativePreparationError) -> PreparedNativeCircuit {
+        var batch: OSDIPreparedCircuit? = nil
+        var reservation: SPICESourceStorageReservation?
+        do {
+            guard limits.maximumDeviceCount > 0, limits.maximumMatrixDimension > 0,
+                  limits.maximumAllocationBytes > 0, ir.instances.count <= limits.maximumDeviceCount else {
+                throw SPICENativePreparationError.invalidLimits
+            }
+            try numericalLimits.validate()
+            try operatingConditions.validateEvaluationEnvironment(ir.evaluationEnvironment)
+            var count = 0
+            for instance in ir.instances {
+                if instance.osdi != nil {
+                    guard instance.parameters.isEmpty, instance.model == nil else {
+                        throw SPICENativePreparationError.unsupportedCapability("OSDI uses typed scoped assignments only")
+                    }
+                    count += 1
+                }
+                else if !["resistor", "vsource", "isource"].contains(instance.typeName) {
+                    throw SPICENativePreparationError.unsupportedCapability("OSDI operating point requires direct physical DC contributors")
+                }
+            }
+            guard count > 0, count <= osdi.maximumInstanceCount else { throw SPICENativePreparationError.capacityExceeded }
+            var dimension = ir.branches.count
+            for node in ir.nodes where node != ir.groundNode {
+                let (next, overflow) = dimension.addingReportingOverflow(1)
+                guard !overflow else { throw SPICENativePreparationError.capacityExceeded }; dimension = next
+            }
+            guard dimension <= min(limits.maximumMatrixDimension, numericalLimits.maximumMatrixDimension) else {
+                throw SPICENativePreparationError.capacityExceeded
+            }
+            let perInstance = try add(try add(osdi.loadLimits.maximumMetadataBytes, osdi.loadLimits.maximumStorageBytes),
+                osdi.evaluationLimits.maximumWorkspaceBytes)
+            let capacity = try add(try multiply(UInt64(count), perInstance), osdi.maximumAdapterBytes)
+            guard capacity < limits.maximumAllocationBytes else { throw SPICENativePreparationError.capacityExceeded }
+            try resources.checkCancellation()
+            reservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: capacity)
+            batch = try await OSDICircuitPreparer().prepare(ir: ir, operatingConditions: operatingConditions,
+                provider: osdi.provider, loadLimits: osdi.loadLimits, evaluationLimits: osdi.evaluationLimits,
+                maximumInstanceCount: osdi.maximumInstanceCount, maximumAdapterBytes: osdi.maximumAdapterBytes)
+            try resources.checkCancellation()
+            return try checkedPrepare(ir: ir, registry: registry, operatingConditions: operatingConditions,
+                limits: limits, numericalLimits: numericalLimits, resources: resources,
+                osdiBatch: &batch, osdiInputs: osdi, osdiReservation: reservation, osdiCapacity: capacity)
+        } catch {
+            if let lifetime = batch?.lifetime {
+                do { try lifetime.close() }
+                catch let secondary { throw .osdiCleanup(.init(primary: error, secondary: secondary,
+                    lifetime: lifetime, reservations: reservation.map { [$0] } ?? [])) }
+            }
+            if let failure = error as? SPICENativePreparationError { throw failure }
+            if let failure = error as? OSDIAdapterFailure { throw .osdi(failure) }
+            throw .resource(error)
+        }
+    }
     private func checkedPrepare(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
                                 limits: SPICENativeExecutionLimits, numericalLimits: TransientExecutionLimits,
-                                resources: any SPICESourceResourceAccounting) throws -> PreparedNativeCircuit {
+                                resources: any SPICESourceResourceAccounting, osdiBatch: inout OSDIPreparedCircuit?,
+                                osdiInputs: SPICEOSDIRuntimeInputs?, osdiReservation: SPICESourceStorageReservation?,
+                                osdiCapacity: UInt64) throws -> PreparedNativeCircuit {
         guard limits.maximumDeviceCount > 0, limits.maximumMatrixDimension > 0,
               limits.maximumAllocationBytes > 0 else { throw SPICENativePreparationError.invalidLimits }
         do { try numericalLimits.validate() } catch { throw SPICENativePreparationError.invalidLimits }
@@ -40,7 +109,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
                 throw SPICENativePreparationError.diodePreparation(.invalidConditions)
             }
         }
-        let originalCircuit = ir
+        let originalCircuit = osdiBatch?.circuit ?? ir
         var mosCount = 0
         for instance in originalCircuit.instances {
             if instance.mos != nil || instance.typeName.hasPrefix("nmos_") || instance.typeName.hasPrefix("pmos_") {
@@ -71,13 +140,13 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         let mosTemporaryBytes = try multiply(UInt64(mosCount), limits.mosPreparationLimits?.maximumTemporaryBytes ?? 0)
         let diodeRetainedBytes = try multiply(UInt64(diodeCount), limits.diodePreparationLimits?.maximumRetainedBytes ?? 0)
         let diodeTemporaryBytes = try multiply(UInt64(diodeCount), limits.diodePreparationLimits?.maximumTemporaryBytes ?? 0)
-        let preparationBytes = try add(try add(irBytes, mosRetainedBytes), diodeRetainedBytes)
+        let preparationBytes = try add(try add(try add(irBytes, mosRetainedBytes), diodeRetainedBytes), osdiCapacity)
         let preparationTemporaryBytes = try add(try add(irBytes, mosTemporaryBytes), diodeTemporaryBytes)
         guard try add(preparationBytes, preparationTemporaryBytes) <= limits.maximumAllocationBytes else {
             throw SPICENativePreparationError.capacityExceeded
         }
         try resources.checkCancellation()
-        let preparationReservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: preparationBytes)
+        let preparationReservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: preparationBytes - osdiCapacity)
         var mosOwners = UniqueArray<NativePreparedMOSDevice?>()
         var diodeOwners = UniqueArray<NativePreparedDiodeDevice?>()
         let preparedCircuit: CircuitIR = try {
@@ -113,7 +182,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         guard plan.topology.dimension == dimension else { throw SPICENativePreparationError.capacityExceeded }
         try resources.checkCancellation()
         let devices: [any BoundDevice]
-        do { devices = try bind(plan: plan, operatingConditions: operatingConditions, registry: registry, resources: resources, mosOwners: &mosOwners, diodeOwners: &diodeOwners) }
+        do { devices = try bind(plan: plan, operatingConditions: operatingConditions, registry: registry, resources: resources, mosOwners: &mosOwners, diodeOwners: &diodeOwners, osdiBatch: &osdiBatch) }
         catch let error as SPICENativePreparationError { throw error }
         catch let error as MOSBindingFailure { throw SPICENativePreparationError.mosBinding(error) }
         catch { throw SPICENativePreparationError.binding(error) }
@@ -142,10 +211,26 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
                     maintainerUnsupportedNoiseMode: model.topology.maintainerUnsupportedNoiseMode))
             }
         }
+        if osdiInputs != nil {
+            guard devices.allSatisfy({ $0 is any DCPhysicalResidualContributing }) else {
+                throw SPICENativePreparationError.unsupportedCapability("Device has no direct physical DC equation contract")
+            }
+            for device in devices where device.instance.osdi == nil {
+                for node in device.instance.nodes {
+                    if osdiBatch?.variableKinds[.nodeVoltage(node)] == .thermalPotential {
+                        throw SPICENativePreparationError.unsupportedCapability("Electrical legacy device cannot connect to a thermal coordinate")
+                    }
+                }
+            }
+        }
+        let osdiRecords = try NativeOSDIPreparationRecord.records(plan: plan)
         try resources.checkCancellation()
         return PreparedNativeCircuit(record: .init(plan: plan, operatingConditions: operatingConditions,
-            limits: limits, numericalLimits: numericalLimits, diodePreparationReceipts: diodeReceipts, mosPreparationReceipts: receipts,
-            bsim45Models: bsim45, bsim4Models: bsim4, resources: resources, compileCapacity: compileBytes, reservations: [preparationReservation, compilationReservation]), devices: devices)
+            limits: limits, numericalLimits: numericalLimits,
+            osdiPreparationRecords: osdiRecords, osdiRuntimeInputs: osdiInputs,
+            osdiVariableKinds: osdiBatch?.variableKinds ?? [:], osdiLifetime: osdiBatch?.lifetime,
+            diodePreparationReceipts: diodeReceipts, mosPreparationReceipts: receipts,
+            bsim45Models: bsim45, bsim4Models: bsim4, resources: resources, compileCapacity: compileBytes, reservations: [preparationReservation, compilationReservation] + (osdiReservation.map { [$0] } ?? [])), devices: devices)
     }
     private func context(plan: ExecutionPlan, operatingConditions: OperatingConditions) throws -> BindingContext {
         let structure = plan.matrixStructure
@@ -155,7 +240,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
     }
     private func bind(plan: ExecutionPlan, operatingConditions: OperatingConditions, registry: DeviceRegistry,
                       resources: any SPICESourceResourceAccounting, mosOwners: inout UniqueArray<NativePreparedMOSDevice?>,
-                      diodeOwners: inout UniqueArray<NativePreparedDiodeDevice?>) throws -> [any BoundDevice] {
+                      diodeOwners: inout UniqueArray<NativePreparedDiodeDevice?>, osdiBatch: inout OSDIPreparedCircuit?) throws -> [any BoundDevice] {
         var context = try context(plan: plan, operatingConditions: operatingConditions)
         var devices: [any BoundDevice] = []; devices.reserveCapacity(plan.ir.instances.count)
         for (index, instance) in plan.ir.instances.enumerated() {
@@ -165,8 +250,10 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             } else if let owner = diodeOwners[index].take() {
                 do { devices.append(try owner.bind(instance: instance, context: &context)) }
                 catch { throw SPICENativePreparationError.diodePreparation(error) }
+            } else if let owner = try osdiBatch?.takeDevice(at: index) {
+                devices.append(try owner.bind(context: &context))
             } else {
-                guard instance.mos == nil, instance.diode == nil, let descriptor = registry.descriptor(for: instance.typeName) else {
+                guard instance.mos == nil, instance.diode == nil, instance.osdi == nil, let descriptor = registry.descriptor(for: instance.typeName) else {
                     throw SPICENativePreparationError.unsupportedCapability(instance.typeName)
                 }
                 devices.append(try descriptor.bind(instance: instance, context: &context))

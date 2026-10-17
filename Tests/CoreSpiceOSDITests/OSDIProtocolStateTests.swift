@@ -1,3 +1,4 @@
+import CoreSpiceOSDITestSupport
 import Foundation
 import Darwin
 import CircuiteFoundation

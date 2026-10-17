@@ -102,3 +102,16 @@ establish transient assembly or physical process qualification.
 `Tests/CoreSpiceCompileTests/SparseResidualTests.swift` owns the exact product
 cancellation witness, RHS cancellation and signed results, empty rows, shape
 failures, nonfinite input failures, and product/accumulator overflow boundaries.
+
+## S3 Prepared OSDI Admission
+
+Status: implemented. OSDI instances require the portable prepared receipt before sparse
+construction. Admission checks the exclusive OSDI stage/type, connected terminal prefix,
+active-coordinate-derived private node/current counts, inventory membership and
+exclusive private ownership. Resolved stages cannot compile. Compilation consumes
+inspection evidence only; native binding consumes the separately retained owner.
+
+`CoreSpiceOSDINativeTests` exercises the actual compiler through all 43 qualified
+Native DC circuits and directly rejects a resolved-only OSDI circuit before sparse
+construction. Its execution record joins every raw model row to the actual
+compiled row, including optional trailing terminals and private flow/thermal rows.

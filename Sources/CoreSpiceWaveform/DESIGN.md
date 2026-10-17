@@ -37,6 +37,26 @@ Array/Dictionary extraction and unrelated materialization remain caller-owned
 value boundaries. Unaccounted input waveforms have no lease. No new native
 resource dependency, mutable shared state or target-specific ownership is added.
 
+The validated MNA layout accepts an explicit `temperatureRiseNodes: Set<Node>`
+from composition. Every supplied node must be a non-ground node-voltage unknown
+in the exact compiled variable map. It changes only that row's descriptor to
+`dT(name)`, `VariableType.temperature`, `SIUnit.kelvin`; values remain temperature
+rises, without adding ambient temperature. All other descriptors retain their
+existing electrical names and units. The layout retains the map and the checked
+DC converter requires exact map equality and solution width, preserving compiled
+row indices. Invalid maps, thermal identities and dimensions throw typed failures.
+
+```text
+Compiled map + explicit thermal node identities -> validated variable layout
+DC result + exact same map/layout -> shared COW numerical buffer + V/A/K descriptors
+                                 -> CSV/RAW unit metadata and CSV reload
+```
+
+`from(dcResult:variableLayout:title:)` stores the existing solution array directly
+as one row-major point and transports the existing storage lease. It performs no
+numeric reorder, intermediate numeric row creation or sample copy. The existing
+topology-only conversion remains source-compatible and electrical by default.
+
 ## State, Ownership, and Lifecycle
 
 The private lease field is initialized empty and assigned only on a new value
@@ -52,3 +72,7 @@ Full Waveform/IO/CLI suites verify sample shape, projection and export behavior.
 Changes to result ownership require rechecking native resource lifetime and the
 ordinary and prepared CLI consumers. Native CPU evidence does not qualify GPU
 or portable waveform execution.
+Temperature-rise tests verify mixed V/A/K compiled row order, exact-map and width
+refusal, explicit missing thermal identity refusal and shared numerical storage.
+Exporter regression verifies Kelvin output and thermal descriptor preservation
+across CSV reload; CSV descriptor inference is the consumer change boundary.

@@ -1,0 +1,84 @@
+import CircuiteFoundation
+import CircuiteFoundationFoundation
+import CoreSpice
+import Foundation
+import OSDIContracts
+
+/// Inspection-only projection of an actually completed native OSDI phase.
+public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
+    public let schemaVersion: Int
+    public let profile: String
+    public let phase: String
+    public let instanceName: String
+    public let modelName: String
+    public let artifact: ArtifactReference
+    public let descriptorIndex: Int
+    public let expectedDescriptorName: String
+    public let modelParameters: [CoreSpiceCLIOSDIParameterRecord]
+    public let instanceParameters: [CoreSpiceCLIOSDIParameterRecord]
+    public let previousState: [Double]
+    public let resolvedParameters: [CoreSpiceCLIOSDIParameterRecord]
+    public let effectiveKelvin: Double
+    public let rawNodeGlobalRows: [Int?]
+    public let rawNodeNames: [String]
+    public let rawNodeUnits: [String]
+    public let rawEquationUnits: [String]
+    public let completedPointCount: Int
+
+    init(phase: String, completed: NativeOSDIPreparationRecord, completedPointCount: Int) throws {
+        let receipt = completed.receipt, binding = receipt.resolved.binding
+        schemaVersion = 1; profile = "nativeOSDI.op.v1"; self.phase = phase
+        instanceName = completed.instanceName; modelName = binding.modelName; artifact = binding.artifact
+        descriptorIndex = binding.descriptorIndex; expectedDescriptorName = binding.expectedDescriptorName
+        modelParameters = binding.modelParameters.map { .init($0) }
+        instanceParameters = receipt.resolved.instanceParameters.map { .init($0) }
+        previousState = receipt.resolved.previousState
+        resolvedParameters = try receipt.resolvedParameters.map { fact in
+            guard let name = fact.parameter.names.first else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Parameter name is absent") }
+            return .init(try OSDIParameterAssignment(name: name, scope: fact.scope, value: fact.value),
+                descriptorIndex: fact.parameter.index, isGiven: fact.isGiven)
+        }
+        effectiveKelvin = receipt.effectiveTemperatureKelvin
+        rawNodeGlobalRows = completed.rawNodeGlobalRows
+        rawNodeNames = receipt.topology.nodes.map(\.name)
+        rawNodeUnits = receipt.topology.nodes.map(\.units)
+        rawEquationUnits = receipt.topology.nodes.map(\.residualUnits)
+        self.completedPointCount = completedPointCount
+        try validate()
+    }
+    private func validate() throws {
+        guard schemaVersion == 1, profile == "nativeOSDI.op.v1", phase == "op",
+              !instanceName.isEmpty, !modelName.isEmpty, descriptorIndex >= 0, !expectedDescriptorName.isEmpty,
+              effectiveKelvin.isFinite, effectiveKelvin > 0, completedPointCount == 1,
+              previousState.allSatisfy(\.isFinite),
+              rawNodeGlobalRows.count == rawNodeNames.count,
+              rawNodeUnits.count == rawNodeNames.count, rawEquationUnits.count == rawNodeNames.count,
+              rawNodeGlobalRows.allSatisfy({ $0.map { $0 >= 0 } ?? true }),
+              Set(modelParameters.map(\.name)).count == modelParameters.count,
+              Set(instanceParameters.map(\.name)).count == instanceParameters.count,
+              modelParameters.allSatisfy({ $0.scope == "model" && $0.descriptorIndex == nil && $0.isGiven == nil }),
+              instanceParameters.allSatisfy({ $0.scope == "instance" && $0.descriptorIndex == nil && $0.isGiven == nil }),
+              resolvedParameters.allSatisfy({ $0.descriptorIndex != nil && $0.isGiven != nil }) else {
+            throw CoreSpiceCLIOSDIError.incompleteReceipt("Invalid completed OSDI identity, phase, units, mapping or parameter facts")
+        }
+    }
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try c.decode(Int.self, forKey: .schemaVersion); profile = try c.decode(String.self, forKey: .profile)
+        phase = try c.decode(String.self, forKey: .phase); instanceName = try c.decode(String.self, forKey: .instanceName)
+        modelName = try c.decode(String.self, forKey: .modelName); artifact = try c.decode(ArtifactReference.self, forKey: .artifact)
+        descriptorIndex = try c.decode(Int.self, forKey: .descriptorIndex)
+        expectedDescriptorName = try c.decode(String.self, forKey: .expectedDescriptorName)
+        modelParameters = try c.decode([CoreSpiceCLIOSDIParameterRecord].self, forKey: .modelParameters)
+        instanceParameters = try c.decode([CoreSpiceCLIOSDIParameterRecord].self, forKey: .instanceParameters)
+        previousState = try c.decode([Double].self, forKey: .previousState)
+        resolvedParameters = try c.decode([CoreSpiceCLIOSDIParameterRecord].self, forKey: .resolvedParameters)
+        effectiveKelvin = try c.decode(Double.self, forKey: .effectiveKelvin)
+        rawNodeGlobalRows = try c.decode([Int?].self, forKey: .rawNodeGlobalRows)
+        rawNodeNames = try c.decode([String].self, forKey: .rawNodeNames)
+        rawNodeUnits = try c.decode([String].self, forKey: .rawNodeUnits)
+        rawEquationUnits = try c.decode([String].self, forKey: .rawEquationUnits)
+        completedPointCount = try c.decode(Int.self, forKey: .completedPointCount)
+        try validate()
+    }
+}

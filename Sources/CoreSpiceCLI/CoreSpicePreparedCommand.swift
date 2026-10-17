@@ -23,9 +23,24 @@ struct CoreSpicePreparedCommand {
         var hasProfile = false
         var hasSeed = false
         var hasJSON = false
+        var osdiCatalogPath: String?
+        var csvPath: String?
         var index = 1
         while index < arguments.count {
             let flag = arguments[index]; index += 1
+            if flag == "--osdi-catalog" || flag == "--csv" {
+                guard index < arguments.count, !arguments[index].hasPrefix("--") else {
+                    throw CLIError.invalidArguments("Missing value after \(flag)")
+                }
+                if flag == "--osdi-catalog" {
+                    guard osdiCatalogPath == nil else { throw CLIError.invalidArguments("duplicate --osdi-catalog") }
+                    osdiCatalogPath = arguments[index]
+                } else {
+                    guard csvPath == nil else { throw CLIError.invalidArguments("duplicate --csv") }
+                    csvPath = arguments[index]
+                }
+                index += 1; continue
+            }
             if flag == "--json" {
                 guard !hasJSON else { throw CLIError.invalidArguments("duplicate --json") }
                 hasJSON = true; continue
@@ -64,6 +79,7 @@ struct CoreSpicePreparedCommand {
                 selectedSection:flag == "--library" ? arguments[index+3] : nil)) }
             index += count
         }
+        let osdiCatalog = try osdiCatalogPath.map { try CoreSpiceCLIOSDICatalog.load(path: $0) }
         let policy = try CoreSpiceCLIExecutionPolicy.developerV1(profile: profile, seed: seed, diodeProfile: diodeProfile)
         // CLI finite developer policy v1; source-declared complete numerical policy remains authoritative.
         let resources = try policy.resources()
@@ -92,7 +108,7 @@ struct CoreSpicePreparedCommand {
         let input = try await SPICESimulationPreparer().prepare(.init(root:sources[0],environment:environment,
             catalog:sources.map(\.binding),routes:routes,provider:Provider(sources:sources),configuration:parser,
             operatingPolicy:.recordActual,limits:.init(maximumElements:policy.maximumElements,maximumTransformBytes:policy.maximumTemporaryBytes,
-                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:profile,seed:seed,resolutionLimits:policy.resolutionLimits,diodeProfile:diodeProfile),resources:resources)
+                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:profile,seed:seed,resolutionLimits:policy.resolutionLimits,diodeProfile:diodeProfile,osdiInstances:osdiCatalog?.instances ?? [:]),resources:resources)
         let native = SPICENativeSimulation()
         let conditions = try input.configuration.options.operatingConditions()
         let capabilities: MOSAnalysisCapabilities
@@ -104,14 +120,20 @@ struct CoreSpicePreparedCommand {
            let instance = input.circuit.instances.first(where: {
                if case .resolved(let selected) = $0.mos { return selected.release == .bsim4_4_8_3 }; return false
            }) { throw CoreSpiceDevices.BSIM4DeviceError.missingPreparationPolicy(instance.name) }
-        let prepared = try native.prepare(input,limits:.init(maximumDeviceCount:policy.maximumElements,
+        let nativeLimits = SPICENativeExecutionLimits(maximumDeviceCount:policy.maximumElements,
             maximumMatrixDimension:input.configuration.numericalLimits.maximumMatrixDimension,maximumAllocationBytes:policy.maximumAllocationBytes,
             mosPreparationLimits:policy.preparationLimits,
             mosPreparationConditions:try .init(ambientKelvin:conditions.temperatureKelvin,
                 nominalKelvin:conditions.nominalTemperatureKelvin,analysisCapabilities:capabilities,
                 maximumStressIterations:input.configuration.options.bsim4PreparationPolicy?.maximumStressIterations ?? 1),
-            diodePreparationLimits:policy.diodePreparationLimits,diodeAnalyses:.init(rawValue:capabilities.rawValue)))
-        return try await native.execute(prepared,cancellation:.init())
+            diodePreparationLimits:policy.diodePreparationLimits,diodeAnalyses:.init(rawValue:capabilities.rawValue))
+        let prepared: PreparedNativeSPICESimulation
+        if let osdiCatalog { prepared = try await native.prepare(input, limits: nativeLimits, osdi: osdiCatalog.runtime) }
+        else { prepared = try native.prepare(input, limits: nativeLimits) }
+        let output = try await native.execute(prepared,cancellation:.init())
+        _ = try CoreSpiceCLIPreparedRunRecord(output)
+        if let csvPath { _ = try await SPICEIO.exportToCSV(output.waveform, path: csvPath) }
+        return output
     }
     private struct Provider: SPICEExactSourceProviding {
         let sources: [SPICECheckedSource]

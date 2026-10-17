@@ -41,6 +41,13 @@ extension CoreSpiceCLIFailure {
   /// typed error.
   init(error: any Error) {
     switch error {
+    case let osdi as CoreSpiceCLIOSDIError:
+      switch osdi {
+      case .invalidCatalog(let reason): self.init(code: "osdi.catalog", message: reason, stage: "admission")
+      case .unsupportedAnalysis(let name): self.init(code: "osdi.unsupported-analysis", message: name, stage: "admission")
+      case .incompleteReceipt(let reason): self.init(code: "osdi.incomplete-receipt", message: reason, stage: "execution")
+      }
+
     case is CancellationError:
       self.init(code: "case.cancelled", message: "Case execution was cancelled", stage: "execution")
 
@@ -145,6 +152,8 @@ extension CoreSpiceCLIFailure {
       }
     case let preparation as SPICENativePreparationError:
       switch preparation {
+      case .osdi(let cause): self.init(code: "osdi.preparation", message: Self.describe(cause), stage: "preparation")
+      case .osdiCleanup(let cause): self.init(code: "osdi.cleanup", message: Self.describe(cause), stage: "preparation")
       case .compile(let cause), .binding(let cause), .resource(let cause): self.init(error: cause)
       case .diodePreparation(let cause): self.init(code: "diode.preparation", message: Self.describe(cause), stage: "preparation")
       case .mosPreparation(let cause): self.init(code: "mos.preparation", message: Self.describe(cause), stage: "preparation")
@@ -156,6 +165,8 @@ extension CoreSpiceCLIFailure {
 
     case let nativeError as SPICENativeExecutionError:
       switch nativeError {
+      case .osdi(let cause): self.init(code: "osdi.execution", message: Self.describe(cause), stage: "analysis")
+      case .osdiCleanup(let cause): self.init(code: "osdi.cleanup", message: Self.describe(cause), stage: "analysis")
       case .numerical(let cause), .binding(let cause), .resource(let cause): self.init(error: cause)
       case .cancelled: self.init(code: "analysis.cancelled", message: "Native execution was cancelled", stage: "analysis")
       case .mosPreparation(let cause): self.init(code: "mos.preparation", message: Self.describe(cause), stage: "preparation")
@@ -207,11 +218,11 @@ extension CoreSpiceCLIFailure {
       )
 
     case let loweringError as LoweringError:
-      self.init(
-        code: "deck.lower",
-        message: Self.describe(loweringError),
-        stage: "lower"
-      )
+      if case .invalidOSDIInput = loweringError {
+        self.init(code: loweringError.diagnostic.code, message: Self.describe(loweringError), stage: "lower")
+      } else {
+        self.init(code: "deck.lower", message: Self.describe(loweringError), stage: "lower")
+      }
 
     case let optionError as SPICEAnalysisOptionError:
       self.init(

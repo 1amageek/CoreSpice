@@ -1,3 +1,4 @@
+import CoreSpiceOSDITestSupport
 import Foundation
 import CircuiteFoundation
 import CircuiteFoundationCrypto
@@ -13,7 +14,7 @@ import Testing
 
 struct OSDIAdapterFixture {
     struct Manifest: Decodable { let libraries: [Library] }
-    struct Library: Decodable, Sendable { let id: String; let path: String; let sha256: String; let descriptorIndex: Int; let descriptorName: String }
+    typealias Library = OSDIDCManifest.Library
     let library: Library
     let directory: URL
     let reference: ArtifactReference

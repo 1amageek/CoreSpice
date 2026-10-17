@@ -14,6 +14,8 @@ public struct SPICENativeSimulationRecord: Sendable {
     public let configurationIdentity: ContentDigest
     public let algorithmIdentity: String
     public let solverIdentity: String
+    public var osdiRuntimeInputs: SPICEOSDIRuntimeInputs? { circuitPreparation.osdiRuntimeInputs }
+    public var osdiPreparationRecords: [NativeOSDIPreparationRecord] { circuitPreparation.osdiPreparationRecords }
     public var diodePreparationReceipts: [DiodePreparationReceipt] { circuitPreparation.diodePreparationReceipts }
     public var mosPreparationReceipts: [MOSPreparationReceipt] { circuitPreparation.mosPreparationReceipts }
     package var compileCapacity: UInt64 { circuitPreparation.compileCapacity }
@@ -22,7 +24,7 @@ public struct SPICENativeSimulationRecord: Sendable {
                   configurationIdentity: ContentDigest) {
         self.input = input; self.circuitPreparation = circuitPreparation
         self.configurationIdentity = configurationIdentity
-        algorithmIdentity = "CoreSpice.NativeCPU.op-dc-tran.v1"
+        algorithmIdentity = circuitPreparation.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.op-dc-tran.v1" : "CoreSpice.NativeCPU.OSDI.op.v1"
         solverIdentity = "CoreSpice.SparseLU.Accelerate.v1"
     }
 }

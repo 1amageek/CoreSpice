@@ -26,6 +26,6 @@ extension TransientAnalysis {
                     instances: record.plan.ir.instances, analysis: "tran", completedPointCount: result.timePoints.count, reservation: reservation)],
                     reservation: reservation, statistics: result.executionStatistics)
             } onCancel: { cancellation.cancel() }
-        } catch { throw NativeCircuitExecution.failure(error) }
+        } catch { throw NativeCircuitExecution.failure(error, closing: record) }
     }
 }

@@ -44,6 +44,31 @@ extension WaveformData {
         ).retainingStorage(dcResult.retainedStorage)
     }
 
+    /// Creates a checked operating-point waveform without copying or reordering the solution buffer.
+    ///
+    /// The layout must describe the result's exact compiled variable map and width.
+    public static func from(
+        dcResult: DCResult,
+        variableLayout: WaveformVariableLayout,
+        title: String? = nil
+    ) throws -> WaveformData {
+        try variableLayout.validate(variableMap: dcResult.variableMap, variableCount: dcResult.variables.count)
+        return try WaveformData(
+            validatingMetadata: SimulationMetadata(
+                title: title,
+                analysisType: .operatingPoint,
+                pointCount: 1,
+                variableCount: variableLayout.variables.count
+            ),
+            sweepVariable: VariableDescriptor(name: "point", unit: .dimensionless, type: .parameter, index: 0),
+            sweepValues: [0.0],
+            variables: variableLayout.variables,
+            realRowMajorData: dcResult.variables,
+            pointCount: 1,
+            variableCount: variableLayout.variables.count
+        ).retainingStorage(dcResult.retainedStorage)
+    }
+
     // MARK: - From AC Result
 
     /// Creates waveform data from an AC analysis result.

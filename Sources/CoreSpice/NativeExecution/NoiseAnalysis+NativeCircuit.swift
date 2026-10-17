@@ -21,6 +21,6 @@ extension NoiseAnalysis {
                 return NativeCircuitRun(result: result, phases: [.init(record: record,
                     instances: record.plan.ir.instances, analysis: "noise", completedPointCount: points, reservation: reservation)], reservation: reservation, statistics: budget.statistics)
             } onCancel: { cancellation.cancel() }
-        } catch { throw NativeCircuitExecution.failure(error) }
+        } catch { throw NativeCircuitExecution.failure(error, closing: record) }
     }
 }

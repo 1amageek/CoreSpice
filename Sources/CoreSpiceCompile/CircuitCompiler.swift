@@ -32,6 +32,7 @@ public struct StandardCompiler: CircuitCompiler {
                 throw CompileError.diodePreparationRequired(instance: diode.name)
             }
         }
+        try admitOSDIInstances(in: ir)
         try admitMOSInstances(in: ir)
         let topology = MatrixTopology(ir: ir)
 
@@ -41,6 +42,44 @@ public struct StandardCompiler: CircuitCompiler {
             matrixStructure: topology.structure,
             deviceNames: ir.instances.map(\.name)
         )
+    }
+
+    private func admitOSDIInstances(in ir: CircuitIR) throws(CompileError) {
+        guard ir.instances.contains(where: { $0.osdi != nil || $0.typeName == "osdi" }) else { return }
+        let inventory = Set(ir.nodes), branchInventory = Set(ir.branches)
+        let physical = Set(ir.instances.flatMap(\.nodes))
+        var nodeOwners: [Node: Int] = [:], branchOwners: [Branch: Int] = [:]
+        for instance in ir.instances {
+            for node in instance.ownedNodes { nodeOwners[node, default: 0] += 1 }
+            for branch in instance.ownedBranches { branchOwners[branch, default: 0] += 1 }
+        }
+        for instance in ir.instances where instance.osdi != nil || instance.typeName == "osdi" {
+            guard instance.typeName == "osdi", instance.mos == nil, instance.diode == nil,
+                  case .prepared(let receipt) = instance.osdi, instance.nodes.count <= receipt.topology.nodes.count else {
+                throw .osdiPreparationRequired(instance: instance.name)
+            }
+            let topology = receipt.topology
+            let external = Set(topology.nodes.prefix(instance.nodes.count).compactMap(\.activeUnknownIndex))
+            var privateNodes = 0, privateBranches = 0
+            for coordinate in 0..<topology.activeUnknownCount where !external.contains(coordinate) {
+                guard let raw = topology.nodes.first(where: { $0.activeUnknownIndex == coordinate }) else { throw .osdiPreparationRequired(instance: instance.name) }
+                if raw.isFlow { privateBranches += 1 } else { privateNodes += 1 }
+            }
+            guard instance.ownedNodes.count == privateNodes, instance.ownedBranches.count == privateBranches else {
+                throw .osdiPreparationRequired(instance: instance.name)
+            }
+            for node in instance.nodes where node != ir.groundNode {
+                guard inventory.contains(node) else { throw .osdiPreparationRequired(instance: instance.name) }
+            }
+            for node in instance.ownedNodes {
+                guard node != ir.groundNode, inventory.contains(node), !physical.contains(node), nodeOwners[node] == 1 else {
+                    throw .osdiPreparationRequired(instance: instance.name)
+                }
+            }
+            for branch in instance.ownedBranches {
+                guard branchInventory.contains(branch), branchOwners[branch] == 1 else { throw .osdiPreparationRequired(instance: instance.name) }
+            }
+        }
     }
 
     private func admitMOSInstances(in ir: CircuitIR) throws(CompileError) {

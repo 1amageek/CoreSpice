@@ -2,6 +2,7 @@ import CircuiteFoundation
 import CoreSpiceIO
 import CoreSpiceCompile
 import CoreSpiceDevices
+import CoreSpiceOSDI
 
 /// Exclusive executable state; inspection records never expose device history.
 public struct PreparedNativeSPICESimulation: ~Copyable, Sendable {
@@ -18,5 +19,6 @@ public struct PreparedNativeSPICESimulation: ~Copyable, Sendable {
         self.record = record; self.circuit = circuit
     }
 
+    public func close() throws(OSDIAdapterFailure) { try circuit.close() }
     internal consuming func takeCircuit() -> PreparedNativeCircuit { circuit }
 }

@@ -165,9 +165,14 @@ struct CLI {
     }
     let loadedDeck = try await SPICEDeckLoader.loadFile(at: options.deckPath)
     let artifactReferencer = try CoreSpiceCLIArtifactReferencer()
-    let inputArtifacts = loadedDeck.captures.map { capture in
+    let osdiCatalog = try options.osdiCatalogPath.map { try CoreSpiceCLIOSDICatalog.load(path: $0) }
+    if osdiCatalog != nil, options.caseOutput != nil {
+      throw CoreSpiceCLIOSDIError.unsupportedAnalysis("OSDI case qualification publication")
+    }
+    var inputArtifacts = loadedDeck.captures.map { capture in
       artifactReferencer.input(capture: capture, kind: .netlist, format: .spice)
     }
+    if let osdiCatalog { inputArtifacts.append(osdiCatalog.sourceReference) }
     let executableCapture = try options.caseOutput.map { _ in try CoreSpiceCLICasePublisher.captureExecutable() }
     var outputArtifacts: [ArtifactReference] = []
     if let coveragePath = options.outputs.coverageJSON {
@@ -176,7 +181,7 @@ struct CLI {
         try artifactReferencer.output(path: coveragePath, kind: .report, format: .json)
       )
     }
-    try session.loadNetlist(loadedDeck, randomSeed: options.randomSeed)
+    try session.loadNetlist(loadedDeck, randomSeed: options.randomSeed, osdiCatalog: osdiCatalog)
     if options.caseOutput != nil { session.phaseCollector = try CoreSpiceCLIPhaseCollector() }
     reportOptionDiagnostics(session.analysisOptions.diagnostics)
     let analyses: [String]
@@ -214,6 +219,9 @@ struct CLI {
         points: waveform.pointCount
       )
     }
+    if let osdiCatalog, session.completedOSDIModels.count != osdiCatalog.instances.count {
+      throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed catalog instance receipts are missing")
+    }
     if let directory = options.caseOutput, let caseID = options.caseID, let phases = session.phaseCollector {
       outputArtifacts += try CoreSpiceCLICasePublisher().publish(directory: directory, caseID: caseID,
         loadedDeck: loadedDeck, phases: phases, referencer: artifactReferencer, executableCapture: executableCapture)
@@ -223,6 +231,8 @@ struct CLI {
       resolutionProfile: session.policy.profile.rawValue,
       diodeResolutionProfile: CoreSpiceCLIDiodeRecord.identifier(session.policy.diodeProfile),
       diodeModels: session.completedDiodeModels,
+      osdiModels: session.completedOSDIModels.isEmpty ? nil : session.completedOSDIModels,
+      osdiVariables: session.completedOSDIVariables,
       resolutionSeed: options.randomSeed ?? session.monteCarloSpec?.seed.map(UInt64.init) ?? session.policy.seed,
       resolutionPolicy: "corespice-cli-developer-v1",
       invocation: try ExecutionInvocation.externalProcess(
@@ -392,11 +402,11 @@ struct CLI {
     print(
       """
       Usage:
-        corespice prepared <root.cir> [--json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
+        corespice prepared <root.cir> [--json] [--osdi-catalog catalog.json] [--csv out.csv] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
         corespice --action-domain [--json]
         corespice metric-improvement-objective --measurement-report report.json --specification spec.json --parameter-space bounds.json [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
         corespice convergence-recovery-objective --diagnostic-report diagnostics.json --netlist deck.cir --analysis-options options.json [--retry-policy policy.json] [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
-        corespice -b <deck.cir> [--json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
+        corespice -b <deck.cir> [--json] [--osdi-catalog catalog.json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
         corespice measure --waveform <path.csv> --measure "<spec>" [--measure "<spec>" ...] [--json]
         corespice            # interactive shell
 
@@ -406,6 +416,12 @@ struct CLI {
         tranmaxdimension, tranmaxwork, tranmaxbreakpoints. Values are positive
         integers; saved scalars include times and all MNA variables. Work units
         are size-weighted operation counts, not wall time or measured FLOPS.
+
+      OSDI native operating point:
+        --osdi-catalog selects strict schema1 typed bindings and explicit native budgets.
+        N instances use coefficient-free .model name osdi; catalog keys are exact normalized names.
+        Only .op is admitted. Catalog reads are bounded to 4 MiB; artifacts are digest-checked.
+        Completed JSON retains actual descriptor/scoped parameters/Kelvin and raw/global rows.
 
       Source evaluation policy:
         --mos-profile coreStrictV1|pinnedNgspiceNormalV1 selects explicit MOS input semantics.
@@ -498,6 +514,9 @@ struct Session {
   private(set) var completedBSIM45Models: [CoreSpiceCLIBSIM45Record] = []
   private(set) var completedDiodeModels: [CoreSpiceCLIDiodeRecord] = []
   private(set) var completedBSIM4Models: [CoreSpiceCLIBSIM4Record] = []
+  private var osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?
+  private(set) var completedOSDIModels: [CoreSpiceCLIOSDIRecord] = []
+  private(set) var completedOSDIVariables: [CoreSpiceCLIOSDIVariableRecord]?
   private var compiled: CompiledNetlist?
   private var loadedSeed: UInt64
   var parsedNetlist: ParsedNetlist? { compiled?.source }
@@ -513,16 +532,18 @@ struct Session {
     try loadNetlist(try await SPICEDeckLoader.load(source: source, fileName: fileName))
   }
 
-  mutating func loadNetlist(_ deck: LoadedSPICEDeck, randomSeed: UInt64? = nil) throws {
+  mutating func loadNetlist(_ deck: LoadedSPICEDeck, randomSeed: UInt64? = nil,
+                            osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded? = nil) throws {
     let candidate = try NetlistLowering.compile(deck.netlist, limits: policy.resolutionLimits,
       control: CoreSpiceCLIResolutionControl(resources: policy.resources(), cancellation: nil))
     let seed = randomSeed ?? policy.seed
     let values = try CoreSpiceCLIResolvedCircuit.resolve(candidate, policy: policy,
-      seed: seed, selectedAnalysisIndex: nil)
+      seed: seed, selectedAnalysisIndex: nil, osdiInstances: osdiCatalog?.instances ?? [:])
     // Publish only a complete immutable source evaluation; failed replacement keeps the prior deck.
+    self.osdiCatalog = osdiCatalog
     compiled = candidate; resolved = values; loadedSeed = seed; lastSource = deck.source
     plan = nil; phaseCollector = nil; lastWaveform = nil; lastParametric = nil
-    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []
+    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil
   }
 
   mutating func run(_ command: AnalysisCommand, cancellation: CancellationToken = CancellationToken()) async throws -> WaveformData {
@@ -538,7 +559,7 @@ struct Session {
     guard let compiled else { throw CLIError.state("no netlist loaded") }
     try beginRun()
     let values = try CoreSpiceCLIResolvedCircuit.resolve(compiled, policy: policy,
-      seed: loadedSeed, selectedAnalysisIndex: nil, cancellation: cancellation)
+      seed: loadedSeed, selectedAnalysisIndex: nil, cancellation: cancellation, osdiInstances: osdiCatalog?.instances ?? [:])
     resolved = values
     let waveform = try await execute(analysis, values: values, phasePrefix: "", cancellation: cancellation)
     return try finish(waveform, controls: compiled.source.controls)
@@ -548,9 +569,12 @@ struct Session {
     guard let compiled else { throw CLIError.state("no netlist loaded") }
     try beginRun()
     let values = try CoreSpiceCLIResolvedCircuit.resolve(compiled, policy: policy,
-      seed: loadedSeed, selectedAnalysisIndex: nil, cancellation: cancellation)
+      seed: loadedSeed, selectedAnalysisIndex: nil, cancellation: cancellation, osdiInstances: osdiCatalog?.instances ?? [:])
     resolved = values
-    let owner = try prepare(values, capabilities: [.dc, .ac])
+    if values.lowered.circuit.instances.contains(where: { $0.osdi != nil }) {
+      throw CoreSpiceCLIOSDIError.unsupportedAnalysis("ac")
+    }
+    let owner = try await prepare(values, capabilities: [.dc, .ac])
     let record = owner.record
     let run = try await ACAnalysis(sweep: sweep, dcConfig: values.options.convergence).run(
       circuit: owner, solver: SparseLUSolver(), observer: nil, cancellation: cancellation)
@@ -631,7 +655,7 @@ struct Session {
     }
     try beginRun()
     let values = try CoreSpiceCLIResolvedCircuit.resolve(compiled, policy: policy,
-      seed: loadedSeed, selectedAnalysisIndex: index)
+      seed: loadedSeed, selectedAnalysisIndex: index, osdiInstances: osdiCatalog?.instances ?? [:])
     resolved = values
     let waveform = try await execute(values.analyses[index], values: values,
       phasePrefix: "", cancellation: CancellationToken())
@@ -643,6 +667,7 @@ struct Session {
     guard let compiled, let index = compiled.source.analyses.firstIndex(where: {
       if case .monteCarlo(let candidate) = $0 { return candidate == spec }; return false
     }), inner == spec.analysis else { throw CLIError.state("Monte Carlo is outside the loaded source") }
+    guard osdiCatalog == nil else { throw CoreSpiceCLIOSDIError.unsupportedAnalysis("monteCarlo") }
     guard spec.iterations > 0, spec.iterations <= policy.maximumElements else {
       throw CLIError.invalidArguments("Monte Carlo iteration budget exceeded")
     }
@@ -657,7 +682,7 @@ struct Session {
       let (runSeed, overflow) = seed.addingReportingOverflow(UInt64(iteration))
       guard !overflow else { throw CLIError.invalidArguments("Monte Carlo seed overflow") }
       let values = try CoreSpiceCLIResolvedCircuit.resolve(compiled, policy: policy,
-        seed: runSeed, selectedAnalysisIndex: index)
+        seed: runSeed, selectedAnalysisIndex: index, osdiInstances: osdiCatalog?.instances ?? [:])
       guard case .monteCarlo(let selected) = values.analyses[index] else {
         throw CLIError.state("resolved Monte Carlo shape changed")
       }
@@ -682,10 +707,13 @@ struct Session {
 
   private mutating func beginRun() throws {
     phaseCollector = try phaseCollector?.emptyCopy()
-    lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []
+    lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil
   }
 
   private mutating func finish(_ waveform: WaveformData, controls: [ParsedControlStatement]) throws -> WaveformData {
+    if let osdiCatalog, completedOSDIModels.count != osdiCatalog.instances.count {
+      throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed catalog instance receipts are missing")
+    }
     let measurements = try evaluateMeasurements(for: waveform)
     let projected = try SPICEOutputProjector.project(waveform, controls: controls)
     try phaseCollector?.measurements(measurements, prefix: "", phaseIDs: phaseCollector?.phases.map(\.id) ?? [])
@@ -693,7 +721,7 @@ struct Session {
     return projected
   }
 
-  private func prepare(_ values: CoreSpiceCLIResolvedCircuit, capabilities: MOSAnalysisCapabilities) throws -> PreparedNativeCircuit {
+  private func prepare(_ values: CoreSpiceCLIResolvedCircuit, capabilities: MOSAnalysisCapabilities) async throws -> PreparedNativeCircuit {
     let options = values.options
     guard !options.executionLimitOptionsPresent || options.executionLimits != nil else {
       throw CLIError.invalidArguments("execution policy is incomplete")
@@ -708,22 +736,27 @@ struct Session {
        }) { throw BSIM4DeviceError.missingPreparationPolicy(model.name) }
     let stress = options.bsim4PreparationPolicy?.maximumStressIterations ?? 1
     let numericalLimits = options.executionLimits ?? policy.numericalLimits
+    let limits = SPICENativeExecutionLimits(maximumDeviceCount: policy.maximumElements,
+      maximumMatrixDimension: numericalLimits.maximumMatrixDimension, maximumAllocationBytes: policy.maximumAllocationBytes,
+      mosPreparationLimits: policy.preparationLimits,
+      mosPreparationConditions: try .init(ambientKelvin: conditions.temperatureKelvin,
+        nominalKelvin: conditions.nominalTemperatureKelvin, analysisCapabilities: requestedCapabilities,
+        maximumStressIterations: stress), diodePreparationLimits: policy.diodePreparationLimits,
+      diodeAnalyses: .init(rawValue: requestedCapabilities.rawValue))
+    if let osdiCatalog {
+      return try await NativeCircuitPreparer().prepare(ir: values.lowered.circuit, registry: registry,
+        operatingConditions: conditions, limits: limits, numericalLimits: numericalLimits,
+        resources: values.resources, osdi: osdiCatalog.runtime)
+    }
     return try NativeCircuitPreparer().prepare(ir: values.lowered.circuit, registry: registry,
-      operatingConditions: conditions,
-      limits: .init(maximumDeviceCount: policy.maximumElements, maximumMatrixDimension: numericalLimits.maximumMatrixDimension,
-        maximumAllocationBytes: policy.maximumAllocationBytes,
-        mosPreparationLimits: policy.preparationLimits,
-        mosPreparationConditions: try .init(ambientKelvin: conditions.temperatureKelvin,
-          nominalKelvin: conditions.nominalTemperatureKelvin, analysisCapabilities: requestedCapabilities,
-          maximumStressIterations: stress), diodePreparationLimits: policy.diodePreparationLimits,
-        diodeAnalyses: .init(rawValue: requestedCapabilities.rawValue)),
-      numericalLimits: numericalLimits, resources: values.resources)
+      operatingConditions: conditions, limits: limits, numericalLimits: numericalLimits, resources: values.resources)
   }
 
   private mutating func retain(_ phases: [NativeCircuitExecutionFacts], record: NativeCircuitPreparationRecord,
                                waveform: WaveformData, prefix: String, collectPhases: Bool = true,
                                poleZeroResult: PoleZeroResult? = nil) throws {
     plan = record.plan
+    completedOSDIVariables = try CoreSpiceCLIOSDIVariableRecord.records(record, waveform: waveform)
     for (index, facts) in phases.enumerated() {
       let phaseID: String
       if let source = facts.sourceName, let value = facts.sourceValue {
@@ -732,6 +765,13 @@ struct Session {
       if collectPhases {
         try phaseCollector?.record(id: phaseID, facts: facts,
           compiled: recordCompiled(), waveform: waveform, poleZeroResult: poleZeroResult)
+      }
+      guard facts.osdiPreparationRecords.count == record.osdiPreparationRecords.count else {
+        throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed OSDI facts are missing")
+      }
+      for completed in facts.osdiPreparationRecords {
+        completedOSDIModels.append(try .init(phase: phaseID, completed: completed,
+          completedPointCount: facts.completedPointCount))
       }
       for (perturbation, receipt) in facts.diodePerturbationReceipts.enumerated() {
         let model = try recordCompiled().modelName(for: receipt.identity.resolved)
@@ -766,6 +806,9 @@ struct Session {
       // The production branch refuses until every completed perturbation has exact source-bound evidence.
       throw CoreSpiceCLICaseError.unsupportedAnalysis("sensitivity")
     }
+    if values.lowered.circuit.instances.contains(where: { $0.osdi != nil }) {
+      guard case .op = analysis else { throw CoreSpiceCLIOSDIError.unsupportedAnalysis(Self.analysisName(analysis)) }
+    }
     let options = values.options
     let capabilities: MOSAnalysisCapabilities
     switch analysis {
@@ -775,7 +818,7 @@ struct Session {
     case .sensitivity(let spec): capabilities = spec.acSpec == nil ? [.dc] : [.dc, .ac]
     default: capabilities = [.dc]
     }
-    let owner = try prepare(values, capabilities: capabilities)
+    let owner = try await prepare(values, capabilities: capabilities)
     let record = owner.record
     let plan = record.plan
     let solver = SparseLUSolver()
@@ -786,7 +829,18 @@ struct Session {
     case .op:
       let run = try await DCAnalysis(config: options.convergence, nodeInitialGuess: values.nodeSetVoltages)
         .run(circuit: owner, solver: solver, observer: nil, cancellation: cancellation)
-      waveform = .from(dcResult: run.result, topology: plan.topology.circuitTopology, title: "Operating Point"); phases = run.phases
+      if record.osdiPreparationRecords.isEmpty {
+        waveform = .from(dcResult: run.result, topology: plan.topology.circuitTopology, title: "Operating Point")
+      } else {
+        var thermalNodes: Set<Node> = []
+        for (variable, kind) in record.osdiVariableKinds {
+          if kind == .thermalPotential, case .nodeVoltage(let node) = variable { thermalNodes.insert(node) }
+        }
+        let layout = try WaveformVariableLayout(validatingVariableMap: run.result.variableMap,
+          topology: plan.topology.circuitTopology, temperatureRiseNodes: thermalNodes)
+        waveform = try .from(dcResult: run.result, variableLayout: layout, title: "Operating Point")
+      }
+      phases = run.phases
     case .transient(let spec):
       let config = try Self.makeTransientConfig(spec: spec, values: values, limits: policy.numericalLimits)
       let run = try await TransientAnalysis(config: config, convergenceConfig: options.convergence)

@@ -1,3 +1,4 @@
+import CoreSpiceOSDITestSupport
 import CoreSpiceAnalysis
 import CoreSpiceDevices
 import CoreSpiceOSDI

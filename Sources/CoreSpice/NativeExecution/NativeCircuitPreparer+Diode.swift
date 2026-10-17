@@ -26,7 +26,7 @@ extension NativeCircuitPreparer {
             } catch let error as DiodePreparationFailure { throw SPICENativePreparationError.diodePreparation(error) }
             let receipt = owner.receipt
             instances.append(Instance(name: instance.name, typeName: instance.typeName, nodes: instance.nodes,
-                parameters: instance.parameters, model: instance.model, mos: instance.mos, diode: .prepared(receipt),
+                parameters: instance.parameters, model: instance.model, mos: instance.mos, diode: .prepared(receipt), osdi: instance.osdi,
                 modelConsumption: instance.modelConsumption, ownedNodes: instance.ownedNodes,
                 ownedBranches: instance.ownedBranches, referencedBranches: instance.referencedBranches,
                 referencedNodes: instance.referencedNodes, opticalNodes: instance.opticalNodes))

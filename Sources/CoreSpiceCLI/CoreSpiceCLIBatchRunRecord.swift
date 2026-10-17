@@ -5,6 +5,8 @@ import CoreSpiceDevices
 public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   public let schemaVersion: SchemaVersion
   public let diodeResolutionProfile: String
+  public let osdiVariables: [CoreSpiceCLIOSDIVariableRecord]?
+  public let osdiModels: [CoreSpiceCLIOSDIRecord]?
   public let diodeModels: [CoreSpiceCLIDiodeRecord]
   public let resolutionProfile: String
   public let resolutionSeed: UInt64
@@ -27,6 +29,8 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     resolutionProfile: String,
     diodeResolutionProfile: String = "genericDiodeV1",
     diodeModels: [CoreSpiceCLIDiodeRecord] = [],
+    osdiModels: [CoreSpiceCLIOSDIRecord]? = nil,
+    osdiVariables: [CoreSpiceCLIOSDIVariableRecord]? = nil,
     resolutionSeed: UInt64,
     resolutionPolicy: String,
     invocation: ExecutionInvocation,
@@ -40,6 +44,8 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     bsim4Models: [CoreSpiceCLIBSIM4Record] = [],
     bsim45Models: [CoreSpiceCLIBSIM45Record] = []
   ) {
+    self.osdiVariables = osdiVariables
+    self.osdiModels = osdiModels
     self.diodeResolutionProfile = diodeResolutionProfile; self.diodeModels = diodeModels
     self.resolutionProfile = resolutionProfile
     self.resolutionSeed = resolutionSeed
@@ -58,4 +64,34 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     self.measurements = measurements
     self.waveform = waveform
   }
+  public init(from decoder: any Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    schemaVersion = try c.decode(SchemaVersion.self, forKey: .schemaVersion)
+    diodeResolutionProfile = try c.decode(String.self, forKey: .diodeResolutionProfile)
+    diodeModels = try c.decode([CoreSpiceCLIDiodeRecord].self, forKey: .diodeModels)
+    resolutionProfile = try c.decode(String.self, forKey: .resolutionProfile)
+    resolutionSeed = try c.decode(UInt64.self, forKey: .resolutionSeed)
+    resolutionPolicy = try c.decode(String.self, forKey: .resolutionPolicy)
+    status = try c.decode(String.self, forKey: .status)
+    producer = try c.decode(ProducerIdentity.self, forKey: .producer)
+    invocation = try c.decode(ExecutionInvocation.self, forKey: .invocation)
+    inputArtifacts = try c.decode([ArtifactReference].self, forKey: .inputArtifacts)
+    outputArtifacts = try c.decode([ArtifactReference].self, forKey: .outputArtifacts)
+    analyses = try c.decode([String].self, forKey: .analyses)
+    measurements = try c.decode([CoreSpiceCLIMeasurement].self, forKey: .measurements)
+    bsim4NoisePreparationRequested = try c.decode(Bool.self, forKey: .bsim4NoisePreparationRequested)
+    bsim45Models = try c.decode([CoreSpiceCLIBSIM45Record].self, forKey: .bsim45Models)
+    bsim4Models = try c.decode([CoreSpiceCLIBSIM4Record].self, forKey: .bsim4Models)
+    bsim4PreparationPolicy = try c.decodeIfPresent(BSIM4PreparationPolicy.self, forKey: .bsim4PreparationPolicy)
+    waveform = try c.decodeIfPresent(CoreSpiceCLIWaveformSummary.self, forKey: .waveform)
+    osdiModels = try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self, forKey: .osdiModels)
+    osdiVariables = try c.decodeIfPresent([CoreSpiceCLIOSDIVariableRecord].self, forKey: .osdiVariables)
+    try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
+    if osdiModels != nil {
+      guard status == "succeeded", analyses == ["op"], waveform?.points == 1 else {
+        throw CoreSpiceCLIOSDIError.incompleteReceipt("Saved OSDI completion has no matching operating point")
+      }
+    }
+  }
+
 }

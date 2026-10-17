@@ -4,7 +4,7 @@ import CoreSpiceIR
 ///
 /// The voltage source imposes `V(pos) - V(neg) = V` and introduces
 /// a branch current variable into the MNA system.
-public struct BoundVoltageSource: BoundDevice, Sendable {
+public struct BoundVoltageSource: BoundDevice, DCPhysicalResidualContributing, Sendable {
 
     public let instance: Instance
     private let posNode: Node
@@ -55,6 +55,22 @@ public struct BoundVoltageSource: BoundDevice, Sendable {
         self.stampBP = stampBP
         self.stampNB = stampNB
         self.stampBN = stampBN
+    }
+
+    public func accumulatePhysicalResidual(state: SolutionState, add: (Int, Double) -> Void) throws {
+        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
+        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
+        guard let branchIdx else { throw DeviceBindingError.invalidParameterValue(device: instance.name,
+            parameter: "branch", message: "Direct DC residual requires a bound branch") }
+        let current = try state.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
+        let residual = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode) - dcVoltage
+        guard current.isFinite, residual.isFinite else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name,
+                parameter: "dcResidual", message: "Physical DC source equation is nonfinite")
+        }
+        if let index = posIdx { add(index, current) }
+        if let index = negIdx { add(index, -current) }
+        add(branchIdx, residual)
     }
 
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {

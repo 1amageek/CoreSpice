@@ -10,6 +10,7 @@ public struct NativeCircuitExecutionFacts: Sendable {
     public let conditions: OperatingConditions
     /// Baseline binding plus every changed diode binding consumed by sensitivity.
     public let diodePerturbationReceipts: [DiodePreparationReceipt]
+    public let osdiPreparationRecords: [NativeOSDIPreparationRecord]
     public let diodePreparationReceipts: [DiodePreparationReceipt]
     public let mosPreparationReceipts: [MOSPreparationReceipt]
     public let analysis: String
@@ -24,6 +25,7 @@ public struct NativeCircuitExecutionFacts: Sendable {
         preparation = record; self.reservation = reservation
         self.instances = instances; conditions = record.operatingConditions
         self.diodePerturbationReceipts = diodePerturbationReceipts
+        osdiPreparationRecords = record.osdiPreparationRecords
         diodePreparationReceipts = record.diodePreparationReceipts
         mosPreparationReceipts = record.mosPreparationReceipts; self.analysis = analysis
         self.completedPointCount = completedPointCount; self.sourceName = sourceName; self.sourceValue = sourceValue

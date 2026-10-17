@@ -11,6 +11,7 @@ public enum SIUnit: String, Sendable, Hashable, Codable {
     case henry = "H"
     case watt = "W"
     case siemens = "S"
+    case kelvin = "K"
 
     // Derived units
     case decibel = "dB"
@@ -32,6 +33,7 @@ public enum SIUnit: String, Sendable, Hashable, Codable {
         case .henry: return "henries"
         case .watt: return "watts"
         case .siemens: return "siemens"
+        case .kelvin: return "kelvins"
         case .decibel: return "decibels"
         case .degree: return "degrees"
         case .radian: return "radians"
@@ -51,6 +53,7 @@ public enum SIUnit: String, Sendable, Hashable, Codable {
         case .henry: return "H"
         case .watt: return "W"
         case .siemens: return "S"
+        case .kelvin: return "K"
         case .decibel: return "dB"
         case .degree: return "degrees"
         case .radian: return "radians"

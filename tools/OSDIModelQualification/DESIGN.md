@@ -4,9 +4,9 @@
 
 Own the common same-artifact capture boundary for the approved BSIM model-family
 matrix. Parent: [CoreSpice](../../DESIGN.md#s3-osdi-dc-integration-contract).
-Children are the independently owned [CMG](CMG/DESIGN.md) and
-[IMG](IMG/DESIGN.md) source/request qualifications. The SOI child is not yet
-implemented because official source/version admission remains unresolved. The existing unchanged BULK
+Children are the independently owned [CMG](CMG/DESIGN.md), [IMG](IMG/DESIGN.md) and
+[SOI](SOI/DESIGN.md) source/request qualifications. The SOI4.7.0 source was selected after resolving
+the official source/version admission conflict. The existing unchanged BULK
 107.2.1 authority remains the
 [independent DC tool](../OSDIDCVerification/DESIGN.md). A successful capture
 establishes only its recorded native circuit cases; model physics, foundry
@@ -30,7 +30,7 @@ of the complete returned candidate through the recorded command.
 | [Independent DC oracle](../OSDIDCVerification/DESIGN.md) | depends on | Immutable C executable, checked request translation and bounded process runner | One independent implementation | Preserve original capture bytes |
 | [CMG](CMG/DESIGN.md) | child | Exact official source and requests | CMG112.1.0 candidate | Child owns source/version correspondence |
 | [IMG](IMG/DESIGN.md) | child | Exact official source and requests | IMG103.1.0 candidate | Child owns supported source options |
-| SOI (not yet implemented) | planned child | Exact official source and requests | SOI100.1.1 requested version | Published label and downloaded source must agree before admission |
+| [SOI](SOI/DESIGN.md) | child | Exact official source and requests | SOI4.7.0 selected formal VA release | Separate 4.x version series; no equivalence with the mismatched 100.1.1 label |
 
 ## Architecture
 
@@ -70,6 +70,17 @@ The baseline manifest and its oracle/translator/header/library/snapshot identiti
 are checked independently. The translator is imported from its captured,
 hash-verified snapshot, not from mutable current source. New compilation of the
 oracle, a model, Rust or Swift is not part of this parent command.
+
+### SOI version authority decision
+
+The user resolved the source-version conflict by requiring the newest actual
+official stable source. The SOI child verified that the official 4.7.0 archive dated
+2025-05-19 contains formal Verilog-A source, while the public 100.1.1 link supplies
+100.1.0 content from 2023. The selected target is therefore SOI4.7.0, in its separate
+4.x version series. Admission requires its actual source identity; neither the
+100.1.1 page label nor a renamed 100.1.0 archive can substitute. The earlier partial
+capture remains an immutable historical record with its then-requested missing
+100.1.1 target. A fresh capture owns the resolved four-family decision.
 
 The merged result uses `corespice.osdi.dc-manifest.v1`, preserving the baseline
 library/case records and appending fresh child cases and exact validation argv.
@@ -131,3 +142,15 @@ the additional capture took 0.245 seconds. The published family matrix explicitl
 leaves SOI missing and `qualificationComplete` false. Wrong model version, wrong
 artifact hash and duplicate circuit identity each failed admission before any new
 manifest publication. This evidence does not assert production API/CLI agreement.
+
+### Retained resolved four-family evidence
+
+A fresh capture following the SOI version decision retained the fifteen baseline
+cases and solved/revalidated eight CMG, ten IMG and ten SOI cases through the same
+unchanged independent C executable. The resulting forty-three cases contain
+forty-one converged results and the two original expected failures. The additional
+capture took 0.394 seconds, and its explicit family matrix is complete for BULK
+107.2.1, CMG112.1.0, IMG103.1.0 and SOI4.7.0. All source/compiler/profile/artifact,
+fragment/request and executable/tool snapshot identities were rechecked. A
+fragment retaining the mismatched SOI100.1.1 label was explicitly rejected.
+Prior captures remain unchanged; API/CLI agreement is still the integration owner.

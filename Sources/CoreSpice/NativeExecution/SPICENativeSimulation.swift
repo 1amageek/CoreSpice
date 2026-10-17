@@ -7,6 +7,7 @@ import CoreSpiceMOSContracts
 import CoreSpiceAnalysis
 import CoreSpiceEvent
 import CoreSpiceWaveform
+import CoreSpiceOSDI
 
 public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting {
     public init() {}
@@ -27,17 +28,36 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
             registry: .standard(),
             operatingConditions: input.configuration.options.operatingConditions(), limits: limits,
             numericalLimits: input.configuration.numericalLimits, resources: input.resources)
+        return try finishPreparation(input, limits: limits, circuit: circuit)
+    }
+    public func prepare(_ input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits,
+                        osdi: SPICEOSDIRuntimeInputs) async throws(SPICENativePreparationError) -> PreparedNativeSPICESimulation {
+        do {
+            guard case .op = input.configuration.analysis else {
+                throw SPICENativePreparationError.unsupportedCapability("OSDI supports the operating-point schedule only")
+            }
+            let circuit = try await NativeCircuitPreparer().prepare(ir: input.circuit, registry: .standard(),
+                operatingConditions: input.configuration.options.operatingConditions(), limits: limits,
+                numericalLimits: input.configuration.numericalLimits, resources: input.resources, osdi: osdi)
+            return try finishPreparation(input, limits: limits, circuit: circuit)
+        } catch let error as SPICENativePreparationError { throw error }
+        catch { throw .resource(error) }
+    }
+    private func finishPreparation(_ input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits,
+                                   circuit: consuming PreparedNativeCircuit) throws -> PreparedNativeSPICESimulation {
         let common = circuit.record
         let plan = common.plan
         let resources = input.resources
-        let identity = try SPICEPreparationEncoding.digest(domain: "CoreSpice.native-configuration.v2.diode",
+        do {
+        let identity = try SPICEPreparationEncoding.digest(domain: common.osdiPreparationRecords.isEmpty ? "CoreSpice.native-configuration.v2.diode" : "CoreSpice.native-configuration.v3.osdi",
             maximumBytes: input.maximumTransformBytes, resources: resources) { encoding in
             try encoding.field(input.configuration.identity.hexadecimalValue)
-            try encoding.field("CoreSpice.NativeCPU.op-dc-tran.v1")
+            try encoding.field(common.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.op-dc-tran.v1" : "CoreSpice.NativeCPU.OSDI.op.v1")
             try encoding.field("CoreSpice.SparseLU.Accelerate.v1")
             try encoding.integer(UInt64(limits.maximumDeviceCount)); try encoding.integer(UInt64(limits.maximumMatrixDimension))
             try encoding.integer(limits.maximumAllocationBytes)
             try encodeDiodePolicy(limits, encoding: &encoding)
+            if let osdi = common.osdiRuntimeInputs { try encodeOSDI(osdi, records: common.osdiPreparationRecords, encoding: &encoding) }
             for instance in plan.ir.instances {
                 try encoding.field(instance.name); try encoding.field(instance.typeName)
                 try encoding.field(instance.model?.name ?? "")
@@ -63,11 +83,20 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         let record = SPICENativeSimulationRecord(input: input, circuitPreparation: common,
             configurationIdentity: identity)
         return PreparedNativeSPICESimulation(record: record, circuit: circuit)
+        } catch {
+            if let lifetime = common.osdiLifetime {
+                do { try lifetime.close() }
+                catch let secondary { throw SPICENativePreparationError.osdiCleanup(.init(primary: error, secondary: secondary,
+                    lifetime: lifetime, reservations: common.reservations)) }
+            }
+            throw error
+        }
     }
     public func execute(_ prepared: consuming PreparedNativeSPICESimulation, cancellation: CancellationToken)
         async throws(SPICENativeExecutionError) -> SPICENativeSimulationOutput {
+        let record = prepared.record.circuitPreparation
         do { return try await checkedExecute(prepared, cancellation: cancellation) }
-        catch { throw NativeCircuitExecution.failure(error) }
+        catch { throw NativeCircuitExecution.failure(error, closing: record) }
     }
     private func checkedExecute(_ prepared: consuming PreparedNativeSPICESimulation,
                                 cancellation: CancellationToken) async throws -> SPICENativeSimulationOutput {
@@ -85,7 +114,12 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         case .op:
             let run = try await DCAnalysis(config: config.options.convergence, nodeInitialGuess: guesses)
                 .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
-            waveform = WaveformData.from(dcResult: run.result, topology: plan.topology.circuitTopology, title: "Operating Point")
+            let thermal = Set(record.circuitPreparation.osdiVariableKinds.compactMap { variable, kind -> Node? in
+                guard kind == .thermalPotential, case .nodeVoltage(let node) = variable else { return nil }; return node
+            })
+            let layout = try WaveformVariableLayout(validatingVariableMap: plan.topology.variableMap,
+                topology: plan.topology.circuitTopology, temperatureRiseNodes: thermal)
+            waveform = try WaveformData.from(dcResult: run.result, variableLayout: layout, title: "Operating Point")
             guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
             statistics = actual; reservation = run.reservation
         case .dc(let source, let values, _):
@@ -114,6 +148,8 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
             let selectedModelIdentifier: String?
             if let resolved = instance.diode?.resolved {
                 selectedModelIdentifier = try input.lowered.compiled.modelName(for: resolved)
+            } else if let resolved = instance.osdi?.resolved {
+                selectedModelIdentifier = resolved.binding.modelName
             } else {
                 selectedModelIdentifier = instance.model?.name
             }
@@ -121,7 +157,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
                 model: instance.model, mosPreparation: {
                     if case .prepared(let receipt) = instance.mos { return receipt }
                     return nil
-                }(), diodePreparation: {
+                }(), osdiPreparation: record.osdiPreparationRecords.first { $0.instanceName == instance.name }, diodePreparation: {
                     if case .prepared(let receipt) = instance.diode { return receipt }
                     return nil
                 }(), selectedModelIdentifier: selectedModelIdentifier, completedPointCount: pointCount))

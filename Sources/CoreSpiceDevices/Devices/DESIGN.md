@@ -499,3 +499,27 @@ inputs. Their replacement authority is the proposed sibling
 [Diode component](../Diode/DESIGN.md). Move those files with implementation; this
 component will no longer own diode admission or numerical feature policy. The new
 path refuses unsupported features rather than inheriting today's silent acceptance.
+
+## S3 Original DC Residual Contributions
+
+Status: implemented. `DCPhysicalResidualContributing` is the small device-owned
+contract for original physical equations. Existing bound static resistor,
+independent voltage source and independent current source implementations expose
+`accumulatePhysicalResidual(state:add:)` using their actual admitted private
+coefficients and DC values. The resistor computes the voltage difference before
+multiplication, preserving large common-mode cancellation semantics. Source
+waveforms do not replace their DC value. Each contributor checks its bound state
+indices, finite physical quantities and callback row. Runtime expression resistors
+and other devices require their own direct equation implementation before joining
+this profile.
+
+The [OSDI adapter](../../CoreSpiceOSDI/DESIGN.md) refines this protocol for raw
+projected model residuals. The [native owner](../../CoreSpice/NativeExecution/DESIGN.md)
+combines contributions without knowing source parameters, model internals or device
+coefficients. A large-common-mode resistor counterexample distinguishes original
+physical current from independently rounded `G*vp - G*vn` arithmetic.
+
+[DirectDCPhysicalResidualTests](../../../Tests/CoreSpiceOSDINativeTests/DirectDCPhysicalResidualTests.swift)
+verify original resistor arithmetic at large common-mode voltage, source DC/branch
+semantics, shape failures and nonfinite state refusal. Full source-native four-family
+OSDI tests compose those same device-owned contributions with raw model residuals.

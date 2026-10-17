@@ -35,7 +35,7 @@ let package = Package(
         .executable(name: "corespice", targets: ["CoreSpiceCLI"]),
     ],
     dependencies: [
-        .package(url: osdiRepositoryURL, revision: "313c5e69050a5c717c4e6122450a345addadf1f1"),
+        .package(url: osdiRepositoryURL, revision: "b4d45760c9473cc9c9d9d9d7a5017a53f47763bd"),
         .package(url: "https://github.com/1amageek/ToolQualification.git", revision: "4a2f804b9b1fe8a5f8e828c60832a9fd39668810"),
         circuiteFoundationDependency,
         signoffToolSupportDependency,
@@ -130,12 +130,15 @@ let package = Package(
 
         // --- Umbrella ---
         .target(name: "CoreSpice",
-                dependencies: ["CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
+                dependencies: ["CoreSpiceOSDI", "CoreSpiceOSDIContracts", "CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
                                "CoreSpiceAnalysis", "CoreSpiceBackend", "CoreSpiceEvent",
                                "CoreSpiceOptoelectronics", "CoreSpiceIO", "CoreSpiceWaveform", "CoreSpiceMOSContracts", "CoreSpiceCompactModels", "CoreSpiceParsedIR", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts",
                                .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
                                .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
-                               .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation")],
+                               .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation"),
+                               .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"),
+                               .product(name: "OSDIContracts", package: "swift-osdi"),
+                               .product(name: "OSDIRuntime", package: "swift-osdi")],
                 exclude: ["DESIGN.md", "NativeExecution/DESIGN.md"]),
 
         // --- Production external-process simulation backend ---
@@ -186,7 +189,7 @@ let package = Package(
 
         // --- ExporterCSV: CSV format exporter ---
         .target(name: "CoreSpiceExporterCSV",
-                dependencies: ["CoreSpiceWaveform", "CoreSpiceExporter"]),
+                dependencies: ["CoreSpiceWaveform", "CoreSpiceExporter"], exclude: ["DESIGN.md"]),
 
         // --- ExporterPSF: PSF format exporter (Cadence) ---
         .target(name: "CoreSpiceExporterPSF",
@@ -208,6 +211,8 @@ let package = Package(
         .target(
             name: "CoreSpiceCLICore",
             dependencies: [
+                "CoreSpiceOSDI", "CoreSpiceOSDIContracts",
+                .product(name: "OSDIContracts", package: "swift-osdi"),
                 .product(name: "ToolQualification", package: "ToolQualification"),
                 .product(name: "ToolQualificationCLICore", package: "ToolQualification"),
                 "CoreSpice",
@@ -245,11 +250,20 @@ let package = Package(
         // Tests
         // ==========================================================================
 
-        .testTarget(name: "CoreSpiceOSDITests", dependencies: ["CoreSpiceOSDI", "CoreSpiceOSDIContracts", "CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile", "CoreSpiceAnalysis", "CoreSpiceEvent",
+        .target(name: "CoreSpiceOSDITestSupport", dependencies: [.product(name: "OSDIContracts", package: "swift-osdi")], path: "Tests/CoreSpiceOSDITestSupport", exclude: ["DESIGN.md"]),
+        .testTarget(name: "CoreSpiceOSDITests", dependencies: ["CoreSpiceOSDITestSupport","CoreSpiceOSDI", "CoreSpiceOSDIContracts", "CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile", "CoreSpiceAnalysis", "CoreSpiceEvent",
             .product(name: "OSDIContracts", package: "swift-osdi"), .product(name: "OSDIRuntime", package: "swift-osdi"),
             .product(name: "CircuiteFoundation", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
             .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation")
         ], exclude: ["Fixtures"], swiftSettings: [.enableExperimentalFeature("Lifetimes"), .enableExperimentalFeature("LifetimeDependence")]),
+        .testTarget(name: "CoreSpiceOSDINativeTests", dependencies: ["CoreSpice", "CoreSpiceIO", "CoreSpiceLowering", "CoreSpiceMOSContracts", "CoreSpiceParsedIR", "CoreSpiceOSDI", "CoreSpiceOSDIContracts", "CoreSpiceOSDITestSupport", "CoreSpiceAnalysis", "CoreSpiceCompile", "CoreSpiceDevices", "CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceWaveform",
+            .product(name: "OSDIContracts", package: "swift-osdi"), .product(name: "OSDIRuntime", package: "swift-osdi"),
+            .product(name: "CircuiteFoundation", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
+            .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation")]),
+        .testTarget(name: "CoreSpiceOSDICLITests", dependencies: ["CoreSpiceExporterCSV", "CoreSpiceCLICore", "CoreSpice", "CoreSpiceIO", "CoreSpiceWaveform", "CoreSpiceOSDI", "CoreSpiceOSDIContracts", "CoreSpiceOSDITestSupport",
+            .product(name: "OSDIContracts", package: "swift-osdi"), .product(name: "OSDIRuntime", package: "swift-osdi"),
+            .product(name: "CircuiteFoundation", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
+            .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation")]),
         .testTarget(name: "CoreSpiceOSDIAnalysisTests", dependencies: ["CoreSpiceAnalysis", "CoreSpiceCompile", "CoreSpiceDevices", "CoreSpiceIR", "CoreSpiceEvent"]),
         .testTarget(name: "CoreSpiceOSDIFrontendTests", dependencies: ["CoreSpiceParserSPICE", "CoreSpiceParser", "CoreSpiceParsedIR", "CoreSpiceLowering", "CoreSpiceMOSContracts", "CoreSpiceMOSResolution", "CoreSpiceIR", "CoreSpiceIO", "CoreSpiceOSDIContracts",
             .product(name: "OSDIContracts", package: "swift-osdi"), .product(name: "CircuiteFoundation", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation")]),

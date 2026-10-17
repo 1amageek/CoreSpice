@@ -8,6 +8,7 @@ public struct SPICENativeModelReceipt: Sendable {
     public let deviceType: String
     public let model: ResolvedDeviceModel?
     public let mosPreparation: MOSPreparationReceipt?
+    public let osdiPreparation: NativeOSDIPreparationRecord?
     public let diodePreparation: DiodePreparationReceipt?
     public let selectedModelIdentifier: String?
     public let completedPointCount: Int

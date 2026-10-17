@@ -1,8 +1,11 @@
+import CoreSpiceOSDI
 import CoreSpiceDevices
 import CoreSpiceMOSContracts
 import CoreSpiceDiodeContracts
 
 public enum SPICENativePreparationError: Error, Sendable {
+    case osdi(OSDIAdapterFailure)
+    case osdiCleanup(SPICEOSDICleanupFailure)
     case evaluationEnvironment(OperatingConditionsError)
     case invalidLimits
     case diodePreparation(DiodePreparationFailure)

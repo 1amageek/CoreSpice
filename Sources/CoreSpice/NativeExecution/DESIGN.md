@@ -500,3 +500,94 @@ before perturbation when the combined allocation envelope exceeds the caller lim
 Existing unsupported MOS fresh-source behavior and sensitivity case publication are
 not claimed completed. Tests exercise API configuration differences, execution,
 receipts, retained-input rerun, numerical typed perturbations and bounded failure.
+
+## S3 OSDI Native DC Composition
+
+Status: implemented and behaviorally verified on Native macOS arm64 DC. NativeExecution
+composes the [OSDI adapter](../../CoreSpiceOSDI/DESIGN.md) through the original
+`SPICENativeSimulation` and `NativeCircuitPreparer` APIs. An async overload accepts
+`SPICEOSDIRuntimeInputs`: a fresh-image library provider, exact load/evaluation
+limits, aggregate instance/adapter bounds and explicit temperature/power tolerances.
+The synchronous overload rejects OSDI input lacking that runtime contract.
+
+```text
+retained typed source input + OSDI runtime inputs
+  -> async exact-artifact acquisition and setup
+  -> existing synchronous MOS/diode preparation and sparse compilation
+  -> consuming per-instance OSDI binding
+  -> existing DCAnalysis + SparseLU
+  -> independent raw physical residual validation
+  -> explicit model/image close
+  -> completed event, receipts and waveform
+```
+
+The initial OSDI schedule is operating point only. OSDI circuits may contain the
+existing static resistor and independent voltage/current-source devices; another
+legacy device in that circuit is explicitly unsupported until it supplies an
+independent physical equation contract. Non-OSDI schedules retain their existing
+capabilities. OSDI stages survive every native IR clone without legacy registry
+fallback. Exact prepared internal voltage/current/thermal coordinates contribute
+to checked matrix admission before compilation.
+
+| Obligation | Owner / evidence |
+|---|---|
+| Exact model, typed parameter scope, previous state and Kelvin identity | Retained resolved input and complete prepared/executed receipt |
+| Update and equation units | Explicit DC row policy: V/A, A/V and K/W |
+| Physical acceptance | Raw OSDI residual projected into global rows plus device-owned original R/V/I equations; absolute residual bounds never use Newton RHS scale |
+| Foreign lifetime | Prepared/bound execution owner; close evaluator buffers before its library, before completed publication |
+| Failed cleanup | Preserve original failure, cleanup failure and retryable lifetime owner; no completed result |
+| Fresh rerun | Retain full runtime input and source preparation; obtain independent images and setup again |
+| Capacity and cancellation | Existing native owner plus adapter aggregate bounds; refuse before numerical publication |
+
+`Tests/CoreSpiceOSDINativeTests` owns original API execution against the independent
+DC manifest, raw residual acceptance/refusal, exact identity, cancellation, capacity,
+cleanup, fresh rerun and unchanged non-OSDI execution. Preparation evidence alone
+is never reported as executed OSDI evidence.
+
+The explicit local platform adapter `SPICEOSDILocalLibraryProvider` retains an
+immutable root identity/directory, digester, exact-reference catalog of bounded
+read intents and absolute staging directory. Its initializer rejects duplicate
+identities, another root, nonlocal availability or nonread intent. Each load opens
+a fresh `ArtifactRootCapability`, invokes the existing S2 loader with a fresh
+private image and awaits root close/drain before returning that independently
+staged library. This preserves fresh reruns from retained output without retaining
+an open root descriptor. Failures retain load and cleanup diagnostics. Native
+execution owns each independently acquired image. No path enters canonical model
+identity and no cache shares mutable model storage between instances.
+
+Physical residual comparisons use the explicit equation absolute tolerance.
+Compensated sums retain small terms during circuit assembly. Absolute physical
+contribution sums may support diagnostics only; neither those sums nor the OSDI
+Jacobian-times-state and Newton right-hand side enlarge the acceptance tolerance.
+
+The native physical validator consumes only the generic device-owned
+`DCPhysicalResidualContributing` boundary. It never reconstructs even linear
+resistor current from matrix coefficients: the device computes the terminal
+voltage difference before applying its actual prepared conductance. OSDI circuits
+reject devices lacking this direct original-equation capability before execution.
+
+Configured numerical regularization remains separate from original physical
+equations. OSDI qualification fixtures explicitly select `gmin = 0`; native
+execution never silently changes caller gmin or enlarges physical tolerances.
+If numerical regularization leaves an original-equation residual outside the
+absolute bound, execution fails before completed output.
+
+### S3 C1 Behavioral Evidence
+
+The exact Swift 6.4.0 Native test target `CoreSpiceOSDINativeTests` executes the
+original source/API path for the immutable four-family qualification manifest:
+43 cases, 41 completed solutions, two expected singular/nonconvergent failures,
+and every one of 310 returned coordinates independently re-evaluated by the direct
+C ABI oracle. BULK 107.2.1, CMG 112.1.0, IMG 103.1.0 and SOI 4.7.0 cover loaded,
+reverse, hot, private series, floating/body-contact and K/W thermal coordinates.
+This is DC circuit integration evidence for those exact fixtures and artifacts;
+it does not qualify AC, transient, noise or foundry process accuracy.
+
+The same target checks fresh retained-input rerun and configuration identity,
+missing runtime inputs, compiler refusal of resolved stages, wrong descriptor,
+pre-cancellation, setup-created matrix rows, aggregate adapter capacity, direct
+native/source schedule refusal, failed cleanup without completed output, explicit
+cleanup retry and closed image state. Direct R/V/I tests verify large common-mode
+resistor arithmetic, actual admitted source DC behavior and invalid state bounds.
+The ordinary prepared-source divider remains executable and rerunnable. Existing
+native CPU and CLI consumer suites own the broader cumulative regression check.

@@ -275,6 +275,8 @@ public struct CSVWaveformReader: Sendable {
             type = .voltage
         } else if lowered.hasPrefix("i(") {
             type = .current
+        } else if lowered.hasPrefix("dt(") {
+            type = .temperature
         } else {
             type = .parameter
         }

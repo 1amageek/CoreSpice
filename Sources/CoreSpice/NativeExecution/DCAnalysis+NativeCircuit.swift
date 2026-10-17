@@ -9,9 +9,22 @@ extension DCAnalysis {
         async throws(SPICENativeExecutionError) -> NativeCircuitRun<DCResult> {
         let (record, devices) = circuit.takeState()
         do {
-            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: 1, cancellation: cancellation, observer: observer, analysis: .dc)
+            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: 1, cancellation: cancellation, observer: observer, analysis: .dc, allowOSDIOperatingPoint: true)
             return try await withTaskCancellationHandler {
                 var analysis = self
+                if let lifetime = record.osdiLifetime {
+                    let policy = try NativeOSDIPhysicalValidator.policy(record: record, config: config)
+                    let contributors = try devices.map { device -> any DCPhysicalResidualContributing in
+                        guard let contributor = device as? any DCPhysicalResidualContributing else {
+                            throw SPICENativeExecutionError.unsupportedCapability("Missing original physical DC equation")
+                        }
+                        return contributor
+                    }
+                    analysis = DCAnalysis(config: config, gminStepping: gminStepping, sourceStepping: sourceStepping,
+                        nodeInitialGuess: nodeInitialGuess, equationPolicy: policy,
+                        physicalResidualValidator: NativeOSDIPhysicalValidator(contributors: contributors,
+                            rows: policy.rows, lifetime: lifetime, cancellation: cancellation, reservations: record.reservations))
+                }
                 let budget = try NativeCircuitExecution.budget(record)
                 analysis.executionBudget = budget
                 try budget.admitSavedPoint(accepted: false)
@@ -22,7 +35,7 @@ extension DCAnalysis {
                     instances: record.plan.ir.instances, analysis: "op", completedPointCount: 1, reservation: reservation)],
                     reservation: reservation, statistics: budget.statistics)
             } onCancel: { cancellation.cancel() }
-        } catch { throw NativeCircuitExecution.failure(error) }
+        } catch { throw NativeCircuitExecution.failure(error, closing: record) }
     }
 
     public func runSweep(circuit: consuming PreparedNativeCircuit, source: String, values: [Double],
@@ -59,6 +72,6 @@ extension DCAnalysis {
                 return NativeCircuitRun(result: SweepResult(parameterName: source, values: values, results: results),
                     phases: phases, reservation: reservation, statistics: budget.statistics)
             } onCancel: { cancellation.cancel() }
-        } catch { throw NativeCircuitExecution.failure(error) }
+        } catch { throw NativeCircuitExecution.failure(error, closing: record) }
     }
 }

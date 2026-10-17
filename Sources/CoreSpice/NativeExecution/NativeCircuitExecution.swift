@@ -8,6 +8,7 @@ import CoreSpiceMOSContracts
 import CoreSpiceParsedIR
 import CoreSpiceIO
 import CoreSpiceDiodeContracts
+import CoreSpiceOSDI
 
 internal enum NativeCircuitExecution {
     static func check(_ cancellation: CancellationToken) throws {
@@ -15,11 +16,15 @@ internal enum NativeCircuitExecution {
     }
     static func admit(_ record: NativeCircuitPreparationRecord, capabilities: MOSAnalysisCapabilities,
                       points: Int, cancellation: CancellationToken, observer: EventDispatcher?,
-                      analysis: AnalysisType, additionalRetainedBytes: UInt64 = 0) async throws -> NativeExecutionStorage {
-        do { return try checkedAdmission(record, capabilities: capabilities, points: points, cancellation: cancellation,
+                      analysis: AnalysisType, additionalRetainedBytes: UInt64 = 0, allowOSDIOperatingPoint: Bool = false) async throws -> NativeExecutionStorage {
+        do {
+            if !record.osdiPreparationRecords.isEmpty && !allowOSDIOperatingPoint {
+                throw SPICENativeExecutionError.unsupportedCapability("OSDI supports the operating-point schedule only")
+            }
+            return try checkedAdmission(record, capabilities: capabilities, points: points, cancellation: cancellation,
             additionalRetainedBytes: additionalRetainedBytes) }
         catch {
-            let failure = failure(error)
+            let failure = failure(error, closing: record)
             if case .cancelled = failure {
                 let id = AnalysisID()
                 let started = Timestamp()
@@ -100,9 +105,21 @@ internal enum NativeCircuitExecution {
     }
     static func failure(_ error: any Error) -> SPICENativeExecutionError {
         if let failure = error as? SPICENativeExecutionError { return failure }
+        if let failure = error as? OSDIAdapterFailure { return .osdi(failure) }
         if error is CancellationError { return .cancelled }
         if let failure = error as? AnalysisError, case .cancelled = failure { return .cancelled }
         return .numerical(error)
+    }
+    static func failure(_ error: any Error, closing record: NativeCircuitPreparationRecord) -> SPICENativeExecutionError {
+        if let failure = error as? SPICENativeExecutionError, case .osdiCleanup = failure { return failure }
+        if let lifetime = record.osdiLifetime {
+            do { try lifetime.close() }
+            catch let secondary {
+                return .osdiCleanup(.init(primary: error, secondary: secondary,
+                    lifetime: lifetime, reservations: record.reservations))
+            }
+        }
+        return failure(error)
     }
     static func budget(_ record: NativeCircuitPreparationRecord) throws -> TransientExecutionBudget {
         try .init(limits: record.numericalLimits, dimension: record.plan.topology.dimension,
@@ -130,7 +147,7 @@ internal enum NativeCircuitExecution {
         }
         parameters[instance.typeName == "vsource" ? "v" : "i"] = .real(value)
         let replacement = Instance(name: instance.name, typeName: instance.typeName, nodes: instance.nodes,
-            parameters: parameters, model: instance.model, mos: instance.mos, diode: instance.diode, modelConsumption: instance.modelConsumption,
+            parameters: parameters, model: instance.model, mos: instance.mos, diode: instance.diode, osdi: instance.osdi, modelConsumption: instance.modelConsumption,
             ownedNodes: instance.ownedNodes, ownedBranches: instance.ownedBranches,
             referencedBranches: instance.referencedBranches, referencedNodes: instance.referencedNodes,
             opticalNodes: instance.opticalNodes)

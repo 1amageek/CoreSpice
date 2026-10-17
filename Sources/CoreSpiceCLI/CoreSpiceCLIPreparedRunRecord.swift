@@ -6,11 +6,13 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     let status: String
     let sourceInputIdentity: String
     let configurationIdentity: String
+    let osdiVariables: [CoreSpiceCLIOSDIVariableRecord]?
+    let osdiModels: [CoreSpiceCLIOSDIRecord]?
     let diodeModels: [CoreSpiceCLIDiodeRecord]
     let points: Int
     let newtonIterations: Int
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, status, sourceInputIdentity, configurationIdentity, diodeModels, points, newtonIterations
+        case schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiModels, osdiVariables, diodeModels, points, newtonIterations
     }
     init(_ output: SPICENativeSimulationOutput) throws {
         schemaVersion=2; status="succeeded"
@@ -27,6 +29,15 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
             models.append(.init(phase: phase,receipt: receipt,modelName: name,completedPointCount: model.completedPointCount))
         }
         diodeModels=models
+        let completedOSDI = try output.executedModels.filter { $0.deviceType == "osdi" }.map { model in
+            guard let receipt = model.osdiPreparation else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed native OSDI receipt is absent") }
+            return try CoreSpiceCLIOSDIRecord(phase: phase, completed: receipt, completedPointCount: model.completedPointCount)
+        }
+        let expectedOSDI = output.prepared.input.circuit.instances.filter { $0.osdi != nil }.count
+        guard completedOSDI.count == expectedOSDI else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed native OSDI model count differs") }
+        osdiModels = completedOSDI.isEmpty ? nil : completedOSDI
+        osdiVariables = try CoreSpiceCLIOSDIVariableRecord.records(output.prepared.circuitPreparation, waveform: output.waveform)
+        try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
     }
     init(from decoder: any Decoder) throws {
         let c=try decoder.container(keyedBy: CodingKeys.self)
@@ -36,9 +47,12 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         }
         sourceInputIdentity=try c.decode(String.self,forKey: .sourceInputIdentity)
         configurationIdentity=try c.decode(String.self,forKey: .configurationIdentity)
+        osdiVariables=try c.decodeIfPresent([CoreSpiceCLIOSDIVariableRecord].self,forKey: .osdiVariables)
+        osdiModels=try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self,forKey: .osdiModels)
         diodeModels=try c.decode([CoreSpiceCLIDiodeRecord].self,forKey: .diodeModels)
         points=try c.decode(Int.self,forKey: .points); newtonIterations=try c.decode(Int.self,forKey: .newtonIterations)
-        guard points>0, newtonIterations>=0, diodeModels.allSatisfy({$0.completedPointCount==points}) else {
+        try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
+        guard (osdiModels == nil || points == 1), points>0, newtonIterations>=0, diodeModels.allSatisfy({$0.completedPointCount==points}) else {
             throw DecodingError.dataCorruptedError(forKey: .points,in: c,debugDescription: "Invalid completed numerical point counts")
         }
     }

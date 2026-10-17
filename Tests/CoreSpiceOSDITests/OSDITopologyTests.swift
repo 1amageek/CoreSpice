@@ -1,3 +1,4 @@
+import CoreSpiceOSDITestSupport
 import CoreSpiceIR
 import CoreSpiceDevices
 import OSDIContracts

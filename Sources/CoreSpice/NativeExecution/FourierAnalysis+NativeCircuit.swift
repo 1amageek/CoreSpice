@@ -51,6 +51,6 @@ extension FourierAnalysis {
                     instances: record.plan.ir.instances, analysis: "fourier", completedPointCount: result.transientResult.timePoints.count, reservation: reservation)],
                     reservation: reservation, statistics: budget.statistics)
             } onCancel: { cancellation.cancel() }
-        } catch { throw NativeCircuitExecution.failure(error) }
+        } catch { throw NativeCircuitExecution.failure(error, closing: record) }
     }
 }
