@@ -6,7 +6,8 @@ Status: B45-2 preparation and B45-3 static I/Q/Jacobians are implemented in
 independent SwiftPM C target `CoreSpiceBSIM45`. B45-4 AC/frequency NQS and BE/TR/transient NQS are implemented in the same target. B45-5 noise spectra and interval integration are
 implemented. B45-6 supplies the synchronized safe owner and consuming public
 execution integration; numerical qualification is Native CPU only.
-Parent: [CoreSpice](../../DESIGN.md). Child: [Kernel](Kernel/DESIGN.md).
+Parent: [CoreSpice](../../DESIGN.md). Children: [Kernel](Kernel/DESIGN.md) and
+[EnclosureArithmetic](EnclosureArithmetic/DESIGN.md).
 It exposes an independently buildable exact-release preparation/static/AC/transient/noise C boundary. It owns no
 parser, model search, expression evaluation, circuit compiler or solver.
 
@@ -25,6 +26,7 @@ portable MOSContracts; neither C target imports Swift or Foundation.
 |---|---|---|---|---|
 | [CoreSpice](../../DESIGN.md) | parent | Target registration and unit dependencies | Independent native C build | Design is not capability |
 | [Kernel](Kernel/DESIGN.md) | child | Source identity, equations, state and bounded preprocessing | Exact release implementation | No 4.8.3 fallback |
+| [EnclosureArithmetic](EnclosureArithmetic/DESIGN.md) | child | Private header-only finite scalar inclusion | Prerequisite for later Native causal work | No BSIM enclosure API or portable graph change |
 | [Safe owner](../CoreSpiceCompactModels/BSIM45/DESIGN.md) | used by | Exclusive borrowed C ABI | Synchronized Swift facade | Caller serializes every operation and destroy |
 | [Schema](../CoreSpiceMOSContracts/Schema/DESIGN.md) | coordinates with | Release/parameter semantic identity | One admission authority | C admission cross-checks generated IDs/kinds |
 | [4.8.3](../CoreSpiceBSIM4/DESIGN.md) | coordinates with | Ownership pattern only | Separate implementation and capability | Do not copy later defaults, warnings or fixes |

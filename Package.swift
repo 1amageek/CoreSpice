@@ -64,6 +64,7 @@ let package = Package(
             "Kernel/B3TERMS_OF_USE", "Kernel/upstream.json", "Kernel/adapt_upstream.py"],
             publicHeadersPath: "include"),
         .target(name: "CoreSpiceBSIM45", exclude: ["DESIGN.md", "NOTICE.md", "Proof",
+            "EnclosureArithmetic/DESIGN.md",
             "Kernel/DESIGN.md", "Kernel/B4TERMS_OF_USE", "Kernel/upstream.json", "Kernel/adapt_upstream.py", "Kernel/admission.inc", "Kernel/finite.inc"],
             publicHeadersPath: "include"),
         .target(name: "CoreSpiceBSIM4", exclude: ["DESIGN.md", "NOTICE.md", "LICENSE.txt", "ECL-2.0.txt", "Proof",
