@@ -185,3 +185,54 @@ passed for twelve real and two analytic trajectories; the analytic controls also
 converged toward their closed-form ODE reference. These observations establish
 only the recorded profiles. Production API/CLI agreement remains the integration
 owner's evidence.
+
+### S4D precision replay composition
+
+The [independent compensated replay design](../OSDIDCVerification/DESIGN.md#s4d-independent-compensated-replay-design)
+owns higher-precision arithmetic, endpoint/history reconstruction, strict circuit
+gates and source-derived adversaries. This capture owner will bind the new
+precision compiler/image/program/setup/tool identities and the actual Native
+bit-preserving trajectory projection without rewriting the ordinary references.
+Runtime's immutable cold `OSDIPrecisionProgram` exposes program/setup byte
+snapshots; the reference independently checks their typed original inputs and
+prepared topology. No production worker result or rounded native Q becomes the
+reference. The independent child now implements and verifies raw precision point evaluation
+and the pure circuit-assembly/history core. Complete Native trajectory decoding
+and physical replay remain gated by the durable CLI paired-trajectory record;
+point containment does not establish a complete accepted trajectory.
+
+## Precision Consumer Manifest
+
+`precision_manifest.py` owns the test-only `corespice.osdi.precision-manifest.v1`
+consumer input. It binds the final compiler images/program inspection receipts,
+qualified worker/numeric profile and actual public CLI option profile without
+recompiling models or rerunning numerical captures. Its consumers are the shared
+`OSDIPrecisionManifest` test DTO and Native/API/CLI qualification tests. The
+independent evaluator and its proof remain owned by
+[Independent Precision Replay](../OSDIDCVerification/Precision/DESIGN.md).
+
+| Field | Authority |
+|---|---|
+| `worker {path,sha256,byteCount}` | Final worker receipt and exact executable bytes |
+| `semanticProfileSHA256`, `numericProfileSHA256` | Final compiler inspection and numeric-profile receipts |
+| `precisionBits`, `options` | All ten explicit options from the successful final public CLI request |
+| `models [{id,path,sha256,byteCount,descriptorIndex,descriptorName}]` | Exact final images and descriptor/program inspection records; IDs `bsim/cmg/img/soi/compound/context` |
+| `provenance`, `independentPointProof` | Immutable source/compiler/worker/public and independent receipts; no full-trajectory claim |
+
+The generator creates one fresh directory, snapshots its own source and each
+small authority receipt, checks exact image/program/source hashes, and writes the
+manifest with exclusive creation. Model images and historical captures remain
+unchanged. The selected operating profile is the already executed 64-MiB arena,
+16-MiB program/map and 256-bit public CLI profile; these values are explicit
+consumer choices, not new host defaults. Identity mismatch, missing receipt or
+unsupported descriptor refuses publication. No stateful precision image is
+admitted by the stateless version-one profile.
+
+A derived consumer manifest may replace only the context fixture from an explicit
+analysis-bridge compiler receipt. It preserves its parent manifest unchanged and
+records `derivedFrom` plus the replacement authority. Each model retains its own
+actual compile command/compiler identity; the newer context compiler is not
+attributed to the existing four model images or compound fixture. The bridge
+receipt's zero-analysis-input proof and exact retained program hashes authorize
+reusing the four model point evidence. No numerical recapture follows from this
+context-only compiler correction.

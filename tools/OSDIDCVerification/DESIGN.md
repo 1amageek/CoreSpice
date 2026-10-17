@@ -270,3 +270,8 @@ The final S4 capture and independent candidate/accuracy checks are recorded by t
 The candidate validator rejects a manufactured UIC operating point and preserves
 the supplied non-ground initial vector without testing it as a DC equilibrium.
 Normal initialization requires an actual complete operating-point candidate.
+
+## S4D Independent Compensated Replay Design
+
+The [Precision child](Precision/DESIGN.md) owns the independent higher-precision
+program evaluator, complete paired-trajectory replay and source-derived controls.
