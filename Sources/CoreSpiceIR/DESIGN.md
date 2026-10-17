@@ -13,6 +13,7 @@ IR owns resolved model provenance, stage-tagged MOS values, and auxiliary node i
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [MOSInstances](MOSInstances/DESIGN.md) | child | Typed resolved/prepared MOS stage | Exact immutable value authority | Preserve when cloning |
+| [OSDIInstances](OSDIInstances/DESIGN.md) | child | Typed resolved/prepared OSDI stage | Exact artifact/descriptor and scoped values | Preserve when cloning; no runtime ownership |
 | [CoreSpice](../../DESIGN.md) | parent | Package composition | Owned module boundary | Revalidate direct consumers when contracts change |
 
 ## Architecture
@@ -105,3 +106,9 @@ D4 numerical preparation and D5 API/CLI adoption are separate implemented owners
 linked by the package design. Its own affected path and tests remain the D3 proof.
 
 The [DiodeInstances child](DiodeInstances/DESIGN.md) owns staged diode transport.
+
+The [OSDIInstances child](OSDIInstances/DESIGN.md) owns S3 OSDI stage
+transport. Its portable [binding contract](../CoreSpiceOSDIContracts/Binding/DESIGN.md)
+owns exact artifact/descriptor identity, distinct typed assignment scopes, explicit
+previous state and immutable setup facts. IR does not load or retain executable
+libraries, infer foreign parameter types, or flatten this input into generic maps.

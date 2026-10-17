@@ -1,5 +1,10 @@
 // swift-tools-version: 6.4
 import PackageDescription
+import Foundation
+
+// S3 development-only exact local Git dependency; see DESIGN.md.
+let osdiRepositoryURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .deletingLastPathComponent().appendingPathComponent("swift-osdi").absoluteString
 
 let circuiteFoundationDependency: Package.Dependency = .package(
     url: "https://github.com/1amageek/CircuiteFoundation.git",
@@ -16,6 +21,7 @@ let package = Package(
     platforms: [.macOS(.v27)],
     products: [
         .library(name: "CoreSpice", targets: ["CoreSpice"]),
+        .library(name: "CoreSpiceOSDIContracts", targets: ["CoreSpiceOSDIContracts"]),
         .library(name: "CoreSpiceCompactModels", targets: ["CoreSpiceCompactModels"]),
         .library(name: "CoreSpiceIR", targets: ["CoreSpiceIR"]),
         .library(name: "CoreSpiceEvaluationContracts", targets: ["CoreSpiceEvaluationContracts"]),
@@ -28,6 +34,7 @@ let package = Package(
         .executable(name: "corespice", targets: ["CoreSpiceCLI"]),
     ],
     dependencies: [
+        .package(url: osdiRepositoryURL, revision: "33ddac1e5b2e6726afb52fc3e4d2f27432ffca5e"),
         .package(url: "https://github.com/1amageek/ToolQualification.git", revision: "4a2f804b9b1fe8a5f8e828c60832a9fd39668810"),
         circuiteFoundationDependency,
         signoffToolSupportDependency,
@@ -49,8 +56,14 @@ let package = Package(
         .target(name: "CoreSpiceMOSResolution", dependencies: ["CoreSpiceMOSContracts", "CoreSpiceEvaluationContracts"],
                 exclude: ["DESIGN.md", "Declarations/DESIGN.md", "Evaluation/DESIGN.md", "Selection/DESIGN.md"]),
 
+        // --- Portable OSDI circuit binding values ---
+        .target(name: "CoreSpiceOSDIContracts", dependencies: [
+            .product(name: "OSDIContracts", package: "swift-osdi"),
+            .product(name: "CircuiteFoundation", package: "CircuiteFoundation")
+        ], exclude: ["DESIGN.md", "Binding/DESIGN.md"]),
+
         // --- IR ---
-        .target(name: "CoreSpiceIR", dependencies: ["CoreSpiceEvent", "CoreSpiceMOSContracts", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts"], exclude: ["README.md", "DESIGN.md", "MOSInstances/DESIGN.md", "DiodeInstances/DESIGN.md"]),
+        .target(name: "CoreSpiceIR", dependencies: ["CoreSpiceOSDIContracts", "CoreSpiceEvent", "CoreSpiceMOSContracts", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts"], exclude: ["README.md", "DESIGN.md", "MOSInstances/DESIGN.md", "DiodeInstances/DESIGN.md", "OSDIInstances/DESIGN.md"]),
 
         // --- LAPACK ABI boundary ---
         .target(
@@ -224,6 +237,9 @@ let package = Package(
         // Tests
         // ==========================================================================
 
+        .testTarget(name: "CoreSpiceOSDIContractsTests", dependencies: ["CoreSpiceOSDIContracts", "CoreSpiceIR",
+            .product(name: "OSDIContracts", package: "swift-osdi"),
+            .product(name: "CircuiteFoundation", package: "CircuiteFoundation")]),
         .testTarget(name: "CoreSpiceBSIM45KernelTests", dependencies: ["CoreSpiceCompactModels", "CoreSpiceMOSContracts"]),
         .testTarget(name: "CoreSpiceBSIM3IntegrationTests", dependencies: ["CoreSpiceEvaluationContracts", "CoreSpice", "CoreSpiceMOSContracts", "CoreSpiceParsedIR", "CoreSpiceParserSPICE", "CoreSpiceLowering", "CoreSpiceDevices", "CoreSpiceAnalysis", "CoreSpiceCompile", "CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceCompactModels", "CoreSpiceIO"], resources: [.copy("Fixtures")]),
         .testTarget(name: "CoreSpiceBSIM3NoiseTests", dependencies: ["CoreSpiceEvaluationContracts", "CoreSpice", "CoreSpiceMOSContracts", "CoreSpiceParsedIR", "CoreSpiceParserSPICE", "CoreSpiceLowering", "CoreSpiceDevices", "CoreSpiceAnalysis", "CoreSpiceCompile", "CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceCompactModels", "CoreSpiceIO"], resources: [.copy("Fixtures")]),

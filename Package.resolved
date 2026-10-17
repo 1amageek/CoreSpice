@@ -1,5 +1,5 @@
 {
-  "originHash" : "064d0226f01f7a5ad9c6026648d5891c39d3697641e3c9e4df87a8b91306094a",
+  "originHash" : "a4e0e15d06c146a8cee8e8786e7bc4b64140e5948db2ff5ce4cbf24ef2b88579",
   "pins" : [
     {
       "identity" : "circuitefoundation",
@@ -33,6 +33,14 @@
       "state" : {
         "revision" : "47d3869a7291f085c1fb9fb1e6d3b97a793f45c6",
         "version" : "4.5.1"
+      }
+    },
+    {
+      "identity" : "swift-osdi",
+      "kind" : "localSourceControl",
+      "location" : "/Users/1amageek/Desktop/LSI/swift-osdi",
+      "state" : {
+        "revision" : "33ddac1e5b2e6726afb52fc3e4d2f27432ffca5e"
       }
     },
     {

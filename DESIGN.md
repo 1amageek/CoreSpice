@@ -566,3 +566,88 @@ native numerical execution.
 It preserves the distinct restricted core law. Full CoreSpice CLI/admission/receipt integration is owned by the
 [07C CLI contract](Sources/CoreSpiceCLI/DESIGN.md#07c-diode-and-original-evidence-admission).
 Native CPU evidence does not imply portable numerical backend qualification.
+
+
+## S3 OSDI DC Integration Contract
+
+Status: implementation contract, not completed capability. Parent system policy is
+[the OSDI model boundary](../DESIGN.md#device-model-boundary).
+Children: [portable OSDI integration values](Sources/CoreSpiceOSDIContracts/DESIGN.md)
+and [native OSDI adapter](Sources/CoreSpiceOSDI/DESIGN.md). S2 native model evaluation
+is owned and independently verified by [swift-osdi](../swift-osdi/DESIGN.md).
+
+```text
+explicit OSDI N instance + model catalog / typed CircuitIR
+ -> exact artifact acquisition and one isolated library per prepared instance
+ -> generated setup/collapse -> canonical local-to-circuit unknown mapping
+ -> existing StandardCompiler CSR -> consuming bind of fixed index tables
+ -> existing DCAnalysis / NewtonRaphsonSolver / SparseLUSolver
+ -> independently checked physical DC result -> existing API / CLI outputs
+```
+
+CoreSpiceOSDI owns only OSDI topology projection and native equation contribution.
+It neither copies model equations nor launches a compiler. Raw descriptor offsets
+remain inside swift-osdi. The initial source profile admits explicit `N` instances
+and `.model <name> osdi` with a separately supplied typed catalog. The catalog
+retains model/instance assignment kinds and scopes and explicit previous state;
+source coefficient expressions are refused in this profile, not flattened or
+silently ignored. Existing X subcircuit and MOS/diode selection remain distinct.
+
+The existing solver solves a full new solution. For raw-to-global incidence P,
+the contribution is A += P^T G P and rhs += P^T (G P x - F). Collapsed row/column
+contributions add; ground contributes no global unknown. Internal potential and
+flow coordinates remain instance-private. V/A, A/V and K/W equations retain their
+units; unsupported natures fail preparation. A collapse requiring distinct external
+nets to become the same unknown is rejected explicitly by the initial adapter
+profile rather than choosing a net or creating an unused matrix row.
+
+Preparation precedes sparse compilation and binds checked CSR indices once.
+Each OSDI session has an exclusive native owner. A copyable BoundDevice may expose
+only an execution reference: taking/returning its noncopyable session is serialized
+under Mutex, while all foreign evaluation and caller stamping run outside that
+lock. Concurrent/reentrant use fails explicitly. Previous state is fixed throughout
+Newton and residual restamps; evaluation does not commit candidate state.
+
+The existing DC solver remains the numerical owner. Unit-aware convergence uses
+explicit variable/equation tolerances; thermal unknowns are temperature rises,
+not electrical voltages or ambient temperature. Electrical gmin is not applied to
+thermal/flow equations in the OSDI profile. A result must satisfy the final physical
+residual with the original source conditions before completed output is published.
+DC-only capability refuses AC, transient and noise before a run. The legacy device
+profiles retain their existing choices; OSDI failure never selects a legacy model.
+
+Native host preparation acquires OSDI artifacts asynchronously before the existing
+synchronous numerical preparation boundary. Original sync callers remain usable
+without OSDI inputs; an OSDI circuit missing explicit runtime inputs fails. Original
+API/CLI preparation and execution own exact catalog/model/environment identities,
+caller limits, cancellation and failure-atomic cleanup. Native .op is the S3
+profile; no source sweep, AC/transient/noise or all-history qualification is implied.
+
+### S3 local immutable dependency exception
+
+The user explicitly authorized this exception for S3: the independent, unpublished
+swift-osdi repository may be consumed through a local Git URL at one exact committed
+revision. This is not a path dependency, editable override, implicit HEAD/latest,
+publication or release-qualified lock. The common Foundation revision is the
+existing CoreSpice exact `c952ac5ebe3c21bf0cbd6d6ac239130efd732b3a`; swift-osdi
+must retain its S1/S2 behavior after alignment. The final S3 evidence records both
+source commits and dependency checkout identities. Existing unpushed exact
+Foundation/ToolQualification/SignoffToolSupport commits use project-local Git
+mirror availability without editable overrides or changed revision requirements.
+The published dependency rule
+above remains the release contract; this exception does not authorize publishing,
+tags, pushing unrelated commits or incorporating unrelated working-tree changes.
+
+### S3 verification ownership
+
+| Owner | Required falsifying evidence |
+|---|---|
+| OSDI values / IR / source | scoped parameters, explicit device/catalog admission, clone transport and invalid-input refusal |
+| OSDI adapter | nonlinear F/G stamp, collapse/ground sums, private internal and flow variables, state/lifetime/bounds failures |
+| Analysis | per-unit update and residual checks, electrical-only gmin, singular/nonconvergent/cancelled cases |
+| Independent direct-ABI oracle | same-artifact circuit solve and physical residual at returned CoreSpice x, including thermal balance |
+| Native API / CLI | real BSIM-BULK107.2.1, unknown drain/load solution, current/KCL, exact bindings, save/reload and explicit failure |
+| Whole S3 task | committed integration, focused unaffected-device regressions, sanitizers and measured steady allocation/copy boundaries |
+
+[PROGRESS.md](PROGRESS.md) is the sole S3 task ledger. Existing unrelated BSIM45
+enclosure, README and evidence edits remain outside this task and are preserved.
