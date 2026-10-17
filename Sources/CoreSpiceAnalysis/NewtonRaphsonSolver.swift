@@ -206,8 +206,12 @@ public struct NewtonRaphsonSolver: Sendable {
         // Adaptive damping state
         var previousUpdateNorm: Double = .infinity
         var lastDamping = 1.0
+        let hasVoltageLimiters = devices.contains { $0 is any VoltageLimitingDevice }
+        var performedIterations = 0
+        var limitingExhausted = false
 
         for iter in 0..<config.maxIterations {
+            performedIterations = iter + 1
             if cancellation.isCancelled || Task.isCancelled {
                 throw AnalysisError.cancelled
             }
@@ -322,18 +326,18 @@ public struct NewtonRaphsonSolver: Sendable {
             if compensated { swap(&solutionLowComponents, &previousLow) }
             // Now: previousX = old x, solution = stale buffer (will be overwritten)
 
-            // Device-level voltage limiting on the raw NR solution, applied before
-            // damping to prevent overshoot/blow-up. On the first iteration only
-            // exponential PN-junction devices are limited (they would otherwise
-            // jump to an enormous voltage from the zero initial guess and could not
-            // recover); polynomial devices (MOSFETs) keep the unlimited first step
-            // so they can reach their operating region freely.
-            // After swap: previousX = old x (iter-1), x = stale (will be overwritten).
-            for device in devices {
-                if let limiter = device as? VoltageLimitingDevice,
-                   iter > 0 || limiter.limitsFirstIteration {
-                    limiter.limitVoltages(solution: &dx, previousSolution: previousX)
+            if hasVoltageLimiters && !compensated {
+                guard let admittedDamping = try NewtonVoltageLimiting.apply(
+                    raw: dx, previous: previousX, candidate: &solution, scratch: &vdspTemp,
+                    devices: devices, firstIteration: iter == 0, damping: damping,
+                    maxProbes: config.maxIterations, executionBudget: executionBudget,
+                    cancellation: cancellation, iteration: iter
+                ) else {
+                    limitingExhausted = true
+                    break
                 }
+                damping = admittedDamping
+                lastDamping = admittedDamping
             }
 
             // Update solution: dx is the full new solution from G*x = s,
@@ -350,7 +354,7 @@ public struct NewtonRaphsonSolver: Sendable {
                     let candidate = try old.adding(update)
                     solution[i] = candidate.high; solutionLowComponents[i] = candidate.low
                 }
-            } else {
+            } else if !hasVoltageLimiters {
                 vDSP_vintbD(previousX, 1, dx, 1, &d, &solution, 1, vDSP_Length(n))
             }
             if let invalidIndex = solution.firstIndex(where: { !$0.isFinite }) {
@@ -546,7 +550,7 @@ public struct NewtonRaphsonSolver: Sendable {
             } else { physicalResidual = abs(residualProduct[i]) }
             guard physicalResidual.isFinite else {
                 throw AnalysisError.nonFiniteResidual(
-                    iteration: config.maxIterations,
+                    iteration: performedIterations,
                     variableIndex: i,
                     value: physicalResidual
                 )
@@ -560,9 +564,9 @@ public struct NewtonRaphsonSolver: Sendable {
 
         await observer?.emit(.newtonConvergenceFailure(NewtonFailureInfo(
             id: analysisID,
-            iteration: config.maxIterations,
+            iteration: performedIterations,
             residualNorm: residual,
-            reason: "Maximum iterations exceeded",
+            reason: limitingExhausted ? "Voltage limiting step search exhausted" : "Maximum iterations exceeded",
             worstVariable: worstVariable,
             worstVariableIndex: worstIndex,
             finalDamping: lastDamping,
@@ -575,7 +579,7 @@ public struct NewtonRaphsonSolver: Sendable {
             ]
         )))
         throw AnalysisError.convergenceFailure(
-            iterations: config.maxIterations,
+            iterations: performedIterations,
             residualNorm: residual
         )
     }

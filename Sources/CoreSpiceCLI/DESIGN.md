@@ -639,3 +639,30 @@ after a breakpoint and uses checked backward Euler; later BE steps may therefore
 carry all previous-interval fields absent. TR requires the complete previous pair,
 and any supplied pair must match the preceding accepted interval bit for bit.
 The accepted-step endpoint sequence independently retains chronological history.
+
+### Canonical DC persistence
+
+Prepared and batch completion envelopes include `nativeDCResult` for completed
+compensated operating-point and source-sweep analyses. Binary64-only records retain
+their existing envelope versions; the native stored value is available directly. New envelopes carrying this field use
+schema version 5; legacy versions remain readable with their existing binary64
+semantics. Version 5 requires the DC field and matching completed analysis/point
+counts. The field uses the NativeExecution-owned stored DC contract and preserves
+normalized high/low bits independently of waveform projection. Actual batch OP
+retains its `DCResult`, and source sweeps retain every point before conversion.
+Existing run input/configuration identity owns provenance; the DC value does not
+duplicate those identities. No OSDI transient precision receipt is attached to DC.
+
+```text
+actual CLI OP / DC sweep -> retained canonical DC -> v5 JSON -> strict reload
+                       -> projected waveform -> ordinary CSV (binary64 display)
+```
+
+CSV / RAW / waveform summaries contain projected binary64 values; canonical JSON
+is required to recover compensated DC state. Roundtrip tests exercise the actual
+batch and prepared paths plus malformed pair/dimension rejection and legacy read.
+
+Batch DC coordinates use the [IO preparation](../CoreSpiceIO/SimulationPreparation/DESIGN.md#shared-inclusive-dc-schedule)
+shared inclusive numeric schedule. The same source therefore resolves to the
+same coordinates in batch and prepared output, including decimal endpoints;
+nongrid stops never add an overshooting point.

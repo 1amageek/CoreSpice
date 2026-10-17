@@ -1,4 +1,5 @@
 import Foundation
+import CoreSpice
 
 /// Deterministic JSON serialization for the public CLI records.
 public enum CoreSpiceCLIJSON {
@@ -10,6 +11,18 @@ public enum CoreSpiceCLIJSON {
       negativeInfinity: "-Infinity",
       nan: "NaN"
     )
+    let nativeDC: CoreSpice.SPICENativeStoredDCResult?
+    if let batch = value as? CoreSpiceCLIBatchRunRecord { nativeDC = batch.nativeDCResult }
+    else if let prepared = value as? CoreSpiceCLIPreparedRunRecord { nativeDC = prepared.nativeDCResult }
+    else { nativeDC = nil }
+    if let nativeDC {
+      return try nativeDC.withSerialization {
+        let bytes = try encoder.encode(value)
+        if value is CoreSpiceCLIBatchRunRecord { _ = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: bytes) }
+        else { _ = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: bytes) }
+        return String(decoding: bytes, as: UTF8.self)
+      }
+    }
     let execution: CoreSpiceCLIOSDIExecutionRecord?
     let models: [CoreSpiceCLIOSDIRecord]?
     if let batch = value as? CoreSpiceCLIBatchRunRecord { execution = batch.osdiExecution; models = batch.osdiModels }

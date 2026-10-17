@@ -43,8 +43,9 @@ extension PreparedNativeExecutionTests {
             preparationBytes = resources.used(.liveOwnedBytes)
             let scalarBytes = UInt64(owner.plan.topology.dimension + 1) * 32
             let factBytes = UInt64(owner.plan.ir.instances.count * MemoryLayout<Instance>.stride)
+            let dcBytes = try NativeCircuitExecution.dcOutputCapacity(owner.record, points: 1) + NativeCircuitExecution.dcWorkingCapacity(owner.record)
             let run = try await DCAnalysis().run(circuit: owner, solver: SparseLUSolver(), observer: nil, cancellation: .init())
-            #expect(resources.used(.liveOwnedBytes) == preparationBytes + scalarBytes + factBytes)
+            #expect(resources.used(.liveOwnedBytes) == preparationBytes + scalarBytes + factBytes + dcBytes)
             result = run.result
         }
         #expect(resources.used(.liveOwnedBytes) > preparationBytes)
@@ -72,14 +73,15 @@ extension PreparedNativeExecutionTests {
         let pointScalars = UInt64(dimension + 1 + auditScalars)
         let operatingPointScalars = UInt64(dimension)
         let scratchBytes = UInt64(dimension * MemoryLayout<Double>.stride)
+        let dcWorkingBytes = try NativeCircuitExecution.dcWorkingCapacity(probe.record)
         func resultBytes(points: UInt64) -> UInt64 { (points * pointScalars + operatingPointScalars) * 32 }
-        func nativePeak(points: UInt64) -> UInt64 { compileBytes + factBytes + resultBytes(points: points) + scratchBytes }
+        func nativePeak(points: UInt64) -> UInt64 { compileBytes + factBytes + resultBytes(points: points) + scratchBytes + dcWorkingBytes }
         var admittedPoints: UInt64 = 4
         // Preparation requires its own compilation scratch before execution.
         // Choose a power-of-two result boundary above that conservative peak.
         while nativeCeiling && nativePeak(points: admittedPoints) < compileBytes * 2 { admittedPoints *= 2 }
         let bytes = nativeCeiling ? nativePeak(points: admittedPoints) : 64 * 1024 * 1024
-        let liveBoundary = preparationLiveBytes + factBytes + resultBytes(points: admittedPoints)
+        let liveBoundary = preparationLiveBytes + factBytes + resultBytes(points: admittedPoints) + dcWorkingBytes
         let resources = SourceBoundaryTestResources(liveLimit: nativeCeiling ? .max : liveBoundary)
         let accepted = Mutex(0)
         do {
@@ -184,6 +186,63 @@ extension PreparedNativeExecutionTests {
         #expect(resources.used(.liveOwnedBytes) > 0)
         withExtendedLifetime(copied) {}
         copied = nil
+        #expect(resources.used(.liveOwnedBytes) == 0)
+    }
+
+    @Test func retainedDCMaterializationsAdmitIndependentlyAndRefundBeforeRetry() async throws {
+        let input = try await input("Materialization leases\nV1 out 0 .5\nR1 out 0 1k\n.op\n.end\n")
+        let resources = SourceBoundaryTestResources()
+        do {
+            let owner = try storageCircuit(input, limits: storageLimits(), bytes: 500_000, resources: resources)
+            let run = try await DCAnalysis().run(circuit: owner, solver: SparseLUSolver(), observer: nil, cancellation: .init())
+            let stored = try SPICENativeStoredDCResult(operatingPoint: run.result)
+            let baseline = resources.used(.liveOwnedBytes)
+            var retained: [DCResult] = []
+            var refused = false
+            for _ in 0..<4096 {
+                do { retained.append(try stored.result(at: 0)) }
+                catch SPICENativeExecutionError.resource(let cause) {
+                    guard case TransientExecutionError.limitExceeded(let resource, _, _) = cause else { throw cause }
+                    #expect(resource == "allocationBytes")
+                    refused = true
+                    break
+                }
+            }
+            #expect(refused && !retained.isEmpty)
+            let full = resources.used(.liveOwnedBytes)
+            retained.removeLast()
+            #expect(resources.used(.liveOwnedBytes) < full)
+            retained.append(try stored.result(at: 0))
+            #expect(resources.used(.liveOwnedBytes) == full)
+            retained.removeAll()
+            #expect(resources.used(.liveOwnedBytes) == baseline)
+            var copies: [SPICENativeStoredDCResult] = []
+            var constructorsRefused = false
+            for _ in 0..<4096 {
+                do { copies.append(try .init(operatingPoint: run.result)) }
+                catch SPICENativeExecutionError.resource { constructorsRefused = true; break }
+            }
+            #expect(constructorsRefused && !copies.isEmpty)
+            let copiesFull = resources.used(.liveOwnedBytes)
+            copies.removeLast()
+            copies.append(try .init(operatingPoint: run.result))
+            #expect(resources.used(.liveOwnedBytes) == copiesFull)
+            copies.removeAll()
+            #expect(resources.used(.liveOwnedBytes) == baseline)
+            try await withThrowingTaskGroup(of: Void.self) { group in
+                for _ in 0..<8 {
+                    group.addTask {
+                        for _ in 0..<32 {
+                            let restored = try stored.result(at: 0)
+                            #expect(restored.variableLowComponents != nil)
+                            #expect(restored.variables == run.result.variables)
+                        }
+                    }
+                }
+                try await group.waitForAll()
+            }
+            #expect(resources.used(.liveOwnedBytes) == baseline)
+        }
         #expect(resources.used(.liveOwnedBytes) == 0)
     }
 

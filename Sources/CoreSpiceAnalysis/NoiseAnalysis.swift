@@ -107,7 +107,8 @@ public struct NoiseAnalysis: Analysis, Sendable {
             )
             let dcState = SolutionState(
                 variables: dcResult.variables,
-                variableMap: variableMap
+                variableMap: variableMap,
+                variableLowComponents: dcResult.variableLowComponents
             )
             let dcOpticalState = dcResult.opticalState ?? OpticalState()
 

@@ -309,6 +309,7 @@ struct CLI {
       osdiModels: session.completedOSDIModels.isEmpty ? nil : session.completedOSDIModels,
       osdiVariables: session.completedOSDIVariables,
       osdiExecution: session.completedOSDIExecution,
+      nativeDCResult: session.lastParametric == nil ? session.completedNativeDCResult : nil,
       resolutionSeed: options.randomSeed ?? session.monteCarloSpec?.seed.map(UInt64.init) ?? session.policy.seed,
       resolutionPolicy: "corespice-cli-developer-v1",
       invocation: try ExecutionInvocation.externalProcess(
@@ -608,6 +609,7 @@ struct Session {
   private var osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?
   private(set) var completedOSDIModels: [CoreSpiceCLIOSDIRecord] = []
   private(set) var completedOSDIVariables: [CoreSpiceCLIOSDIVariableRecord]?
+  private(set) var completedNativeDCResult: SPICENativeStoredDCResult?
   private(set) var completedOSDIExecution: CoreSpiceCLIOSDIExecutionRecord?
   private var precisionNetlist: ParsedNetlist?
   private var precisionOptions: SPICEAnalysisOptions?
@@ -639,7 +641,7 @@ struct Session {
     precisionNetlist = nil; precisionOptions = nil; precisionPrepared = nil
     compiled = candidate; resolved = values; loadedSeed = seed; lastSource = deck.source
     plan = nil; phaseCollector = nil; lastWaveform = nil; lastParametric = nil
-    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil
+    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil; completedNativeDCResult = nil
   }
 
   mutating func adoptPrecision(output: SPICENativeSimulationOutput, completed: CoreSpiceCLIPreparedRunRecord,
@@ -651,6 +653,7 @@ struct Session {
     candidate.precisionPrepared = (output.prepared.input, output.prepared.limits, runtime)
     candidate.compiled = nil; candidate.resolved = nil; candidate.osdiCatalog = catalog; candidate.plan = output.prepared.plan
     candidate.phaseCollector = nil; candidate.lastParametric = nil
+    candidate.completedNativeDCResult = nil
     candidate.completedOSDIModels = completed.osdiModels ?? []; candidate.completedOSDIExecution = execution; candidate.completedOSDIVariables = nil
     candidate.completedDiodeModels = completed.diodeModels; candidate.completedBSIM4Models = []; candidate.completedBSIM45Models = []
     candidate.lastMeasurements = try candidate.evaluateMeasurements(for: output.waveform)
@@ -840,7 +843,7 @@ struct Session {
 
   private mutating func beginRun() throws {
     phaseCollector = try phaseCollector?.emptyCopy()
-    lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil
+    lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil; completedNativeDCResult = nil
   }
 
   private mutating func finish(_ waveform: WaveformData, controls: [ParsedControlStatement]) throws -> WaveformData {
@@ -981,6 +984,7 @@ struct Session {
     let waveform: WaveformData
     var poleZeroResult: PoleZeroResult?
     var operatingPoint: DCResult?
+    var dcSweepResult: SweepResult<DCResult>?
     var transient: TransientResult?
     var noise: NoiseResult?
     let phases: [NativeCircuitExecutionFacts]
@@ -988,6 +992,7 @@ struct Session {
     case .op:
       let run = try await DCAnalysis(config: options.convergence, nodeInitialGuess: values.nodeSetVoltages)
         .run(circuit: owner, solver: solver, observer: nil, cancellation: cancellation)
+      operatingPoint = run.result
       if record.osdiPreparationRecords.isEmpty {
         waveform = .from(dcResult: run.result, topology: plan.topology.circuitTopology, title: "Operating Point")
       } else {
@@ -1017,8 +1022,17 @@ struct Session {
       let stop = try Self.numericValue(spec.stopValue, field: "dc.stop")
       let step = try Self.numericValue(spec.stepValue, field: "dc.step")
       guard step != 0 else { throw CLIError.invalidArguments("dc sweep step cannot be zero") }
-      let schedule = try strideInclusive(from: start, through: stop, by: step,
-        maximumCount: min(policy.maximumElements, phaseCollector == nil ? policy.maximumElements : 10_000))
+      let schedule: [Double]
+      do {
+        schedule = try SPICEDCSweepSchedule.values(from: start, through: stop, by: step,
+          maximumCount: min(policy.maximumElements, phaseCollector == nil ? policy.maximumElements : 10_000))
+      } catch let failure as SPICEDCSweepSchedule.Failure {
+        switch failure {
+        case .invalidDirection: throw CoreSpiceCLICaseError.incompleteOutput("Invalid DC sweep direction")
+        case .pointLimit: throw CoreSpiceCLICaseError.incompleteOutput("DC phase budget exceeded")
+        case .nonAdvancingPoint: throw CoreSpiceCLICaseError.incompleteOutput("DC schedule cannot advance")
+        }
+      }
       let collector = phaseCollector
       let source = spec.source
       let compiled = try recordCompiled()
@@ -1029,6 +1043,7 @@ struct Session {
               facts: facts, compiled: compiled,
               waveform: .from(dcResult: result, topology: plan.topology.circuitTopology, title: "DC Point"))
           })
+      dcSweepResult = run.result
       waveform = .from(sweepResult: run.result, topology: plan.topology.circuitTopology, title: "DC Sweep")
       phases = run.phases
     case .noise(let spec):
@@ -1080,6 +1095,11 @@ struct Session {
         convergenceConfig: options.convergence).run(circuit: owner, solver: solver, observer: nil, cancellation: cancellation)
       waveform = .from(fourierResult: run.result, title: "Fourier"); phases = run.phases
     case .monteCarlo: throw CLIError.state("nested Monte Carlo not supported")
+    }
+    if case .op = analysis, let operatingPoint, operatingPoint.opticalState == nil, operatingPoint.variableLowComponents != nil {
+      completedNativeDCResult = try .init(operatingPoint: operatingPoint)
+    } else if let dcSweepResult, dcSweepResult.results.allSatisfy({ $0.opticalState == nil }), dcSweepResult.results.contains(where: { $0.variableLowComponents != nil }) {
+      completedNativeDCResult = try .init(sweep: dcSweepResult)
     }
     let collectPhases: Bool
     if case .dc = analysis { collectPhases = false } else { collectPhases = true }
@@ -1279,41 +1299,4 @@ func parseSPICENumber(_ string: String) -> Double? {
     }
   }
   return nil
-}
-
-private func strideInclusive(from start: Double, through stop: Double, by step: Double,
-                             maximumCount: Int? = nil) throws -> [Double]
-{
-  guard step != 0 else { return [] }
-  if let maximumCount {
-    let span = (stop - start) / step
-    guard start.isFinite, stop.isFinite, step.isFinite, span.isFinite,
-          span >= 0, span < Double(maximumCount) else {
-      throw CoreSpiceCLICaseError.incompleteOutput("DC phase budget exceeded or invalid schedule")
-    }
-  }
-  var values: [Double] = []
-  var current = start
-  if step > 0 {
-    while current <= stop + step * 0.5 {
-      if let maximumCount, values.count >= maximumCount {
-        throw CoreSpiceCLICaseError.incompleteOutput("DC phase budget exceeded")
-      }
-      values.append(current)
-      let next = current + step
-      if maximumCount != nil, next == current { throw CoreSpiceCLICaseError.incompleteOutput("DC schedule cannot advance") }
-      current = next
-    }
-  } else {
-    while current >= stop + step * 0.5 {
-      if let maximumCount, values.count >= maximumCount {
-        throw CoreSpiceCLICaseError.incompleteOutput("DC phase budget exceeded")
-      }
-      values.append(current)
-      let next = current + step
-      if maximumCount != nil, next == current { throw CoreSpiceCLICaseError.incompleteOutput("DC schedule cannot advance") }
-      current = next
-    }
-  }
-  return values
 }

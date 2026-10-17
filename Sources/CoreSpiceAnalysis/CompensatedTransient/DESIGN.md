@@ -124,7 +124,7 @@ Clock authority is the scheduler-selected binary64 endpoint with zero low. The p
 
 | Existing call site | Required C7 propagation |
 |---|---|
-| Initial DC/UIC solution and session begin | High solution plus exact zero low; validate precision admission before sessions |
+| Initial DC/UIC solution and session begin | Retain the DC result pair when its device-owned enclosure capability is available; otherwise high plus exact zero low. Ordinary transient explicitly keeps binary64 DC; validate precision admission before sessions |
 | `solveTransientTrial` and `tryGminStepping` | Current/previous high and low arrays, paired candidate buffer, exact interval low; recovery guesses preserve both arrays |
 | `TransientStepPhysicalResidualEvaluator` sibling enclosing adapter | Reconstruct `SolutionState` without losing current/previous/two-previous lows; keep same integration object |
 | Device stamps, bounds, convergence and commit | Receive the same paired `SolutionState`; precise-capability admission prevents rounded-only contribution substitution |

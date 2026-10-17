@@ -96,7 +96,8 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
 
             let dcState = SolutionState(
                 variables: dcResult.variables,
-                variableMap: variableMap
+                variableMap: variableMap,
+                variableLowComponents: dcResult.variableLowComponents
             )
 
             let inputVector = try makeInputVector(plan: plan, dimension: dim)

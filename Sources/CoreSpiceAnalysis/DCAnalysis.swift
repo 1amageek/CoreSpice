@@ -18,6 +18,9 @@ public struct DCAnalysis: Analysis, Sendable {
     /// Convergence configuration for the Newton-Raphson solver.
     public let config: ConvergenceConfig
 
+    /// Coordinate precision selection; automatic requires complete device capability.
+    public let precisionMode: DCPrecisionMode
+
     /// Gmin stepping parameters for convergence assistance.
     public let gminStepping: GminStepping
 
@@ -43,7 +46,8 @@ public struct DCAnalysis: Analysis, Sendable {
         nodeInitialGuess: [Node: Double] = [:],
         equationPolicy: DCEquationPolicy? = nil,
         physicalResidualValidator: (any DCPhysicalResidualValidating)? = nil,
-        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil
+        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil,
+        precisionMode: DCPrecisionMode = .automatic
     ) {
         self.completionFinalizer = completionFinalizer
         self.config = config
@@ -52,6 +56,7 @@ public struct DCAnalysis: Analysis, Sendable {
         self.nodeInitialGuess = nodeInitialGuess
         self.equationPolicy = equationPolicy
         self.physicalResidualValidator = physicalResidualValidator
+        self.precisionMode = precisionMode
     }
 
     public func run(
@@ -76,8 +81,13 @@ public struct DCAnalysis: Analysis, Sendable {
         )))
 
         do {
-            try equationPolicy?.validate(dimension: dim, variableMap: variableMap, config: config)
-            if equationPolicy != nil {
+            let precision = try DCDevicePhysicalResidualEncloser.select(mode: precisionMode,
+                devices: devices, variableMap: variableMap, dimension: dim,
+                hasOptics: plan.opticalNetwork != nil, config: config, policy: equationPolicy)
+            let policy = precision?.policy ?? equationPolicy
+            try policy?.validate(dimension: dim, variableMap: variableMap, config: config)
+            if precision != nil { try executionBudget?.admitSavedScalars(dim) }
+            if policy != nil {
                 guard gminStepping.initialGmin.isFinite, gminStepping.initialGmin >= 0,
                       gminStepping.finalGmin.isFinite, gminStepping.finalGmin >= 0,
                       gminStepping.reductionFactor.isFinite, gminStepping.reductionFactor > 1,
@@ -95,11 +105,14 @@ public struct DCAnalysis: Analysis, Sendable {
                 variableMap: variableMap,
                 dimension: dim
             )
-            let result: DCResult
+            var result: DCResult
+            var finalStageGmin = config.gmin
             do {
                 result = try await solveNR(
                     config: config,
                     initialGuess: initialGuess,
+                    initialLowComponents: nil,
+                    precision: precision,
                     plan: plan,
                     devices: devices,
                     solver: &mutableSolver,
@@ -117,6 +130,7 @@ public struct DCAnalysis: Analysis, Sendable {
                         plan: plan,
                         devices: devices,
                         initialGuess: initialGuess,
+                        precision: precision,
                         solver: &mutableSolver,
                         variableMap: variableMap,
                         observer: observer,
@@ -124,6 +138,7 @@ public struct DCAnalysis: Analysis, Sendable {
                         cancellation: cancellation
                     )
                     result = stepped
+                    finalStageGmin = gminStepping.finalGmin
                 } catch let error as AnalysisError {
                     guard case .convergenceFailure = error else { throw error }
                     // Phase 3: Source stepping
@@ -131,18 +146,39 @@ public struct DCAnalysis: Analysis, Sendable {
                         plan: plan,
                         devices: devices,
                         initialGuess: initialGuess,
+                        precision: precision,
                         solver: &mutableSolver,
                         variableMap: variableMap,
                         observer: observer,
                         analysisID: analysisID,
                         cancellation: cancellation
                     )
+                    finalStageGmin = config.gmin
                 }
+            }
+
+            if let precision {
+                if finalStageGmin != 0 {
+                    // Remove actual recovery regularization before original-circuit publication.
+                    var finalConfig = config
+                    finalConfig.gmin = 0
+                    let polished = try await solveNR(config: finalConfig, initialGuess: result.variables,
+                        initialLowComponents: result.variableLowComponents, precision: precision,
+                        plan: plan, devices: devices, solver: &mutableSolver, variableMap: variableMap,
+                        observer: observer, analysisID: analysisID, cancellation: cancellation)
+                    result = try DCResult(variables: polished.variables, variableMap: variableMap,
+                        iterations: try TransientExecutionBudget.add(result.iterations, polished.iterations,
+                            "DC polish iterations"), opticalState: polished.opticalState,
+                        variableLowComponents: polished.variableLowComponents)
+                }
+                try certifyOriginalEquations(result: result, precision: precision, plan: plan,
+                    cancellation: cancellation)
             }
 
             let acceptedState = SolutionState(
                 variables: result.variables,
-                variableMap: variableMap
+                variableMap: variableMap,
+                variableLowComponents: result.variableLowComponents
             )
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             try physicalResidualValidator?.validate(state: acceptedState)
@@ -193,13 +229,16 @@ public struct DCAnalysis: Analysis, Sendable {
     private func solveNR(
         config: ConvergenceConfig,
         initialGuess: [Double],
+        initialLowComponents: [Double]?,
+        precision: DCDevicePhysicalResidualEncloser?,
         plan: ExecutionPlan,
         devices: [any BoundDevice],
         solver: inout any LinearSolver,
         variableMap: [MNAVariable: Int],
         observer: EventDispatcher?,
         analysisID: AnalysisID,
-        cancellation: CancellationToken
+        cancellation: CancellationToken,
+        sourceScale: Double = 1
     ) async throws -> DCResult {
         var matrix = SparseMatrix(structure: plan.matrixStructure)
         var rhs = [Double](repeating: 0, count: plan.topology.dimension)
@@ -211,18 +250,13 @@ public struct DCAnalysis: Analysis, Sendable {
             nodeCount: plan.opticalNetwork?.opticalNodeCount ?? 0
         )
 
-        var nr = NewtonRaphsonSolver(config: config, equationPolicy: equationPolicy)
+        let encloser = precision?.scalingSources(by: sourceScale)
+        var nr = NewtonRaphsonSolver(config: config, equationPolicy: precision?.policy ?? equationPolicy,
+            physicalResidualEncloser: encloser)
         nr.executionBudget = executionBudget
         var solution = [Double](repeating: 0.0, count: initialGuess.count)
-        let iterations = try await nr.solve(
-            initialGuess: initialGuess,
-            solution: &solution,
-            matrix: &matrix,
-            rhs: &rhs,
-            devices: devices,
-            variableMap: variableMap,
-            solver: &solver,
-            stampFunction: { stamper, state in
+        var low = precision == nil ? [] : (initialLowComponents ?? [Double](repeating: 0, count: initialGuess.count))
+        let stampFunction = { (stamper: inout MatrixStamper, state: SolutionState) throws in
                 // 1a. Evaluate optical network (DAG topological order)
                 if let graph = plan.opticalNetwork {
                     opticalState = evaluator.evaluate(
@@ -234,23 +268,37 @@ public struct DCAnalysis: Analysis, Sendable {
                 }
                 // 1b. Stamp all devices (type-checked dispatch)
                 for device in devices {
-                    if let optoDevice = device as? OptoelectronicDevice {
+                    if sourceScale != 1, let source = device as? BoundVoltageSource {
+                        source.stampDCScaled(into: &stamper, state: state, factor: sourceScale)
+                    } else if sourceScale != 1, let source = device as? BoundCurrentSource {
+                        source.stampDCScaled(into: &stamper, state: state, factor: sourceScale)
+                    } else if let optoDevice = device as? OptoelectronicDevice {
                         optoDevice.stampDC(into: &stamper, state: state, opticalState: opticalState)
                     } else {
                         try device.stampDC(into: &stamper, state: state)
                     }
                 }
-            },
-            observer: observer,
-            analysisID: analysisID,
-            cancellation: cancellation
-        )
+            }
+        let iterations: Int
+        if precision != nil {
+            let initialLow = low
+            iterations = try await nr.solve(initialGuess: initialGuess, initialLowComponents: initialLow,
+                solution: &solution, solutionLowComponents: &low, matrix: &matrix, rhs: &rhs,
+                devices: devices, variableMap: variableMap, solver: &solver, stampFunction: stampFunction,
+                observer: observer, analysisID: analysisID, cancellation: cancellation)
+        } else {
+            iterations = try await nr.solve(initialGuess: initialGuess, solution: &solution,
+                matrix: &matrix, rhs: &rhs, devices: devices, variableMap: variableMap,
+                solver: &solver, stampFunction: stampFunction, observer: observer,
+                analysisID: analysisID, cancellation: cancellation)
+        }
 
         return try DCResult(
             variables: solution,
             variableMap: variableMap,
             iterations: iterations,
-            opticalState: plan.opticalNetwork != nil ? opticalState : nil
+            opticalState: plan.opticalNetwork != nil ? opticalState : nil,
+            variableLowComponents: precision == nil ? nil : low
         )
     }
 
@@ -258,6 +306,7 @@ public struct DCAnalysis: Analysis, Sendable {
         plan: ExecutionPlan,
         devices: [any BoundDevice],
         initialGuess: [Double],
+        precision: DCDevicePhysicalResidualEncloser?,
         solver: inout any LinearSolver,
         variableMap: [MNAVariable: Int],
         observer: EventDispatcher?,
@@ -265,6 +314,7 @@ public struct DCAnalysis: Analysis, Sendable {
         cancellation: CancellationToken
     ) async throws -> DCResult {
         var x = initialGuess
+        var low: [Double]?
         var totalIterations = 0
 
         for gmin in gminStepping.lazyValues() {
@@ -274,6 +324,8 @@ public struct DCAnalysis: Analysis, Sendable {
             let result = try await solveNR(
                 config: stepConfig,
                 initialGuess: x,
+                initialLowComponents: low,
+                precision: precision,
                 plan: plan,
                 devices: devices,
                 solver: &solver,
@@ -283,17 +335,56 @@ public struct DCAnalysis: Analysis, Sendable {
                 cancellation: cancellation
             )
             x = result.variables
-            totalIterations += result.iterations
+            low = result.variableLowComponents
+            totalIterations = try TransientExecutionBudget.add(totalIterations, result.iterations,
+                "DC gmin recovery iterations")
         }
 
         return try DCResult(
             variables: x,
             variableMap: variableMap,
-            iterations: totalIterations
+            iterations: totalIterations,
+            variableLowComponents: low
         )
     }
 
     private func solveWithSourceStepping(
+        plan: ExecutionPlan,
+        devices: [any BoundDevice],
+        initialGuess: [Double],
+        precision: DCDevicePhysicalResidualEncloser?,
+        solver: inout any LinearSolver,
+        variableMap: [MNAVariable: Int],
+        observer: EventDispatcher?,
+        analysisID: AnalysisID,
+        cancellation: CancellationToken
+    ) async throws -> DCResult {
+        guard let precision else {
+            return try await solveWithBinary64SourceStepping(plan: plan, devices: devices,
+                initialGuess: initialGuess, solver: &solver, variableMap: variableMap,
+                observer: observer, analysisID: analysisID, cancellation: cancellation)
+        }
+        var x = initialGuess
+        var low: [Double]?
+        var totalIterations = 0
+        var opticalState: OpticalState?
+        for step in 1...sourceStepping.steps {
+            let factor = Double(step) / Double(sourceStepping.steps)
+            let result = try await solveNR(config: config, initialGuess: x,
+                initialLowComponents: low, precision: precision, plan: plan, devices: devices,
+                solver: &solver, variableMap: variableMap, observer: observer,
+                analysisID: analysisID, cancellation: cancellation, sourceScale: factor)
+            x = result.variables
+            low = result.variableLowComponents
+            opticalState = result.opticalState
+            totalIterations = try TransientExecutionBudget.add(totalIterations, result.iterations,
+                "DC source recovery iterations")
+        }
+        return try DCResult(variables: x, variableMap: variableMap, iterations: totalIterations,
+            opticalState: opticalState, variableLowComponents: low)
+    }
+
+    private func solveWithBinary64SourceStepping(
         plan: ExecutionPlan,
         devices: [any BoundDevice],
         initialGuess: [Double],
@@ -364,6 +455,34 @@ public struct DCAnalysis: Analysis, Sendable {
             iterations: totalIterations,
             opticalState: plan.opticalNetwork != nil ? opticalState : nil
         )
+    }
+
+    private func certifyOriginalEquations(result: DCResult,
+        precision: DCDevicePhysicalResidualEncloser, plan: ExecutionPlan,
+        cancellation: CancellationToken) throws {
+        let count = result.variables.count
+        var residual = [Double](repeating: 0, count: count)
+        var low = [Double](repeating: 0, count: count)
+        var radii = [Double](repeating: 0, count: count)
+        var finalConfig = config
+        finalConfig.gmin = 0
+        var gate = NewtonRaphsonSolver(config: finalConfig, equationPolicy: precision.policy,
+            physicalResidualEncloser: precision)
+        gate.executionBudget = executionBudget
+        try gate.evaluateResidualEnclosure(precision,
+            state: SolutionState(variables: result.variables, variableMap: result.variableMap,
+                variableLowComponents: result.variableLowComponents),
+            residual: &residual, low: &low, radii: &radii,
+            nonZeroCount: plan.matrixStructure.nonZeroCount, cancellation: cancellation)
+        for index in residual.indices {
+            let enclosure = try CompensatedEnclosure(
+                center: CompensatedValue(high: residual[index], low: low[index]), radius: radii[index])
+            let tolerance = precision.policy.rows[index].equationAbsoluteTolerance
+            guard enclosure.absoluteUpperBound <= tolerance else {
+                throw NonlinearPhysicalResidualError.uncertifiedResidual(row: index,
+                    upperBound: enclosure.absoluteUpperBound, tolerance: tolerance)
+            }
+        }
     }
 
     private func buildInitialGuess(

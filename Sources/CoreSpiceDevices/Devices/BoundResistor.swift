@@ -5,7 +5,7 @@ import CoreSpiceIR
 ///
 /// Stamps admitted temperature-adjusted DC and independent AC conductances.
 /// Thermal and flicker spectra consume the same prepared static law.
-public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, NoisyDevice, Sendable {
+public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, DCPhysicalResidualEnclosureContributing, NoisyDevice, Sendable {
 
     public let instance: Instance
     private let posNode: Node
@@ -61,6 +61,15 @@ public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing,
     public func accumulateTransientPhysicalResidualEnclosure(
         state: SolutionState, integration: IntegrationState, add: (Int, CompensatedValue, Double) -> Void
     ) throws {
+        try accumulatePhysicalResidualEnclosure(state: state, sourceScale: 1, add: add)
+    }
+
+    public func accumulatePhysicalResidualEnclosure(
+        state: SolutionState, sourceScale: Double, add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        guard sourceScale.isFinite, (0...1).contains(sourceScale) else {
+            throw invalid("sourceScale", "DC source scale must be finite and within zero and one")
+        }
         let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
             positiveIndex: posIdx, negativeIndex: negIdx)
         let current = try voltage.multiplied(by: PhysicalResidualState.scalar(parameters.conductance))
@@ -127,6 +136,12 @@ public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing,
     }
 
     private func current(state: SolutionState) throws -> Double {
+        if state.variableLowComponents != nil {
+            let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
+                positiveIndex: posIdx, negativeIndex: negIdx)
+            let current = try voltage.multiplied(by: PhysicalResidualState.scalar(parameters.conductance)).center
+            return current.high + current.low
+        }
         let voltage = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode)
         let current = voltage * parameters.conductance
         guard voltage.isFinite, current.isFinite else {

@@ -10,7 +10,7 @@ import Foundation
 /// of selected output variables over the final period. The analysis extracts
 /// harmonic magnitudes, phases, and total harmonic distortion (THD).
 ///
-/// The DFT is computed using trapezoidal integration for each harmonic:
+/// Each harmonic analytically integrates the piecewise-linear transient waveform:
 /// ```
 /// X_k = (2/T) * integral of x(t) * exp(-j*2*pi*k*f0*t) dt
 /// ```
@@ -233,7 +233,7 @@ public struct FourierAnalysis: Analysis, Sendable {
 
     // MARK: - Public Computation Helpers
 
-    /// Extracts the data points within the last period of the simulation.
+    /// Extracts the final period, interpolating its left boundary between samples.
     public static func extractLastPeriod<Values: Collection>(
         timePoints: [Double],
         values: Values,
@@ -246,13 +246,19 @@ public struct FourierAnalysis: Analysis, Sendable {
         result.reserveCapacity(timePoints.count)
         for (i, t) in timePoints.enumerated() {
             if t >= periodStart {
+                if result.isEmpty, t > periodStart, i > 0 {
+                    let previousTime = timePoints[i - 1]
+                    let fraction = (periodStart - previousTime) / (t - previousTime)
+                    let value = (1.0 - fraction) * values[i - 1] + fraction * values[i]
+                    result.append((time: periodStart, value: value))
+                }
                 result.append((time: t, value: values[i]))
             }
         }
         return result
     }
 
-    /// Computes Fourier harmonic coefficients using trapezoidal integration.
+    /// Computes Fourier coefficients by analytically integrating each linear segment.
     ///
     /// For each harmonic k (0..harmonicCount):
     /// ```
@@ -283,14 +289,9 @@ public struct FourierAnalysis: Analysis, Sendable {
                 ak = dc
                 bk = 0
             } else {
-                // Cosine coefficient
-                ak = (2.0 / period) * trapezoidalIntegrate(waveform: waveform) { t, v in
-                    v * cos(omega * t)
-                }
-                // Sine coefficient
-                bk = (2.0 / period) * trapezoidalIntegrate(waveform: waveform) { t, v in
-                    v * sin(omega * t)
-                }
+                let integrals = integrateHarmonic(waveform: waveform, omega: omega)
+                ak = (2.0 / period) * integrals.cosine
+                bk = (2.0 / period) * integrals.sine
             }
 
             let magnitude = k == 0 ? abs(ak) : sqrt(ak * ak + bk * bk)
@@ -317,6 +318,41 @@ public struct FourierAnalysis: Analysis, Sendable {
         }
 
         return components
+    }
+
+    private func integrateHarmonic(
+        waveform: [(time: Double, value: Double)],
+        omega: Double
+    ) -> (cosine: Double, sine: Double) {
+        guard waveform.count >= 2 else { return (0, 0) }
+        var cosineIntegral = 0.0
+        var sineIntegral = 0.0
+        for i in 1..<waveform.count {
+            let left = waveform[i - 1]
+            let right = waveform[i]
+            let duration = right.time - left.time
+            let halfAngle = 0.5 * omega * duration
+            let midpointAngle = omega * (left.time + 0.5 * duration)
+            let sinc: Double
+            let linearWeight: Double
+            if abs(halfAngle) < 1e-3 {
+                // Series avoid cancellation in (sin(h) - h*cos(h))/h^2 near zero.
+                let squared = halfAngle * halfAngle
+                sinc = 1.0 - squared / 6.0 + squared * squared / 120.0
+                linearWeight = halfAngle * (1.0 / 3.0 - squared / 30.0 + squared * squared / 840.0)
+            } else {
+                let sineHalfAngle = sin(halfAngle)
+                sinc = sineHalfAngle / halfAngle
+                linearWeight = (sineHalfAngle - halfAngle * cos(halfAngle)) / (halfAngle * halfAngle)
+            }
+            let average = 0.5 * left.value + 0.5 * right.value
+            let halfDifference = 0.5 * right.value - 0.5 * left.value
+            let cosine = cos(midpointAngle)
+            let sine = sin(midpointAngle)
+            cosineIntegral += duration * (average * sinc * cosine - halfDifference * linearWeight * sine)
+            sineIntegral += duration * (average * sinc * sine + halfDifference * linearWeight * cosine)
+        }
+        return (cosineIntegral, sineIntegral)
     }
 
     /// Computes the trapezoidal integral of f(t, v) over the waveform data.

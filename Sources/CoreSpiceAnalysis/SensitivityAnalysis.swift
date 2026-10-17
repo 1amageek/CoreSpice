@@ -88,12 +88,13 @@ public struct SensitivityAnalysis: Analysis, Sendable {
                 cancellation: cancellation
             )
 
-            guard let outputIndex = variableMap[.nodeVoltage(outputNode)] else {
+            guard variableMap[.nodeVoltage(outputNode)] != nil else {
                 throw AnalysisError.invalidConfiguration(
                     "Output node \(outputNode.id) not found in variable map"
                 )
             }
-            let baselineValue = baselineResult.variables[outputIndex]
+            let baselineOutput = try baselineResult.checkedCompensatedVoltage(at: outputNode)
+            let baselineValue = baselineOutput.high + baselineOutput.low
             let outputVariable = "V(\(outputNode.id))"
 
             // Phase 2: Perturb each parameter and recompute
@@ -120,8 +121,10 @@ public struct SensitivityAnalysis: Analysis, Sendable {
                     cancellation: cancellation
                 )
 
-                let perturbedOutput = perturbedResult.variables[outputIndex]
-                let sensitivity = (perturbedOutput - baselineValue) / perturbation.delta
+                let perturbedOutput = try perturbedResult.checkedCompensatedVoltage(at: outputNode)
+                let derivative = try perturbedOutput.subtracting(baselineOutput)
+                    .divided(by: CompensatedValue(high: perturbation.delta))
+                let sensitivity = derivative.high + derivative.low
 
                 let normalizedSensitivity: Double?
                 if abs(baselineValue) > 1e-30 {

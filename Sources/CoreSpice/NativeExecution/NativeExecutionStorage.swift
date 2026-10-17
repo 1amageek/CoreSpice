@@ -4,6 +4,14 @@ import Synchronization
 
 /// Retains preparation once and admits only additional result/scratch capacity.
 internal final class NativeExecutionStorage: AnalysisResultStorageAccounting {
+    struct MaterializationLease: Sendable {
+        let owner: NativeExecutionStorage
+        let reservation: SPICESourceStorageReservation
+    }
+    static func nativeOwner(of storage: (any Sendable)?) -> NativeExecutionStorage? {
+        if let owner = storage as? NativeExecutionStorage { return owner }
+        return (storage as? MaterializationLease)?.owner
+    }
     private enum AdmissionFailure: Error { case failedOwner }
     private struct State {
         var scalarCapacity = 0
@@ -81,6 +89,22 @@ internal final class NativeExecutionStorage: AnalysisResultStorageAccounting {
             guard !value.failed else { throw AdmissionFailure.failedOwner }
             value.reservations.append(reservation)
         }
+    }
+
+    /// An unpublished materialization can refuse without poisoning completed numerical state.
+    func reserveMaterializationBytes(_ byteCount: UInt64) throws -> MaterializationLease {
+        try claim(retained: byteCount, temporary: 0)
+        let reservation: SPICESourceStorageReservation
+        do { reservation = try preparation.resources.reserveStorage(kind: .liveOwnedBytes, byteCount: byteCount) }
+        catch {
+            state.withLock { $0.retainedBytes -= byteCount }
+            throw NativeCircuitExecution.resourceFailure(error)
+        }
+        let lease = SPICESourceStorageReservation(kind: .liveOwnedBytes, byteCount: byteCount) { [self, reservation] in
+            withExtendedLifetime(reservation) {}
+            state.withLock { $0.retainedBytes -= byteCount }
+        }
+        return MaterializationLease(owner: self, reservation: lease)
     }
 
     func reserveTemporaryBytes(_ byteCount: UInt64) throws -> any Sendable {

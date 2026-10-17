@@ -1,5 +1,6 @@
 import CircuiteFoundation
 import CoreSpiceDevices
+import CoreSpice
 
 /// Reproducible machine-readable record for one completed batch simulation.
 public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
@@ -7,6 +8,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   public let configurationIdentity: String?
   public let schemaVersion: SchemaVersion
   public let diodeResolutionProfile: String
+  public let nativeDCResult: SPICENativeStoredDCResult?
   public let osdiExecution: CoreSpiceCLIOSDIExecutionRecord?
   public let osdiVariables: [CoreSpiceCLIOSDIVariableRecord]?
   public let osdiModels: [CoreSpiceCLIOSDIRecord]?
@@ -35,6 +37,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     osdiModels: [CoreSpiceCLIOSDIRecord]? = nil,
     osdiVariables: [CoreSpiceCLIOSDIVariableRecord]? = nil,
     osdiExecution: CoreSpiceCLIOSDIExecutionRecord? = nil,
+    nativeDCResult: SPICENativeStoredDCResult? = nil,
     resolutionSeed: UInt64,
     resolutionPolicy: String,
     invocation: ExecutionInvocation,
@@ -50,6 +53,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   ) {
     self.sourceInputIdentity = osdiExecution?.precision?.sourceInputIdentity
     self.configurationIdentity = osdiExecution?.precision?.configurationSHA256
+    self.nativeDCResult = nativeDCResult
     self.osdiExecution = osdiExecution
     self.osdiVariables = osdiVariables
     self.osdiModels = osdiModels
@@ -61,7 +65,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     self.bsim4PreparationPolicy = bsim4PreparationPolicy
     self.bsim4Models = bsim4Models
     self.bsim45Models = bsim45Models
-    self.schemaVersion = osdiExecution?.precision == nil ? .v3 : .init(major: 4, minor: 0, patch: 0)
+    self.schemaVersion = nativeDCResult != nil ? .init(major: 5, minor: 0, patch: 0) : osdiExecution?.precision == nil ? .v3 : .init(major: 4, minor: 0, patch: 0)
     self.status = "succeeded"
     self.producer = producer
     self.invocation = invocation
@@ -95,7 +99,18 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     waveform = try c.decodeIfPresent(CoreSpiceCLIWaveformSummary.self, forKey: .waveform)
     osdiModels = try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self, forKey: .osdiModels)
     osdiVariables = try c.decodeIfPresent([CoreSpiceCLIOSDIVariableRecord].self, forKey: .osdiVariables)
+    nativeDCResult = try c.decodeIfPresent(SPICENativeStoredDCResult.self, forKey: .nativeDCResult)
     osdiExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .osdiExecution)
+    guard (schemaVersion == SchemaVersion(major: 5, minor: 0, patch: 0)) == (nativeDCResult != nil) else {
+      throw SPICENativeStoredDCResult.Failure.invalidState
+    }
+    if let nativeDCResult {
+      guard status == "succeeded", analyses == [nativeDCResult.analysis],
+            waveform?.points == nativeDCResult.points.count, waveform?.runs == nil,
+            nativeDCResult.points.contains(where: { $0.representation == .compensated }) else {
+        throw SPICENativeStoredDCResult.Failure.invalidState
+      }
+    }
     if let osdiExecution {
       guard let osdiModels, osdiVariables == nil, status == "succeeded", analyses == [osdiExecution.analysis], waveform?.points == osdiExecution.coordinates.count else {
         throw CoreSpiceCLIOSDIError.incompleteReceipt("Saved dynamic completion does not match execution")

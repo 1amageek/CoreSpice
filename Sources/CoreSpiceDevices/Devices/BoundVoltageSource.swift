@@ -5,7 +5,7 @@ import Foundation
 ///
 /// The voltage source imposes `V(pos) - V(neg) = V` and introduces
 /// a branch current variable into the MNA system.
-public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, Sendable {
+public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, DCPhysicalResidualEnclosureContributing, Sendable {
 
     public let instance: Instance
     private let posNode: Node
@@ -91,6 +91,27 @@ public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContribu
     public func accumulateTransientPhysicalResidualEnclosure(
         state: SolutionState, integration: IntegrationState, add: (Int, CompensatedValue, Double) -> Void
     ) throws {
+        try PhysicalResidualState.validate(integration.currentTime)
+        try accumulateResidualEnclosure(state: state,
+            voltage: PhysicalResidualState.scalar(waveform.value(at: integration.currentTime)), add: add)
+    }
+
+    public func accumulatePhysicalResidualEnclosure(
+        state: SolutionState, sourceScale: Double, add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        guard sourceScale.isFinite, (0...1).contains(sourceScale) else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "sourceScale",
+                message: "DC source scale must be finite and within zero and one")
+        }
+        let voltage = try PhysicalResidualState.scalar(dcVoltage)
+            .multiplied(by: PhysicalResidualState.scalar(sourceScale))
+        try accumulateResidualEnclosure(state: state, voltage: voltage, add: add)
+    }
+
+    private func accumulateResidualEnclosure(
+        state: SolutionState, voltage excitation: CompensatedEnclosure,
+        add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
         guard let branchIdx else {
             throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch",
                 message: "Enclosed source equation requires a bound branch")
@@ -98,8 +119,7 @@ public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContribu
         let current = try PhysicalResidualState.current(state, branch: branch, index: branchIdx)
         let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
             positiveIndex: posIdx, negativeIndex: negIdx)
-        try PhysicalResidualState.validate(integration.currentTime)
-        let residual = try voltage.subtracting(PhysicalResidualState.scalar(waveform.value(at: integration.currentTime)))
+        let residual = try voltage.subtracting(excitation)
         if let index = posIdx { add(index, current.center, current.radius) }
         if let index = negIdx { add(index, current.center.negated(), current.radius) }
         add(branchIdx, residual.center, residual.radius)

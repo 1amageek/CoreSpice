@@ -113,7 +113,7 @@ struct CaseExecutionTests {
                 try ToolQualificationModelExecutionReceipt.decodeCanonical(from: Data(contentsOf: $0))
             }
         #expect(record.outputArtifacts.count == receipts.count + execution.metricDefinitionArtifacts.count + 2)
-        #expect(record.schemaVersion == .v3)
+        #expect(record.schemaVersion.major == (record.nativeDCResult == nil ? 3 : 5))
         let persisted = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: JSONEncoder().encode(record))
         #expect(persisted.bsim45Models == record.bsim45Models)
         #expect(persisted.bsim45Models.map(\.device) == session.completedBSIM45Models.map(\.device))

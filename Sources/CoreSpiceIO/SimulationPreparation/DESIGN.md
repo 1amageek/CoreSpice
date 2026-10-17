@@ -390,3 +390,20 @@ input source. These effective values enter configuration identity. IC remains ex
 transient UIC; nodesets initialize nested operating points. OSDI schedules admit OP/AC/transient/
 noise only; unsupported sweeps remain explicit failures. Nonconstant bound-supply coverage
 retains its existing explicit refusal contract.
+
+### Shared inclusive DC schedule
+
+`SPICEDCSweepSchedule` owns finite directional numeric DC coordinates for both
+prepared execution and actual batch CLI. Coordinates use `start + index * step`;
+a stop within one binary64 representational step of the final grid coordinate is
+included as the exact requested stop. Nongrid stops are not rounded by a fraction
+of the sweep step. Finite span, direction, checked point count and advancing values
+are validated before publishing a schedule. The prepared caller retains its
+per-point cancellation/work accounting through the utility's checked callback.
+Decimal endpoints, descending sweeps, nongrid stop exclusion and count refusals
+are covered by focused schedule tests and the complete CLI DC persistence test.
+
+Schedule failures are translated at their caller boundary: prepared execution
+preserves `SPICESimulationPreparationError.unsupportedCapability`, and batch CLI
+preserves `CoreSpiceCLICaseError.incompleteOutput`. Only schedule failures are
+translated; cancellation and resource-accounting failures propagate unchanged.

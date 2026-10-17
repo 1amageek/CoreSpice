@@ -76,7 +76,8 @@ public struct TransferFunctionAnalysis: Analysis, Sendable {
 
             let dcState = SolutionState(
                 variables: dcResult.variables,
-                variableMap: variableMap
+                variableMap: variableMap,
+                variableLowComponents: dcResult.variableLowComponents
             )
 
             // Find the input source branch index

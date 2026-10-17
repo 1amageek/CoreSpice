@@ -130,6 +130,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         let reservation: NativeExecutionStorage
         let phases: [NativeCircuitExecutionFacts]
         var operatingPoint: DCResult?
+        var dcSweepResult: SweepResult<DCResult>?
         var transientResult: TransientResult?
         var noiseResult: NoiseResult?
         let thermal = Set(record.circuitPreparation.osdiVariableKinds.compactMap { variable, kind -> Node? in
@@ -149,6 +150,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
             let run = try await DCAnalysis(config: config.options.convergence, nodeInitialGuess: guesses)
                 .runSweep(circuit: circuit, source: source, values: values, solver: solver,
                     observer: nil, cancellation: cancellation)
+            dcSweepResult = run.result
             waveform = WaveformData.from(sweepResult: run.result,
                 topology: plan.topology.circuitTopology, title: "DC Sweep")
             guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
@@ -206,8 +208,14 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
                 throw SPICENativeExecutionError.invalidOutput
             }
         }
+        let storedDCResult: SPICENativeStoredDCResult?
+        if let dcSweepResult, dcSweepResult.results.allSatisfy({ $0.opticalState == nil }) {
+            storedDCResult = try .init(sweep: dcSweepResult)
+        } else if case .op = config.analysis, let operatingPoint, operatingPoint.opticalState == nil {
+            storedDCResult = try .init(operatingPoint: operatingPoint)
+        } else { storedDCResult = nil }
         return SPICENativeSimulationOutput(prepared: record, waveform: waveform, executedModels: receipts,
                                            statistics: statistics, reservation: reservation, operatingPoint: operatingPoint,
-                                           transientResult: transientResult, noiseResult: noiseResult, phases: phases)
+                                           dcSweepResult: dcSweepResult, storedDCResult: storedDCResult, transientResult: transientResult, noiseResult: noiseResult, phases: phases)
     }
 }

@@ -209,7 +209,7 @@ DC initial guess. Transient receives the prepared UIC and IC/nodeset dictionarie
 The compile envelope covers dense LU and sparse factors, adjacency/ordering/tree
 workspaces and copied topology structures. The execution envelope additionally
 covers numerical trace, waveform materialization, descriptor slots and receipts.
-Numerical limits and native ceilings enter `CoreSpice.native-configuration.v1`
+Numerical limits and native ceilings enter the selected versioned native configuration domain
 alongside the IO configuration digest, algorithm/solver identity and actual ordered
 selected device/model declaration identity. Selected declaration identity is framed
 by captured content and physical occurrence coordinates, not availability keys.
@@ -890,3 +890,65 @@ operations have structural payload budgets 224/256/288/448 bytes per request;
 borrowed output slab sizes are 5440/5440/2080/3808 bytes. These are structural
 budgets, not measured total-copy counters. The local receipt SHA-256 is
 `738e754dfb0e90b6440c3a51b40a206a5db4b9fca4d36d779d40f6155191c472`.
+
+### Durable compensated DC output
+
+`SPICENativeSimulationOutput` retains the complete operating point or `dcSweepResult`.
+`SPICENativeStoredDCResult` version 1 is the durable DC value contract: ordered
+node/branch identities, source coordinates for sweeps, per-point iterations,
+representation (`binary64` or `compensated`), and exact binary64 high/low bit patterns.
+Decode validates row bijection, dimensions, finite normalized pairs, and analysis /
+coordinate consistency through the same validation used for construction. Restoring
+a point preserves both components. This is numerical state, not an OSDI transient
+precision receipt or authorization to resume executable device state.
+
+```text
+DCResult / SweepResult<DCResult> -> stored DC bits -> JSON -> validated DCResult
+                               -> WaveformData -> binary64 display projection
+```
+
+Native DC admission reserves low-component arrays before numerical execution.
+Each native-owned stored-value construction and each `result(at:)` restoration
+admits its own row/map and high/low buffer capacity before allocating it. The
+returned immutable value retains that independent lease until its final copy is
+released. Failed materialization admission allocates no output and preserves the
+completed numerical owner; releasing an earlier materialization allows a retry.
+Decoded offline values remain caller-owned, outside the native invocation quota. CLI serialization additionally reserves temporary encode/string/strict-reload
+coexistence for the new DC payload. Its checked upper bound uses 32 bytes per
+UInt64 token (at most 20 decimal digits plus separators/indentation), 256 bytes per
+row/point metadata, six bytes per escaped UTF-8 source-name byte, and four
+coexisting generations. Existing outer envelope metadata retains its existing owner. The numerical saved-scalar ceiling counts high coordinates and additional low
+components, as owned by Analysis; byte admission separately bounds storage.
+Tests own bit-exact operating-point/sweep reload, malformed low/count/row refusal,
+and the original one-microohm compensated circuit through native and CLI paths.
+
+All native schedules requiring DC additionally admit a shared working-state upper
+bound of eight row-sized Double buffers and their headers, including
+embedded operating points for AC, noise, transfer function, pole-zero and
+sensitivity. This fixed peak envelope is separate from per-saved-point DC low
+payloads and independently leased materializations and is admitted once, without changing caller ceilings. It is a
+conservative capacity reservation, not measured allocation. Binary64-only schedules
+may use less than the admitted upper bound. Selection additionally admits one
+`any DCPhysicalResidualEnclosureContributing` existential per instance using its
+actual `MemoryLayout` stride, plus its array header. Optional and final
+`DCEquationRowPolicy` row tables coexist during selection; both payloads and
+headers are admitted. Row-bijection validation additionally admits a conservative
+four-Int-slot Set envelope per row and the Set header. These are distinct from
+instance execution-fact bytes, so device population much larger than matrix
+dimension cannot consume an unrelated fact reservation as implicit capacity.
+
+The non-OSDI automatic DC algorithm is identified as
+`CoreSpice.NativeCPU.op-dc-tran.v2`, with configuration domain
+`CoreSpice.native-configuration.v3.diode`. OSDI algorithm/domain identities retain
+their existing binary64 and independently qualified transient contracts.
+
+Materialization accounting adds no target branch or new mutable owner. The same
+NativeExecutionStorage `Mutex<State>` protects claim, rollback and release;
+provider reservation and lease destruction callbacks run outside that lock.
+A MaterializationLease holds immutable owner/reservation references, and the last
+reservation copy performs exactly one refund.
+
+| Execution surface | Storage / isolation | Read and mutation | Final release | Evidence |
+|---|---|---|---|---|
+| Native host | Existing `Mutex<State>` | Existing claim plus rollback/refund through `withLock` | Last reservation copy | Retained-copy quota/refund/retry and simultaneous materialization/release test |
+| WASM / Embedded | Same shared Mutex storage and Sendable declarations | No alternate raw-state implementation | Same reservation owner; runtime unverified | No Native result evidence generalized |

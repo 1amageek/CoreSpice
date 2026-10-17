@@ -7,6 +7,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     let status: String
     let sourceInputIdentity: String
     let configurationIdentity: String
+    let nativeDCResult: SPICENativeStoredDCResult?
     let osdiExecution: CoreSpiceCLIOSDIExecutionRecord?
     let osdiVariables: [CoreSpiceCLIOSDIVariableRecord]?
     let osdiModels: [CoreSpiceCLIOSDIRecord]?
@@ -14,11 +15,12 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     let points: Int
     let newtonIterations: Int
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
+        case nativeDCResult, schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
     }
     init(_ output: SPICENativeSimulationOutput, budget: CoreSpiceCLIPrecisionExecutionBudget? = nil) throws {
         guard (budget != nil) == (output.prepared.osdiRuntimeInputs?.transientPrecision != nil) else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Explicit completed precision budget is missing or spurious") }
-        schemaVersion = budget != nil ? 4 : !output.prepared.circuitPreparation.osdiPreparationRecords.isEmpty && output.waveform.metadata.analysisType != .operatingPoint ? 3 : 2; status="succeeded"
+        nativeDCResult = output.storedDCResult?.points.contains(where: { $0.representation == .compensated }) == true ? output.storedDCResult : nil
+        schemaVersion = nativeDCResult != nil ? 5 : budget != nil ? 4 : !output.prepared.circuitPreparation.osdiPreparationRecords.isEmpty && output.waveform.metadata.analysisType != .operatingPoint ? 3 : 2; status="succeeded"
         sourceInputIdentity=output.sourceInputIdentity.hexadecimalValue
         configurationIdentity=output.configurationIdentity.hexadecimalValue
         points=output.waveform.pointCount; newtonIterations=output.statistics.newtonIterations
@@ -61,7 +63,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     init(from decoder: any Decoder) throws {
         let c=try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion=try c.decode(Int.self,forKey: .schemaVersion); status=try c.decode(String.self,forKey: .status)
-        guard [2, 3, 4].contains(schemaVersion), status=="succeeded" else {
+        guard [2, 3, 4, 5].contains(schemaVersion), status=="succeeded" else {
             throw DecodingError.dataCorruptedError(forKey: .schemaVersion,in: c,debugDescription: "Unsupported prepared completion schema/status")
         }
         sourceInputIdentity=try c.decode(String.self,forKey: .sourceInputIdentity)
@@ -70,7 +72,11 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         osdiModels=try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self,forKey: .osdiModels)
         diodeModels=try c.decode([CoreSpiceCLIDiodeRecord].self,forKey: .diodeModels)
         points=try c.decode(Int.self,forKey: .points); newtonIterations=try c.decode(Int.self,forKey: .newtonIterations)
+        nativeDCResult = try c.decodeIfPresent(SPICENativeStoredDCResult.self, forKey: .nativeDCResult)
         osdiExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .osdiExecution)
+        guard (schemaVersion == 5) == (nativeDCResult != nil), nativeDCResult == nil || (nativeDCResult?.points.count == points && nativeDCResult?.points.contains(where: { $0.representation == .compensated }) == true) else {
+            throw SPICENativeStoredDCResult.Failure.invalidState
+        }
         if let osdiExecution {
             guard schemaVersion == (osdiExecution.precision == nil ? 3 : 4), let osdiModels, osdiVariables == nil, points == osdiExecution.coordinates.count else {
                 throw CoreSpiceCLIOSDIError.incompleteReceipt("Incomplete prepared dynamic evidence")
@@ -82,7 +88,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
                 }
             }
         } else {
-            guard schemaVersion == 2 else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing dynamic execution evidence") }
+            guard schemaVersion == 2 || schemaVersion == 5 else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing dynamic execution evidence") }
             try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
             guard osdiModels == nil || points == 1 else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing prepared dynamic values") }
         }

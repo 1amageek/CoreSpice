@@ -62,7 +62,33 @@ internal enum NativeCircuitExecution {
             throw SPICENativeExecutionError.resource(TransientExecutionError.arithmeticOverflow("native output capacity"))
         }
         return try NativeExecutionStorage(preparation: record, scalars: scalars,
-            retainedBytes: capacitySum(factBytes, additionalRetainedBytes))
+            retainedBytes: capacitySum(capacitySum(factBytes, additionalRetainedBytes),
+                capabilities.contains(.dc) ? dcWorkingCapacity(record) : 0))
+    }
+    static func dcWorkingCapacity(_ record: NativeCircuitPreparationRecord) throws -> UInt64 {
+        let dimension = UInt64(record.plan.topology.dimension)
+        let devices = UInt64(record.plan.ir.instances.count)
+        let vectors = try capacitySum(capacityProduct(dimension, 8 * UInt64(MemoryLayout<Double>.stride)),
+            8 * UInt64(MemoryLayout<Array<Double>>.stride))
+        // Selection retains one existential per device, independently of matrix dimension.
+        let contributors = try capacitySum(capacityProduct(devices,
+            UInt64(MemoryLayout<any DCPhysicalResidualEnclosureContributing>.stride)),
+            UInt64(MemoryLayout<Array<any DCPhysicalResidualEnclosureContributing>>.stride))
+        let policies = try capacitySum(capacityProduct(dimension,
+            UInt64(MemoryLayout<DCEquationRowPolicy?>.stride + MemoryLayout<DCEquationRowPolicy>.stride)),
+            UInt64(MemoryLayout<Array<DCEquationRowPolicy?>>.stride + MemoryLayout<Array<DCEquationRowPolicy>>.stride))
+        // The row-bijection validation Set uses a conservative four-slot envelope per row.
+        let validation = try capacitySum(capacityProduct(dimension, 4 * UInt64(MemoryLayout<Int>.stride)),
+            UInt64(MemoryLayout<Set<Int>>.stride))
+        return try capacitySum(capacitySum(vectors, contributors), capacitySum(policies, validation))
+    }
+    static func dcOutputCapacity(_ record: NativeCircuitPreparationRecord, points: Int) throws -> UInt64 {
+        guard points > 0 else { throw SPICENativeExecutionError.invalidOutput }
+        let dimension = UInt64(record.plan.topology.dimension)
+        let count = UInt64(points)
+        // Native numerical low arrays are separate from each subsequent materialization lease.
+        return try capacitySum(capacityProduct(capacityProduct(dimension, count), UInt64(MemoryLayout<Double>.stride)),
+            capacityProduct(count, UInt64(MemoryLayout<Array<Double>>.stride)))
     }
     static func capacityProduct(_ left: UInt64, _ right: UInt64) throws -> UInt64 {
         let (value, overflow) = left.multipliedReportingOverflow(by: right)

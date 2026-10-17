@@ -4,7 +4,7 @@
 
 This SwiftPM module owns solver and analysis execution. Parent: [CoreSpice](../../DESIGN.md). The [EquationConvergence](EquationConvergence/DESIGN.md) child owns explicit unit-aware DC convergence policy and the final physical-validation boundary.
 
-Children: [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md), and proposed S4D [CompensatedTransient](CompensatedTransient/DESIGN.md).
+Children: [NewtonVoltageLimiting](NewtonVoltageLimiting/DESIGN.md), [CompensatedDC](CompensatedDC/DESIGN.md), [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md), and proposed S4D [CompensatedTransient](CompensatedTransient/DESIGN.md).
 
 ## Responsibilities and Boundaries
 
@@ -444,3 +444,68 @@ After at least one accepted step has committed derivative history, a recoverable
 The failed subdivision is recorded as a rejected attempt with an unchanged requested interval and an explicit estimator-recovery reason. All spent Newton/work attempts remain charged. TR runs first into the existing quarter scratch and BE runs last; neither changes accepted history until BE passes the unchanged embedded state-LTE, candidate-bound and original physical gates. No new vector or lifetime owner is allocated. The same original equations, units and tolerances apply to both methods. The indicator retains its heuristic local-state scope.
 
 Without accepted derivative history, subdivision failure keeps the ordinary shrink/failure path. Device, original-residual, nonfinite, cancellation and capacity errors propagate. Failure of either full-time solve retains the existing bounded shrink policy; a failed pair never commits a candidate. Full BE failure alone does not trigger the alternative estimator. Focused recoverable-precision and terminal-error fixtures plus the actual CMG self-heating schedule own this path's verification.
+
+## Complete-window Fourier integration
+
+FourierAnalysis integrates the transient waveform's piecewise-linear interpolant
+over exactly the final complete fundamental period. If the left boundary lies
+between samples, interpolation supplies that boundary; the final sample supplies
+the right boundary. DC is the exact linear-segment area divided by the period.
+Each harmonic integrates that same interpolant times the absolute-time sine and
+cosine basis analytically. A stable small-angle expression avoids cancellation
+on short segments. This retains the existing absolute-time phase convention and
+public result representation, and does not remove a fitted offset or special-case
+constant signals. Insufficient transient duration remains an explicit run failure.
+
+The run owns O(N) selected samples and O(H) coefficients; harmonic work remains
+O(H*N) and uses the existing operation budget before integration. No shared state,
+new target capability, device physics, or transient acceptance rule is introduced.
+FourierTests owns nonuniform constant, boundary interpolation, shifted affine
+closed-form, short-segment, multitone and insufficient-period regressions. The
+existing transient/Fourier integration and Native API/CLI consumers establish
+composition after the scoped numerical changes settle.
+
+## Compensated DC and simultaneous voltage limiting
+
+DCPrecisionMode selects automatic, binary64 or compensated execution. Automatic
+uses compensated coordinates only when every bound device supplies the device-owned
+DC residual enclosure contract and no optical network or voltage limiter requires
+a binary64-only model boundary. Explicit compensated mode refuses incompatible
+circuits before solving. Binary64 preserves the ordinary device path. The mode
+never promotes a rounded assembled matrix into an original physical residual.
+
+Compensated DC reuses the paired Newton kernel and an electrical row policy built
+from the caller's unchanged tolerances when no explicit policy exists. Every direct,
+Gmin and source-recovery phase binds the same coordinate representation and source
+scale as its stamp. Device contributions exclude artificial Gmin. A final zero-Gmin,
+full-source solve and original-equation enclosure check precede accepted-state
+commit and completed publication. DCResult retains normalized high/low coordinates;
+ordinary scalar access remains a display projection, and checked compensated
+access preserves small terminal differences. Native output/persistence must retain
+the coordinate pair and its representation without reinterpreting transient-only
+OSDI precision receipts. Requested unsupported precision fails explicitly.
+
+Voltage limiting remains device-owned. For binary64 Newton, a common step along
+the Newton direction is admitted only when independently applying each eligible
+limiter to the same proposed vector leaves it unchanged. Sequential limiter writes
+must not invalidate an earlier device's constraints. A bounded halving search
+reuses existing Newton scratch/candidate buffers, accounts each probe's work and
+checks cancellation. Exhaustion is a convergence failure, never acceptance of an
+inadmissible candidate or suppression of device evaluation errors. First-iteration
+limiter eligibility is unchanged. Compensated mode keeps its existing refusal of
+binary64-only limiters. No shared mutable state or target-specific isolation is
+introduced.
+
+The DC component owns near-short original-law accuracy, source/Gmin recovery,
+mode refusal and paired-result tests. Native/CLI tests own exact paired persistence
+and reload. ConvergenceAidTests and limiting tests own coupled-junction admission,
+nonfinite failure preservation, bounded work and cancellation. Original tolerances
+and the original 1 microohm regression circuit remain unchanged.
+
+Compensated DC consumers preserve the represented state when constructing their
+linearization SolutionState. Sensitivity subtracts and divides complete paired
+output voltages before publishing its existing binary64 derivative. A compensated
+non-UIC transient retains an available paired DC operating point into session
+initialization, initial saved state and accepted history. Ordinary transient
+explicitly selects its existing binary64 operating-point profile. Tests own the
+sub-ULP current sensitivity and nonzero-low OP-to-first-step counterexamples.

@@ -600,3 +600,43 @@ qualify WASM/Embedded synchronization runtime semantics. Numerical-state
 arithmetic changes require rechecking these equations and the Analysis/native
 enclosure gate; device history changes require rechecking their actual session
 initialization and accepted commit callers.
+
+### Enclosed Original DC RVI Equations
+
+`DCPhysicalResidualEnclosureContributing` exposes device-owned original DC equations
+at checked paired coordinates. Static R and independent V/I implement this contract;
+it does not infer a physical law from an assembled matrix. `sourceScale` must be finite
+and within `[0, 1]`, including recovery stages and the final unscaled equation. Invalid
+scales fail with `DeviceBindingError` before emitting any contribution. R ignores a
+valid scale and consumes its admitted prepared conductance. V/I multiply their admitted
+DC value by the scale with enclosed arithmetic, retaining the product's low component
+and outward radius. The source value is never replaced with a transient waveform.
+
+```text
+paired state + prepared G / admitted DC source + checked source scale
+  -> device-owned original DC law -> signed DD center / outward radius
+transient candidate time -> waveform value -> same source equation helper
+```
+
+V contributes checked branch current to KCL and `Vp - Vn - scaledDC` to its branch
+row. I preserves positive-to-negative SPICE current orientation. R shares its DC
+enclosure with transient; V/I share equation helpers while transient evaluates the
+waveform at the selected endpoint. All values are immutable and retain the existing
+common-target Sendable ownership without new shared state or conditional isolation.
+
+[CompensatedDCRVIResidualTests](../../../Tests/CoreSpiceDevicesTests/CompensatedDCRVIResidualTests.swift)
+owns low-component nearshort R current, paired V branch/terminal equations, exact
+scaled-product retention, valid/invalid scales, malformed state and transient waveform
+separation. NumericalState arithmetic changes require rechecking these fixtures and
+the consuming Analysis DC enclosure gate. This device contract does not declare an
+analysis converged or qualify unexecuted platforms.
+
+Static resistor flicker noise consumes the same prepared current law at the complete
+operating-point pair. When low components are present, terminal subtraction and
+conductance multiplication precede the final binary64 current projection used by
+the existing PSD formula. Ordinary states retain their existing arithmetic. Checked
+paired reads and arithmetic failures propagate; projection cannot silently discard
+a sub-ULP terminal difference before the nearshort conductance is applied.
+`StaticResistorTests.pairedNearshortCurrentReachesFlickerNoise` compares the actual
+noise contribution with the analytic nonzero current and an ordinary-state equivalent;
+`pairedFlickerNoiseRejectsInvalidStateAndOverflow` owns invalid-pair and overflow refusal.

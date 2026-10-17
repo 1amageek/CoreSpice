@@ -7,7 +7,7 @@ import Foundation
 /// source, to the negative node, so current is drawn from the positive node and
 /// injected into the negative node.
 /// No branch variable is needed; only the RHS is stamped.
-public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, Sendable {
+public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, DCPhysicalResidualEnclosureContributing, Sendable {
 
     public let instance: Instance
     private let posNode: Node
@@ -69,10 +69,29 @@ public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContribu
     public func accumulateTransientPhysicalResidualEnclosure(
         state: SolutionState, integration: IntegrationState, add: (Int, CompensatedValue, Double) -> Void
     ) throws {
+        try PhysicalResidualState.validate(integration.currentTime)
+        try accumulateResidualEnclosure(state: state,
+            current: PhysicalResidualState.scalar(waveform.value(at: integration.currentTime)), add: add)
+    }
+
+    public func accumulatePhysicalResidualEnclosure(
+        state: SolutionState, sourceScale: Double, add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        guard sourceScale.isFinite, (0...1).contains(sourceScale) else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "sourceScale",
+                message: "DC source scale must be finite and within zero and one")
+        }
+        let current = try PhysicalResidualState.scalar(dcCurrent)
+            .multiplied(by: PhysicalResidualState.scalar(sourceScale))
+        try accumulateResidualEnclosure(state: state, current: current, add: add)
+    }
+
+    private func accumulateResidualEnclosure(
+        state: SolutionState, current: CompensatedEnclosure,
+        add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
         _ = try PhysicalResidualState.voltage(state, node: posNode, index: posIdx)
         _ = try PhysicalResidualState.voltage(state, node: negNode, index: negIdx)
-        try PhysicalResidualState.validate(integration.currentTime)
-        let current = try PhysicalResidualState.scalar(waveform.value(at: integration.currentTime))
         if let index = posIdx { add(index, current.center, current.radius) }
         if let index = negIdx { add(index, current.center.negated(), current.radius) }
     }

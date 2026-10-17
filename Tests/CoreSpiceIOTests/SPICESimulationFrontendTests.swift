@@ -249,4 +249,41 @@ struct SPICESimulationFrontendTests {
             withExtendedLifetime((live, temporary)) {}
         }
     }
+    @Test func sharedDCScheduleIncludesDecimalEndpointsWithoutNongridOvershoot() async throws {
+        let cases: [(String, [Double])] = [
+            (".5 .6 .1", [0.5, 0.6]),
+            (".6 .5 -.1", [0.6, 0.5]),
+            ("0 1 .3", [0, 0.3, 0.6, 3 * 0.3]),
+            ("0 1 .6", [0, 0.6]),
+            ("0 .3 .1", [0, 0.1, 0.2, 0.3])
+        ]
+        for (schedule, expected) in cases {
+            let input = try await prepare("fractional sweep\nV1 out 0 0\nR1 out 0 1k\n.dc V1 \(schedule)\n.end\n", resources: resources())
+            guard case .dc(_, let values, _) = input.configuration.analysis else {
+                Issue.record("Missing prepared DC schedule"); continue
+            }
+            #expect(values.map(\.bitPattern) == expected.map(\.bitPattern))
+        }
+        for (schedule, reason) in [("0 1 -.1", "DC sweep direction"), ("0 10000 1", "DC sweep point ceiling")] {
+            do {
+                _ = try await prepare("invalid schedule\nV1 out 0 0\nR1 out 0 1k\n.dc V1 \(schedule)\n.end\n", resources: resources())
+                Issue.record("Invalid prepared DC schedule succeeded")
+            } catch let error as SPICESimulationPreparationError {
+                guard case .unsupportedCapability(let actual) = error else { throw error }
+                #expect(actual == reason)
+            }
+        }
+        var callbacks = 0
+        #expect(throws: SPICEDCSweepSchedule.Failure.self) {
+            _ = try SPICEDCSweepSchedule.values(from: 0.5, through: 0.6, by: 0.1, maximumCount: 1) { callbacks += 1 }
+        }
+        #expect(callbacks == 0)
+        #expect(throws: SPICEDCSweepSchedule.Failure.self) {
+            _ = try SPICEDCSweepSchedule.values(from: 0, through: 1, by: -0.1, maximumCount: 10)
+        }
+        #expect(throws: SPICEDCSweepSchedule.Failure.self) {
+            _ = try SPICEDCSweepSchedule.values(from: 0, through: .infinity, by: 0.1, maximumCount: 10)
+        }
+    }
+
 }

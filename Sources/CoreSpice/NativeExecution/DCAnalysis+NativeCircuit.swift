@@ -9,7 +9,7 @@ extension DCAnalysis {
         async throws(SPICENativeExecutionError) -> NativeCircuitRun<DCResult> {
         let (record, devices) = circuit.takeState()
         do {
-            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: 1, cancellation: cancellation, observer: observer, analysis: .dc, additionalRetainedBytes: NativeCircuitExecution.physicalValidationCapacity(record), allowOSDIOperatingPoint: true)
+            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: 1, cancellation: cancellation, observer: observer, analysis: .dc, additionalRetainedBytes: NativeCircuitExecution.capacitySum(NativeCircuitExecution.physicalValidationCapacity(record), NativeCircuitExecution.dcOutputCapacity(record, points: 1)), allowOSDIOperatingPoint: true)
             return try await withTaskCancellationHandler {
                 var analysis = self
                 if record.osdiLifetime != nil {
@@ -18,7 +18,7 @@ extension DCAnalysis {
                     analysis = DCAnalysis(config: config, gminStepping: gminStepping, sourceStepping: sourceStepping,
                         nodeInitialGuess: nodeInitialGuess, equationPolicy: try .init(rows: validator.rows),
                         physicalResidualValidator: validator, completionFinalizer: NativeOSDICompletionFinalizer(
-                            record: record, cancellation: cancellation, prior: completionFinalizer))
+                            record: record, cancellation: cancellation, prior: completionFinalizer), precisionMode: precisionMode)
                 }
                 let budget = try NativeCircuitExecution.budget(record)
                 analysis.executionBudget = budget
@@ -39,7 +39,7 @@ extension DCAnalysis {
         async throws(SPICENativeExecutionError) -> NativeCircuitRun<SweepResult<DCResult>> {
         let (record, initialDevices) = circuit.takeState()
         do {
-            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: values.count, cancellation: cancellation, observer: observer, analysis: .dc)
+            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: values.count, cancellation: cancellation, observer: observer, analysis: .dc, additionalRetainedBytes: NativeCircuitExecution.dcOutputCapacity(record, points: values.count))
             return try await withTaskCancellationHandler {
                 var devices = initialDevices
                 var instances = record.plan.ir.instances

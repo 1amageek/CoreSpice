@@ -150,7 +150,8 @@ public struct TransientAnalysis: Analysis, Sendable {
                     config: convergenceConfig,
                     nodeInitialGuess: config.nodeVoltageGuesses,
                     equationPolicy: equationPolicy,
-                    physicalResidualValidator: operatingPointValidator
+                    physicalResidualValidator: operatingPointValidator,
+                    precisionMode: compensated ? .automatic : .binary64
                 )
                 dcAnalysis.executionBudget = budget
                 let dcResult = try await dcAnalysis.run(
@@ -170,7 +171,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             }
             var acquiredSessions: [any TransientSessionDevice] = []
             defer { for device in acquiredSessions.reversed() { device.endTransientSession() } }
-            var currentLow = compensated ? [Double](repeating: 0, count: dim) : []
+            var currentLow = compensated ? (operatingPoint?.variableLowComponents ?? [Double](repeating: 0, count: dim)) : []
             do {
                 let initialState = SolutionState(variables: initialSolution, variableMap: variableMap,
                     variableLowComponents: compensated ? currentLow : nil)
@@ -217,8 +218,14 @@ public struct TransientAnalysis: Analysis, Sendable {
             let coordinateScalars = try TransientExecutionBudget.multiply(dim, compensated ? 2 : 1, "retained coordinate scalars")
             let retainedPointScalars = try TransientExecutionBudget.add(
                 TransientExecutionBudget.add(coordinateScalars, 1, "point scalars"), auditScalars, "point audit scalars")
+            let operatingPointScalars = try TransientExecutionBudget.multiply(
+                operatingPoint?.variables.count ?? 0, operatingPoint?.variableLowComponents == nil ? 1 : 2,
+                "transient represented OP scalars")
             // Initialize previousBuf to initialSolution
-            for i in 0..<dim { previousBuf[i] = initialSolution[i] }
+            for i in 0..<dim {
+                previousBuf[i] = initialSolution[i]
+                if compensated { previousLow[i] = currentLow[i] }
+            }
 
             // Optical state buffers (mirroring electrical buffer rotation)
             let evaluator = OpticalNetworkEvaluator()
@@ -237,7 +244,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             var reservedPointCapacity = estimatedSteps
             try resultStorage?.reserveResultScalars(TransientExecutionBudget.add(
                 TransientExecutionBudget.multiply(estimatedSteps, retainedPointScalars, "transient result capacity"),
-                operatingPoint?.variables.count ?? 0, "transient OP and result capacity"))
+                operatingPointScalars, "transient OP and result capacity"))
             var integrationRecords: [TransientAcceptedStep] = []
             integrationRecords.reserveCapacity(estimatedSteps)
             var timePoints: [Double] = [0.0]
@@ -537,7 +544,7 @@ public struct TransientAnalysis: Analysis, Sendable {
                     try reserveResultPoint(timePoints.count + 1, capacity: &reservedPointCapacity,
                         maximumPoints: executionLimits.maximumSavedScalars / retainedPointScalars,
                         timePoints: &timePoints, trace: &solutionTrace, lowTrace: &solutionLowTrace, records: &integrationRecords,
-                        retainedPointScalars: retainedPointScalars, operatingPointScalars: operatingPoint?.variables.count ?? 0)
+                        retainedPointScalars: retainedPointScalars, operatingPointScalars: operatingPointScalars)
                     stepAccepted = true
                     swap(&twoPreviousBuf, &previousBuf)
                     swap(&previousBuf, &currentBuf)

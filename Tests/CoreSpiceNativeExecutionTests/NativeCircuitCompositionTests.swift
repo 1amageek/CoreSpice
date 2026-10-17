@@ -38,7 +38,8 @@ extension PreparedNativeExecutionTests {
         let out = try #require(owner.plan.ir.nodeNames.first { $0.value == "out" }?.key)
         let conductance = 1.0 / 1000
         let gmin = ConvergenceConfig().gmin
-        // Solve the resistor network with the public DC/AC diagonal conductance, independently of observed results.
+        // Paired DC certifies the original network without artificial Gmin; AC retains its declared diagonal.
+        let dcFactor = current ? -1.0 / conductance : 0.5
         let factor = current ? -conductance / ((conductance + gmin) * (2 * conductance + gmin) - conductance * conductance)
             : conductance / (2 * conductance + gmin)
         let run = try await DCAnalysis().runSweep(circuit: owner, source: name, values: [0, 0.1, 0.2],
@@ -46,7 +47,7 @@ extension PreparedNativeExecutionTests {
         #expect(run.result.results.count == 3 && run.phases.count == 3)
         for (index, point) in run.result.results.enumerated() {
             let value = run.result.values[index]
-            #expect(abs(try point.voltage(at: out) - value * factor) < 1e-8)
+            #expect(abs(try point.voltage(at: out) - value * dcFactor) < 1e-8)
             let facts = run.phases[index]
             let actual = try #require(facts.instances.first { $0.name == original.name })
             #expect(facts.sourceName == name && facts.sourceValue == value && facts.completedPointCount == 1)
@@ -75,7 +76,7 @@ extension PreparedNativeExecutionTests {
         guard case .op = input.configuration.analysis else { Issue.record("Original analysis changed"); return }
         let originalDC = try await DCAnalysis().run(circuit: common(input), solver: SparseLUSolver(),
             observer: nil, cancellation: .init())
-        #expect(abs(try originalDC.result.voltage(at: out) - 0.1 * factor) < 1e-8)
+        #expect(abs(try originalDC.result.voltage(at: out) - 0.1 * dcFactor) < 1e-8)
         let originalAC = try await ACAnalysis(sweep: .single(1000)).run(circuit: common(input),
             solver: SparseLUSolver(), observer: nil, cancellation: .init())
         #expect(abs(try originalAC.result.voltage(at: out, frequencyIndex: 0).real - factor) < 1e-8)

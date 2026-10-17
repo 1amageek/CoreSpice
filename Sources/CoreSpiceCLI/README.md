@@ -636,3 +636,16 @@ metric definition per observation and a retained domain meaning/extraction artif
 Waveform header units are identified as declared metadata; unavailable noise PSD
 physical units are explicit and cannot claim physical noise qualification. No original
 case artifact or successful model receipt is published for failed/unsupported runs.
+
+### Compensated DC output
+
+Operating-point and DC source sweeps can retain normalized binary64 high/low pairs.
+Their completed JSON uses envelope version 5 and `nativeDCResult` version 1 with
+exact `highBits` / `lowBits`, ordered node/branch identities and sweep coordinates.
+Reload validates pair normalization and dimensions. `SPICENativeSimulationOutput`
+exposes both the original DC result/sweep and its immutable `storedDCResult`.
+Binary64-only CLI records retain their existing schema versions.
+
+CSV, RAW and waveform summaries are **binary64 display projections**. Save the
+JSON completion record to preserve compensated DC state; CSV alone cannot reload
+its low components. DC state has no OSDI transient precision receipt.

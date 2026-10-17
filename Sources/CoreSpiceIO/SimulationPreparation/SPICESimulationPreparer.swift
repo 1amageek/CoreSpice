@@ -145,20 +145,18 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                     throw SPICESimulationPreparationError.unsupportedCapability("DC sweep of nonconstant source waveform")
                 }
                 let start = try numeric(spec.startValue), stop = try numeric(spec.stopValue), step = try numeric(spec.stepValue)
-                guard step != 0, (stop - start).isFinite, (stop - start) * step >= 0 else {
-                    throw SPICESimulationPreparationError.unsupportedCapability("DC sweep direction")
-                }
-                let quotient = (stop - start) / step
-                guard quotient.isFinite, quotient >= 0, quotient < Double(limits.maximumSweepPoints),
-                      let intervals = Int(exactly: quotient.rounded(.down)) else {
-                    throw SPICESimulationPreparationError.unsupportedCapability("DC sweep point ceiling")
-                }
-                var values: [Double] = []; values.reserveCapacity(intervals + 1)
-                for point in 0...intervals {
-                    try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
-                    let value = start + Double(point) * step
-                    guard value.isFinite else { throw SPICESimulationPreparationError.unsupportedCapability("Nonfinite sweep point") }
-                    values.append(value)
+                let values: [Double]
+                do {
+                    values = try SPICEDCSweepSchedule.values(from: start, through: stop, by: step,
+                        maximumCount: limits.maximumSweepPoints) {
+                        try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+                    }
+                } catch let failure as SPICEDCSweepSchedule.Failure {
+                    switch failure {
+                    case .invalidDirection: throw SPICESimulationPreparationError.unsupportedCapability("DC sweep direction")
+                    case .pointLimit: throw SPICESimulationPreparationError.unsupportedCapability("DC sweep point ceiling")
+                    case .nonAdvancingPoint: throw SPICESimulationPreparationError.unsupportedCapability("DC sweep cannot advance")
+                    }
                 }
                 analysis = .dc(sourceName: source.name, values: values,
                     isSupply: request.supplyBindings.contains { $0.sourceName.lowercased() == source.name.lowercased() })
