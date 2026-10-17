@@ -68,6 +68,11 @@ digests or provenance.
 
 ## BSIM4 4.5 Implementation Units
 
+The optional Native-only [BSIM45 enclosure module](Sources/CoreSpiceBSIM45Enclosure/DESIGN.md)
+owns generated, bounded raw-preparation and constitutive source replay. It is a
+separate dependency from the existing portable point targets; its child design
+owns capability and incomplete-implementation boundaries.
+
 Status: B45-1 portable schema, B45-2 isolated C preparation and B45-3 static
 I/Q/Jacobians are implemented.
 The public native execution provider adopts the separate 4.5 safe/prepared owner. The [research record](docs/bsim45-research/RESEARCH.md)
