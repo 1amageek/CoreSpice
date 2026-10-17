@@ -666,3 +666,122 @@ tags, pushing unrelated commits or incorporating unrelated working-tree changes.
 
 [PROGRESS.md](PROGRESS.md) is the sole S3 task ledger. Existing unrelated BSIM45
 enclosure, README and evidence edits remain outside this task and are preserved.
+
+
+## S4 Dynamic OSDI Composition Contract
+
+Status: implementation contract; S3 DC evidence alone does not establish dynamic
+behavior. Parent model authority remains the system's
+[OSDI boundary](../DESIGN.md#device-model-connection-authority). The user extended
+the S3 immutable local Git exact-revision exception to S4 explicitly. Uncommitted
+state, editable overrides, implicit latest, publication and release eligibility
+are not final dependency evidence.
+
+### Responsibilities and Related Designs
+
+| Owner | Contract used by composition | Verification responsibility |
+|---|---|---|
+| [swift-osdi](../swift-osdi/DESIGN.md) | Typed evaluation mode, absolute time, explicit IC, fresh noise PSD and bound-step output | Actual ABI flags/data, bounded scoped views and unchanged model/storage lifetime |
+| [Analysis](Sources/CoreSpiceAnalysis/DESIGN.md) | Existing Newton, complex LU, BE/TR integration, accepted-step decisions and finalization barrier | UIC, unit-aware rows, reject/retry and accepted-step numerical audit |
+| [Devices](Sources/CoreSpiceDevices/DESIGN.md) | Existing stamp/session requirements plus narrow noise/trial-bound/physical residual interfaces | Canonical equation identities, source units and immutable accepted history |
+| [OSDI adapter](Sources/CoreSpiceOSDI/DESIGN.md) | Project actual F/Q/G/C, native state and source PSD into the fixed compiled graph | No Q=Cx approximation, no name-based topology or noise identity |
+| [NativeExecution](Sources/CoreSpice/NativeExecution/DESIGN.md) | Existing prepared API, resource owner and exact executed facts | Whole-operation lifetime, physical acceptance and fresh reruns |
+| [CLI](Sources/CoreSpiceCLI/DESIGN.md) | Existing batch/prepared commands with versioned completed records | Actual executable, full numerical artifacts, projection and reload |
+| [Waveform](Sources/CoreSpiceWaveform/DESIGN.md) / [CSV](Sources/CoreSpiceExporterCSV/DESIGN.md) | Complete real/complex layouts and physical units | Same row map and typed PSD across conversion/reload |
+| [Independent reference](tools/OSDIDCVerification/DESIGN.md) | Direct ABI numerical reference and complete-candidate validation | Independent complex solve, charge integration and per-source noise transfer |
+
+### Architecture and Frozen Boundaries
+
+```text
+exact source/catalog + immutable generated model
+  -> setup/collapse -> same compiled graph
+  -> actual OP, or explicit UIC initialization
+  -> AC / noise / BE-TR transient on the existing numerical engine
+  -> validate physical results; reject never advances accepted history
+  -> end transient sessions -> caller finalization -> outer completed event
+  -> exact phases + full numerical values -> JSON and CSV -> checked reload
+```
+
+The following new declarations are proposed implementation contracts, not claims
+that callable implementations exist. Each owner updates its detailed DESIGN.md
+before production edits. Generic APIs stay independent of OSDI physics and types.
+
+- Analysis owns `AnalysisCompletionFinalizing.finalizeCompletion() throws`, invoked
+  after successful numerical validation and session end, before outer completed.
+  Nested OP validation is pure; only the full operation closes model resources.
+- Transient analysis retains the actual nested OP when used and each accepted
+  integration record (time, actual step, BE/TR method and previous-step context).
+  UIC initial samples remain explicit; no OP is manufactured when UIC skips it.
+- Devices owns an explicit transient initialization phase on its session boundary,
+  a fresh candidate-step limit query, and direct transient physical residual
+  contribution. Existing conformers retain compatible default behavior.
+- Analysis owns a transient physical-validation hook before accepted commits.
+  Trial-step bounds are checked before acceptance, not merely at the next step.
+- Devices owns optional direct complex CSR stamping, residual-row noise metadata
+  and scoped PSD borrowing, and a separate noise-matrix stamp requirement. Pure
+  AC and noise matrix evaluation use distinct typed runtime contexts.
+- Generic frequency analysis owns actual `operatingPoint` evidence on AC/noise
+  results and input-referred noise quantity. Native output retains actual noise
+  results rather than reconstructing them from a reduced display waveform.
+- Native/IO owns AC/noise cases in the existing effective configuration and their
+  exact identity encoding. Mixed R/L/C/V/I admission requires original physical
+  equations for each included device; a matrix-derived acceptance substitute is
+  not allowed.
+- CLI preserves readable S3 records and gives dynamic evidence a new version.
+  Full pre-projection values and actual OP/accepted-step/source-channel evidence
+  remain independent of CSV display selection or column order. Production JSON
+  decoding and CSV reading establish reload; no test-only RAW decoder is used as
+  evidence of a production import capability.
+
+### Numerical and State Invariants
+
+Runtime state slots and integrator charge/current history are distinct. Trial
+native next-state values are candidates; accepted native/Q/current history changes
+only at accepted initialization/steps. No general Verilog-A hidden-state support
+is inferred from the four models' zero native-state counts. Supported retained
+state is tested separately from unsupported compiler paths.
+
+AC uses the actual complex linearization. Noise uses actual frequency-dependent
+PSD (including model signal factors once), stable source indices, canonical
+residual endpoints and their A/V/W units. Collapse cancels coincident injections;
+zero, ground, missing, invalid and unmeasured are distinct. Output noise is a
+voltage differential in this profile; a thermal output is explicitly refused,
+while thermal equations and their coupled effects remain in the solve. Input
+voltage/current noise units are retained separately. Existing correlated legacy
+noise follows its existing single accounting path.
+
+Nonlinear transient uses native Q and C with BE/TR accepted charge-current history.
+A source's state-dependent positive finite bound can reject the current trial;
+no-limit is optional, not zero. Model/cancellation/resource errors are terminal
+failures rather than convergence retries. Invalid PSD, dimensions, time, source
+identity or units cannot publish successful output. Initial-condition mode is
+explicit and never inferred from time zero.
+
+UIC correction must remove the demonstrated algebraic initial-jump LTE failure
+without raising tolerances or overwriting explicit initial samples. The chosen
+bootstrap uses independent positive-time BE trials at h, h/2 and h/4, with the
+same accepted history and the corresponding second-order error estimate. The
+inconsistent initial algebraic vector does not seed later TR smooth-history LTE.
+Additional solves, scratch, accepted-step records, noise channels and serialization
+are admitted under caller-owned count/byte/work/output limits before retention.
+
+### Verification and Change Impact
+
+The same exact four official model artifacts remain input authority. New dynamic
+references use twelve circuits: n-loaded, p-reverse and an internal/series/thermal
+or correlated-noise case per family. Each exercises nonzero complex response,
+actual charge dynamics and nonzero frequency-dependent noise. Independent direct
+ABI references validate complete returned candidates, not only plotted ports.
+A transient's actual accepted schedule/method is replayed separately from h/h2/h4
+time-accuracy tests. External resistor thermal noise participates consistently.
+
+Analytic controls cover RC/RLC, non-ground UIC, nonlinear Q, mixed electrical/flow/
+thermal rows, mode/time/IC, noise units/collapse and retained native state. Rejection,
+retry, bound-step, invalid spectra, singularity, capacity, cancellation, reentry,
+close failure and fresh rerun must preserve their stated lifecycle. API and actual
+CLI save/reload retain full values and exact binding. Existing DC proofs remain
+valid only while their premises are unchanged and receive affected regressions.
+Swift 6.4.0 Debug plus an actual Release consumer compile/link/runtime, scoped
+allocation/copy measurement and instrumented ownership checks are required. These
+numerical traces do not establish interval/all-phase/all-history or foundry model
+certification. [PROGRESS.md](PROGRESS.md) is the sole task control ledger.
