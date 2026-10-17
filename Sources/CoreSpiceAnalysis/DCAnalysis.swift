@@ -24,19 +24,30 @@ public struct DCAnalysis: Analysis, Sendable {
     /// Source stepping parameters for convergence assistance.
     public let sourceStepping: SourceStepping
 
-    /// Node voltage guesses used as the Newton starting point.
+    /// Explicit per-global-row units and tolerances; nil preserves the legacy profile.
+    public let equationPolicy: DCEquationPolicy?
+
+    /// Final original-equation validation before accepted state and completed publication.
+    public let physicalResidualValidator: (any DCPhysicalResidualValidating)?
+
+    /// Node-coordinate guesses used as the Newton starting point.
+    /// Explicit thermal rows use temperature rise in K; electrical nodes use V.
     public let nodeInitialGuess: [Node: Double]
 
     public init(
         config: ConvergenceConfig = ConvergenceConfig(),
         gminStepping: GminStepping = GminStepping(),
         sourceStepping: SourceStepping = SourceStepping(),
-        nodeInitialGuess: [Node: Double] = [:]
+        nodeInitialGuess: [Node: Double] = [:],
+        equationPolicy: DCEquationPolicy? = nil,
+        physicalResidualValidator: (any DCPhysicalResidualValidating)? = nil
     ) {
         self.config = config
         self.gminStepping = gminStepping
         self.sourceStepping = sourceStepping
         self.nodeInitialGuess = nodeInitialGuess
+        self.equationPolicy = equationPolicy
+        self.physicalResidualValidator = physicalResidualValidator
     }
 
     public func run(
@@ -61,6 +72,15 @@ public struct DCAnalysis: Analysis, Sendable {
         )))
 
         do {
+            try equationPolicy?.validate(dimension: dim, variableMap: variableMap, config: config)
+            if equationPolicy != nil {
+                guard gminStepping.initialGmin.isFinite, gminStepping.initialGmin >= 0,
+                      gminStepping.finalGmin.isFinite, gminStepping.finalGmin >= 0,
+                      gminStepping.reductionFactor.isFinite, gminStepping.reductionFactor > 1,
+                      gminStepping.maxSteps >= 0, sourceStepping.steps > 0 else {
+                    throw AnalysisError.invalidConfiguration("Explicit DC recovery requires valid gmin stages and positive source steps")
+                }
+            }
             // Share one solver instance across all phases so that
             // the SymbolicAnalysis cache and workspace buffers are reused.
             var mutableSolver = solver
@@ -120,6 +140,9 @@ public struct DCAnalysis: Analysis, Sendable {
                 variables: result.variables,
                 variableMap: variableMap
             )
+            if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+            try physicalResidualValidator?.validate(state: acceptedState)
+            if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             for device in devices {
                 if let committingDevice = device as? any AcceptedStateCommittingDevice {
                     committingDevice.commitAcceptedState(acceptedState)
@@ -183,7 +206,7 @@ public struct DCAnalysis: Analysis, Sendable {
             nodeCount: plan.opticalNetwork?.opticalNodeCount ?? 0
         )
 
-        var nr = NewtonRaphsonSolver(config: config)
+        var nr = NewtonRaphsonSolver(config: config, equationPolicy: equationPolicy)
         nr.executionBudget = executionBudget
         var solution = [Double](repeating: 0.0, count: initialGuess.count)
         let iterations = try await nr.solve(
@@ -289,7 +312,7 @@ public struct DCAnalysis: Analysis, Sendable {
         )
 
         for factor in (1...sourceStepping.steps).lazy.map({ Double($0) / Double(sourceStepping.steps) }) {
-            var nr = NewtonRaphsonSolver(config: config)
+            var nr = NewtonRaphsonSolver(config: config, equationPolicy: equationPolicy)
             nr.executionBudget = executionBudget
             let iterations = try await nr.solve(
                 initialGuess: x,

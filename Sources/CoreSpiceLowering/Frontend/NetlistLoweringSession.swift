@@ -1,6 +1,7 @@
 import CoreSpiceDiodeContracts
 import CoreSpiceEvaluationContracts
 import CoreSpiceIR
+import CoreSpiceOSDIContracts
 import CoreSpiceMOSContracts
 import CoreSpiceMOSResolution
 import CoreSpiceParsedIR
@@ -84,7 +85,8 @@ public struct NetlistLoweringSession: ~Copyable {
         } catch { throw poisonAndReturn(error) }
     }
     public mutating func lower(geometryScale: Double? = nil, globalWidthPerFinger: Bool? = nil,
-                               expandModels: Bool = true, diodeProfile: DiodeInputProfile? = nil) throws {
+                               expandModels: Bool = true, diodeProfile: DiodeInputProfile? = nil,
+                               osdiInstances: [String: OSDIResolvedInstance] = [:]) throws {
         do {
             try evaluator.checkHealthy()
             guard circuit == nil else { throw MOSResolutionFailure.conditionMismatch }
@@ -108,12 +110,16 @@ public struct NetlistLoweringSession: ~Copyable {
             var builder = try BoundedFrontendNetlist(storage: storage)
             // K emission is deferred, while its scalar slot evaluation retains source order.
             var deferred: [(FrontendComponentJob, [String: ParameterValue], String, ResolvedDeviceModel?, ModelConsumption)] = []
+            var osdiCount = 0
             for job in jobs {
                 try storage.spend()
                 switch job {
                 case .enter(let invocation): if invocation != 0 { try resolveBindings(in: invocation) }
                 case .component(let component):
-                    if component.template.component.type == .mosfet {
+                    if component.template.component.type == .osdi {
+                        try emitOSDI(component, instances: osdiInstances, into: &builder)
+                        osdiCount += 1
+                    } else if component.template.component.type == .mosfet {
                         try emitMOS(component, scale: scale, widthPerFinger: widthPerFinger, into: &builder)
                     } else if component.template.component.type == .diode {
                         var resolver = DiodeResolver(compiled: compiled, job: component, storage: storage, limits: limits, graph: graph)
@@ -139,6 +145,9 @@ public struct NetlistLoweringSession: ~Copyable {
                 try NonMOSComponentEmitter().emit(job.template.component, name: fullName(job), typeName: type,
                     nodes: job.nodes, parameters: parameters, model: model, consumption: consumption,
                     prefix: job.prefix, referencedNodes: [], referencedBranches: [], into: &builder)
+            }
+            guard osdiCount == osdiInstances.count else {
+                throw LoweringError.invalidOSDIInput(name: "catalog", reason: "Unused OSDI instance catalog entry", location: nil)
             }
             circuit = try builder.build(environment: environment.identity)
         } catch { throw poisonAndReturn(error) }
@@ -205,6 +214,42 @@ public struct NetlistLoweringSession: ~Copyable {
         try storage.budget.add(resolved.retainedBytes)
         let type = (resolved.polarity == .nmos ? "nmos_l" : "pmos_l") + String(resolved.release.level)
         try builder.addInstance(name: fullName(job), typeName: type, nodes: job.nodes, mos: .resolved(resolved))
+    }
+    private func emitOSDI(_ job: FrontendComponentJob, instances: [String: OSDIResolvedInstance],
+                          into builder: inout BoundedFrontendNetlist) throws {
+        let component = job.template.component, name = fullName(job)
+        guard job.inheritedMultiplier == nil else {
+            throw LoweringError.invalidOSDIInput(name: name, reason: "OSDI hierarchical multiplicity is unsupported", location: component.location)
+        }
+        guard let symbol = component.modelName,
+              let selected = compiled.model(named: symbol, scope: job.template.scope) else {
+            throw LoweringError.undefinedModel(name: component.modelName ?? name, location: component.location)
+        }
+        guard selected.model.type == .osdi else {
+            throw LoweringError.invalidOSDIInput(name: name, reason: "N requires an explicit OSDI model declaration", location: component.location)
+        }
+        guard let resolved = instances[name],
+              resolved.binding.modelName.lowercased() == selected.model.name.lowercased() else {
+            throw LoweringError.invalidOSDIInput(name: name, reason: "Missing or mismatched exact OSDI instance catalog binding", location: component.location)
+        }
+        try storage.text(resolved.binding.modelName)
+        try storage.text(resolved.binding.expectedDescriptorName)
+        try storage.text(resolved.binding.artifact.digest.hexadecimalValue)
+        try storage.text(resolved.binding.artifact.digest.algorithm.rawValue)
+        try storage.text(resolved.binding.artifact.descriptor.role.rawValue)
+        try storage.text(resolved.binding.artifact.descriptor.kind.rawValue)
+        try storage.text(resolved.binding.artifact.descriptor.format.rawValue)
+        try storage.retain(resolved.binding.modelParameters)
+        try storage.retain(resolved.instanceParameters)
+        try storage.retain(resolved.previousState)
+        for assignments in [resolved.binding.modelParameters, resolved.instanceParameters] {
+            for assignment in assignments {
+                try storage.spend(); try storage.text(assignment.name)
+                if case .string(let value) = assignment.value { try storage.text(value) }
+            }
+        }
+        try builder.addInstance(name: name, typeName: "osdi", nodes: job.nodes,
+                                osdi: .resolved(resolved), modelConsumption: .unrecorded)
     }
     private mutating func resolveNonMOS(_ job: FrontendComponentJob, scale: Double, expandModels: Bool,
         into builder: inout BoundedFrontendNetlist) throws -> FrontendResolvedComponent {
@@ -405,7 +450,7 @@ public struct NetlistLoweringSession: ~Copyable {
         case .behavioral: return component.parameters["v"] != nil ? "behavioral_vsource" : "behavioral_isource"
         case .switch_: return "vswitch"
         case .currentSwitch: return controlled ? "cswitch_ref" : "cswitch"
-        case .mosfet, .subcircuitInstance: throw MOSResolutionFailure.invalidRequest
+        case .mosfet, .subcircuitInstance, .osdi: throw MOSResolutionFailure.invalidRequest
         }
     }
 }

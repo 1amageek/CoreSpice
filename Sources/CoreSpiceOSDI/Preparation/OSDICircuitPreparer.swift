@@ -1,0 +1,128 @@
+import CircuiteFoundation
+import CoreSpiceIR
+import CoreSpiceDevices
+import CoreSpiceOSDIContracts
+import OSDIContracts
+import OSDIRuntime
+
+public struct OSDICircuitPreparer: OSDICircuitPreparing {
+    public init() {}
+    public func prepare(ir: CircuitIR, operatingConditions: OperatingConditions,
+        provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
+        evaluationLimits: OSDIEvaluationLimits, maximumInstanceCount: Int,
+        maximumAdapterBytes: UInt64) async throws(OSDIAdapterFailure) -> OSDIPreparedCircuit {
+        guard maximumInstanceCount >= 0, maximumAdapterBytes > 0 else { throw .capacityExceeded }
+        let initialBytes = try OSDIAdapterCapacity.initial(ir: ir)
+        guard initialBytes <= maximumAdapterBytes else { throw .capacityExceeded }
+        let nodeSet = Set(ir.nodes)
+        guard ir.groundNode == .ground, nodeSet.count == ir.nodes.count,
+              ir.nodes.allSatisfy({ $0.id >= 0 }),
+              ir.branches.allSatisfy({ $0.id >= 0 }), Set(ir.branches).count == ir.branches.count else { throw .invalidTopology }
+        var owners: [OSDIExecutionOwner] = []
+        do {
+            var nodes = ir.nodes, branches = ir.branches, nodeNames = ir.nodeNames, branchNames = ir.branchNames
+            var nextNode = nodes.reduce(0) { max($0, $1.id) }, nextBranch = branches.reduce(-1) { max($0, $1.id) }
+            var instances: [Instance] = [], receipts: [OSDIPreparationReceipt] = []
+            var kinds: [MNAVariable: OSDIVariableKind] = [:]
+            var devices = UniqueArray<OSDIPreparedDevice?>()
+            var admittedBytes = initialBytes
+            for instance in ir.instances {
+                guard !Task.isCancelled else { throw OSDIAdapterFailure.cancelled }
+                guard let stage = instance.osdi else { instances.append(instance); devices.append(nil); continue }
+                guard case .resolved(let resolved) = stage, instance.typeName == "osdi",
+                      instance.mos == nil, instance.diode == nil,
+                      instance.ownedNodes.isEmpty, instance.ownedBranches.isEmpty,
+                      instance.nodes.allSatisfy({ $0 == .ground || nodeSet.contains($0) }) else { throw OSDIAdapterFailure.invalidTopology }
+                guard receipts.count < maximumInstanceCount else { throw OSDIAdapterFailure.capacityExceeded }
+                let library = try await provider.load(reference: resolved.binding.artifact, limits: loadLimits)
+                let owner: OSDIExecutionOwner
+                let receipt: OSDIPreparationReceipt
+                let projection: OSDITopologyProjection
+                do {
+                    guard !Task.isCancelled else { throw OSDIAdapterFailure.cancelled }
+                    guard library.reference == resolved.binding.artifact,
+                          library.descriptors.indices.contains(resolved.binding.descriptorIndex) else {
+                        throw OSDIAdapterFailure.identityMismatch
+                    }
+                    let descriptor = library.descriptors[resolved.binding.descriptorIndex]
+                    guard descriptor.name == resolved.binding.expectedDescriptorName,
+                          instance.nodes.count <= descriptor.terminalCount else { throw OSDIAdapterFailure.identityMismatch }
+                    let bytes = try OSDIAdapterCapacity.instance(nodeCount: descriptor.nodeCount, stateCount: descriptor.stateCount)
+                    let (total, totalOverflow) = admittedBytes.addingReportingOverflow(bytes)
+                    guard !totalOverflow, total <= maximumAdapterBytes else { throw OSDIAdapterFailure.capacityExceeded }
+                    admittedBytes = total
+                    let options = try OSDIPreparationOptions(parameters: resolved.binding.modelParameters + resolved.instanceParameters,
+                        simulationParameters: [], temperatureKelvin: operatingConditions.temperatureKelvin,
+                        connectedTerminalCount: instance.nodes.count, limits: evaluationLimits)
+                    var model = try OSDINativeModelPreparer().prepare(library: library,
+                        descriptorIndex: resolved.binding.descriptorIndex, options: options)
+                    do {
+                        receipt = try OSDIPreparationReceipt(resolved: resolved,
+                            effectiveTemperatureKelvin: operatingConditions.temperatureKelvin,
+                            topology: model.topology, resolvedParameters: model.resolvedParameters)
+                        projection = try OSDITopologyProjection(topology: model.topology, terminals: instance.nodes,
+                            nextNodeID: &nextNode, nextBranchID: &nextBranch)
+                    } catch { model.close(); throw error }
+                    owner = OSDIExecutionOwner(model: consume model, library: library, previous: resolved.previousState)
+                } catch {
+                    let primary = Self.failure(error)
+                    do { try library.close() }
+                    catch { throw OSDIAdapterFailure.cleanup(primary: primary, secondary: .runtime(error)) }
+                    throw primary
+                }
+                owners.append(owner)
+                for node in projection.ownedNodes {
+                    let name = "osdi:\(node.id)"
+                    guard !Self.hasName(name, in: nodeNames.values) else { throw OSDIAdapterFailure.invalidTopology }
+                    nodes.append(node); nodeNames[node] = name
+                }
+                for branch in projection.ownedBranches {
+                    let name = "osdi-flow:\(branch.id)"
+                    guard !Self.hasName(name, in: branchNames.values) else { throw OSDIAdapterFailure.invalidTopology }
+                    branches.append(branch); branchNames[branch] = name
+                }
+                for (active, variable) in projection.activeVariables.enumerated() {
+                    if let variable {
+                        if let prior = kinds[variable], prior != projection.activeKinds[active] { throw OSDIAdapterFailure.invalidTopology }
+                        kinds[variable] = projection.activeKinds[active]
+                    }
+                }
+                let prepared = Instance(name: instance.name, typeName: instance.typeName, nodes: instance.nodes,
+                    parameters: instance.parameters, model: instance.model, osdi: .prepared(receipt),
+                    modelConsumption: instance.modelConsumption, ownedNodes: projection.ownedNodes,
+                    ownedBranches: projection.ownedBranches, referencedBranches: instance.referencedBranches,
+                    referencedNodes: instance.referencedNodes, opticalNodes: instance.opticalNodes)
+                instances.append(prepared); receipts.append(receipt)
+                devices.append(OSDIPreparedDevice(instance: prepared, receipt: receipt, owner: owner, projection: projection))
+            }
+            guard !Task.isCancelled else { throw OSDIAdapterFailure.cancelled }
+            let circuit = CircuitIR(nodes: nodes, branches: branches, instances: instances,
+                groundNode: ir.groundNode, nodeNames: nodeNames, branchNames: branchNames,
+                opticalNodes: ir.opticalNodes, opticalConnections: ir.opticalConnections,
+                evaluationEnvironment: ir.evaluationEnvironment)
+            return OSDIPreparedCircuit(circuit: circuit, receipts: receipts, variableKinds: kinds,
+                lifetime: OSDIExecutionLifetime(owners: owners), devices: consume devices)
+        } catch {
+            let primary = Self.failure(error)
+            do { try OSDIExecutionLifetime(owners: owners).close() }
+            catch { throw .cleanup(primary: primary, secondary: error) }
+            throw primary
+        }
+    }
+    private static func hasName(_ generated: String, in names: some Sequence<String>) -> Bool {
+        for name in names {
+            if name.utf8.elementsEqual(generated.utf8, by: { asciiLowercase($0) == asciiLowercase($1) }) { return true }
+        }
+        return false
+    }
+    private static func asciiLowercase(_ byte: UInt8) -> UInt8 {
+        (65...90).contains(byte) ? byte + 32 : byte
+    }
+    private static func failure(_ error: any Error) -> OSDIAdapterFailure {
+        if let error = error as? OSDIAdapterFailure { return error }
+        if let error = error as? OSDIError { return .runtime(error) }
+        if let error = error as? OSDIIntegrationFailure { return .integration(error) }
+        if let error = error as? OSDIContractError { return .runtime(.contract(error)) }
+        return .runtime(.host(operation: "OSDI circuit preparation", underlying: error))
+    }
+}

@@ -359,3 +359,25 @@ and bind `newton.accurate-residual.factor-reuse-refinement.v1`. This identifies 
 under unchanged caller tolerances. Source identity and public artifact fields are
 unchanged. Exact previous preparation digests are rejected by the OP/DC/transient
 identity regression; repeat preparation remains deterministic.
+
+## S3 Explicit OSDI Input Transport
+
+`SPICESimulationPreparationRequest.osdiInstances` supplies exact flattened names
+to typed portable resolved instances. The same source session forwards this map
+to Lowering; no source coefficient kind inference or second evaluator is added.
+An OSDI-containing circuit admits only the selected `.op` directive. Its frozen
+Kelvin environment remains unchanged and native preparation owns actual setup.
+
+```text
+exact source + typed OSDI instance map -> one source session -> resolved CircuitIR
+ -> configuration identity including exact artifact/descriptor/typed scopes/state
+ -> existing native preparation and operating-point execution
+```
+
+Non-OSDI requests preserve the existing v5 encoding. The `v6.osdi-inputs` semantic
+domain binds every instance map key, complete artifact
+reference, descriptor selection, ordered scoped assignment kinds/values and
+previous state. Local paths remain availability information. Different typed
+input or previous state must change the configuration digest; saved inspection
+data cannot authorize an executable library. Frontend tests own source transport;
+native API/CLI tests own numerical results, receipt matching and save/reload.

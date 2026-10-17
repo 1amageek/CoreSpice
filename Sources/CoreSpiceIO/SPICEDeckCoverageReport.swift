@@ -708,6 +708,8 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
             // FIXME(INCOMPLETE_IMPLEMENTATION): D3 resolves source inputs but has no consuming numerical owner.
             // Public deck coverage stays blocked until D4 preparation and D5 execution admission are verified.
             return "Typed diode numerical preparation is not implemented"
+        case .osdi:
+            return nil
         case .resistor, .npn, .pnp:
             return nil
         case .nmos, .pmos:
@@ -1254,7 +1256,7 @@ private extension ParsedExpression {
 private extension ComponentType {
     var requiresModelForNativeExecution: Bool {
         switch self {
-        case .diode, .bjt, .jfet, .mosfet, .mesfet, .uniformRC, .switch_, .currentSwitch:
+        case .diode, .bjt, .jfet, .mosfet, .mesfet, .uniformRC, .switch_, .currentSwitch, .osdi:
             return true
         default:
             return false
@@ -1263,6 +1265,8 @@ private extension ComponentType {
 
     func accepts(model: ParsedModel) -> Bool {
         switch self {
+        case .osdi:
+            return model.type == .osdi
         case .diode:
             return model.type == .diode
         case .bjt:

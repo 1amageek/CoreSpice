@@ -456,3 +456,11 @@ after the [Analysis checked startup contract](../CoreSpiceAnalysis/DESIGN.md#che
 The renamed public field does not promise an unchecked first-step method; source
 option syntax remains unchanged. Effective-intent encoding binds the selected
 preferred method.
+
+## S3 Portable OSDI Source Entry
+
+`SPICEIO.parseAndLower` and `SPICEIO.lower` accept the same default-empty
+`osdiInstances` map as the [Frontend](../CoreSpiceLowering/Frontend/DESIGN.md#s3-explicit-typed-osdi-injection).
+The existing session remains the only scalar/environment owner. The
+[prepared source component](SimulationPreparation/DESIGN.md#s3-explicit-osdi-input-transport)
+owns retained source/configuration identity; native setup owns loading and execution.

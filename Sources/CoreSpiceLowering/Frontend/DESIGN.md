@@ -635,3 +635,35 @@ model index, lexical scope and captured occurrence against ResolvedDiodeInstance
 It never interprets that index as a MOS declaration ID or selects by model name.
 Wrong identity throws the existing frontend conditionMismatch failure; missing
 origin stays absent and cannot authorize canonical source-bound receipt publication.
+
+## S3 Explicit Typed OSDI Injection
+
+```text
+coefficient-free N + lexical .model OSDI
+ + caller map: exact flattened instance name -> OSDIResolvedInstance
+ -> checked matching declaration/binding, bounded transport
+ -> Instance(typeName: "osdi", osdi: .resolved(...))
+ -> existing native setup and StandardCompiler
+```
+
+`NetlistLoweringSession.lower` accepts `osdiInstances: [String:
+OSDIResolvedInstance] = [:]`. Keys are exact fully flattened instance names;
+selection does not case-fold caller keys or infer model parameters. Every selected
+N must have a catalog value whose binding model name matches the selected lexical
+OSDI declaration under SPICE case-insensitive model lookup. Surplus catalog keys
+are refused, so a misspelled or unused requested binding cannot become apparent
+success. Direct ParsedIR with coefficients, levels, missing terminals, or
+hierarchical multiplier intent fails explicitly before circuit publication.
+
+OSDI emission bypasses generic model expansion and numeric scalar evaluation.
+Model/instance assignment scopes and kinds and previous state are retained
+unchanged in the immutable resolved value. The frontend storage ledger charges
+retained arrays and variable-sized strings before transport; native ownership
+separately charges runtime preparation. Circuit clone emission preserves the OSDI
+stage. The existing frozen evaluation environment remains the temperature
+authority; this source profile has no independent catalog temperature.
+
+`CoreSpiceOSDIFrontendTests` verifies parsed source through actual lowering,
+lexical selection and expanded port order, both assignment scopes, explicit state,
+clone transport, bounded failures, source diagnostics and strict X lookup. Native
+DC numerical and artifact loading evidence belongs to the native owners.

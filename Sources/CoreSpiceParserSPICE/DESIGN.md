@@ -692,3 +692,23 @@ The [D3 resolution owner](../CoreSpiceLowering/DiodeResolution/DESIGN.md) define
 evaluation and immutable result transport. This layer consumes that contract;
 D4 numerical preparation and D5 API/CLI adoption are separate implemented owners
 linked by the package design. Its own affected path and tests remain the D3 proof.
+
+## S3 Coefficient-Free OSDI Source Profile
+
+```text
+N instance: ordered terminal tokens + final model symbol
+.model symbol OSDI: coefficient-free declaration
+ -> distinct ParsedIR OSDI forms -> explicit external typed instance catalog
+```
+
+`N` requires at least one terminal and a final identifier naming the model.
+Terminals retain their supplied order, including numeric ground names. Every
+source assignment, expression, flag, or other trailing token is refused at its
+source location. `.model <symbol> osdi` accepts no coefficient or level syntax.
+The typed external catalog supplies scoped model and instance assignments and
+explicit previous state. X retains strict subcircuit semantics. Directly
+constructed ParsedIR receives equivalent validation in Lowering.
+
+The frontend regression suite owns actual parse/lower success, retained port
+order, scoped typed parameter transport, missing/mismatched catalog refusal,
+source-coordinate failures and unchanged strict X behavior.

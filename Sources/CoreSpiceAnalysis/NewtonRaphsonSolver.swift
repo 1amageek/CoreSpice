@@ -18,10 +18,13 @@ public struct NewtonRaphsonSolver: Sendable {
 
     /// Convergence configuration controlling tolerances and iteration limits.
     public let config: ConvergenceConfig
+    /// Optional global-row units and caller absolute tolerances.
+    public let equationPolicy: DCEquationPolicy?
     var executionBudget: TransientExecutionBudget?
 
-    public init(config: ConvergenceConfig = ConvergenceConfig()) {
+    public init(config: ConvergenceConfig = ConvergenceConfig(), equationPolicy: DCEquationPolicy? = nil) {
         self.config = config
+        self.equationPolicy = equationPolicy
     }
 
     /// Runs Newton-Raphson iteration to solve the nonlinear MNA system.
@@ -89,8 +92,15 @@ public struct NewtonRaphsonSolver: Sendable {
         cancellation: CancellationToken
     ) async throws -> Int {
         if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
-        try executionBudget?.beginSolve()
         let n = initialGuess.count
+        if let equationPolicy {
+            try equationPolicy.validate(dimension: n, variableMap: variableMap, config: config)
+            guard matrix.structure.dimension == n, rhs.count == n,
+                  initialGuess.allSatisfy(\.isFinite) else {
+                throw AnalysisError.invalidConfiguration("Explicit DC solve requires matching matrix/vector dimensions and a finite initial guess")
+            }
+        }
+        try executionBudget?.beginSolve()
         if solution.count != n {
             solution = [Double](repeating: 0.0, count: n)
         }
@@ -121,7 +131,7 @@ public struct NewtonRaphsonSolver: Sendable {
         var localMatrix = matrix
         var localRHS = rhs
 
-        // Buffers for the physical KCL residual check at the candidate solution.
+        // Buffers for the restamped equation residual at the candidate solution.
         var residualMatrix = matrix
         var residualRHS = [Double](repeating: 0, count: n)
 
@@ -167,7 +177,7 @@ public struct NewtonRaphsonSolver: Sendable {
             try stampFunction(&stamper, state)
 
             // Add Gmin to diagonal for numerical stability
-            for i in 0..<n {
+            for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
                 localMatrix.addValue(row: i, col: i, value: config.gmin)
             }
 
@@ -254,7 +264,9 @@ public struct NewtonRaphsonSolver: Sendable {
             var residualNorm = 0.0
             vDSP_maxmgvD(vdspTemp, 1, &residualNorm, vDSP_Length(n))
 
-            var converged = config.isConverged(
+            var converged = try equationPolicy?.isConverged(
+                previous: previousX, current: solution, relativeTolerance: config.reltol
+            ) ?? config.isConverged(
                 previousX: previousX, currentX: solution,
                 branchCurrentIndices: branchCurrentIndices
             )
@@ -274,12 +286,9 @@ public struct NewtonRaphsonSolver: Sendable {
                 }
             }
 
-            // Verify the physical KCL residual F(x) = (G(x) + gmin)·x - s(x) is
-            // within tolerance, not just the solution update. Without this a
-            // stalled point (e.g. all devices off while an independent current
-            // source is unsatisfied) is falsely accepted as converged, silently
-            // returning a wrong operating point. Only evaluated once the update
-            // criterion is met, so the extra stamp runs at most once per solve.
+            // Re-stamp the candidate and check (G(x) + admitted gmin) * x - rhs(x).
+            // This detects stalled updates; caller direct physical validation in
+            // DCAnalysis remains independent of cancellation in this linearized form.
             if converged {
                 residualMatrix.clear()
                 for i in 0..<n { residualRHS[i] = 0 }
@@ -297,7 +306,7 @@ public struct NewtonRaphsonSolver: Sendable {
                 )
                 let residualState = SolutionState(variables: solution, variableMap: variableMap)
                 try stampFunction(&residualStamper, residualState)
-                for i in 0..<n {
+                for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
                     residualMatrix.addValue(row: i, col: i, value: config.gmin)
                 }
                 if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
@@ -312,8 +321,8 @@ public struct NewtonRaphsonSolver: Sendable {
                             value: residual
                         )
                     }
-                    let tol = (branchCurrentIndices.contains(i) ? config.vntol : config.abstol)
-                        + config.reltol * abs(residualRHS[i])
+                    let tol = equationTolerance(at: i, rhs: residualRHS[i],
+                        branchCurrentIndices: branchCurrentIndices)
                     if residual > tol {
                         converged = false
                         break
@@ -361,7 +370,7 @@ public struct NewtonRaphsonSolver: Sendable {
             &finalResidualStamper,
             SolutionState(variables: solution, variableMap: variableMap)
         )
-        for i in 0..<n {
+        for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
             residualMatrix.addValue(row: i, col: i, value: config.gmin)
         }
         if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
@@ -463,8 +472,8 @@ public struct NewtonRaphsonSolver: Sendable {
                 throw AnalysisError.nonFiniteResidual(iteration: iteration,
                     variableIndex: i, value: value)
             }
-            let tolerance = (branchCurrentIndices.contains(i) ? config.vntol : config.abstol)
-                + config.reltol * abs(rhs[i])
+            let tolerance = equationTolerance(at: i, rhs: rhs[i],
+                branchCurrentIndices: branchCurrentIndices)
             guard tolerance.isFinite, tolerance >= 0 else {
                 throw AnalysisError.invalidConfiguration("Newton residual tolerance must be finite and nonnegative")
             }
@@ -474,6 +483,11 @@ public struct NewtonRaphsonSolver: Sendable {
             maximum = max(maximum, quality)
         }
         return maximum
+    }
+
+    private func equationTolerance(at index: Int, rhs: Double, branchCurrentIndices: Set<Int>) -> Double {
+        if let equationPolicy { return equationPolicy.rows[index].equationAbsoluteTolerance }
+        return (branchCurrentIndices.contains(index) ? config.vntol : config.abstol) + config.reltol * abs(rhs)
     }
 
     private func variableName(

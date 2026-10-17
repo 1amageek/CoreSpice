@@ -143,6 +143,12 @@ struct ParsedNetlistCompiler: ~Copyable {
         var diodeGroups: [MOSSymbolID: [Int]] = [:]
         try storage.retain(body.models)
         for model in body.models {
+            if model.type == .osdi,
+               model.level != nil || !model.parameters.isEmpty || !model.parameterAssignments.isEmpty {
+                throw LoweringError.invalidOSDIInput(name: model.name,
+                    reason: "OSDI model declarations are coefficient-free",
+                    location: model.parameterAssignments.first?.location ?? model.location)
+            }
             guard models.count < limits.maximumDeclarations else { throw MOSResolutionFailure.limitExceeded(.declarations) }
             try storage.location(model.location); try storage.text(model.origin?.captureID); try storage.location(model.origin?.location)
             try storage.text(model.name)
@@ -198,6 +204,13 @@ struct ParsedNetlistCompiler: ~Copyable {
         var components: [FrontendComponentTemplate] = []
         try storage.retain(body.components)
         for component in body.components {
+            if component.type == .osdi,
+               component.nodes.isEmpty || component.modelName == nil || component.passiveModelCandidate != nil
+                || !component.parameters.isEmpty || !component.parameterAssignments.isEmpty {
+                throw LoweringError.invalidOSDIInput(name: component.name,
+                    reason: "OSDI requires terminals, a model symbol and external typed assignments only",
+                    location: component.parameterAssignments.first?.location ?? component.location)
+            }
             try storage.location(component.location); try storage.origin(component.origin)
             try storage.text(component.name); try storage.text(component.modelName); try storage.text(component.passiveModelCandidate)
             try storage.retain(component.nodes)

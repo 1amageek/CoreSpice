@@ -571,7 +571,12 @@ Native CPU evidence does not imply portable numerical backend qualification.
 ## S3 OSDI DC Integration Contract
 
 Status: implementation contract, not completed capability. Parent system policy is
-[the OSDI model boundary](../DESIGN.md#device-model-boundary).
+[the OSDI model boundary](../DESIGN.md#device-model-connection-authority).
+Model-family source acquisition and qualification are owned by
+[OSDI model qualification](tools/OSDIModelQualification/DESIGN.md).
+The SOI100.1.1 download/source100.1.0 mismatch is an unresolved authority
+decision; an older source is never labelled as a newer model.
+
 Children: [portable OSDI integration values](Sources/CoreSpiceOSDIContracts/DESIGN.md)
 and [native OSDI adapter](Sources/CoreSpiceOSDI/DESIGN.md). S2 native model evaluation
 is owned and independently verified by [swift-osdi](../swift-osdi/DESIGN.md).
@@ -645,8 +650,8 @@ tags, pushing unrelated commits or incorporating unrelated working-tree changes.
 | OSDI values / IR / source | scoped parameters, explicit device/catalog admission, clone transport and invalid-input refusal |
 | OSDI adapter | nonlinear F/G stamp, collapse/ground sums, private internal and flow variables, state/lifetime/bounds failures |
 | Analysis | per-unit update and residual checks, electrical-only gmin, singular/nonconvergent/cancelled cases |
-| Independent direct-ABI oracle | same-artifact circuit solve and physical residual at returned CoreSpice x, including thermal balance |
-| Native API / CLI | real BSIM-BULK107.2.1, unknown drain/load solution, current/KCL, exact bindings, save/reload and explicit failure |
+| [Independent direct-ABI oracle](tools/OSDIDCVerification/DESIGN.md) | same-artifact circuit solve and physical residual at returned CoreSpice x, including thermal balance |
+| Native API / CLI | real BSIM-BULK107.2.1, CMG112.1.0, IMG103.1.0 and explicitly resolved SOI version; unknown drain/load solution, current/KCL, exact bindings, save/reload and explicit failure |
 | Whole S3 task | committed integration, focused unaffected-device regressions, sanitizers and measured steady allocation/copy boundaries |
 
 [PROGRESS.md](PROGRESS.md) is the sole S3 task ledger. Existing unrelated BSIM45

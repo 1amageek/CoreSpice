@@ -77,7 +77,7 @@ public struct SPICEParser: NetlistParser, SPICEProfileSourceParsing {
             }
 
             // Look for component lines (R1, C1, M1, etc.)
-            if let first = trimmed.first, "rcldqmjvixef".contains(first.lowercased()) {
+            if let first = trimmed.first, "rcldqmjvixefn".contains(first.lowercased()) {
                 return true
             }
 
@@ -599,7 +599,31 @@ private struct SPICEParserImpl {
         // For subcircuit instances, collect all node tokens until the parameter
         // section; the final identifier is the subcircuit name. Node names may be
         // numeric (e.g. ground "0"), so numbers are collected as nodes too.
-        if type == .subcircuitInstance {
+        if type == .osdi {
+            var terminals = SPICEParserBuffer<ParsedNodeRef>(resources: profileResources)
+            var finalIsIdentifier = false
+            while !isAtEnd && !isNewline {
+                guard try !currentParameterStart() else {
+                    throw ParserDiagnostic.error("OSDI source assignments are unsupported; use the typed catalog", at: currentLocation)
+                }
+                switch currentToken {
+                case .identifier(let text):
+                    try terminals.append(.init(name: text, location: currentLocation))
+                    finalIsIdentifier = true
+                case .number(let number):
+                    try terminals.append(.init(name: try integerText(number), location: currentLocation))
+                    finalIsIdentifier = false
+                default:
+                    throw ParserDiagnostic.error("OSDI requires ordered terminals followed by a model symbol", at: currentLocation)
+                }
+                try advance()
+            }
+            guard terminals.count >= 2, finalIsIdentifier else {
+                throw ParserDiagnostic.error("OSDI requires at least one terminal and a final model symbol", at: loc)
+            }
+            modelName = terminals[terminals.count - 1].name
+            for index in 0..<(terminals.count - 1) { try nodes.append(terminals[index]) }
+        } else if type == .subcircuitInstance {
             var tokens = SPICEParserBuffer<String>(resources: profileResources)
             while try !isAtEnd && !isNewline && !currentParameterStart() {
                 if case .identifier(let id) = currentToken {
@@ -1541,6 +1565,9 @@ private struct SPICEParserImpl {
             throw ParserDiagnostic.error((profileResources == nil ? "Unknown model type: \(typeStr)" : "Unknown model type: "), at: currentLocation)
         }
 
+        if type == .osdi, !isAtEnd && !isNewline {
+            throw ParserDiagnostic.error("OSDI model declarations are coefficient-free; use the typed catalog", at: currentLocation)
+        }
         var level: Int?
         var params = SPICEParserMap<ParsedParameterValue>(resources: profileResources)
         var parameterAssignments = SPICEParserBuffer<ParsedParameterAssignment>(resources: profileResources)

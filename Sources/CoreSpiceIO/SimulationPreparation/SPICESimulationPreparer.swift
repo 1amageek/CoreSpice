@@ -32,7 +32,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
               request.root.isInvocationAccounted else { throw SPICESimulationPreparationError.invalidPolicy }
         try limits.numerical.validate()
         // Catalog/route arrays belong to the caller. Admit the retained COW references and resolver table capacity.
-        let count = try checkedAdd(request.catalog.count, request.routes.count)
+        let count = try checkedAdd(checkedAdd(request.catalog.count, request.routes.count), request.osdiInstances.count)
         guard count <= limits.maximumElements else {
             throw SPICESimulationCapacityError.elements(boundary: .catalogAndRoutes,
                 limit: limits.maximumElements, requested: count)
@@ -91,7 +91,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             effectiveOptions.executionLimits = numerical
             let operating = try effectiveOptions.operatingConditions()
             try resources.checkCancellation()
-            try session.lower(geometryScale: effectiveOptions.geometryScale, diodeProfile: request.diodeProfile)
+            try session.lower(geometryScale: effectiveOptions.geometryScale, diodeProfile: request.diodeProfile, osdiInstances: request.osdiInstances)
             guard let circuit = session.circuit else { throw MOSResolutionFailure.invalidRequest }
             guard circuit.instances.count <= limits.maximumElements else {
                 throw SPICESimulationCapacityError.elements(boundary: .loweredInstances,
@@ -117,6 +117,11 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             }
             let selectedCommand = try SPICEAnalysisCommands.resolve(netlist.analyses[index], at: index,
                 from: compiled, session: &session)
+            if circuit.instances.contains(where: { $0.osdi != nil }) {
+                guard case .op = selectedCommand else {
+                    throw SPICESimulationPreparationError.unsupportedCapability("OSDI supports operating point only")
+                }
+            }
             let initial = try SPICENodeVoltageResolver().resolveBounded(.initialConditions, compiled: compiled,
                 session: &session, circuit: circuit, resources: resources)
             let nodeset = try SPICENodeVoltageResolver().resolveBounded(.nodeSets, compiled: compiled,
@@ -288,6 +293,11 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 throw SPICESimulationPreparationError.unsupportedCapability("Invalid instance operating conditions")
             }
             var modelName = instance.model?.name
+            switch instance.osdi {
+            case .resolved(let value): modelName = value.binding.modelName
+            case .prepared(let receipt): modelName = receipt.resolved.binding.modelName
+            case nil: break
+            }
             let resolvedMOS: ResolvedMOSInstance?
             switch instance.mos {
             case .resolved(let resolved): resolvedMOS = resolved
@@ -401,9 +411,39 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         conditions: [SPICEInstanceOperatingConditions], temperatureDefaulted: Bool,
         provenance: NetlistEvaluationProvenance,
         resources: any SPICESourceResourceAccounting) throws -> ContentDigest {
-        return try SPICEPreparationEncoding.digest(domain: "CoreSpice.effective-settings.v5.newton-refinement",
+        return try SPICEPreparationEncoding.digest(domain: request.osdiInstances.isEmpty
+            ? "CoreSpice.effective-settings.v5.newton-refinement" : "CoreSpice.effective-settings.v6.osdi-inputs",
             maximumBytes: request.limits.maximumTransformBytes, resources: resources) { e in
             try e.field("newton.accurate-residual.factor-reuse-refinement.v1")
+            if !request.osdiInstances.isEmpty {
+                try e.integer(UInt64(request.osdiInstances.count))
+                // Full resolved inputs are framed in deterministic instance order; host paths are availability only.
+                for name in request.osdiInstances.keys.sorted() {
+                    guard let value = request.osdiInstances[name] else { throw MOSResolutionFailure.invalidRequest }
+                    let binding = value.binding
+                    try e.field(name); try e.field(binding.modelName)
+                    try e.field(binding.artifact.digest.algorithm.rawValue)
+                    try e.field(binding.artifact.digest.hexadecimalValue); try e.integer(binding.artifact.byteCount)
+                    try e.field(binding.artifact.descriptor.role.rawValue)
+                    try e.field(binding.artifact.descriptor.kind.rawValue)
+                    try e.field(binding.artifact.descriptor.format.rawValue)
+                    try e.integer(UInt64(binding.descriptorIndex)); try e.field(binding.expectedDescriptorName)
+                    for assignments in [binding.modelParameters, value.instanceParameters] {
+                        try e.integer(UInt64(assignments.count))
+                        for assignment in assignments {
+                            try e.field(assignment.name)
+                            switch assignment.scope { case .model: try e.field("model"); case .instance: try e.field("instance") }
+                            switch assignment.value {
+                            case .real(let number): try e.field("real"); try e.number(number)
+                            case .integer(let number): try e.field("integer"); try e.integer(UInt64(UInt32(bitPattern: number)))
+                            case .string(let text): try e.field("string"); try e.field(text)
+                            }
+                        }
+                    }
+                    try e.integer(UInt64(value.previousState.count))
+                    for state in value.previousState { try e.number(state) }
+                }
+            }
             try e.integer(UInt64(index)); try e.integer(request.seed)
             try e.field(request.profile.rawValue); try e.field(request.diodeProfile.map { $0 == .coreDiodeV1 ? "coreDiodeV1" : "genericDiodeV1" } ?? "none"); try e.field(provenance.randomGeneratorVersion)
             try e.field(provenance.evaluation.evaluatorVersion)

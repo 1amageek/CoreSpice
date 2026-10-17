@@ -2,7 +2,7 @@
 
 ## Purpose and Scope
 
-This SwiftPM module owns solver and analysis execution. Parent: [CoreSpice](../../DESIGN.md). This module has no newly introduced child components.
+This SwiftPM module owns solver and analysis execution. Parent: [CoreSpice](../../DESIGN.md). The [EquationConvergence](EquationConvergence/DESIGN.md) child owns explicit unit-aware DC convergence policy and the final physical-validation boundary.
 
 ## Responsibilities and Boundaries
 
@@ -386,3 +386,7 @@ identity, tolerances, public result fields, accepted device state and GMIN order
 remain unchanged. Anonymous retained D455/D847 systems plus independent rounded
 reference solutions define the strict-gate regression. They establish numerical
 solve/gate behavior, not new TRAP assembly or full physical horizon success.
+
+## Explicit DC Equation Convergence
+
+[EquationConvergence](EquationConvergence/DESIGN.md) defines the optional per-global-row policy consumed by the existing Newton/SparseLU path. The same immutable policy reaches direct and recovery solves. The optional Sendable physical validator runs before accepted-state commits and completed publication, propagating its original failure. OSDI native composition requires the validator and owns direct residual assembly; Analysis has no OSDI dependency. A nil policy and validator preserve existing electrical profiles.

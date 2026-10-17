@@ -86,7 +86,7 @@ public struct StandardCircuitDeviceBinding: CircuitDeviceBinding, Sendable {
                     limits: limits, control: control)
                 let receipt = owner.receipt
                 let prepared = Instance(name: instance.name, typeName: instance.typeName, nodes: instance.nodes,
-                    parameters: instance.parameters, model: instance.model, diode: .prepared(receipt),
+                    parameters: instance.parameters, model: instance.model, diode: .prepared(receipt), osdi: instance.osdi,
                     modelConsumption: instance.modelConsumption)
                 devices.append(try owner.bind(instance: prepared, context: &context))
                 continue

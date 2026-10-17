@@ -61,7 +61,7 @@ struct CircuitParameterPerturbation: Sendable {
                         parameterName: name, nominalValue: nominal, delta: delta,
                         perturbedInstance: Instance(name: instance.name, typeName: instance.typeName, nodes: instance.nodes,
                             parameters: instance.parameters, model: instance.model, mos: instance.mos,
-                            diode: .resolved(checked.resolved), modelConsumption: instance.modelConsumption,
+                            diode: .resolved(checked.resolved), osdi: instance.osdi, modelConsumption: instance.modelConsumption,
                             ownedNodes: instance.ownedNodes, ownedBranches: instance.ownedBranches,
                             referencedBranches: instance.referencedBranches, referencedNodes: instance.referencedNodes,
                             opticalNodes: instance.opticalNodes)))
@@ -99,7 +99,7 @@ struct CircuitParameterPerturbation: Sendable {
                         nodes: instance.nodes,
                         parameters: parameters,
                         model: instance.model,
-                        mos: instance.mos, diode: instance.diode, modelConsumption: instance.modelConsumption,
+                        mos: instance.mos, diode: instance.diode, osdi: instance.osdi, modelConsumption: instance.modelConsumption,
                         ownedNodes: instance.ownedNodes,
                         ownedBranches: instance.ownedBranches,
                         referencedBranches: instance.referencedBranches,

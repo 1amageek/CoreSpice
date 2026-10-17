@@ -119,6 +119,7 @@ struct NetlistInvocationPlanner {
         }
     }
     private func inheritsMultiplier(_ component: ParsedComponent) -> Bool {
+        if component.type == .osdi { return true }
         guard let kind = component.type.rawValue.first,
               !"VEHAKNOPSTUWY".contains(kind) else { return false }
         return component.type != .behavioral || component.parameters["v"] == nil

@@ -302,6 +302,8 @@ struct NonMOSComponentEmitter {
 
     func unsupportedModelReason(_ model: ParsedModel) -> String? {
         switch model.type {
+        case .osdi:
+            return "OSDI requires its dedicated typed emission path"
         case .capacitor:
             return "Model-backed capacitor execution is not implemented"
         case .resistor, .diode, .npn, .pnp:
