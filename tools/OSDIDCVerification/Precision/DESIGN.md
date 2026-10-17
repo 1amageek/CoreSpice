@@ -242,3 +242,111 @@ Per-step raw interval output is temporary until accumulated; final proof binds t
 complete original trace/input/program/setup/tool bytes and retains residual
 summaries. Failed steps retain their full diagnostic inputs/output. No unrelated
 fixed-grid reference is used to accept an adaptive trajectory.
+
+### C3.6 paired-artifact decoder and caller
+
+`artifact.py` independently decodes the frozen outer-version4 / execution-version2 /
+precision-version1 wire. `replay_artifact.py` composes it with the frozen standalone
+point executable and pure circuit assembly. It shares no production decoder or
+worker code. The CLI [precision composition](../../../Sources/CoreSpiceCLI/DESIGN.md#s4-precision-transient-cli-composition)
+owns the public fields; source/scalar identity checks do not authorize execution
+of stored production worker pointers. The caller executes only the independently
+qualified C binary selected by an exact immutable build receipt.
+
+The caller's explicit verification profile bounds JSON at 64 MiB, nesting at 64,
+scalars/objects at two million, source bytes at eight MiB, compiled rows at 128,
+accepted steps at 1000, model count at sixteen and each child output at four MiB.
+Canonical base64 length is admitted before decoding and re-encoding must match.
+CircuiteFoundation ArtifactID v1 framing is parsed independently (SHA-256 only).
+Wire schema versions require exact integers; JSON booleans are rejected.
+Completed ordinary OP model records retain schema 1 / nativeOSDI.op.v1;
+transient records use schema 2 / nativeOSDI.analysis.v2, as defined by the CLI.
+Immutable program header raw count and node-table indices, names and flow flags
+must match the saved topology before a point child starts. Dynamic collapse maps
+remain setup facts; node units/natures retain their separately published authority.
+All component bits, exact normalized sums, complete raw/active/global maps,
+original scoped setup facts, actual equation policy, initialization context,
+accepted h/previous-h and captured source equations must agree before replay.
+Unknown source grammar or unsupported elements refuse rather than being ignored.
+The independent qualification profile supports the recorded flat R/C/L/V/I/PWL
+and OSDI circuits, including the explicit transient quota options emitted by
+the shared qualification fixture; it does not become a general SPICE frontend.
+
+The source input and configuration identities are checked against the outer
+record and the explicit qualification input. Source scalar parameters and PWL
+knots are compared to the independently supplied manifest circuit when present;
+original source bytes remain primary for assembly. Cold setup given facts and
+Kelvin are checked against original model records, not resolved parameter caches.
+The current public preparer supplies an empty simulation-parameter list; every
+saved simulation fact must therefore be non-given with zero bits. A supplied
+simulation override is outside this replay profile and refuses.
+The public algorithm identity fixes initialization Q context TRAN|IC|STATIC and
+subsequent TRAN contexts at saved binary64 endpoints with zero low. First BE and
+exact h-pair differences are required. Audit previous-h denotes available
+integration history: the first BE has no previous fields, TR requires a complete
+previous pair, and a later BE may have all previous fields absent after a history
+reset. Every supplied pair equals the preceding accepted interval exactly. The
+cold record does not encode a reset cause and this check does not invent one;
+the actual prior interval remains available in its own accepted-step record.
+Previous accepted Iq starts at zero and
+changes only after a completely verified step. All rows use the saved actual
+absolute equation gate, with no relative residual allowance.
+
+`verify_admission.py` owns the finding-specific immutable-node and exact-version
+counterexamples, including self-consistently recomputed v6 identities and a
+zero-point-call tripwire.
+Corruption controls own canonical bytes/hash, coordinate low/bits, row map, gate,
+settings/context and accepted-history refusals. Synthetic artifacts test decoding
+and caller behavior only; they do not prove a production trajectory. C10 actual
+saved/reloaded evidence is recorded separately from these controls. Temporary
+per-pair oracle outputs are consumed and hashed before deletion; a failing pair
+retains diagnostic inputs/output, and no partial replay publishes success.
+
+The Native-owned configuration witness adds mandatory `legacyBaseDigest` and
+`solverIdentity`. `binding.py` independently streams the published Native v6
+canonical typed facts and final two-digest framing, then compares the result with
+both stored outer and precision configuration identities. Authority is
+[Native verification](../../../Sources/CoreSpice/NativeExecution/NativePrecisionConfigurationVerification.swift)
+and [length framing](../../../Sources/CoreSpiceIO/SimulationPreparation/SPICEPreparationEncoding.swift).
+It preserves the opaque legacy-base commitment, recomputes every typed replay
+fact from decoded fields, including ordered compiled row number/kind/name/unit,
+and normalizes signed zero only in canonical number
+framing. It does not accept a saved facts digest or hash the JSON as a substitute.
+This is internal record consistency, not a signature or external authentication;
+an expected complete artifact digest remains a separate caller trust boundary.
+
+The caller bounds accepted-Iq storage by outward rounding its interval endpoints
+to 512 significant binary digits after each fully accepted step. Exact rational
+assembly and the original gate run before that update. This preserves enclosure
+of the same reactive history; it does not substitute -F or change equations. It
+prevents odd-denominator products from growing across a 1000-step variable-h TR
+history. Passed steps retain the maximum normalized residual as an outward dyadic
+summary and a complete input/output digest transcript; full row bounds are retained
+for failures. Final receipts are bounded at eight MiB, with a 128-MiB output
+reserve covering decoded cold snapshots, one pair's logs and receipt/snapshots.
+The complete saved artifact remains bound and replayable; no output trace is
+replaced by these summaries.
+
+
+### C10 actual saved/reloaded qualification
+
+The immutable local receipt
+`.verification/osdi-s4/independent-full-trajectories-2/receipt.json`
+(SHA-256 `8e20c87c0fccc45c5629a8aa5755bedbb904cddbf1cdd793cad13f4f73e7e2f6`)
+binds all twelve original four-family CLI cases and all 24 saved/reloaded
+artifacts. Both records of every pair passed independent admission; their full
+model/execution/configuration semantics and paired traces matched exactly.
+Each unique trace was replayed once, totaling 3400 accepted steps and 3400
+independent 512-bit point evaluations. Every original row gate passed; the largest
+normalized residual enclosure upper bound was approximately `1.11692e-6`, below
+one. Native twelve-case execution evidence remains a separately bound matrix
+prerequisite; these independent numerical results qualify the saved CLI traces.
+The existing actual compound four-step BE/TR and context 198-step batch/prepared
+proofs are referenced by the aggregate, without new point captures.
+
+This receipt describes these exact artifacts, histories, tools and model images.
+It does not certify unexecuted inputs or arbitrary histories. The first matrix
+preflight retained a typed admission refusal because the checker had incorrectly
+required transient model-record version 2 for ordinary OP records; the corrected
+phase-specific version contract above is covered by focused zero-point-call
+controls. No equation tolerance, model source or independent point binary changed.

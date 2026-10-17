@@ -1,4 +1,5 @@
 import CoreSpice
+import CoreSpiceIO
 
 /// Inspection-only completed summary; decoding cannot authorize executable state.
 struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
@@ -6,21 +7,23 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     let status: String
     let sourceInputIdentity: String
     let configurationIdentity: String
+    let osdiExecution: CoreSpiceCLIOSDIExecutionRecord?
     let osdiVariables: [CoreSpiceCLIOSDIVariableRecord]?
     let osdiModels: [CoreSpiceCLIOSDIRecord]?
     let diodeModels: [CoreSpiceCLIDiodeRecord]
     let points: Int
     let newtonIterations: Int
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiModels, osdiVariables, diodeModels, points, newtonIterations
+        case schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
     }
-    init(_ output: SPICENativeSimulationOutput) throws {
-        schemaVersion=2; status="succeeded"
+    init(_ output: SPICENativeSimulationOutput, budget: CoreSpiceCLIPrecisionExecutionBudget? = nil) throws {
+        guard (budget != nil) == (output.prepared.osdiRuntimeInputs?.transientPrecision != nil) else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Explicit completed precision budget is missing or spurious") }
+        schemaVersion = budget != nil ? 4 : !output.prepared.circuitPreparation.osdiPreparationRecords.isEmpty && output.waveform.metadata.analysisType != .operatingPoint ? 3 : 2; status="succeeded"
         sourceInputIdentity=output.sourceInputIdentity.hexadecimalValue
         configurationIdentity=output.configurationIdentity.hexadecimalValue
         points=output.waveform.pointCount; newtonIterations=output.statistics.newtonIterations
         let phase: String
-        switch output.prepared.input.configuration.analysis { case .op: phase="op"; case .dc: phase="dc"; case .transient: phase="tran" }
+        switch output.prepared.input.configuration.analysis { case .op: phase="op"; case .dc: phase="dc"; case .transient: phase="tran"; case .ac: phase="ac"; case .noise: phase="noise" }
         var models: [CoreSpiceCLIDiodeRecord]=[]
         for model in output.executedModels where model.deviceType == "diode" {
             guard let receipt=model.diodePreparation, let name=model.selectedModelIdentifier else {
@@ -29,20 +32,36 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
             models.append(.init(phase: phase,receipt: receipt,modelName: name,completedPointCount: model.completedPointCount))
         }
         diodeModels=models
-        let completedOSDI = try output.executedModels.filter { $0.deviceType == "osdi" }.map { model in
-            guard let receipt = model.osdiPreparation else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed native OSDI receipt is absent") }
-            return try CoreSpiceCLIOSDIRecord(phase: phase, completed: receipt, completedPointCount: model.completedPointCount)
-        }
         let expectedOSDI = output.prepared.input.circuit.instances.filter { $0.osdi != nil }.count
-        guard completedOSDI.count == expectedOSDI else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed native OSDI model count differs") }
+        var completedOSDI: [CoreSpiceCLIOSDIRecord] = []
+        if expectedOSDI > 0 {
+            for facts in output.phases {
+                guard facts.osdiPreparationRecords.count == expectedOSDI else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed native OSDI model count differs") }
+                for receipt in facts.osdiPreparationRecords {
+                    completedOSDI.append(try .init(phase: facts.analysis, completed: receipt, completedPointCount: facts.completedPointCount))
+                }
+            }
+            guard Set(completedOSDI.map(\.instanceName)).count == expectedOSDI else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed native OSDI receipts are absent") }
+        }
         osdiModels = completedOSDI.isEmpty ? nil : completedOSDI
-        osdiVariables = try CoreSpiceCLIOSDIVariableRecord.records(output.prepared.circuitPreparation, waveform: output.waveform)
-        try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
+        if expectedOSDI > 0 && phase != "op" {
+            var execution = try CoreSpiceCLIOSDIExecutionRecord(record: output.prepared.circuitPreparation,
+                waveform: output.waveform, operatingPoint: output.operatingPoint,
+                transient: output.transientResult, noise: output.noiseResult)
+            if let budget { try execution.attachPrecision(output, budget: budget) }
+            try execution.project(SPICEOutputProjector.project(output.waveform, controls: output.prepared.input.netlist.controls))
+            try execution.validate(models: completedOSDI)
+            osdiExecution = execution; osdiVariables = nil
+        } else {
+            osdiExecution = nil
+            osdiVariables = try CoreSpiceCLIOSDIVariableRecord.records(output.prepared.circuitPreparation, waveform: output.waveform)
+            try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
+        }
     }
     init(from decoder: any Decoder) throws {
         let c=try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion=try c.decode(Int.self,forKey: .schemaVersion); status=try c.decode(String.self,forKey: .status)
-        guard schemaVersion==2, status=="succeeded" else {
+        guard [2, 3, 4].contains(schemaVersion), status=="succeeded" else {
             throw DecodingError.dataCorruptedError(forKey: .schemaVersion,in: c,debugDescription: "Unsupported prepared completion schema/status")
         }
         sourceInputIdentity=try c.decode(String.self,forKey: .sourceInputIdentity)
@@ -51,8 +70,23 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         osdiModels=try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self,forKey: .osdiModels)
         diodeModels=try c.decode([CoreSpiceCLIDiodeRecord].self,forKey: .diodeModels)
         points=try c.decode(Int.self,forKey: .points); newtonIterations=try c.decode(Int.self,forKey: .newtonIterations)
-        try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
-        guard (osdiModels == nil || points == 1), points>0, newtonIterations>=0, diodeModels.allSatisfy({$0.completedPointCount==points}) else {
+        osdiExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .osdiExecution)
+        if let osdiExecution {
+            guard schemaVersion == (osdiExecution.precision == nil ? 3 : 4), let osdiModels, osdiVariables == nil, points == osdiExecution.coordinates.count else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Incomplete prepared dynamic evidence")
+            }
+            try osdiExecution.validate(models: osdiModels)
+            if let precision = osdiExecution.precision {
+                guard diodeModels.isEmpty, precision.configurationSHA256 == configurationIdentity, precision.sourceInputIdentity == sourceInputIdentity else {
+                    throw CoreSpiceCLIOSDIError.incompleteReceipt("Prepared precision identity differs from complete evidence")
+                }
+            }
+        } else {
+            guard schemaVersion == 2 else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing dynamic execution evidence") }
+            try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
+            guard osdiModels == nil || points == 1 else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing prepared dynamic values") }
+        }
+        guard points>0, newtonIterations>=0, diodeModels.allSatisfy({$0.completedPointCount==points}) else {
             throw DecodingError.dataCorruptedError(forKey: .points,in: c,debugDescription: "Invalid completed numerical point counts")
         }
     }

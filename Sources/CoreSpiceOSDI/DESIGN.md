@@ -1,12 +1,12 @@
 # CoreSpiceOSDI
 
 ## Purpose and Scope
-Native-only OSDI DC adapter. Parent: [CoreSpice](../../DESIGN.md). Children:
+Native-only OSDI equation adapter. Parent: [CoreSpice](../../DESIGN.md). Children:
 [Preparation](Preparation/DESIGN.md), [Topology](Topology/DESIGN.md),
 [DCExecution](DCExecution/DESIGN.md).
 
 ## Responsibilities and Boundaries
-Owns setup-to-IR projection and F/G contribution to the existing solver.
+Owns setup-to-IR projection and F/Q/G/C/noise contributions to the existing solver.
 Artifact acquisition is injected; filesystem policy and numerical solving belong
 to host composition and Analysis respectively. No model equations are copied.
 
@@ -20,16 +20,20 @@ to host composition and Analysis respectively. No model equations are copied.
 ## Architecture
 ```text
 injected exact artifact provider -> setup/collapse -> private IR coordinates
- -> compiler CSR -> consuming bind -> checkout session -> F/G -> existing stamp
+ -> compiler CSR -> consuming bind -> checkout session -> native equations -> existing stamp
 ```
 
 ## Contracts and Invariants
-DC-only; fixed previous state through every restamp. Collapse sums raw rows and
+DC keeps supplied previous state fixed through every restamp. AC uses its explicit
+native phase, and noise matrix/density evaluations use the distinct noise phase.
+Transient initialization, trials and acceptance follow the authoritative
+[execution contract](DCExecution/DESIGN.md). Collapse sums raw rows and
 columns, ground is omitted, distinct external nets cannot collapse together.
 V/A, A/V and K/W are admitted; all other natures fail. Library/storage lifetime
 outlasts pointers, buffers close before image, and concurrent/reentrant use fails.
 
 ## Verification and Change Impact
-Tests own nonlinear full-solution stamps, collapse/ground/flow projections,
-identity/mapping/nature/limits refusal, fixed state and exclusive cleanup.
+Tests own nonlinear full-solution F/Q stamps, complex G/C, scoped native noise,
+collapse/ground/flow projections, identity/mapping/nature/limits refusal,
+accepted/trial state separation and exclusive cleanup.
 Native composition owns complete solver and exact-artifact API/CLI tests.

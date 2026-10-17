@@ -33,6 +33,53 @@ PreparedSPICESimulation -> compile/bind -> PreparedNativeSPICESimulation
 
 ## Contracts and Invariants
 
+### Cold Precision Configuration Binding
+
+Precision preparation retains its existing v5 semantic digest as `legacyBaseDigest`.
+It additionally constructs immutable `NativePrecisionConfigurationFacts` from the
+actual checked source owners/occurrences, effective scalar transient/convergence
+settings and compiled initial rows, ordered compiled row descriptors (row, kind,
+actual plan source name, unit), ordered physical row policy, actual cold
+model topology/global-row mapping, program/setup identities and sizes, worker,
+profiles, selected bits and options. No source parsing or worker evaluation is
+performed by cold verification. Source/program bytes remain owned and checked by
+their existing acquisition/artifact boundaries; the facts commit their identities.
+
+```text
+actual Native preparation -> legacy v5 base + typed replay facts
+typed facts -> bounded two-pass Native framing -> facts digest
+v6(base digest, facts digest) -> configuration identity
+saved values -> same typed facts + base -> same Native verifier -> expected identity
+```
+
+The precision-only final domain is
+`CoreSpice.native-configuration.v6.osdi-precision-binding`; the algorithm remains
+precision.v3. This v6 binding applies only to actual transient analysis. OP/AC/noise
+with an explicitly admitted transient precision capability retain their previous
+binary64 analysis path and v5 precision-capability identity. The runtime capability
+is retained, not stripped. Other ordinary identities are unchanged. The binding exposes the legacy
+base, never a caller-trusted facts checksum. Verification recomputes both stages
+with the same length framing, finite values, collection counts, optional tags and
+explicit encoding/work/hash/storage/cancellation admission. A mismatch is typed
+failure. Actual emitted phase row policy must exactly match the committed rows
+before Native publishes output. Native owns its configuration facts; CLI host
+live/temporary/hash/evidence ceilings remain publication provenance rather than
+invented simulator settings. An externally expected artifact digest supplies
+authenticity; this unkeyed configuration commitment is not a signature.
+
+New facts metadata is admitted before construction and retained by the record;
+source strings/immutable references reuse their existing owners. Cold verification
+uses caller-owned immutable values and allocates only its bounded canonical
+encoding after a count pass. It opens no files, acquires no libraries, and launches
+no worker. Tests mutate one committed field while retaining the expected identity,
+verify after actual model closure, and exercise encoding/cancellation refusal.
+The internal consuming circuit augmentation first checks `compileCapacity +
+factsBytes` against the same Native allocation ceiling, then reserves live storage
+before constructing facts. Its immutable record copy retains that reservation and
+adds the bytes to the existing aggregate execution baseline; no separate ceiling
+or implicit headroom is introduced. Overflow/refusal uses the existing lifetime
+failure path and preserves any cleanup retry owner.
+
 Implemented separate interfaces:
 
 ```swift
@@ -106,6 +153,20 @@ or backend. This first lane is Native CPU; Metal changes require real xcodebuild
 test and are a separate verified capability, not a claim from CPU fixtures.
 
 ## Verification and Change Impact
+
+The original dynamic source witnesses partition the fifty-case manifest explicitly.
+`OSDIAnalysisNativeTests.originalACNoiseAndAnalyticTransientsValidateCompleteCandidates`
+executes thirty-eight ordinary-lane cases: fifteen AC, nineteen noise (four exact
+negative-PSD refusals), and four analytic transients. Its exact twelve real-model
+transient IDs are assigned to
+[`OSDIPrecisionFullScheduleTests`](../../../Tests/CoreSpiceOSDINativeTests/OSDIPrecisionFullScheduleTests.swift)
+and the matching full CLI/C10 artifact witness. Those owners execute all original
+schedules with explicit precision and unchanged physical tolerances. The old
+binary64 real-model transient loop is not an additional success requirement and
+is never counted as passed by delegation. Ordinary UIC/RLC, cancellation, cleanup,
+fresh rerun, DC, AC and noise witnesses remain in their existing scopes. The CLI
+migration separately retains the known ordinary IMG thermal precision refusal;
+no model input or numerical limit is changed to make the old lane succeed.
 
 `CoreSpiceNativeExecutionTests` owns actual waveform changes from IC/UIC,
 nodeset application/refusal, real supply versus stimulus sweeps, exact prepared
@@ -591,3 +652,241 @@ cleanup retry and closed image state. Direct R/V/I tests verify large common-mod
 resistor arithmetic, actual admitted source DC behavior and invalid state bounds.
 The ordinary prepared-source divider remains executable and rerunnable. Existing
 native CPU and CLI consumer suites own the broader cumulative regression check.
+
+## S4 Whole-Analysis OSDI Execution
+
+### Fresh Local Precision Worker Acquisition
+
+`SPICEOSDILocalArtifactSource` owns local acquisition policy through the existing
+`ArtifactAccessing` protocol. Its value retains only root configuration and a
+digester; each read/local/matching-root open creates a fresh root capability.
+The returned actor owns that root and its bounded read session. Terminal reads,
+explicit close, read errors and cancellation converge on one stable termination
+task: close and wait for the session, then close and wait for the root. Waiting
+for root drain first would deadlock and is prohibited. Concurrent close/wait
+shares the same result. Cleanup completes independently of caller cancellation;
+read, session-close and root-close causes remain explicit under the fixed
+Foundation error contract. No descriptor or root capability survives between
+opens or retained-input reruns, and asynchronous deinitialization is not a
+cleanup mechanism. Focused Native tests exercise actual local bytes, repeated
+acquisition, identity/budget/cancellation refusals, concurrent termination and
+descriptor release.
+
+Native composition admits OP, AC, transient and noise through existing analysis APIs.
+The immutable preparation record retains exact acquisition inputs; each rerun performs fresh setup.
+Original device equations own DC/transient residual terms; Native combines them using compiled
+V/A, A/V and K/W row policies without matrix/RHS-derived tolerance enlargement.
+
+```text
+prepared owner -> physical OP validation -> complete analysis -> transient session end
+ -> completion finalizer closes model buffers then library -> completed event/result
+```
+
+Pure operating-point validation never closes model storage. The outer analysis completion
+finalizer owns successful close; failure cleanup preserves primary/secondary causes and retry
+ownership. Actual nested OP results, transient accepted-step audits, complete noise results and
+phase facts survive Native output and saved CLI projection. Noise observable columns are not MNA
+rows. Frequency analyses inject the same bounded result-storage owner as transient.
+
+Native tests compare complete AC/trajectory/noise candidates for all four pinned families with
+the independent S4 capture manifest, including explicit invalid-PSD failures. Mixed RLCVI uses
+private admitted device coefficients and actual source waveform time, with capacitor current
+updated only at accepted steps. Existing nil-policy legacy behavior remains supported.
+
+Physical validation allocates one compensated-sum workspace per consumed run and reuses it
+for OP and transient candidates. A Mutex protects exclusive workspace take/return; contributor
+calls occur after taking the workspace and outside the lock. Concurrent validation fails busy.
+All Native storage, isolation and read/mutation entry points use this same declaration; this
+host composition makes no WASM/Embedded execution qualification claim.
+
+### Compensated Transient Wrapper Propagation
+
+The existing `TransientAnalysis.run(circuit:...)` preserves an explicitly supplied
+`physicalResidualEncloser` when composing its lower analysis. A requested precision
+lane must return a matching low trace and complete accepted-step audit; Native checks
+every saved normalized pair and the exact represented interval before returning a
+`NativeCircuitRun`. It retains the lower result and its existing storage lease without
+projecting or reconstructing either component. Ordinary calls retain their nil low
+trace and existing result behavior.
+
+```text
+explicit enclosing provider -> prepared Native wrapper -> paired lower analysis
+  -> full high/low trace + exact interval audit -> same retained Native result
+```
+
+This forwarding contract does not supply OSDI model precision capability. Until the
+complete OSDI precision composition replaces its legacy residual evaluator, combining
+that mandatory legacy provider with an explicit encloser receives the lower typed
+incompatible-precision refusal. An encloser is never silently dropped to execute the
+ordinary lane. Native OSDI precision composition and its model-owned proof remain a
+separate adoption step.
+
+`NativeCompensatedTransientTests` exercises an actual prepared RLCVI circuit with a
+complete enclosing provider, sub-ULP current-driven capacitor updates, exact high/low
+and interval preservation, completion after device session end, result-lease release,
+and the ordinary compatible path. Lower arithmetic and interval certification remain
+owned by the [compensated transient design](../../CoreSpiceAnalysis/CompensatedTransient/DESIGN.md).
+
+### Automatic Model-Owned Precision Composition
+
+`SPICEOSDIRuntimeInputs.transientPrecision` is an explicit optional
+`OSDITransientPrecisionInputs`; nil preserves ordinary execution. Preparation
+passes it to the adapter, reserves each worker's maximum mapping and arena in
+the aggregate Native budget, and includes adapter-owned program/setup storage
+in the adapter budget. Each actual bound model supplies an immutable precision
+receipt joined by instance and exact image identity into
+`NativeOSDIPreparationRecord.transientPrecision`. A precision request requires
+every OSDI instance to have the matching receipt and every circuit contributor
+to implement the paired original-equation boundary before execution begins.
+
+```text
+explicit precision policy -> same model setup + exact worker/program receipts
+ -> complete paired contributor set -> lower enclosing Newton/BE/TR gate
+ -> original per-row tolerances -> complete high/low result and exact intervals
+ -> configuration identity + immutable receipts -> fresh retained-input rerun
+```
+
+The Native enclosing provider forwards all device-owned signed centers/radii,
+validates row/radius bounds and cancellation, and leaves rigorous accumulation
+and the fresh final physical gate to Analysis. Its final validation hook applies
+only the caller's additional rejection constraint: it does not reevaluate or
+replace that gate. The ordinary OP validator and outer completion finalizer
+remain active. The legacy transient equation evaluator is not simultaneously
+selected. An additional caller-supplied complete encloser conflicts with this
+automatic complete-circuit provider and is explicitly refused.
+
+Preparation identity includes the exact worker, program/setup and declared
+semantic/numeric profile digests, precision bits and every numeric resource
+limit through the [Native-owned precision configuration](#native-owned-precision-configuration).
+The algorithm identity is `CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3`.
+Full receipts survive owner closure and are not execution authority. Ordinary OP/AC/noise calculations retain their declared binary64
+representation even when preparation also admits the transient precision lane.
+Actual four-family Native/CLI execution, exact saved/reloaded paired evidence,
+independent replay and fresh rerun are required before this composition is
+qualified; declarations alone do not establish that evidence.
+
+Completed transient `NativeCircuitExecutionFacts.equationPolicy` retains the
+actual selected immutable row policies. Artifact/replay consumers serialize
+those variable/equation tolerances and kinds instead of reconstructing them
+from units or defaults. Exact source captures and effective analysis settings
+remain the replay input authority; cold model receipts do not replace the
+original circuit or source waveforms.
+
+### Native State LTE and Algebraic Source Currents
+
+LTE controls the admitted state coordinates. Equation absolute tolerances constrain original
+discrete physical residuals; they do not certify the continuous-time error of every derived
+output. Complete current/voltage/thermal trajectories and step-refinement comparisons are
+separate qualification evidence. No interval or all-history guarantee is inferred from either.
+
+The automatic Native OSDI profile uses an empty LTE set only when the entire circuit consists
+of actual R/V/I devices and OSDI devices whose every raw node, including grounded and collapsed
+nodes, advertises no reactive residual offset. Otherwise it controls all canonical coordinates
+except an actual independent BoundVoltageSource's uniquely owned, structurally unreferenced
+branch current. This is a reaction current, not a storage coordinate. Inductor currents, OSDI
+private flow variables, thermal variables, and raw time/native-state-dependent Q remain intact.
+
+```text
+whole admitted circuit has structural Q absence -> empty state LTE set
+otherwise known RLCVI + OSDI -> all coordinates minus proven ideal-source reaction currents
+unknown device / missing ownership / referenced source branch -> complete coordinate set
+```
+
+The nonreference proof uses the admitted device boundary: R/C/L coefficients are prepared
+numeric values, capacitor storage reads terminal potentials, inductor storage reads only its
+own branch, and independent sources have time-only waveforms. OSDI external terminals accept
+potential coordinates only; private flow branches receive fresh exclusive IDs. Behavioral,
+current-controlled, mutual and unclassified devices are outside this Native profile. Compiler
+and binding enforce exclusive branch ownership. Native additionally refuses to exclude a
+source branch if another instance claims or declares a reference to that branch, or its identity is unavailable.
+
+An explicit complete set remains valid. An explicit automatically derived set also remains
+valid; other partial selections are refused. Every Newton equation, direct physical residual,
+accepted history and returned coordinate continues to use the complete system. A nil request
+selects this documented automatic profile without discarding explicit caller choice.
+
+Native tests inspect real no-Q/nonlinear-Q metadata, source branch ownership and OSDI private
+flow/thermal retention; adding an inductor preserves its storage current, and conflicting
+branch ownership fails closed. Full independent trajectory and refinement comparisons own
+derived-output accuracy evidence.
+
+### Direct Transient Newton Defect
+
+The Native transient physical validator also provides original residual terms to the generic
+Newton solver through TransientPhysicalResidualEvaluating. The caller's prior acceptance
+validator remains a final-candidate constraint and is never interpreted as an equation source.
+Every Newton evaluation uses the same immutable accepted device history and integration
+context. The solver corrects with J delta = -Fphysical and accepts only the original direct
+residual under unchanged row tolerances, avoiding loss of small F in a large Jx-minus-F RHS.
+Native contributes actual RLCVI and OSDI terms; it introduces no solver or model fallback.
+
+The paired BULK transient diagnostic demonstrated Jx-rhs = -3.18e-15 while original gate
+residual was 1.49e-12 at the same candidate. A direct defect correction reduced that row to
+8.18e-15 and every row below the original 1e-12 limit. Generic numerical tests and the full
+independent Native schedule replay own completion evidence for this corrected path.
+
+### Distinct Adjacent-Time Precision Failure
+
+Qualification profiles explicitly choose their intended final PWL time. Native execution
+never coalesces distinct requested event times or drops a requested terminal interval.
+A requested stop at the final knot's next representable Double remains a separate numerical
+problem; if the original physical tolerance cannot be met, execution fails before completed
+output and closes model buffers/libraries. The adjacent-stop BSIM regression preserves this
+failure while the normal source profile uses its explicitly selected PWL endpoint.
+
+
+### Native-Owned Precision Configuration
+
+Actual transient precision preparation publishes a v6 identity. Native owns both
+`NativePrecisionConfigurationFacts` and bounded canonical encoding through
+`NativePrecisionConfigurationVerification`. The previous complete v5 digest is
+retained as `NativePrecisionConfigurationBinding.legacyBaseDigest`; it is a base
+commitment, not the final precision identity. Native hashes actual replay facts
+under `CoreSpice.native-precision-replay-facts.v1`, then binds that digest and the
+legacy base under `CoreSpice.native-configuration.v6.osdi-precision-binding`.
+
+Facts cover the exact source input, captures and occurrences, effective settings,
+ordered compiled rows, actual equation policies, actual model topology/parameters
+and global mappings, program/setup/worker identities, numeric/semantic profiles,
+precision bits, resource limits and solver/algorithm identity. The encoder is the
+single framing owner. CLI converts its checked DTO into these values and calls
+the verifier; independent qualification implements its own checker. Verification
+performs no model loading, evaluation or source parsing. It enforces injected
+encoding/work/hash/storage bounds and retains causes. The actual phase policy
+must match the committed policy. Nontransient preparation keeps its previous
+identity and binary64 numerical representation even when precision capability is
+present. External expected artifact identity remains the authenticity boundary.
+
+`NativePrecisionConfigurationTests` owns mutation, bounded storage/lifetime,
+nontransient compatibility and cold verification tests. The completed full
+qualification independently admits 24 saved/reloaded artifacts and checks all
+3400 accepted steps at 512 bits, with maximum normalized original residual upper
+`1.1169194501513867e-6`. Its local aggregate receipt SHA-256 is
+`8e20c87c0fccc45c5629a8aa5755bedbb904cddbf1cdd793cad13f4f73e7e2f6`.
+This is finite-fixture circuit evidence, not interval/all-history certification.
+
+### Precision Transport Measurement
+
+The local r3 measurement reuses the qualified exact program/setup and normalized
+vectors at 256 bits with a 64 MiB worker arena. Each family uses a fresh worker,
+then a separate first request and 100 contiguous requests. The unchanged helper
+packs inputs, wakes the worker, reads the probe and materializes output lists
+inside the measured request interval; bit equality against all eight baseline
+slabs is checked outside timing. Cold timing begins with already-staged immutable
+program/setup and includes helper construction, slabs, spawn and ready; it does
+not measure filesystem-cache behavior or complete Native circuit throughput.
+
+| Model | Create to ready (ms) | First request (ms) | Mean of 100 requests (ms) |
+|---|---:|---:|---:|
+| BULK | 36.152 | 7.901 | 7.245 |
+| CMG | 36.143 | 7.196 | 6.866 |
+| IMG | 19.542 | 10.157 | 11.841 |
+| SOI | 29.389 | 9.276 | 5.658 |
+
+All 404 results match the original complete baseline bits. Every measured request
+has zero child OS malloc/calloc/realloc/free calls and requested bytes. Private
+arena allocation/copy activity is not claimed to be zero. The four input memcpy
+operations have structural payload budgets 224/256/288/448 bytes per request;
+borrowed output slab sizes are 5440/5440/2080/3808 bytes. These are structural
+budgets, not measured total-copy counters. The local receipt SHA-256 is
+`738e754dfb0e90b6440c3a51b40a206a5db4b9fca4d36d779d40f6155191c472`.

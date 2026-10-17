@@ -677,6 +677,18 @@ the S3 immutable local Git exact-revision exception to S4 explicitly. Uncommitte
 state, editable overrides, implicit latest, publication and release eligibility
 are not final dependency evidence.
 
+The user-authorized S4D precision extension preserves this completion scope and
+its equation tolerances. [NumericalState](Sources/CoreSpiceDevices/NumericalState/DESIGN.md)
+owns represented high/low coordinates; [CompensatedTransient](Sources/CoreSpiceAnalysis/CompensatedTransient/DESIGN.md)
+owns their Newton/integration/history propagation. The linked
+[swift-osdi precision boundary](../swift-osdi/Sources/OSDIContracts/ModelEvaluation/DESIGN.md#s4d-precision-boundary--d1-proposal)
+owns original nonlinear F and model-derived DeltaQ enclosures. A dedicated native
+arithmetic worker is a model-runtime implementation detail, not a second circuit
+solver. Rounded total-Q subtraction or an uncertified first-order correction
+does not meet the new contract. Actual four-family API/CLI, strict residual,
+complete saved/reloaded trajectory and independent replay evidence remains
+required; the precision design alone is not completion evidence.
+
 ### Responsibilities and Related Designs
 
 | Owner | Contract used by composition | Verification responsibility |
@@ -702,9 +714,9 @@ exact source/catalog + immutable generated model
   -> exact phases + full numerical values -> JSON and CSV -> checked reload
 ```
 
-The following new declarations are proposed implementation contracts, not claims
-that callable implementations exist. Each owner updates its detailed DESIGN.md
-before production edits. Generic APIs stay independent of OSDI physics and types.
+The following contracts are implemented by their listed owners. Each owner defines
+its detailed contract in its linked DESIGN.md; behavioral verification remains
+tracked in PROGRESS.md. Generic APIs stay independent of OSDI physics and types.
 
 - Analysis owns `AnalysisCompletionFinalizing.finalizeCompletion() throws`, invoked
   after successful numerical validation and session end, before outer completed.
@@ -768,6 +780,40 @@ history or failed error acceptance. It neither invents substep times nor discard
 the endpoint. The [transient numerical owner](Sources/CoreSpiceAnalysis/DESIGN.md#s4-transient-numerical-and-lifecycle-contract)
 defines this bounded branch. The inconsistent initial algebraic vector does not
 seed later TR smooth-history LTE.
+LTE selection is independent of physical equation validation. Generic transient
+analysis accepts an optional explicit set of error-controlled variables; invalid
+or ground identities fail before model execution. Native OSDI composition may
+select an empty set only when the entire circuit has structurally zero reactive
+residual: each OSDI raw node has the ABI absent-reactive-residual sentinel and all
+other devices are R/V/I. The runtime exposes this immutable descriptor fact.
+Any reactive residual offset, C/L device, or unclassified component retains
+state error control with the branch eligibility defined below. Numeric zero Q/C and reactive Jacobian columns
+do not prove absence of time- or native-state-dependent charge. Exclusion changes
+only LTE; every Newton equation, physical residual and accepted-state check still
+runs. This profile prevents ideal algebraic retained-state jumps from being
+misclassified as integration error without claiming general DAE error control.
+For a circuit with reactive storage, automatic Native solution LTE controls all
+coordinates except structurally unreferenced independent voltage-source reaction
+currents. The admitted RLCVI/OSDI profile cannot use those source-owned branches
+as storage inputs; private model flow coordinates and inductor currents remain
+controlled. A referenced or unclassified branch retains conservative control.
+This is a state-error indicator, not a certified bound on every derived output.
+In particular Q(time) under a clamped voltage can produce derivative error in
+source current without voltage error. All original per-point equations still
+pass their unchanged strict residual gates; complete-output time refinement and
+analytic derivative fixtures separately verify temporal accuracy. A one-picoampere
+physical residual is never presented as a one-picoampere temporal error bound.
+For Native OSDI transient Newton solves, the complete original physical residual
+is available independently of the absolute-solution matrix RHS. At small steps,
+forming Jx minus the physical residual can discard a resolvable current residual.
+Analysis therefore accepts an optional original-residual evaluator and solves
+J times delta equals minus that residual, then applies the normal damping/update
+and direct-residual convergence gates. The matching electrical GMIN contribution
+is included in the Newton equation only; original final physical validation stays
+independent. The existing nil-evaluator path is preserved. Transient supplies the
+actual integration context and Native supplies every original device contribution;
+no inferred matrix residual certifies this path. Callback indices, finite sums,
+workspace and extra numerical work remain bounded, and any failure precedes commit.
 Additional solves, scratch, accepted-step records, noise channels and serialization
 are admitted under caller-owned count/byte/work/output limits before retention.
 
@@ -782,8 +828,11 @@ absolute value or omitting the channel. Such profiles remain expected-failure
 regressions, alongside separately named loaded forward-polarity noise controls
 that establish nonzero valid spectra for each family and polarity. Independent
 direct ABI references validate complete returned candidates, not only plotted ports.
-A transient's actual accepted schedule/method is replayed separately from h/h2/h4
-time-accuracy tests. External resistor thermal noise participates consistently.
+Source API and CLI use the same source-representable frequency schedule, with an
+immutable derivation linking its independent references to the original circuit
+capture. A multipoint noise integral must come from one actual analysis run; it
+cannot be reconstructed from unrelated single-point runs. A transient's actual
+accepted schedule/method is replayed separately from h/h2/h4 time-accuracy tests. External resistor thermal noise participates consistently.
 
 Analytic controls cover RC/RLC, non-ground UIC, nonlinear Q, mixed electrical/flow/
 thermal rows, mode/time/IC, noise units/collapse and retained native state. Rejection,

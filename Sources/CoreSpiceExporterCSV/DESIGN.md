@@ -32,8 +32,17 @@ rise columns, reloaded as `.temperature` with default `.kelvin` when no explicit
 unit is present. Explicit units are preserved. `V(...)` and `I(...)` retain their
 existing voltage/current interpretation. Numeric samples and column order remain
 unchanged; unknown declared units and malformed CSV throw existing typed failures.
-CSV lacks analysis metadata, so reload continues inferring analysis from the
-sweep name and does not promise operating-point metadata roundtrip.
+CSV lacks analysis metadata, so reload infers analysis from the sweep name and
+canonical noise column names. Frequency sweeps containing an output or input
+noise-density column reload as noise; other frequency sweeps reload as AC.
+Canonical noise-density columns retain `.noiseDensity` and their explicit V²/Hz
+or A²/Hz units; integrated output noise retains volts. Unitless noise-density
+headers retain an unspecified unit because input quantity cannot be recovered
+without the unit suffix. Complex real/imaginary partners must declare identical
+optional units; a mismatch throws a typed error before waveform construction.
+Numeric values, compiled column order and projection order survive reload.
+Operating-point metadata and source-noise evidence require the separate JSON
+record; CSV does not promise that metadata roundtrip.
 
 ## State, Ownership, and Lifecycle
 
@@ -48,3 +57,6 @@ verifies mixed V/A/K export and CSV reload, including a header without units.
 Waveform descriptor/unit changes require checking this reader; existing exporter
 tests own ordinary CSV formatting and failure behavior. RAW unit output is checked
 by the same focused regression through the existing RAW exporter.
+`DynamicWaveformExportTests` verifies complex V/A/K and transient CSV roundtrips,
+reordered projections, both noise input units, descriptor JSON coding and broken
+complex-pair units.

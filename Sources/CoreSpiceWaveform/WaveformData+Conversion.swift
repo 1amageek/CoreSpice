@@ -104,6 +104,35 @@ extension WaveformData {
         ).retainingStorage(acResult.retainedStorage)
     }
 
+    /// Creates an AC waveform using the result's exact compiled layout and physical units.
+    public static func from(
+        acResult: ACResult,
+        variableLayout: WaveformVariableLayout,
+        title: String? = nil
+    ) throws -> WaveformData {
+        try variableLayout.validate(
+            variableMap: acResult.variableMap,
+            variableCount: acResult.solutions.first?.count ?? 0
+        )
+        // ComplexPair becomes a tuple only at the waveform storage boundary.
+        let complexData = acResult.solutions.map { solution in
+            solution.map { (real: $0.real, imag: $0.imag) }
+        }
+        return try WaveformData(
+            validatingMetadata: SimulationMetadata(
+                title: title,
+                analysisType: .ac,
+                pointCount: acResult.frequencies.count,
+                variableCount: variableLayout.variables.count,
+                isComplex: true
+            ),
+            sweepVariable: .frequency(),
+            sweepValues: acResult.frequencies,
+            variables: variableLayout.variables,
+            complexData: complexData
+        ).retainingStorage(acResult.retainedStorage)
+    }
+
     // MARK: - From Transient Result
 
     /// Creates waveform data from a transient analysis result.
@@ -144,12 +173,10 @@ extension WaveformData {
         title: String? = nil
     ) throws -> WaveformData {
         let variables = variableLayout.variables
-        guard variables.count == transientResult.solutionTrace.variableCount else {
-            throw WaveformValidationError.variableLayoutWidthMismatch(
-                expected: transientResult.solutionTrace.variableCount,
-                actual: variables.count
-            )
-        }
+        try variableLayout.validate(
+            variableMap: transientResult.variableMap,
+            variableCount: transientResult.solutionTrace.variableCount
+        )
         let metadata = SimulationMetadata(
             title: title,
             analysisType: .transient,
@@ -404,13 +431,13 @@ extension WaveformData {
         let variables = [
             VariableDescriptor(
                 name: "output_noise_density",
-                unit: .dimensionless,
+                unit: .voltSquaredPerHertz,
                 type: .noiseDensity,
                 index: 0
             ),
             VariableDescriptor(
                 name: "input_referred_noise_density",
-                unit: .dimensionless,
+                unit: noiseResult.inputQuantity == .current ? .ampereSquaredPerHertz : .voltSquaredPerHertz,
                 type: .noiseDensity,
                 index: 1
             ),
@@ -425,10 +452,8 @@ extension WaveformData {
         let pointCount = noiseResult.frequencies.count
         let realData = noiseResult.frequencies.indices.map { index in
             [
-                noiseResult.outputNoiseDensity.indices.contains(index)
-                    ? noiseResult.outputNoiseDensity[index] : .nan,
-                noiseResult.inputReferredNoiseDensity.indices.contains(index)
-                    ? noiseResult.inputReferredNoiseDensity[index] : .nan,
+                noiseResult.outputNoiseDensity[index],
+                noiseResult.inputReferredNoiseDensity[index],
                 noiseResult.integratedOutputNoise,
             ]
         }

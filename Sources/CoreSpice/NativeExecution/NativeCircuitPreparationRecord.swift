@@ -24,4 +24,17 @@ public struct NativeCircuitPreparationRecord: Sendable {
     internal let resources: any SPICESourceResourceAccounting
     internal let compileCapacity: UInt64
     internal let reservations: [SPICESourceStorageReservation]
+
+    internal func addingRetainedStorage(byteCount: UInt64, reservation: SPICESourceStorageReservation) throws -> Self {
+        let (capacity, overflow) = compileCapacity.addingReportingOverflow(byteCount)
+        guard !overflow, capacity <= limits.maximumAllocationBytes, reservation.byteCount == byteCount,
+              reservation.kind == .liveOwnedBytes else {
+            throw SPICENativePreparationError.capacityExceeded
+        }
+        return Self(plan: plan, operatingConditions: operatingConditions, limits: limits, numericalLimits: numericalLimits,
+            osdiPreparationRecords: osdiPreparationRecords, osdiRuntimeInputs: osdiRuntimeInputs, osdiVariableKinds: osdiVariableKinds,
+            osdiLifetime: osdiLifetime, diodePreparationReceipts: diodePreparationReceipts, mosPreparationReceipts: mosPreparationReceipts,
+            bsim45Models: bsim45Models, bsim4Models: bsim4Models, resources: resources, compileCapacity: capacity,
+            reservations: reservations + [reservation])
+    }
 }

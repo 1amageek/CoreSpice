@@ -33,8 +33,9 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
     public func prepare(_ input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits,
                         osdi: SPICEOSDIRuntimeInputs) async throws(SPICENativePreparationError) -> PreparedNativeSPICESimulation {
         do {
-            guard case .op = input.configuration.analysis else {
-                throw SPICENativePreparationError.unsupportedCapability("OSDI supports the operating-point schedule only")
+            switch input.configuration.analysis {
+            case .op, .ac, .transient, .noise: break
+            case .dc: throw SPICENativePreparationError.unsupportedCapability("OSDI source sweep is unsupported")
             }
             let circuit = try await NativeCircuitPreparer().prepare(ir: input.circuit, registry: .standard(),
                 operatingConditions: input.configuration.options.operatingConditions(), limits: limits,
@@ -45,14 +46,15 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
     }
     private func finishPreparation(_ input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits,
                                    circuit: consuming PreparedNativeCircuit) throws -> PreparedNativeSPICESimulation {
-        let common = circuit.record
+        var circuit = consume circuit
+        var common = circuit.record
         let plan = common.plan
         let resources = input.resources
         do {
-        let identity = try SPICEPreparationEncoding.digest(domain: common.osdiPreparationRecords.isEmpty ? "CoreSpice.native-configuration.v2.diode" : "CoreSpice.native-configuration.v3.osdi",
+        let legacyIdentity = try SPICEPreparationEncoding.digest(domain: SPICENativeSimulationRecord.configurationDomain(for: common),
             maximumBytes: input.maximumTransformBytes, resources: resources) { encoding in
             try encoding.field(input.configuration.identity.hexadecimalValue)
-            try encoding.field(common.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.op-dc-tran.v1" : "CoreSpice.NativeCPU.OSDI.op.v1")
+            try encoding.field(SPICENativeSimulationRecord.algorithmIdentity(for: common))
             try encoding.field("CoreSpice.SparseLU.Accelerate.v1")
             try encoding.integer(UInt64(limits.maximumDeviceCount)); try encoding.integer(UInt64(limits.maximumMatrixDimension))
             try encoding.integer(limits.maximumAllocationBytes)
@@ -79,9 +81,25 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
                 }
             }
         }
+        let binding: NativePrecisionConfigurationBinding?
+        let facts: NativePrecisionConfigurationFacts?
+        let identity: ContentDigest
+        if common.osdiRuntimeInputs?.transientPrecision != nil, case .transient = input.configuration.analysis {
+            let bytes = try NativePrecisionConfigurationFacts.metadataByteCount(input: input, common: common)
+            let (capacity, overflow) = common.compileCapacity.addingReportingOverflow(bytes)
+            guard !overflow, capacity <= limits.maximumAllocationBytes else { throw SPICENativePreparationError.capacityExceeded }
+            let reservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: bytes)
+            circuit = try circuit.addingRetainedStorage(byteCount: bytes, reservation: reservation)
+            common = circuit.record
+            let actual = try NativePrecisionConfigurationFacts.prepared(input: input, common: common, reservation: reservation)
+            let actualBinding = NativePrecisionConfigurationBinding(legacyBaseDigest: legacyIdentity)
+            identity = try NativePrecisionConfigurationVerification().identity(actual, binding: actualBinding,
+                maximumEncodingBytes: input.maximumTransformBytes, resources: resources)
+            binding = actualBinding; facts = actual
+        } else { binding = nil; facts = nil; identity = legacyIdentity }
         try resources.checkCancellation()
         let record = SPICENativeSimulationRecord(input: input, circuitPreparation: common,
-            configurationIdentity: identity)
+            configurationIdentity: identity, precisionConfigurationBinding: binding, precisionConfigurationFacts: facts)
         return PreparedNativeSPICESimulation(record: record, circuit: circuit)
         } catch {
             if let lifetime = common.osdiLifetime {
@@ -110,18 +128,23 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         let waveform: WaveformData
         let statistics: TransientExecutionStatistics
         let reservation: NativeExecutionStorage
+        let phases: [NativeCircuitExecutionFacts]
+        var operatingPoint: DCResult?
+        var transientResult: TransientResult?
+        var noiseResult: NoiseResult?
+        let thermal = Set(record.circuitPreparation.osdiVariableKinds.compactMap { variable, kind -> Node? in
+            guard kind == .thermalPotential, case .nodeVoltage(let node) = variable else { return nil }; return node
+        })
+        let layout = try WaveformVariableLayout(validatingVariableMap: plan.topology.variableMap,
+            topology: plan.topology.circuitTopology, temperatureRiseNodes: thermal)
         switch config.analysis {
         case .op:
             let run = try await DCAnalysis(config: config.options.convergence, nodeInitialGuess: guesses)
                 .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
-            let thermal = Set(record.circuitPreparation.osdiVariableKinds.compactMap { variable, kind -> Node? in
-                guard kind == .thermalPotential, case .nodeVoltage(let node) = variable else { return nil }; return node
-            })
-            let layout = try WaveformVariableLayout(validatingVariableMap: plan.topology.variableMap,
-                topology: plan.topology.circuitTopology, temperatureRiseNodes: thermal)
+            operatingPoint = run.result
             waveform = try WaveformData.from(dcResult: run.result, variableLayout: layout, title: "Operating Point")
             guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
-            statistics = actual; reservation = run.reservation
+            statistics = actual; reservation = run.reservation; phases = run.phases
         case .dc(let source, let values, _):
             let run = try await DCAnalysis(config: config.options.convergence, nodeInitialGuess: guesses)
                 .runSweep(circuit: circuit, source: source, values: values, solver: solver,
@@ -129,13 +152,29 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
             waveform = WaveformData.from(sweepResult: run.result,
                 topology: plan.topology.circuitTopology, title: "DC Sweep")
             guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
-            statistics = actual; reservation = run.reservation
+            statistics = actual; reservation = run.reservation; phases = run.phases
         case .transient(let transient):
             let run = try await TransientAnalysis(config: transient, convergenceConfig: config.options.convergence)
                 .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
-            waveform = try WaveformData.from(transientResult: run.result, topology: plan.topology.circuitTopology, title: "Transient")
+            operatingPoint = run.result.operatingPoint; transientResult = run.result
+            waveform = try WaveformData.from(transientResult: run.result, variableLayout: layout, title: "Transient")
             guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
-            statistics = actual; reservation = run.reservation
+            statistics = actual; reservation = run.reservation; phases = run.phases
+        case .ac(let sweep):
+            let run = try await ACAnalysis(sweep: sweep, dcConfig: config.options.convergence, nodeInitialGuess: guesses)
+                .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
+            operatingPoint = run.result.operatingPoint
+            waveform = try WaveformData.from(acResult: run.result, variableLayout: layout, title: "AC")
+            guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
+            statistics = actual; reservation = run.reservation; phases = run.phases
+        case .noise(let output, let reference, let source, let sweep):
+            let run = try await NoiseAnalysis(outputNode: output, outputReferenceNode: reference, inputSourceName: source,
+                sweep: sweep, dcConfig: config.options.convergence, nodeInitialGuess: guesses)
+                .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
+            operatingPoint = run.result.operatingPoint; noiseResult = run.result
+            waveform = WaveformData.from(noiseResult: run.result, title: "Noise")
+            guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
+            statistics = actual; reservation = run.reservation; phases = run.phases
         }
         try NativeCircuitExecution.check(cancellation)
         guard waveform.pointCount > 0 else { throw SPICENativeExecutionError.invalidOutput }
@@ -162,7 +201,13 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
                     return nil
                 }(), selectedModelIdentifier: selectedModelIdentifier, completedPointCount: pointCount))
         }
+        if let facts = record.precisionConfigurationFacts {
+            guard phases.allSatisfy({ NativePrecisionConfigurationVerification.policiesMatch($0.equationPolicy, facts.equationPolicy) }) else {
+                throw SPICENativeExecutionError.invalidOutput
+            }
+        }
         return SPICENativeSimulationOutput(prepared: record, waveform: waveform, executedModels: receipts,
-                                           statistics: statistics, reservation: reservation)
+                                           statistics: statistics, reservation: reservation, operatingPoint: operatingPoint,
+                                           transientResult: transientResult, noiseResult: noiseResult, phases: phases)
     }
 }

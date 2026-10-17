@@ -17,6 +17,8 @@ public enum SIUnit: String, Sendable, Hashable, Codable {
     case decibel = "dB"
     case degree = "°"
     case radian = "rad"
+    case voltSquaredPerHertz = "V²/Hz"
+    case ampereSquaredPerHertz = "A²/Hz"
 
     // Dimensionless
     case dimensionless = ""
@@ -37,6 +39,8 @@ public enum SIUnit: String, Sendable, Hashable, Codable {
         case .decibel: return "decibels"
         case .degree: return "degrees"
         case .radian: return "radians"
+        case .voltSquaredPerHertz: return "volts squared per hertz"
+        case .ampereSquaredPerHertz: return "amperes squared per hertz"
         case .dimensionless: return ""
         }
     }
@@ -57,6 +61,8 @@ public enum SIUnit: String, Sendable, Hashable, Codable {
         case .decibel: return "dB"
         case .degree: return "degrees"
         case .radian: return "radians"
+        case .voltSquaredPerHertz: return "V²/Hz"
+        case .ampereSquaredPerHertz: return "A²/Hz"
         case .dimensionless: return ""
         }
     }

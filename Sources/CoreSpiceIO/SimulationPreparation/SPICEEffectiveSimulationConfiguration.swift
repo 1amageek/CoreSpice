@@ -7,6 +7,8 @@ public struct SPICEEffectiveSimulationConfiguration: Sendable {
         case op
         case dc(sourceName: String, values: [Double], isSupply: Bool)
         case transient(TransientConfig)
+        case ac(FrequencySweep)
+        case noise(outputNode: Node, referenceNode: Node?, inputSourceName: String, sweep: FrequencySweep)
     }
     public let analysis: Analysis
     public let analysisIndex: Int

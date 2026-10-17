@@ -2,17 +2,27 @@ import CoreSpiceIR
 import CoreSpiceCompile
 import CoreSpiceOSDI
 import CoreSpiceOSDIContracts
+import CoreSpiceDevices
 
 /// Exact setup evidence and the actual raw-descriptor-row to compiled-equation join.
 public struct NativeOSDIPreparationRecord: Sendable {
     public let instanceName: String
     public let receipt: OSDIPreparationReceipt
     public let rawNodeGlobalRows: [Int?]
+    public let transientPrecision: OSDITransientPrecisionReceipt?
 
-    internal static func records(plan: ExecutionPlan) throws -> [Self] {
+    internal static func records(plan: ExecutionPlan, devices: [any BoundDevice]) throws -> [Self] {
+        guard devices.count == plan.ir.instances.count else { throw OSDIAdapterFailure.invalidTopology }
         var result: [Self] = []
-        for instance in plan.ir.instances {
+        for (instanceIndex, instance) in plan.ir.instances.enumerated() {
             guard case .prepared(let receipt) = instance.osdi else { continue }
+            guard devices[instanceIndex].instance.name == instance.name else { throw OSDIAdapterFailure.invalidTopology }
+            let precision = (devices[instanceIndex] as? any OSDITransientPrecisionProviding)?.transientPrecisionReceipt
+            if let precision {
+                guard precision.program.modelReference == receipt.resolved.binding.artifact,
+                      Int(precision.program.descriptorIndex) == receipt.resolved.binding.descriptorIndex,
+                      precision.program.topology == receipt.topology else { throw OSDIAdapterFailure.identityMismatch }
+            }
             let topology = receipt.topology
             guard instance.nodes.count <= topology.nodes.count else { throw OSDIAdapterFailure.invalidTopology }
             var active = [MNAVariable?](repeating: nil, count: topology.activeUnknownCount)
@@ -41,7 +51,8 @@ public struct NativeOSDIPreparationRecord: Sendable {
                 guard let row = plan.topology.variableMap[variable] else { throw OSDIAdapterFailure.invalidMatrixMapping }
                 return row
             }
-            result.append(.init(instanceName: instance.name, receipt: receipt, rawNodeGlobalRows: rows))
+            result.append(.init(instanceName: instance.name, receipt: receipt, rawNodeGlobalRows: rows,
+                transientPrecision: precision))
         }
         return result
     }

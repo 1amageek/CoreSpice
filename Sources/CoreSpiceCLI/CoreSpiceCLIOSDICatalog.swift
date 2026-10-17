@@ -3,12 +3,16 @@ import CircuiteFoundationCrypto
 import CircuiteFoundationFoundation
 import CoreSpice
 import CoreSpiceIO
+import CoreSpiceOSDI
+import OSDIRuntime
 import CoreSpiceOSDIContracts
 import Foundation
 import OSDIContracts
 
 /// Bounded host JSON input; semantic values are portable and paths grant only exact local availability.
 struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
+    let transientPrecision: PrecisionInput?
+    let executionBudget: CoreSpiceCLIPrecisionExecutionBudget?
     let schemaVersion: Int
     let libraryRootPath: String
     let stagingParentDirectory: String
@@ -20,6 +24,32 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
     let maximumAdapterBytes: UInt64
     let tolerances: Tolerances
 
+    struct PrecisionInput: Decodable, Sendable {
+        let workerRootPath: String
+        let worker: Artifact
+        let semanticProfileSHA256: String
+        let numericProfileSHA256: String
+        let options: CoreSpiceCLIPrecisionOptions
+        let precisionBits: UInt32
+        func checked(stagingParentDirectory: String) throws -> OSDITransientPrecisionInputs {
+            guard workerRootPath.hasPrefix("/"), !workerRootPath.contains("\0") else {
+                throw CoreSpiceCLIOSDIError.invalidCatalog("Precision worker root must be absolute")
+            }
+            let root = try ArtifactRootID(rawValue: UUID().uuidString)
+            let intent = try ArtifactAccessIntent(expectedReference: worker.reference,
+                availability: .local(artifactID: worker.reference.id, rootID: root,
+                    relativePath: .init(segments: worker.relativePath)), operation: .read, budget: worker.accessBudget.checked())
+            let value = try options.checked()
+            guard precisionBits >= value.minimumPrecisionBits && precisionBits <= value.maximumPrecisionBits else {
+                throw CoreSpiceCLIOSDIError.invalidCatalog("Precision bits are outside explicit policy")
+            }
+            return OSDITransientPrecisionInputs(preparer: OSDINativePrecisionSessionPreparer(stagingParentDirectory: URL(fileURLWithPath: stagingParentDirectory, isDirectory: true)), worker: intent,
+                source: try SPICEOSDILocalArtifactSource(rootID: root, directoryURL: URL(fileURLWithPath: workerRootPath, isDirectory: true), digester: SHA256ContentDigester()),
+                semanticProfile: try .init(algorithm: .sha256, hexadecimalValue: semanticProfileSHA256),
+                numericProfile: try .init(algorithm: .sha256, hexadecimalValue: numericProfileSHA256),
+                options: value, precisionBits: precisionBits)
+        }
+    }
     struct Artifact: Decodable, Sendable {
         let reference: ArtifactReference
         let relativePath: [String]
@@ -78,6 +108,8 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         let thermalResidualAbsoluteWatts: Double
     }
     struct Loaded: Sendable {
+        let protectedInputPaths: [String]
+        let executionBudget: CoreSpiceCLIPrecisionExecutionBudget?
         let sourceReference: ArtifactReference
         let instances: [String: OSDIResolvedInstance]
         let runtime: SPICEOSDIRuntimeInputs
@@ -91,11 +123,21 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         // CLI developer catalog policy v1 bounds UTF-8 decoding and all JSON collection materialization.
         let bytes = try LocalSPICESourceReader().read(at: path, maximumByteCount: 4 * 1024 * 1024, maximumPageByteCount: 4096)
         let catalog = try JSONDecoder().decode(Self.self, from: bytes)
-        guard catalog.schemaVersion == 1, catalog.libraryRootPath.hasPrefix("/"),
+        guard [1, 2].contains(catalog.schemaVersion), catalog.libraryRootPath.hasPrefix("/"),
               catalog.stagingParentDirectory.hasPrefix("/"), !catalog.instances.isEmpty,
               catalog.instances.count <= catalog.maximumInstanceCount, !catalog.artifacts.isEmpty,
               catalog.artifacts.count <= catalog.instances.count else {
             throw CoreSpiceCLIOSDIError.invalidCatalog("Invalid catalog schema, root paths, counts or explicit bounds")
+        }
+        if catalog.schemaVersion == 1 {
+            guard catalog.transientPrecision == nil && catalog.executionBudget == nil else {
+                throw CoreSpiceCLIOSDIError.invalidCatalog("Schema1 cannot request precision or a replacement execution budget")
+            }
+        } else {
+            guard catalog.transientPrecision != nil, let budget = catalog.executionBudget else {
+                throw CoreSpiceCLIOSDIError.invalidCatalog("Schema2 requires precision and all explicit execution budgets")
+            }
+            try budget.validate()
         }
         let rootID = try ArtifactRootID(rawValue: UUID().uuidString)
         var intents: [ArtifactAccessIntent] = []
@@ -125,7 +167,8 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
             evaluationLimits: catalog.evaluationLimits.checked(), maximumInstanceCount: catalog.maximumInstanceCount,
             maximumAdapterBytes: catalog.maximumAdapterBytes, tolerances: .init(
                 temperatureAbsoluteKelvin: catalog.tolerances.temperatureAbsoluteKelvin,
-                thermalResidualAbsoluteWatts: catalog.tolerances.thermalResidualAbsoluteWatts))
+                thermalResidualAbsoluteWatts: catalog.tolerances.thermalResidualAbsoluteWatts),
+            transientPrecision: try catalog.transientPrecision?.checked(stagingParentDirectory: catalog.stagingParentDirectory))
         let digest = try SHA256ContentDigester().digest(using: .sha256,
             limits: .init(maximumChunkByteCount: UInt64(max(1, bytes.count)), maximumTotalByteCount: UInt64(max(1, bytes.count)), maximumUpdateCount: 1)) {
                 (lease: borrowing ContentDigestUpdateLease) throws(ContentDigestError) in
@@ -133,6 +176,13 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         }
         let reference = try ArtifactReference(digest: digest.digest, byteCount: UInt64(bytes.count),
             descriptor: .init(role: .input, kind: .model, format: .json))
-        return Loaded(sourceReference: reference, instances: selected, runtime: runtime)
+        var protectedPaths = [path]
+        for artifact in catalog.artifacts {
+            protectedPaths.append(artifact.relativePath.reduce(URL(fileURLWithPath: catalog.libraryRootPath)) { $0.appendingPathComponent($1) }.path)
+        }
+        if let precision = catalog.transientPrecision {
+            protectedPaths.append(precision.worker.relativePath.reduce(URL(fileURLWithPath: precision.workerRootPath)) { $0.appendingPathComponent($1) }.path)
+        }
+        return Loaded(protectedInputPaths: protectedPaths, executionBudget: catalog.executionBudget, sourceReference: reference, instances: selected, runtime: runtime)
     }
 }

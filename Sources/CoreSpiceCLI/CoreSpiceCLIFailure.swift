@@ -48,6 +48,13 @@ extension CoreSpiceCLIFailure {
       case .incompleteReceipt(let reason): self.init(code: "osdi.incomplete-receipt", message: reason, stage: "execution")
       }
 
+    case let verification as NativePrecisionConfigurationVerification.Failure:
+      switch verification {
+      case .resource(let cause): self.init(error: cause)
+      case .identityMismatch: self.init(code: "osdi.incomplete-receipt", message: "Saved precision configuration facts differ from Native commitment", stage: "execution")
+      case .invalidFacts(let reason): self.init(code: "osdi.incomplete-receipt", message: reason, stage: "execution")
+      }
+
     case is CancellationError:
       self.init(code: "case.cancelled", message: "Case execution was cancelled", stage: "execution")
 

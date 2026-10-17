@@ -14,6 +14,7 @@ import Testing
 
 struct OSDINativeFixture {
     let manifest: OSDIDCManifest
+    let libraries: [OSDIDCManifest.Library]
     let directory: URL
     let references: [String: ArtifactReference]
     let provider: SPICEOSDILocalLibraryProvider
@@ -23,14 +24,15 @@ struct OSDINativeFixture {
         maximumNewtonIterations: 100000, maximumSavedScalars: 100000, maximumMatrixDimension: 256,
         maximumWorkUnits: 1_000_000_000, maximumBreakpoints: 100)
 
-    init() throws {
+    init(libraries: [OSDIDCManifest.Library]? = nil) throws {
         guard let path = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_MANIFEST"] else { throw OSDIDCManifest.Failure.invalidManifest }
         manifest = try JSONDecoder().decode(OSDIDCManifest.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        self.libraries = libraries ?? manifest.libraries
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("corespice-native-osdi-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let rootID = try ArtifactRootID(rawValue: UUID().uuidString)
         var references: [String: ArtifactReference] = [:], intents: [ArtifactAccessIntent] = []
-        for library in manifest.libraries {
+        for library in self.libraries {
             let file = library.id + ".osdi"
             try FileManager.default.copyItem(atPath: library.path, toPath: directory.appendingPathComponent(file).path)
             let reference = try LocalArtifactReferencer(digester: SHA256ContentDigester()).reference(
@@ -61,7 +63,7 @@ struct OSDINativeFixture {
     func catalog(_ point: OSDIDCManifest.Case) throws -> [String: OSDIResolvedInstance] {
         var result: [String: OSDIResolvedInstance] = [:]
         for device in point.input.devices {
-            let library = try #require(manifest.libraries.first { $0.id == device.library })
+            let library = try #require(libraries.first { $0.id == device.library })
             let parameters = try device.parameters.map { try $0.assignment() }
             let binding = try OSDIModelBinding(modelName: device.id, artifact: try #require(references[device.library]),
                 descriptorIndex: device.descriptorIndex, expectedDescriptorName: library.descriptorName,
@@ -90,8 +92,9 @@ struct OSDINativeFixture {
         lines += [analysis, ".end"]
         return try await source(lines.joined(separator: "\n") + "\n", catalog: catalog ?? self.catalog(point))
     }
-    func source(_ text: String, catalog: [String: OSDIResolvedInstance]) async throws -> PreparedSPICESimulation {
-        let resources = try SPICESimulationResources(maximumLiveBytes: 128 * 1024 * 1024,
+    func source(_ text: String, catalog: [String: OSDIResolvedInstance],
+                resources suppliedResources: SPICESimulationResources? = nil) async throws -> PreparedSPICESimulation {
+        let resources = try suppliedResources ?? SPICESimulationResources(maximumLiveBytes: 128 * 1024 * 1024,
             maximumTemporaryBytes: 128 * 1024 * 1024, maximumWorkUnits: 1_000_000_000, maximumHashedBytes: 64 * 1024 * 1024)
         let bytes = Array(text.utf8)
         let digest = try SHA256ContentDigester().digest(using: .sha256,

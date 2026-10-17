@@ -1,6 +1,7 @@
 import CoreSpiceCompile
 import CoreSpiceDevices
 import CoreSpiceOSDI
+import CoreSpiceParsedIR
 
 /// A single-use native circuit; only concrete analysis operations can consume its devices.
 public struct PreparedNativeCircuit: ~Copyable, Sendable {
@@ -11,5 +12,8 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
         self.record = record; self.devices = devices
     }
     public func close() throws(OSDIAdapterFailure) { try record.osdiLifetime?.close() }
+    internal consuming func addingRetainedStorage(byteCount: UInt64, reservation: SPICESourceStorageReservation) throws -> Self {
+        Self(record: try record.addingRetainedStorage(byteCount: byteCount, reservation: reservation), devices: devices)
+    }
     internal consuming func takeState() -> (NativeCircuitPreparationRecord, [any BoundDevice]) { (record, devices) }
 }

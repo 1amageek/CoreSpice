@@ -2,6 +2,7 @@ import CoreSpiceIR
 import CoreSpiceDevices
 
 package struct OSDIBoundMapping: Sendable {
+    let activeVariables: [MNAVariable?]
     let activeGlobal: [Int?]
     let rawGlobal: [Int?]
     let rawActive: [Int?]
@@ -37,6 +38,7 @@ package struct OSDIBoundMapping: Sendable {
                 } else { indices.append(nil) }
             }
         }
+        self.activeVariables = projection.activeVariables
         self.activeGlobal = globals; self.rawGlobal = raw; self.rawActive = projection.rawActive
         self.csrIndices = indices; self.matrixDimension = context.matrixDimension
     }

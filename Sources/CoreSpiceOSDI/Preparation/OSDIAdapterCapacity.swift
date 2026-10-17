@@ -1,6 +1,7 @@
 import CoreSpiceIR
 import CoreSpiceDevices
 import CoreSpiceOSDIContracts
+import OSDIContracts
 
 /// Conservative logical storage admission; allocator overhead/RSS and S2-native bytes are separate.
 package enum OSDIAdapterCapacity {
@@ -18,8 +19,14 @@ package enum OSDIAdapterCapacity {
         return count.bytes
     }
 
-    static func instance(nodeCount: Int, stateCount: Int) throws(OSDIAdapterFailure) -> UInt64 {
-        guard nodeCount >= 0, stateCount >= 0 else { throw .capacityExceeded }
+    static func noiseNames(_ sources: [OSDINoiseSourceInfo]) throws(OSDIAdapterFailure) -> UInt64 {
+        var count = Counter()
+        for source in sources { try count.add(source.name.utf8.count, stride: 1, factor: 2) }
+        return count.bytes
+    }
+
+    static func instance(nodeCount: Int, stateCount: Int, noiseSourceCount: Int = 0) throws(OSDIAdapterFailure) -> UInt64 {
+        guard nodeCount >= 0, stateCount >= 0, noiseSourceCount >= 0 else { throw .capacityExceeded }
         let (square, overflow) = nodeCount.multipliedReportingOverflow(by: nodeCount)
         guard !overflow else { throw .capacityExceeded }
         var count = Counter()
@@ -29,13 +36,17 @@ package enum OSDIAdapterCapacity {
         try count.add(1, stride: MemoryLayout<OSDIPreparationReceipt>.stride)
         try count.add(1, stride: MemoryLayout<OSDIBoundMapping>.stride)
         // Projection, construction scratch, bound mapping and the fixed evaluation input buffer.
-        try count.add(nodeCount, stride: MemoryLayout<MNAVariable?>.stride, factor: 2)
+        try count.add(nodeCount, stride: MemoryLayout<MNAVariable?>.stride, factor: 3)
         try count.add(nodeCount, stride: MemoryLayout<Int?>.stride, factor: 4)
         try count.add(nodeCount, stride: MemoryLayout<OSDIVariableKind>.stride)
         try count.add(nodeCount, stride: MemoryLayout<OSDIVariableKind?>.stride)
         try count.add(nodeCount, stride: MemoryLayout<Bool>.stride)
-        try count.add(nodeCount, stride: MemoryLayout<Double>.stride)
-        try count.add(stateCount, stride: MemoryLayout<Double>.stride)
+        // Active input plus accepted/trial raw Q and Iq; native slots keep independent accepted/trial storage.
+        try count.add(nodeCount, stride: MemoryLayout<Double>.stride, factor: 5)
+        try count.add(stateCount, stride: MemoryLayout<Double>.stride, factor: 3)
+        try count.add(noiseSourceCount, stride: MemoryLayout<ResidualNoiseSource>.stride, factor: 4)
+        try count.add(noiseSourceCount, stride: 32, factor: 2)
+        try count.addBytes(table(entries: noiseSourceCount, key: MemoryLayout<Int>.stride, value: 0))
         try count.add(nodeCount, stride: MemoryLayout<Node>.stride, factor: 6)
         try count.add(nodeCount, stride: MemoryLayout<Branch>.stride, factor: 6)
         try count.add(nodeCount, stride: 32, factor: 2) // Bounded generated ASCII names and one temporary name.
@@ -47,6 +58,16 @@ package enum OSDIAdapterCapacity {
         try count.addBytes(table(entries: nodeCount, key: MemoryLayout<MNAVariable>.stride, value: MemoryLayout<OSDIVariableKind>.stride))
         try count.addBytes(table(entries: nodeCount, key: MemoryLayout<Node>.stride, value: MemoryLayout<String>.stride))
         try count.addBytes(table(entries: nodeCount, key: MemoryLayout<Branch>.stride, value: MemoryLayout<String>.stride))
+        return count.bytes
+    }
+
+    package static func precision(nodeCount: Int, options: OSDIPrecisionOptions) throws(OSDIAdapterFailure) -> UInt64 {
+        var count = Counter()
+        // Candidate low + accepted high/low, and accepted/trial raw Iq high/low/radius.
+        try count.add(nodeCount, stride: MemoryLayout<Double>.stride, factor: 9)
+        try count.add(1, stride: MemoryLayout<OSDITransientPrecisionReceipt>.stride)
+        try count.addBytes(options.maximumProgramBytes)
+        try count.addBytes(options.maximumMappingBytes)
         return count.bytes
     }
 

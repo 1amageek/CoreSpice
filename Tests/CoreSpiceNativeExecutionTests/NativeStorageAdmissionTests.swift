@@ -62,14 +62,25 @@ extension PreparedNativeExecutionTests {
         let probeResources = SourceBoundaryTestResources()
         let probe = try storageCircuit(input, limits: storageLimits(saved: 64), resources: probeResources)
         let dimension = probe.plan.topology.dimension
-        let compileBytes = probeResources.used(.liveOwnedBytes)
+        let compileBytes = probe.record.compileCapacity
+        let preparationLiveBytes = probeResources.used(.liveOwnedBytes)
         let factBytes = UInt64(probe.plan.ir.instances.count * MemoryLayout<Instance>.stride)
-        let scalarBytes = UInt64(dimension + 1) * 32
-        let bytes = nativeCeiling ? compileBytes * 2 + factBytes + scalarBytes * 3 : 64 * 1024 * 1024
-        let resources = SourceBoundaryTestResources(liveLimit: nativeCeiling ? .max : compileBytes + factBytes + scalarBytes * 3)
-        let allowedPoints = nativeCeiling ? (bytes - compileBytes - factBytes) / scalarBytes : 3
-        var admittedPoints: UInt64 = 1
-        while admittedPoints <= allowedPoints / 2 { admittedPoints *= 2 }
+        // Each geometric point slot retains time, the full solution and one audit
+        // record. The initial DC vector is retained once; bootstrap scratch is
+        // temporary and participates only in the combined native peak ceiling.
+        let auditScalars = (MemoryLayout<TransientAcceptedStep>.stride + MemoryLayout<Double>.stride - 1) / MemoryLayout<Double>.stride
+        let pointScalars = UInt64(dimension + 1 + auditScalars)
+        let operatingPointScalars = UInt64(dimension)
+        let scratchBytes = UInt64(dimension * MemoryLayout<Double>.stride)
+        func resultBytes(points: UInt64) -> UInt64 { (points * pointScalars + operatingPointScalars) * 32 }
+        func nativePeak(points: UInt64) -> UInt64 { compileBytes + factBytes + resultBytes(points: points) + scratchBytes }
+        var admittedPoints: UInt64 = 4
+        // Preparation requires its own compilation scratch before execution.
+        // Choose a power-of-two result boundary above that conservative peak.
+        while nativeCeiling && nativePeak(points: admittedPoints) < compileBytes * 2 { admittedPoints *= 2 }
+        let bytes = nativeCeiling ? nativePeak(points: admittedPoints) : 64 * 1024 * 1024
+        let liveBoundary = preparationLiveBytes + factBytes + resultBytes(points: admittedPoints)
+        let resources = SourceBoundaryTestResources(liveLimit: nativeCeiling ? .max : liveBoundary)
         let accepted = Mutex(0)
         do {
             let owner = try storageCircuit(input, limits: limits, bytes: bytes, resources: resources)
@@ -80,12 +91,15 @@ extension PreparedNativeExecutionTests {
                 Issue.record("Trace growth exceeded the byte ceiling")
             } catch SPICENativeExecutionError.resource(let cause) {
                 if nativeCeiling {
-                    guard case TransientExecutionError.limitExceeded(let resource, _, _) = cause else { throw cause }
+                    guard case TransientExecutionError.limitExceeded(let resource, let limit, let requested) = cause else { throw cause }
                     #expect(resource == "allocationBytes")
+                    #expect(limit == Int(bytes))
+                    #expect(requested == Int(nativePeak(points: admittedPoints * 2)))
                 } else { #expect(cause as? SourceBoundaryTestError == .limit(.liveOwnedBytes)) }
             }
         }
         #expect(accepted.withLock { $0 } == Int(admittedPoints) - 1)
+        #expect(resources.peakLiveBytes == liveBoundary)
         #expect(resources.used(.liveOwnedBytes) == 0)
         #expect(resources.used(.temporaryBytes) == 0)
     }

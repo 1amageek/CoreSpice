@@ -7,4 +7,20 @@ public protocol OSDICircuitPreparing: Sendable {
         provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
         evaluationLimits: OSDIEvaluationLimits, maximumInstanceCount: Int,
         maximumAdapterBytes: UInt64) async throws(OSDIAdapterFailure) -> OSDIPreparedCircuit
+    func prepare(ir: CircuitIR, operatingConditions: OperatingConditions,
+        provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
+        evaluationLimits: OSDIEvaluationLimits, maximumInstanceCount: Int,
+        maximumAdapterBytes: UInt64, transientPrecision: OSDITransientPrecisionInputs?) async throws(OSDIAdapterFailure) -> OSDIPreparedCircuit
+}
+
+public extension OSDICircuitPreparing {
+    func prepare(ir: CircuitIR, operatingConditions: OperatingConditions,
+        provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
+        evaluationLimits: OSDIEvaluationLimits, maximumInstanceCount: Int,
+        maximumAdapterBytes: UInt64, transientPrecision: OSDITransientPrecisionInputs?) async throws(OSDIAdapterFailure) -> OSDIPreparedCircuit {
+        guard transientPrecision == nil else { throw .unsupportedAnalysis }
+        return try await prepare(ir: ir, operatingConditions: operatingConditions, provider: provider,
+            loadLimits: loadLimits, evaluationLimits: evaluationLimits, maximumInstanceCount: maximumInstanceCount,
+            maximumAdapterBytes: maximumAdapterBytes)
+    }
 }

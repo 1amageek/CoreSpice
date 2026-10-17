@@ -9,21 +9,16 @@ extension DCAnalysis {
         async throws(SPICENativeExecutionError) -> NativeCircuitRun<DCResult> {
         let (record, devices) = circuit.takeState()
         do {
-            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: 1, cancellation: cancellation, observer: observer, analysis: .dc, allowOSDIOperatingPoint: true)
+            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: 1, cancellation: cancellation, observer: observer, analysis: .dc, additionalRetainedBytes: NativeCircuitExecution.physicalValidationCapacity(record), allowOSDIOperatingPoint: true)
             return try await withTaskCancellationHandler {
                 var analysis = self
-                if let lifetime = record.osdiLifetime {
-                    let policy = try NativeOSDIPhysicalValidator.policy(record: record, config: config)
-                    let contributors = try devices.map { device -> any DCPhysicalResidualContributing in
-                        guard let contributor = device as? any DCPhysicalResidualContributing else {
-                            throw SPICENativeExecutionError.unsupportedCapability("Missing original physical DC equation")
-                        }
-                        return contributor
-                    }
+                if record.osdiLifetime != nil {
+                    let validator = try NativeCircuitExecution.physicalValidator(record: record, devices: devices,
+                        config: config, cancellation: cancellation, prior: physicalResidualValidator)
                     analysis = DCAnalysis(config: config, gminStepping: gminStepping, sourceStepping: sourceStepping,
-                        nodeInitialGuess: nodeInitialGuess, equationPolicy: policy,
-                        physicalResidualValidator: NativeOSDIPhysicalValidator(contributors: contributors,
-                            rows: policy.rows, lifetime: lifetime, cancellation: cancellation, reservations: record.reservations))
+                        nodeInitialGuess: nodeInitialGuess, equationPolicy: try .init(rows: validator.rows),
+                        physicalResidualValidator: validator, completionFinalizer: NativeOSDICompletionFinalizer(
+                            record: record, cancellation: cancellation, prior: completionFinalizer))
                 }
                 let budget = try NativeCircuitExecution.budget(record)
                 analysis.executionBudget = budget

@@ -10,9 +10,7 @@ struct CoreSpiceCLIMetricSemantics: Codable, Sendable, Hashable {
 
     static func waveform(_ variable: VariableDescriptor, complexPart: String? = nil) -> Self {
         let unit = variable.unit.rawValue
-        // FIXME(INCOMPLETE_IMPLEMENTATION): Noise-density waveform metadata has no physical PSD unit.
-        // Original CLI definitions explicitly mark that unit unavailable; physical noise qualification requires a typed voltage/current PSD unit before this branch can claim one.
-        let unavailable = variable.type == .noiseDensity
+        let unavailable = variable.type == .noiseDensity && variable.unit != .voltSquaredPerHertz && variable.unit != .ampereSquaredPerHertz
         return .init(unitID: unavailable ? "CoreSpice.unit.unspecified.noise-density"
             : "CoreSpice.waveform-declared-unit." + (unit.isEmpty ? "dimensionless" : unit),
             declaredUnit: unit,

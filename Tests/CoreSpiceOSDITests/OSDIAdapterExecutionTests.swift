@@ -248,7 +248,7 @@ struct OSDIAdapterExecutionTests {
         let timedOut = Atomic<Bool>(false)
     }
 
-    @Test func callerReentryFailsBusyAndDCOnlyFailuresRemainExplicit() async throws {
+    @Test func callerReentryFailsBusyAndMissingAnalysisPrerequisitesRemainExplicit() async throws {
         let fixture = try OSDIAdapterFixture(descriptor: "linear_dc")
         var prepared = try await fixture.prepare([fixture.instance("N1", nodes: [Node(id: 1), .ground])])
         do {
@@ -274,13 +274,13 @@ struct OSDIAdapterExecutionTests {
             try device.stampDC(into: &outer, state: state)
             var ac = ComplexMatrixStamper(variableMap: topology.variableMap,
                 stampMatrix: { _, _, _, _ in }, stampRHS: { _, _, _ in })
-            do { try device.stampAC(into: &ac, state: state, omega: 1); Issue.record("AC was admitted") }
-            catch { guard case OSDIAdapterFailure.unsupportedAnalysis = error else { throw error } }
+            do { try device.stampAC(into: &ac, state: state, omega: 1); Issue.record("AC without direct CSR was admitted") }
+            catch { guard case OSDIAdapterFailure.invalidMatrixMapping = error else { throw error } }
             do {
                 try device.stampTransient(into: &outer, state: state,
                     integration: IntegrationState(method: .backwardEuler, timeStep: 1, currentTime: 0))
                 Issue.record("Transient was admitted")
-            } catch { guard case OSDIAdapterFailure.unsupportedAnalysis = error else { throw error } }
+            } catch { guard case OSDIAdapterFailure.transientSessionRequired = error else { throw error } }
             try prepared.close()
         } catch { do { try prepared.close() } catch { Issue.record("Cleanup failed") }; throw error }
         try await fixture.close()

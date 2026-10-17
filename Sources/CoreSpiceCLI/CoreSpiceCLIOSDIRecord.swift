@@ -27,7 +27,7 @@ public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
 
     init(phase: String, completed: NativeOSDIPreparationRecord, completedPointCount: Int) throws {
         let receipt = completed.receipt, binding = receipt.resolved.binding
-        schemaVersion = 1; profile = "nativeOSDI.op.v1"; self.phase = phase
+        schemaVersion = phase == "op" ? 1 : 2; profile = phase == "op" ? "nativeOSDI.op.v1" : "nativeOSDI.analysis.v2"; self.phase = phase
         instanceName = completed.instanceName; modelName = binding.modelName; artifact = binding.artifact
         descriptorIndex = binding.descriptorIndex; expectedDescriptorName = binding.expectedDescriptorName
         modelParameters = binding.modelParameters.map { .init($0) }
@@ -47,9 +47,9 @@ public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
         try validate()
     }
     private func validate() throws {
-        guard schemaVersion == 1, profile == "nativeOSDI.op.v1", phase == "op",
+        guard ((schemaVersion == 1 && profile == "nativeOSDI.op.v1" && phase == "op") || (schemaVersion == 2 && profile == "nativeOSDI.analysis.v2" && ["ac", "tran", "noise"].contains(phase))),
               !instanceName.isEmpty, !modelName.isEmpty, descriptorIndex >= 0, !expectedDescriptorName.isEmpty,
-              effectiveKelvin.isFinite, effectiveKelvin > 0, completedPointCount == 1,
+              effectiveKelvin.isFinite, effectiveKelvin > 0, completedPointCount > 0, (phase != "op" || completedPointCount == 1),
               previousState.allSatisfy(\.isFinite),
               rawNodeGlobalRows.count == rawNodeNames.count,
               rawNodeUnits.count == rawNodeNames.count, rawEquationUnits.count == rawNodeNames.count,

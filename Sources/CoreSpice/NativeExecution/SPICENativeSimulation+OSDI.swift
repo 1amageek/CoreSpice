@@ -1,11 +1,13 @@
 import CoreSpiceIO
 import CoreSpiceOSDIContracts
 import OSDIContracts
+import CoreSpiceOSDI
+import CircuiteFoundation
 
 extension SPICENativeSimulation {
     internal func encodeOSDI(_ inputs: SPICEOSDIRuntimeInputs, records: [NativeOSDIPreparationRecord],
                              encoding: inout SPICEPreparationEncoding) throws {
-        try encoding.field("OSDI.native.dc.v1")
+        try encoding.field(inputs.transientPrecision == nil ? "OSDI.native.dc.v1" : "OSDI.native.precision.v1")
         let load = inputs.loadLimits, evaluation = inputs.evaluationLimits
         for value in [UInt64(load.maximumDescriptors), load.maximumMetadataBytes, load.maximumStorageBytes,
                       evaluation.maximumWorkspaceBytes, UInt64(evaluation.maximumDiagnosticCount),
@@ -13,6 +15,13 @@ extension SPICENativeSimulation {
                       UInt64(inputs.maximumInstanceCount), inputs.maximumAdapterBytes] { try encoding.integer(value) }
         try encoding.number(inputs.tolerances.temperatureAbsoluteKelvin)
         try encoding.number(inputs.tolerances.thermalResidualAbsoluteWatts)
+        if let precision = inputs.transientPrecision {
+            let budget = precision.worker.budget
+            for value in [budget.maximumPageByteCount, budget.maximumTotalByteCount, budget.maximumPageCount,
+                          budget.maximumWorkUnitCount, budget.maximumDurationNanoseconds] {
+                try encoding.integer(value)
+            }
+        }
         try encoding.integer(UInt64(records.count))
         for record in records {
             let receipt = record.receipt, resolved = receipt.resolved, binding = resolved.binding
@@ -60,7 +69,32 @@ extension SPICENativeSimulation {
                 if let row { try encoding.integer(1); try encoding.integer(UInt64(row)) }
                 else { try encoding.integer(0) }
             }
+            if inputs.transientPrecision != nil {
+                guard let precision = record.transientPrecision else { throw OSDIAdapterFailure.identityMismatch }
+                try encodePrecision(precision, encoding: &encoding)
+            }
         }
+    }
+
+    private func encodePrecision(_ receipt: OSDITransientPrecisionReceipt,
+        encoding: inout SPICEPreparationEncoding) throws {
+        let worker = receipt.workerReference
+        try encoding.field(worker.digest.algorithm.rawValue); try encoding.field(worker.digest.hexadecimalValue)
+        try encoding.integer(worker.byteCount)
+        try encoding.field(worker.descriptor.role.rawValue); try encoding.field(worker.descriptor.kind.rawValue)
+        try encoding.field(worker.descriptor.format.rawValue)
+        for digest in [receipt.program.programDigest, receipt.program.setupDigest,
+                       receipt.program.semanticProfile, receipt.numericProfile] {
+            try encoding.field(digest.algorithm.rawValue); try encoding.field(digest.hexadecimalValue)
+        }
+        try encoding.integer(UInt64(receipt.program.programBytes.count))
+        try encoding.integer(UInt64(receipt.program.setupBytes.count))
+        try encoding.integer(UInt64(receipt.precisionBits))
+        let options = receipt.options
+        for value in [options.maximumProgramBytes, options.maximumMappingBytes, options.arenaBytes,
+                      options.maximumWorkUnits, UInt64(options.minimumPrecisionBits), UInt64(options.maximumPrecisionBits),
+                      options.startupTimeoutNanoseconds, options.evaluationTimeoutNanoseconds,
+                      options.cleanupTimeoutNanoseconds, options.pollNanoseconds] { try encoding.integer(value) }
     }
     private func encodeOSDIValue(_ value: OSDIParameterValue, encoding: inout SPICEPreparationEncoding) throws {
         switch value {

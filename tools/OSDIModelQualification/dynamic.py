@@ -28,6 +28,50 @@ def module(path, name):
 HERE = Path(__file__).resolve().parent
 BASE = module(HERE.parent / 'OSDIDCVerification' / 'build.py', 'independent_dc')
 FAMILIES = module(HERE / 'capture.py', 'model_capture')
+VALIDATION_RECEIPT_BYTES = 8 * 1024 * 1024
+VALIDATION_RESERVE_BYTES = 32 * 1024 * 1024
+
+
+class ValidationResourceFailure(RuntimeError):
+    def __init__(self, reason):
+        self.reason = reason
+        super().__init__('Validation resource failure: ' + reason)
+
+
+def validation_profile(destination, candidate_file_bytes=BASE.MAX_INPUT_BYTES):
+    if candidate_file_bytes not in (BASE.MAX_INPUT_BYTES, 8 * 1024 * 1024):
+        raise ValidationResourceFailure('unsupported_candidate_capacity_profile')
+    reserve = VALIDATION_RESERVE_BYTES if candidate_file_bytes == BASE.MAX_INPUT_BYTES else 64 * 1024 * 1024
+    existing = destination
+    while not existing.exists():
+        existing = existing.parent
+    free = shutil.disk_usage(existing).free
+    if free < reserve:
+        raise ValidationResourceFailure('insufficient_output_space')
+    return {'name': 'existing-image-validation-v1' if candidate_file_bytes == BASE.MAX_INPUT_BYTES else 'existing-image-validation-1000-v1',
+            'minimumFreeBytes': reserve, 'observedFreeBytes': free, 'candidateFileLimitBytes': candidate_file_bytes,
+            'candidateFileCount': 2, 'childLogLimitBytes': BASE.MAX_OUTPUT_BYTES,
+            'childLogCount': 2, 'receiptLimitBytes': VALIDATION_RECEIPT_BYTES}
+
+
+def bounded_candidate(path, lines, byte_limit=BASE.MAX_INPUT_BYTES):
+    count = 0
+    with path.open('xb') as stream:
+        for line in lines:
+            data = line.encode()
+            if count + len(data) > byte_limit:
+                raise ValidationResourceFailure('candidate_output_limit')
+            stream.write(data);count += len(data)
+
+
+def validation_receipt(output, value):
+    data = (json.dumps(value, indent=2, allow_nan=False) + '\n').encode()
+    if len(data) > VALIDATION_RECEIPT_BYTES:
+        raise ValidationResourceFailure('receipt_output_limit')
+    temporary = output / 'receipt.partial'
+    with temporary.open('xb') as stream:
+        stream.write(data)
+    temporary.replace(output / 'receipt.json')
 
 
 def read_analysis_json(path):
@@ -330,11 +374,15 @@ def capture(args):
 
 def validate(args):
     manifest = read_analysis_json(args.manifest);FAMILIES.checked_file(manifest['oracle'])
+    validation_oracle = manifest.get('validationOracle', manifest['oracle'])
+    FAMILIES.checked_file(validation_oracle)
+    candidate_bytes = manifest.get('validationProfile', {}).get('maximumCandidateFileBytes', BASE.MAX_INPUT_BYTES)
     case = next(c for c in manifest['cases'] if c['id'] == args.case_id)
     candidate = read_analysis_json(args.candidate)
     if case['expectedOutcome'] != 'passed':
         raise ValueError('An expected native failure has no completed candidate result.')
-    output = args.output.resolve();output.mkdir(parents=True, exist_ok=False)
+    output = args.output.resolve();profile = validation_profile(output, candidate_bytes)
+    output.mkdir(parents=True, exist_ok=False)
     request = copy.deepcopy(case['input']);kind = case['kind']
     needs_op = kind != 'transient' or request['analysis']['initialization'] != 'uic'
     if needs_op and candidate.get('operatingPoint') is None:
@@ -351,26 +399,28 @@ def validate(args):
     elif [p['frequencyHz'] for p in candidate['points']] != request['analysis']['frequenciesHz']:
         raise ValueError('Candidate frequency schedule differs from the request.')
     candidate_path = output / 'candidate.txt'
-    with candidate_path.open('x') as stream:
+    def candidate_lines():
         for point, sample in enumerate(candidate['points'] if kind != 'noise' else []):
             for row in sample['unknowns']:
-                if kind == 'transient':stream.write(f'value {point} {row["id"]} {row["value"]!r}\n')
-                else:stream.write(f'complex {point} {row["id"]} {row["real"]!r} {row["imag"]!r}\n')
+                if kind == 'transient':yield f'value {point} {row["id"]} {row["value"]!r}\n'
+                else:yield f'complex {point} {row["id"]} {row["real"]!r} {row["imag"]!r}\n'
+    bounded_candidate(candidate_path, candidate_lines(), candidate_bytes)
     libraries = {entry['id']: entry for entry in manifest['libraries']}
     for entry in libraries.values():FAMILIES.checked_file(entry)
-    command = dynamic_command(manifest['oracle']['path'], libraries, request)
+    command = dynamic_command(validation_oracle['path'], libraries, request)
     if candidate.get('operatingPoint') is not None:
         op_path = output / 'operating-point.txt'
-        with op_path.open('x') as stream:
-            for row in candidate['operatingPoint']:
-                stream.write(f'value 0 {row["id"]} {row["value"]!r}\n')
+        bounded_candidate(op_path, (f'value 0 {row["id"]} {row["value"]!r}\n' for row in candidate['operatingPoint']), candidate_bytes)
         command += ['--operating-point-file', str(op_path)]
     receipts = []
     # Preserve a failing candidate's receipt and exit without manufacturing success.
     try:
-        raw = run(command + ([] if kind == 'noise' else ['--candidate-file', candidate_path]), output, 'candidate-validation', receipts)
-    except RuntimeError:
-        BASE.save(output / 'receipt.json', {'status': 'failed', 'commands': receipts})
+        profile['beforeChildFreeBytes'] = validation_profile(output, candidate_bytes)['observedFreeBytes']
+        raw = BASE.run(command + ([] if kind == 'noise' else ['--candidate-file', candidate_path]), output, 'candidate-validation', receipts)
+    except RuntimeError as error:
+        reason = error.reason if isinstance(error, ValidationResourceFailure) else 'oracle_failure'
+        validation_receipt(output, {'status': 'failed', 'commands': receipts, 'ioProfile': profile,
+                                    'failure': {'stage': 'validation', 'reason': reason}})
         raise
     validated = json.loads(raw)
     if kind == 'noise':
@@ -391,7 +441,7 @@ def validate(args):
                     raise AssertionError('Noise source identity or contribution mismatch')
         if not math.isclose(candidate['integratedOutputNoise'], reference['integratedOutputNoise'], rel_tol=1e-8, abs_tol=0):
             raise AssertionError('Noise integral mismatch')
-    BASE.save(output / 'receipt.json', {'status': 'passed', 'commands': receipts,
+    validation_receipt(output, {'status': 'passed', 'commands': receipts, 'ioProfile': profile,
               'candidateSHA256': BASE.digest(args.candidate), 'manifestSHA256': BASE.digest(args.manifest)})
     print(json.dumps({'status': validated['status'], 'receipt': str(output / 'receipt.json')}))
 

@@ -7,6 +7,9 @@ public struct OSDIPreparedDevice: ~Copyable, Sendable {
     public let receipt: OSDIPreparationReceipt
     package let owner: OSDIExecutionOwner
     package let projection: OSDITopologyProjection
+    package let noiseSources: [ResidualNoiseSource]
+    package let hasReactiveResidual: Bool
+    public let transientPrecisionReceipt: OSDITransientPrecisionReceipt?
 
     public consuming func bind(context: inout BindingContext) throws(OSDIAdapterFailure) -> any BoundDevice {
         guard !Task.isCancelled else { throw .cancelled }
@@ -18,6 +21,7 @@ public struct OSDIPreparedDevice: ~Copyable, Sendable {
             for offset in instance.ownedBranches.indices { _ = try tentative.claimBranch(for: instance, ownedIndex: offset) }
         } catch { throw .invalidMatrixMapping }
         context = tentative
-        return BoundOSDIDevice(instance: instance, owner: owner, mapping: mapping)
+        return BoundOSDIDevice(instance: instance, owner: owner, mapping: mapping,
+            residualNoiseSources: noiseSources, hasReactiveResidual: hasReactiveResidual, transientPrecisionReceipt: transientPrecisionReceipt)
     }
 }

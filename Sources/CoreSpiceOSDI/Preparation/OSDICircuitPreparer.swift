@@ -11,6 +11,14 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
         provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
         evaluationLimits: OSDIEvaluationLimits, maximumInstanceCount: Int,
         maximumAdapterBytes: UInt64) async throws(OSDIAdapterFailure) -> OSDIPreparedCircuit {
+        try await prepare(ir: ir, operatingConditions: operatingConditions, provider: provider,
+            loadLimits: loadLimits, evaluationLimits: evaluationLimits, maximumInstanceCount: maximumInstanceCount,
+            maximumAdapterBytes: maximumAdapterBytes, transientPrecision: nil)
+    }
+    public func prepare(ir: CircuitIR, operatingConditions: OperatingConditions,
+        provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
+        evaluationLimits: OSDIEvaluationLimits, maximumInstanceCount: Int,
+        maximumAdapterBytes: UInt64, transientPrecision: OSDITransientPrecisionInputs?) async throws(OSDIAdapterFailure) -> OSDIPreparedCircuit {
         guard maximumInstanceCount >= 0, maximumAdapterBytes > 0 else { throw .capacityExceeded }
         let initialBytes = try OSDIAdapterCapacity.initial(ir: ir)
         guard initialBytes <= maximumAdapterBytes else { throw .capacityExceeded }
@@ -38,6 +46,9 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
                 let owner: OSDIExecutionOwner
                 let receipt: OSDIPreparationReceipt
                 let projection: OSDITopologyProjection
+                let noiseSources: [ResidualNoiseSource]
+                let hasReactiveResidual: Bool
+                var precisionReceipt: OSDITransientPrecisionReceipt?
                 do {
                     guard !Task.isCancelled else { throw OSDIAdapterFailure.cancelled }
                     guard library.reference == resolved.binding.artifact,
@@ -47,25 +58,68 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
                     let descriptor = library.descriptors[resolved.binding.descriptorIndex]
                     guard descriptor.name == resolved.binding.expectedDescriptorName,
                           instance.nodes.count <= descriptor.terminalCount else { throw OSDIAdapterFailure.identityMismatch }
-                    let bytes = try OSDIAdapterCapacity.instance(nodeCount: descriptor.nodeCount, stateCount: descriptor.stateCount)
+                    let bytes = try OSDIAdapterCapacity.instance(nodeCount: descriptor.nodeCount,
+                        stateCount: descriptor.stateCount, noiseSourceCount: descriptor.noiseSourceCount)
                     let (total, totalOverflow) = admittedBytes.addingReportingOverflow(bytes)
                     guard !totalOverflow, total <= maximumAdapterBytes else { throw OSDIAdapterFailure.capacityExceeded }
                     admittedBytes = total
                     let options = try OSDIPreparationOptions(parameters: resolved.binding.modelParameters + resolved.instanceParameters,
                         simulationParameters: [], temperatureKelvin: operatingConditions.temperatureKelvin,
                         connectedTerminalCount: instance.nodes.count, limits: evaluationLimits)
+                    if let precision = transientPrecision {
+                        guard descriptor.stateCount == 0,
+                              precision.precisionBits >= precision.options.minimumPrecisionBits,
+                              precision.precisionBits <= precision.options.maximumPrecisionBits else { throw OSDIAdapterFailure.unsupportedAnalysis }
+                        let extra = try OSDIAdapterCapacity.precision(nodeCount: descriptor.nodeCount, options: precision.options)
+                        let (total, overflow) = admittedBytes.addingReportingOverflow(extra)
+                        guard !overflow, total <= maximumAdapterBytes else { throw OSDIAdapterFailure.capacityExceeded }
+                        admittedBytes = total
+                    }
                     var model = try OSDINativeModelPreparer().prepare(library: library,
                         descriptorIndex: resolved.binding.descriptorIndex, options: options)
                     do {
+                        let nameBytes = try OSDIAdapterCapacity.noiseNames(model.noiseSources)
+                        let (withNames, nameOverflow) = admittedBytes.addingReportingOverflow(nameBytes)
+                        guard !nameOverflow, withNames <= maximumAdapterBytes else { throw OSDIAdapterFailure.capacityExceeded }
+                        admittedBytes = withNames
                         receipt = try OSDIPreparationReceipt(resolved: resolved,
                             effectiveTemperatureKelvin: operatingConditions.temperatureKelvin,
                             topology: model.topology, resolvedParameters: model.resolvedParameters)
                         projection = try OSDITopologyProjection(topology: model.topology, terminals: instance.nodes,
                             nextNodeID: &nextNode, nextBranchID: &nextBranch)
+                        noiseSources = try OSDINoiseProjection.project(sources: model.noiseSources,
+                            topology: model.topology, projection: projection)
+                        hasReactiveResidual = model.topology.nodes.contains { $0.hasReactiveResidual }
                     } catch { model.close(); throw error }
-                    owner = OSDIExecutionOwner(model: consume model, library: library, previous: resolved.previousState)
+                    if let precision = transientPrecision {
+                        do {
+                            let program = try precision.preparer.snapshot(library: library,
+                                descriptorIndex: resolved.binding.descriptorIndex, model: model, preparation: options,
+                                semanticProfile: precision.semanticProfile, options: precision.options)
+                            let precisionSession = try await precision.preparer.prepare(program: program, worker: precision.worker,
+                                source: precision.source, numericProfile: precision.numericProfile, options: precision.options)
+                            precisionReceipt = OSDITransientPrecisionReceipt(program: program,
+                                workerReference: precision.worker.expectedReference, numericProfile: precision.numericProfile,
+                                options: precision.options, precisionBits: precision.precisionBits)
+                            owner = OSDIExecutionOwner(model: consume model, library: library, previous: resolved.previousState,
+                                precision: .some(consume precisionSession), precisionBits: precision.precisionBits)
+                        } catch {
+                            if let pending = OSDIExecutionOwner.pendingCleanup(error) {
+                                // Keep the ordinary owner alive until the failed helper is reaped.
+                                let retained = OSDIExecutionOwner(model: consume model, library: library,
+                                    previous: resolved.previousState, pendingPrecisionCleanup: pending)
+                                owners.append(retained)
+                                throw OSDIAdapterFailure.cleanupPending(cause: .runtime(error),
+                                    owner: OSDIExecutionLifetime(owners: [retained]))
+                            }
+                            model.close(); throw error
+                        }
+                    } else {
+                        owner = OSDIExecutionOwner(model: consume model, library: library, previous: resolved.previousState)
+                    }
                 } catch {
                     let primary = Self.failure(error)
+                    if case .cleanupPending = primary { throw primary }
                     do { try library.close() }
                     catch { throw OSDIAdapterFailure.cleanup(primary: primary, secondary: .runtime(error)) }
                     throw primary
@@ -93,7 +147,8 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
                     ownedBranches: projection.ownedBranches, referencedBranches: instance.referencedBranches,
                     referencedNodes: instance.referencedNodes, opticalNodes: instance.opticalNodes)
                 instances.append(prepared); receipts.append(receipt)
-                devices.append(OSDIPreparedDevice(instance: prepared, receipt: receipt, owner: owner, projection: projection))
+                devices.append(OSDIPreparedDevice(instance: prepared, receipt: receipt, owner: owner,
+                    projection: projection, noiseSources: noiseSources, hasReactiveResidual: hasReactiveResidual, transientPrecisionReceipt: precisionReceipt))
             }
             guard !Task.isCancelled else { throw OSDIAdapterFailure.cancelled }
             let circuit = CircuitIR(nodes: nodes, branches: branches, instances: instances,
@@ -104,8 +159,9 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
                 lifetime: OSDIExecutionLifetime(owners: owners), devices: consume devices)
         } catch {
             let primary = Self.failure(error)
-            do { try OSDIExecutionLifetime(owners: owners).close() }
-            catch { throw .cleanup(primary: primary, secondary: error) }
+            let lifetime = OSDIExecutionLifetime(owners: owners)
+            do { try lifetime.close() }
+            catch { throw .cleanupPending(cause: .cleanup(primary: primary, secondary: error), owner: lifetime) }
             throw primary
         }
     }

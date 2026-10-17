@@ -49,8 +49,8 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
                     }
                     count += 1
                 }
-                else if !["resistor", "vsource", "isource"].contains(instance.typeName) {
-                    throw SPICENativePreparationError.unsupportedCapability("OSDI operating point requires direct physical DC contributors")
+                else if !["resistor", "vsource", "isource", "capacitor", "inductor"].contains(instance.typeName) {
+                    throw SPICENativePreparationError.unsupportedCapability("OSDI analyses require direct physical contributors")
                 }
             }
             guard count > 0, count <= osdi.maximumInstanceCount else { throw SPICENativePreparationError.capacityExceeded }
@@ -62,15 +62,20 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             guard dimension <= min(limits.maximumMatrixDimension, numericalLimits.maximumMatrixDimension) else {
                 throw SPICENativePreparationError.capacityExceeded
             }
-            let perInstance = try add(try add(osdi.loadLimits.maximumMetadataBytes, osdi.loadLimits.maximumStorageBytes),
+            var perInstance = try add(try add(osdi.loadLimits.maximumMetadataBytes, osdi.loadLimits.maximumStorageBytes),
                 osdi.evaluationLimits.maximumWorkspaceBytes)
+            if let precision = osdi.transientPrecision {
+                // Adapter admission separately includes the cold immutable program/setup and paired histories.
+                perInstance = try add(perInstance, try add(precision.options.maximumMappingBytes, precision.options.arenaBytes))
+            }
             let capacity = try add(try multiply(UInt64(count), perInstance), osdi.maximumAdapterBytes)
             guard capacity < limits.maximumAllocationBytes else { throw SPICENativePreparationError.capacityExceeded }
             try resources.checkCancellation()
             reservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: capacity)
             batch = try await OSDICircuitPreparer().prepare(ir: ir, operatingConditions: operatingConditions,
                 provider: osdi.provider, loadLimits: osdi.loadLimits, evaluationLimits: osdi.evaluationLimits,
-                maximumInstanceCount: osdi.maximumInstanceCount, maximumAdapterBytes: osdi.maximumAdapterBytes)
+                maximumInstanceCount: osdi.maximumInstanceCount, maximumAdapterBytes: osdi.maximumAdapterBytes,
+                transientPrecision: osdi.transientPrecision)
             try resources.checkCancellation()
             return try checkedPrepare(ir: ir, registry: registry, operatingConditions: operatingConditions,
                 limits: limits, numericalLimits: numericalLimits, resources: resources,
@@ -223,7 +228,21 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
                 }
             }
         }
-        let osdiRecords = try NativeOSDIPreparationRecord.records(plan: plan)
+        let osdiRecords = try NativeOSDIPreparationRecord.records(plan: plan, devices: devices)
+        if let precision = osdiInputs?.transientPrecision {
+            for record in osdiRecords {
+                guard let receipt = record.transientPrecision,
+                      receipt.workerReference == precision.worker.expectedReference,
+                      receipt.numericProfile == precision.numericProfile,
+                      receipt.program.semanticProfile == precision.semanticProfile,
+                      receipt.options == precision.options, receipt.precisionBits == precision.precisionBits else {
+                    throw SPICENativePreparationError.unsupportedCapability("Missing matching model precision receipt")
+                }
+            }
+            guard devices.allSatisfy({ $0 is any TransientPhysicalResidualEnclosureContributing }) else {
+                throw SPICENativePreparationError.unsupportedCapability("Missing paired original transient equation")
+            }
+        }
         try resources.checkCancellation()
         return PreparedNativeCircuit(record: .init(plan: plan, operatingConditions: operatingConditions,
             limits: limits, numericalLimits: numericalLimits,

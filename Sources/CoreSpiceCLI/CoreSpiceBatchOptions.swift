@@ -4,6 +4,7 @@ import CoreSpiceDiodeContracts
 
 struct CoreSpiceBatchOptions {
   let osdiCatalogPath: String?
+  let pairedCSVPath: String?
   let deckPath: String
   let outputs: OutputTargets
   let overrideAnalysis: AnalysisCommand?
@@ -17,6 +18,7 @@ struct CoreSpiceBatchOptions {
   init(arguments: [String]) throws {
     var cursor = CoreSpiceCLIArgumentCursor(arguments: arguments)
     var osdiCatalogPath: String?
+    var pairedCSVPath: String?
     var deckPath: String?
     var outputs = OutputTargets()
     var overrideAnalysis: AnalysisCommand?
@@ -36,6 +38,9 @@ struct CoreSpiceBatchOptions {
       case "--osdi-catalog":
         try Self.rejectDuplicate(osdiCatalogPath, argument: argument)
         osdiCatalogPath = try cursor.nonOptionValue(after: argument)
+      case "--paired-csv":
+        try Self.rejectDuplicate(pairedCSVPath, argument: argument)
+        pairedCSVPath = try cursor.nonOptionValue(after: argument)
       case "-r":
         try Self.rejectDuplicate(outputs.raw, argument: argument)
         outputs.raw = try cursor.nonOptionValue(after: argument)
@@ -111,6 +116,7 @@ struct CoreSpiceBatchOptions {
     self.caseOutput = caseOutput
     self.caseID = caseID
     self.osdiCatalogPath = osdiCatalogPath
+    self.pairedCSVPath = pairedCSVPath
     self.deckPath = deckPath
     self.outputs = outputs
     self.overrideAnalysis = overrideAnalysis

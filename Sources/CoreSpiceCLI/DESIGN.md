@@ -372,3 +372,270 @@ capability per load. Tests use bounded subprocess polling and never perform a
 redundant blocking `waitUntilExit` after observing termination. Available-family
 execution evidence is scoped to its exact artifacts; missing SOI source permission
 continues to block an all-four-family qualification claim.
+
+## S4 Complete OSDI Analysis Evidence
+
+This section supersedes the S3 operating-point-only admission. The unchanged
+schema1 typed catalog feeds the same NativeCircuitPreparer and existing AC,
+Transient and Noise analyses. Prepared dispatch consumes the IO analysis contract;
+CLI never computes model equations, integration history or noise transfer.
+
+```text
+exact source/catalog -> native analysis -> actual OP + outer completed phases
+ -> full pre-projection execution record -> selected CSV + canonical JSON
+ -> strict reload -> explicit raw-node/global-row joins
+```
+
+Dynamic model records use schema2/profile `nativeOSDI.analysis.v2`; schema1
+operating-point records remain readable. Phase and instance jointly identify a
+receipt. Dynamic execution schema1 separates compiled row identity from waveform
+observable columns. AC stores both complex components at every frequency;
+transient stores every actual saved sample and accepted integration context;
+noise stores actual OP, source index/name/endpoints/residual unit/raw PSD and
+output contribution, input quantity and integrated output noise. Noise observable
+indices never stand in for circuit rows. UIC retains no fabricated operating point.
+Every value comes from completed results, before `.save`/`.print` projection.
+Selected identity CSV columns retain explicit indices into that full waveform.
+Existing transformed AC controls retain their actual projected descriptors and
+complete computed values separately, without inferring a compiled row from a name. Reload
+rejects unknown versions, missing/nonfinite values, mismatched dimensions, duplicate
+rows/phases/channels, invalid coordinate order and incomplete model mappings.
+Noise coordinates must be positive Hz. Canonical source residual units follow
+the actual endpoint row quantity (V to A, K to W, branch A to V); ground-only
+channels retain their declared unit. Channel output sums and trapezoidal RMS
+integrals must agree with saved totals within 64 machine epsilons per arithmetic
+term, allowing accumulation-order roundoff while rejecting changed internal links.
+These checks do not replace independent model or physical verification.
+Transient time-versus-step consistency follows the authoritative
+[TransientResult](../CoreSpiceAnalysis/TransientResult.swift) representation bound:
+64 machine epsilons times the larger absolute accepted time or step width.
+Subtracting adjacent floating-point timestamps is not an exact reconstruction of
+an independently retained adaptive step. The original 677-point BULK trace
+contains 152 steps rejected by a relative-step-only comparison despite satisfying
+the result owner's time representation contract. Saved coordinates must still
+exactly match accepted step times, remain strictly increasing, and have finite
+positive step widths. Altered widths/timestamps fail reload; no numerical,
+allocation, point-count or integration accuracy tolerance is enlarged.
+
+The versioned CLI evidence envelope permits at most one million scalar components
+including coordinates, OP, step contexts, raw noise PSD and extra transformed
+projection values. Metadata permits 8192 entries per collection and eight MiB
+of UTF-8 names/parameter text; JSON escaping is bounded by six times that text
+and 64 bytes per numeric component. Checked admission precedes materialization. Numerical,
+source and native resource limits remain independently authoritative. Retaining a
+plain inspection record cannot authorize execution. Repeated runs release prior
+native outputs and use original input, policy and fresh digest-checked library
+acquisition. Cancellation and failed PSD/setup/analysis emit no completion or CSV.
+
+Production persistence remains JSON and CSV. Tests compare actual saved/reloaded
+real and complex components, units, complete raw/global mappings, OP, accepted
+steps and noise channels against the independent S4 oracle for all four exact
+model artifacts. Reverse-bias negative PSD references remain explicit failures.
+The unchanged UIC counterexample and affected existing CLI regressions recheck
+source-to-analysis behavior. No model-family switch or new RAW reader is added.
+
+### Frequency-analysis initial guesses
+
+Ordinary parsed AC/noise and explicit AC overrides forward the same resolved
+`.nodeset` voltages to their nested DC solve as prepared execution. Source guesses
+remain initial values, never imposed operating-point results. The behavioral
+witness uses a one-node resistor/current-source input with a nonzero exact guess
+and an explicit one-Newton-iteration budget: the source succeeds with its guess
+and fails without it, proving the initial OP path rather than only a final value.
+The existing AnalysisSetupTests owns this small built-in-device regression.
+
+### Nested operating-point observations
+
+A completed OP phase consumes the actual nested DCResult waveform. AC/noise/
+transient outer phases consume their own completed waveform. The case collector
+never labels an outer final sample as an OP observation. The existing BSIM4 4.5
+transient source fixture witnesses the distinct initial and final gate values;
+Monte Carlo checks exact OP/outer phase order, per-seed receipt equality and fresh
+geometry between seeds. This is an observation binding contract, not a second
+analysis or a model calculation.
+
+## S4 Precision Transient CLI Composition
+
+[Precision evidence](PrecisionEvidence/DESIGN.md) owns the versioned canonical
+high/low CSV companion; ordinary display CSV retains its existing projection and
+precision. CLI composition consumes the Native precision contract and the
+validated compensated transient result; it does not evaluate model equations or
+reconstruct missing low components.
+
+```text
+catalog schema2 + exact captured source + caller execution budget
+  -> fresh local artifact source + Native precision preparation
+  -> completed transient + actual equation policy + cold model receipts
+  -> full precision JSON -> rounded display CSV / canonical paired CSV
+  -> bounded strict reload -> source, configuration, row and component-bit checks
+```
+
+### Inputs and Authority
+
+Catalog schema1 and its ordinary developer policy remain unchanged. Schema2
+requires `transientPrecision`: exact worker reference, capability-relative worker
+availability and access budget, semantic and numeric profile digests, all
+`OSDIPrecisionOptions` fields and precision bits. It also requires an explicit
+`executionBudget` with positive finite UInt64 ceilings:
+
+| Field | Owner and use |
+|---|---|
+| `maximumNativeAllocationBytes` | Native aggregate admission |
+| `maximumLiveOwnedBytes` | Source and retained-output live ownership |
+| `maximumTemporaryBytes` | Source transforms and serialization coexistence |
+| `maximumHashedBytes` | Host SPICE capture, canonical configuration and CLI output-reference digest work |
+| `maximumEvidenceBytes` | Serialized complete JSON and paired companion |
+
+Both batch and prepared apply these caller values before creating their source
+resources or Native limits. Existing numerical, work and element limits remain
+the existing selected policy. Values are not silently enlarged from developer
+defaults. Worker availability uses `SPICEOSDILocalArtifactSource`; the retained
+source value owns no open descriptor or root capability. Every acquisition owns
+its fresh session and root cleanup. Retained reruns reacquire the original exact
+worker and model with the same explicit policies.
+The schema2 CLI profile admits source-declared transient analysis only. Batch
+uses the same typed prepared composition over its already captured source owners;
+it does not reread source paths or recreate Native configuration hashing.
+
+### Durable Precision Record
+
+Precision transient completion uses batch/prepared envelope version4 and
+`osdiExecution` version2. Its required `precision` version1 block contains the
+following fields; ordinary execution version1 remains readable.
+
+| Field | Meaning and source |
+|---|---|
+| `configurationSHA256`, `algorithmIdentity`, `solverIdentity` | Actual completed Native configuration, algorithm and solver |
+| `legacyBaseDigest` | Native-owned base commitment for cold configuration verification |
+| `executionBudget` | The five explicit caller ceilings |
+| `sources` | `rootKey`, unique `captures` and ordered actual `occurrences` |
+| `settings` | Actual selected analysis, seed, convergence/transient settings, numerical limits, initial conditions and node sets |
+| `equationPolicy` | Completed transient rows with kind, variable and equation absolute tolerances |
+| `coldModels` | One actual precision preparation receipt per instance |
+| `solutionLow`, `highBits`, `lowBits` | Full point-major compiled-row components; existing `real` is high |
+| `coordinateBits` | Original binary64 endpoint bits; endpoint low is explicitly zero |
+
+Each source capture has `key`, complete `reference` and exact `bytes`; occurrences
+retain source key, occurrence/parent IDs, statement byte offset and ordinal,
+dependency kind and selected/parent sections when available. Prepared uses the
+actual checked-source owners and occurrence collection. Batch retains the actual
+loaded capture owners and dependency events once. Exact source bytes, rather than
+inferred R/C/L/source values, allow an independent reader to replay the source.
+
+Each cold model has `instanceName`, `program`, `workerReference`,
+`numericProfileSHA256`, `options` and `precisionBits`. `program` contains
+`modelReference`, `descriptorIndex`, complete `topology`, `programBytes`,
+`setupBytes`, `programSHA256`, `setupSHA256` and `semanticProfileSHA256`.
+The existing completed model records provide raw-node/global-row mapping and
+units; the precision program topology provides the active/raw mapping. Cold
+receipts occur once per instance, not once per phase or accepted point.
+
+`bytes`, `programBytes` and `setupBytes` are typed Data encoded as canonical base64
+JSON strings, not arrays of JSON numbers. Reload bounds the encoded and decoded
+length before allocation, validates canonical encoding, byte count and SHA-256,
+and rejects incomplete or mismatched receipts. Lower-owned arrays remain retained;
+one charged Data conversion occurs only at this cold artifact boundary.
+
+Accepted steps retain their existing endpoint, method and high interval fields,
+plus `timeStepLowComponent`, `previousTimeStepLowComponent` and the original bit
+patterns of every time/interval component. Public compensated-value operations
+validate normalized pairs and the exact difference of the selected binary64
+endpoints. A high-plus-low sum is never substituted for either component. An
+actual ordinary nested OP keeps its declared binary64 representation; no precision
+OP or phase count is fabricated. Completed transient equation tolerances come
+from `NativeCircuitExecutionFacts.equationPolicy`, not units or defaults.
+The first accepted step requires backward Euler with no preceding interval.
+The optional previous interval describes available integration history, as defined
+by the [Analysis owner](../CoreSpiceAnalysis/DESIGN.md). Later backward Euler may
+have no history after a reset; trapezoidal requires it. Whenever supplied, the
+complete high/low interval and its bits equal the preceding accepted interval.
+The actual preceding interval always remains available in that earlier record.
+
+The completed outer envelope converts its checked source, settings, ordered rows,
+equation policy and cold model projection to Native-owned configuration facts and
+calls `NativePrecisionConfigurationVerification`, whose commitment is owned by
+the [Native contract](../CoreSpice/NativeExecution/DESIGN.md#native-owned-precision-configuration). CLI does not reproduce its
+framing or replace it with a JSON checksum. Intrinsic execution-body decoding
+checks geometry and local links; only outer decoding with completed model receipts
+performs full Native configuration verification. The expected artifact digest
+remains the external authenticity boundary. Ordinary Native identities are unchanged.
+
+### Presentation, Ownership and Refusal
+
+Full JSON is authoritative for complete paired coordinates, source, configuration,
+model receipts, names, units and accepted history. Existing waveform/CSV output
+is explicitly a rounded binary64 presentation. An optional `--paired-csv` companion
+stores complete canonical rows by default or an explicit identity-row subset/order.
+Display-derived differences, magnitudes and phases do not acquire invented low
+components. The companion uses the same configuration digest and explicit row
+indices; CLI atomically saves, reads, decodes and checks every component bit,
+endpoint and row against full JSON before claiming a completed artifact.
+
+Admission counts retained source bytes, cold program/setup conversion, complete
+pair/bit arrays, metadata, JSON escaping/base64, selected companion buffers and
+save/readback coexistence before materialization. Native/adapter and source
+budgets remain independently enforced. `maximumEvidenceBytes` bounds serialized
+evidence, not the process RSS. Inspection reload cannot authorize resumed runtime
+state; execution requires fresh checked preparation.
+Every source occurrence's repeated key/section metadata contributes to the
+serialization bound. Before decoding any numeric plane, aggregate high/low/bit
+ownership is admitted together with retained source and cold bytes. Per-plane
+limits cannot substitute for this aggregate check.
+
+Unknown versions, missing components or receipts, nonfinite/unnormalized pairs,
+bit/value drift, exact-interval mismatch, duplicate/missing rows, source or digest
+drift, configuration mismatch, invalid policies, resource exhaustion, cancellation
+and worker/setup/cleanup failure cannot emit a completed precision record or paired
+companion. Primary and cleanup causes remain observable through Native failures.
+
+### Verification and Change Impact
+
+The OSDI CLI target owns actual batch/prepared executable paths for all four exact
+models, full JSON/paired CSV save-read comparisons, source/configuration binding,
+sub-ULP and signed-zero components, endpoint/interval audit, selected/reordered
+rows, fresh retained-input rerun and repeated-run ownership. Focused corruptions
+change each internally linked field and must fail strict reload. Actual worker,
+model, capability, budget and cancellation failures must publish no completion.
+Independent replay consumes the exact saved sources, actual equation policy,
+program/setup, row mappings and complete pairs. Existing ordinary CLI regressions
+verify compatibility after source freeze. Changes to Native precision receipts,
+compensated result validation or the paired codec require rechecking this
+composition; lower numerical qualification is not duplicated here.
+
+The conservative JSON bound includes variable complete-envelope metadata (invocation,
+producer, artifact descriptors, measurements and display variable names) before
+encoding. Precision records contain no legacy model evidence. Prepared publication
+serializes and strictly reloads the complete record before writing companions;
+batch serialization failure removes this attempt's published precision outputs.
+Compiled row name, kind and unit are mapped directly to Native's ordered
+`CompiledRow` facts and verified with the same configuration commitment.
+
+Precision publication preflights resolved local path identities and existing file
+identities before writes. Source captures, the catalog, model images and worker
+are protected inputs; distinct output roles cannot alias each other. Output data
+is staged, charged for digest work on the original shared resource owner, and
+referenced in a complete strictly reloaded JSON record before publication. Batch
+uses this gate with or without JSON presentation. The Session retains only the
+actual prepared input/limits/runtime for a fresh same-analysis Native run; failed
+reruns preserve the prior complete observation and its ownership reservations.
+
+The precision profile publishes immutable outputs: an existing destination is a
+ typed refusal. Ordinary overwrite behavior is unchanged. Each precision command
+uses fresh output paths; an OS no-replace hard-link publication guards the final
+check against races and filesystem name aliases. Rollback removes only links
+created by that attempt. Staging files remain private siblings until the complete
+record has passed serialization and strict reload.
+
+Model and worker acquisition hashes belong to their explicit artifact access
+page/byte/work budgets; program/setup hashes belong to precision program/mapping
+caps and bounded evidence validation. Those lower APIs do not consume the Host
+source-accounting owner, so `maximumHashedBytes` is not a global hash-work claim.
+See the [Native execution](../CoreSpice/NativeExecution/DESIGN.md) and
+[OSDI adapter](../CoreSpiceOSDI/DESIGN.md) acquisition contracts.
+
+`previousTimeStepSeconds` and its low component describe available integration
+history, not an unconditional chronology link. Analysis resets that availability
+after a breakpoint and uses checked backward Euler; later BE steps may therefore
+carry all previous-interval fields absent. TR requires the complete previous pair,
+and any supplied pair must match the preceding accepted interval bit for bit.
+The accepted-step endpoint sequence independently retains chronological history.

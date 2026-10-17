@@ -271,6 +271,25 @@ The candidate validator rejects a manufactured UIC operating point and preserves
 the supplied non-ground initial vector without testing it as a DC equilibrium.
 Normal initialization requires an actual complete operating-point candidate.
 
+### Candidate capacity profile
+
+The Native qualification profile admits at most 1000 accepted steps. A separately
+compiled verifier matches that explicit bound and admits one eight-MiB flattened
+candidate file; the historical 256-step executable remains immutable. Only these
+two admission constants change. The 1001-by-128 real/imaginary/presence arrays and
+1000 step records have static storage; increasing capacity adds no stack-sized
+history allocation. Unknown, argv-count/byte, wall/CPU and output limits remain
+independent admission conditions. Layout and compiler stack-usage receipts record
+actual storage, separately from the chosen output-disk reserve policy.
+
+Derived manifests retain `oracle` as the historical numerical-reference authority
+and bind the new source/header/compiler/executable as `validationOracle`. A
+`validationProfile` selects the supported eight-MiB candidate bound and 64-MiB
+output reserve. Unchanged equations, iteration/update criteria and per-unit
+residual tolerances are verified by an exact two-constant source delta and
+targeted old-domain numerical agreement. A 1000-step positive replay, 1001-step
+rejection and corrupted large-candidate rejection establish the changed boundary.
+
 ## S4D Independent Compensated Replay Design
 
 The [Precision child](Precision/DESIGN.md) owns the independent higher-precision

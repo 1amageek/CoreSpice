@@ -166,8 +166,8 @@ Prior captures remain unchanged; API/CLI agreement is still the integration owne
 consumes `--manifest`, `--case-id`, a complete `--candidate` JSON result and one
 fresh output directory. The manifest records the complete command prefixes.
 Analysis manifest/result JSON reads are bounded at eight MiB; request/fragment
-JSON and the flattened C candidate remain bounded at one MiB. An accepted-step
-schedule exceeding the independent driver's 256-step profile fails explicitly.
+JSON remains bounded at one MiB. The historical flattened C candidate and driver
+are bounded at one MiB and 256 steps respectively; exceeding either fails explicitly.
 
 The frozen fifty-case capture contains forty-six successful AC/noise/transient
 cases and four expected reverse-polarity negative-source-PSD failures. Every
@@ -185,6 +185,88 @@ passed for twelve real and two analytic trajectories; the analytic controls also
 converged toward their closed-form ODE reference. These observations establish
 only the recorded profiles. Production API/CLI agreement remains the integration
 owner's evidence.
+
+### Source-representable frequency profile
+
+`source_sweep.py` derives one immutable analysis manifest from an explicitly
+hash-admitted completed capture. It replaces only AC/noise frequency requests with
+the seven points of the SPICE `dec 1 1k 1G` profile, then obtains fresh complete
+references from the same admitted independent executable. A noise integral belongs
+to that one full-frequency evaluation; separate single-point results are never
+combined into a production result. The four negative-PSD failures remain failures.
+Model images, circuits, parameters, compiler identities and transient inputs and
+references remain byte-equivalent as JSON values. `derivedFrom` records the exact
+parent manifest, frequency delta and unchanged transient accuracy receipt. The
+original three-frequency evidence remains immutable. Candidate-only verification
+rechecks the new complete references without repeating the unchanged h/h2/h4 proof.
+
+The derived fifty-case capture regenerated all thirty-four AC/noise references at
+seven frequencies in 0.279 seconds with the unchanged executable and images.
+Sixteen transient inputs/references remain unchanged. Candidate-only verification
+passed fifty checks, preserving forty-six successful cases and four expected
+negative-PSD failures. The existing fourteen-trajectory h/h2/h4 receipt is bound
+through `derivedFrom`; no time-accuracy run was repeated for the frequency change.
+
+### Validation output resource profile
+
+Capture/build retains its two-GiB free-disk admission. The default existing-image
+validation profile preflights a separate 32-MiB output reserve on the destination
+filesystem. Its complete write budget is two flattened candidate files of at most
+one MiB each, two child logs of at most four MiB each, and one receipt of at most
+eight MiB: eighteen MiB total, with fourteen MiB left for filesystem overhead and
+concurrent availability variation. Input manifests/results are existing bounded
+reads; validation performs no build or model materialization. The profile and
+observed free bytes are recorded in validation receipts. Candidate writes enforce
+their limits before exceeding them, and receipts publish atomically. Resource or
+I/O errors remain explicit failures; partial logs/candidate files never constitute
+a successful validation receipt. This admission change does not change equations,
+numeric tolerances, admitted images or captured reference values.
+
+### Explicit transient endpoint selection
+
+The optional `--transient-stop-policy last-pwl-knot` qualification profile derives
+a new manifest from the seven-frequency parent. For real-family transient cases
+only, it selects the existing final PWL knot as the stop, updates the last step's
+time and computes its h from the preceding accepted time. Every other step, PWL
+knot, circuit, image, parameter and numeric policy remains unchanged. This is an
+explicit fixture input selection, never runtime event coalescing. The prior
+one-ulp adjacent endpoint remains preserved as a precision-failure witness.
+
+Each changed case gets a fresh independent reference; its time-accuracy evidence
+must be refreshed. Parent manifest/derivation chains and prior accuracy receipts
+remain hash-bound historical inputs. All historical source snapshots remain
+immutable and verified; the newest derivation/validator snapshots bind the active
+tools, while historical working-file correspondence is metadata. This permits an explicitly recorded tool
+revision without claiming its historical working-tree path still has old bytes.
+
+The endpoint-qualified capture regenerated twelve real references in 0.132
+seconds; all thirty-four AC/noise and four analytic references remain unchanged.
+Fifty candidate/failure/audit checks and fourteen h/h2/h4 trajectories passed.
+After the original verification reached its final historical-path correspondence
+assertion, a hash-recorded finalizer checked immutable snapshots and the newest
+tool snapshots, rechecked saved command receipts and recomputed accuracy metrics
+from completed outputs. It did not rerun native children or rewrite old evidence.
+
+### Capacity-qualified candidate verifier
+
+`verifier_capacity.py` builds a new exact C verifier for the explicit Native
+1000-step profile. It retains historical references and their `oracle`, adding
+`validationOracle` and `validationProfile` records rather than relabeling the old
+binary. Historical source snapshots remain immutable. New source/header/compiler
+and executable receipts, measured static layout/stack usage, exact source-delta
+proof, selected old-domain agreement and large-boundary witnesses own this change.
+Model compilation and unchanged reference/accuracy captures are not repeated.
+The new validation profile bounds two candidate files at eight MiB each, two child
+logs at four MiB each and the receipt at eight MiB, for at most 32 MiB of file
+contents. Its 64-MiB reserve is an operating policy, not a measured allocation.
+
+The capacity qualification passed thirteen checks: nine exactly equal old-domain
+results, a 1000-step solve/replay, explicit 1001-step rejection, corrupted large
+candidate rejection and the actual Native BULK trajectory with 676 accepted steps,
+677 complete points and nine coordinates. Measured static candidate/step storage
+is 2,202,176 bytes. The largest compiler-reported function frame is 132,144 bytes;
+the enlarged history arrays remain static. The largest exercised argv contains
+4073 arguments and 62,237 encoded bytes, below the unchanged 8192/one-MiB bounds.
 
 ### S4D precision replay composition
 

@@ -64,8 +64,10 @@ struct CLI {
 
   mutating func run() async throws {
     if args.first == "prepared" {
-      let output = try await CoreSpicePreparedCommand(arguments: Array(args.dropFirst())).execute()
-      if args.contains("--json") { print(try CoreSpiceCLIJSON.encode(CoreSpiceCLIPreparedRunRecord(output))) }
+      let completed = try await CoreSpicePreparedCommand(arguments: Array(args.dropFirst())).executeWithRecord()
+      let output = completed.output
+      defer { withExtendedLifetime(completed.serializationReservation) {} }
+      if args.contains("--json") { print(try completed.serializedPrecisionJSON ?? CoreSpiceCLIJSON.encode(completed.record)) }
       else {
         print("input=\(output.sourceInputIdentity.hexadecimalValue) configuration=\(output.configurationIdentity.hexadecimalValue) points=\(output.waveform.pointCount) iterations=\(output.statistics.newtonIterations)")
       }
@@ -145,9 +147,10 @@ struct CLI {
     options: CoreSpiceBatchOptions
   ) async throws {
     var session = try Session(policy: .developerV1(profile: options.profile, seed: options.randomSeed ?? 1, diodeProfile: options.diodeProfile))
-    let summary = try await executeBatch(options: options, session: &session)
+    let completed = try await executeBatchWithJSON(options: options, session: &session)
+    defer { withExtendedLifetime(completed.serializationReservation) {} }
     if options.jsonOutput {
-      print(try CoreSpiceCLIJSON.encode(summary))
+      print(try completed.serializedJSON ?? CoreSpiceCLIJSON.encode(completed.record))
     } else {
       printMeasurements(session.lastMeasurements)
     }
@@ -160,12 +163,29 @@ struct CLI {
     options: CoreSpiceBatchOptions,
     session: inout Session
   ) async throws -> CoreSpiceCLIBatchRunRecord {
+    try await executeBatchWithJSON(options: options, session: &session).record
+  }
+
+  private func executeBatchWithJSON(options: CoreSpiceBatchOptions, session: inout Session) async throws
+    -> (record: CoreSpiceCLIBatchRunRecord, serializedJSON: String?, serializationReservation: SPICESourceStorageReservation?) {
     guard session.policy.profile == options.profile, session.policy.diodeProfile == options.diodeProfile else {
       throw CLIError.invalidArguments("batch profile differs from the explicit Session policy")
     }
-    let loadedDeck = try await SPICEDeckLoader.loadFile(at: options.deckPath)
-    let artifactReferencer = try CoreSpiceCLIArtifactReferencer()
     let osdiCatalog = try options.osdiCatalogPath.map { try CoreSpiceCLIOSDICatalog.load(path: $0) }
+    if options.pairedCSVPath != nil && osdiCatalog?.executionBudget == nil {
+      throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires explicit precision transient input")
+    }
+    let effectivePolicy = try session.policy.applying(osdiCatalog?.executionBudget)
+    let capturePolicy: SPICESourceCapturePolicy
+    if let budget = osdiCatalog?.executionBudget {
+      guard options.overrideAnalysis == nil, options.outputs.raw == nil, options.outputs.psf == nil else {
+        throw CoreSpiceCLIOSDIError.unsupportedAnalysis("precision batch consumes the source transient and JSON/CSV outputs")
+      }
+      capturePolicy = try .init(maximumTotalByteCount: min(budget.maximumLiveOwnedBytes, budget.maximumTemporaryBytes),
+        maximumSourceCount: UInt64(effectivePolicy.maximumElements), maximumPageByteCount: min(4096, budget.maximumTemporaryBytes))
+    } else { capturePolicy = .hostDefault }
+    let loadedDeck = try await SPICEDeckLoader.loadFile(at: options.deckPath, capturePolicy: capturePolicy)
+    let artifactReferencer = try CoreSpiceCLIArtifactReferencer()
     if osdiCatalog != nil, options.caseOutput != nil {
       throw CoreSpiceCLIOSDIError.unsupportedAnalysis("OSDI case qualification publication")
     }
@@ -174,19 +194,74 @@ struct CLI {
     }
     if let osdiCatalog { inputArtifacts.append(osdiCatalog.sourceReference) }
     let executableCapture = try options.caseOutput.map { _ in try CoreSpiceCLICasePublisher.captureExecutable() }
+    let precisionResources = try osdiCatalog?.executionBudget.map { _ in try effectivePolicy.resources() }
+    var publication = try osdiCatalog?.executionBudget.map { _ in
+      try CoreSpiceCLIPrecisionPublication(inputs: loadedDeck.captures.compactMap(\.resolvedPath) + (osdiCatalog?.protectedInputPaths ?? []),
+        outputs: [options.pairedCSVPath, options.outputs.csv, options.outputs.coverageJSON].compactMap { $0 })
+    }
+    do {
     var outputArtifacts: [ArtifactReference] = []
     if let coveragePath = options.outputs.coverageJSON {
-      try writeCoverageReport(loadedDeck.coverage, path: coveragePath)
-      outputArtifacts.append(
-        try artifactReferencer.output(path: coveragePath, kind: .report, format: .json)
-      )
+      let target = try publication?.stage(for: coveragePath) ?? coveragePath
+      try writeCoverageReport(loadedDeck.coverage, path: target)
+      if let precisionResources, let budget = osdiCatalog?.executionBudget {
+        try publication?.chargeHash(path: target, maximumBytes: budget.maximumEvidenceBytes, resources: precisionResources)
+      }
+      outputArtifacts.append(try artifactReferencer.output(path: target, kind: .report, format: .json))
     }
-    try session.loadNetlist(loadedDeck, randomSeed: options.randomSeed, osdiCatalog: osdiCatalog)
+    let precisionOutput: SPICENativeSimulationOutput?
+    if let osdiCatalog, let budget = osdiCatalog.executionBudget {
+      guard let resources = precisionResources else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing precision resource owner") }
+      let capturedBytes = try loadedDeck.captures.reduce(UInt64(0)) { try CoreSpiceCLIPrecisionExecution.add($0, UInt64($1.bytes.count)) }
+      let captureReservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: capturedBytes)
+      var sources: [SPICECheckedSource] = []
+      let keyMap = Dictionary(uniqueKeysWithValues: loadedDeck.captures.enumerated().map { ($0.element.captureID, $0.offset == 0 ? "root" : $0.element.captureID) })
+      for capture in loadedDeck.captures {
+        let reference = artifactReferencer.input(capture: capture, kind: .netlist, format: .spice)
+        let scratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: UInt64(capture.bytes.count))
+        let array = Array(capture.bytes)
+        sources.append(try .admit(binding: .init(key: keyMap[capture.captureID]!, reference: reference), bytes: array.span,
+          resources: resources, maximumPageByteCount: 4096))
+        withExtendedLifetime(scratch) {}
+      }
+      let routes = try loadedDeck.dependencyEvents.map { event in
+        guard let parentID = event.parentCaptureID, let childID = event.childCaptureID,
+              let parent = keyMap[parentID], let child = keyMap[childID] else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Captured dependency lacks exact parent/child") }
+        return SPICESourceCatalogRoute(parentKey: parent, childKey: child, literalRoute: event.path,
+          kind: event.kind, selectedSection: event.selectedSection)
+      }
+      let output = try await CoreSpicePreparedCommand.execute(sources: sources, routes: routes, policy: effectivePolicy,
+        osdiCatalog: osdiCatalog, resources: resources)
+      let completed = try CoreSpiceCLIPreparedRunRecord(output, budget: budget)
+      try session.adoptPrecision(output: output, completed: completed, catalog: osdiCatalog)
+      precisionOutput = output
+      withExtendedLifetime(captureReservation) {}
+    } else {
+      precisionOutput = nil
+      try session.loadNetlist(loadedDeck, randomSeed: options.randomSeed, osdiCatalog: osdiCatalog)
+    }
     if options.caseOutput != nil { session.phaseCollector = try CoreSpiceCLIPhaseCollector() }
     reportOptionDiagnostics(session.analysisOptions.diagnostics)
     let analyses: [String]
     let waveformSummary: CoreSpiceCLIWaveformSummary?
-    if let mc = session.monteCarloSpec {
+    if precisionOutput != nil {
+      guard let waveform = session.lastWaveform, let execution = session.completedOSDIExecution else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing adopted precision waveform") }
+      guard let precision = execution.precision, let resources = precisionResources else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing precision publication owner") }
+      if let pairedPath = options.pairedCSVPath {
+        guard let target = try publication?.stage(for: pairedPath) else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing paired staging owner") }
+        try execution.savePairedCSV(path: target)
+        try publication?.chargeHash(path: target, maximumBytes: precision.executionBudget.maximumEvidenceBytes, resources: resources)
+        outputArtifacts.append(try artifactReferencer.output(path: target, kind: .waveform, format: .csv))
+      }
+      if let csvPath = options.outputs.csv {
+        guard let target = try publication?.stage(for: csvPath) else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing CSV staging owner") }
+        _ = try await SPICEIO.exportToCSV(waveform, path: target)
+        try publication?.chargeHash(path: target, maximumBytes: precision.executionBudget.maximumEvidenceBytes, resources: resources)
+        outputArtifacts.append(try artifactReferencer.output(path: target, kind: .waveform, format: .csv))
+      }
+      analyses = ["tran"]
+      waveformSummary = CoreSpiceCLIWaveformSummary(variables: waveform.variables.map(\.name), points: waveform.pointCount)
+    } else if let mc = session.monteCarloSpec {
       let parametric = try await session.runMonteCarlo(
         spec: mc,
         inner: mc.analysis,
@@ -219,20 +294,21 @@ struct CLI {
         points: waveform.pointCount
       )
     }
-    if let osdiCatalog, session.completedOSDIModels.count != osdiCatalog.instances.count {
+    if let osdiCatalog, Set(session.completedOSDIModels.map(\.instanceName)).count != osdiCatalog.instances.count {
       throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed catalog instance receipts are missing")
     }
     if let directory = options.caseOutput, let caseID = options.caseID, let phases = session.phaseCollector {
       outputArtifacts += try CoreSpiceCLICasePublisher().publish(directory: directory, caseID: caseID,
         loadedDeck: loadedDeck, phases: phases, referencer: artifactReferencer, executableCapture: executableCapture)
     }
-    return CoreSpiceCLIBatchRunRecord(
+    let summary = CoreSpiceCLIBatchRunRecord(
       producer: artifactReferencer.producer,
       resolutionProfile: session.policy.profile.rawValue,
       diodeResolutionProfile: CoreSpiceCLIDiodeRecord.identifier(session.policy.diodeProfile),
       diodeModels: session.completedDiodeModels,
       osdiModels: session.completedOSDIModels.isEmpty ? nil : session.completedOSDIModels,
       osdiVariables: session.completedOSDIVariables,
+      osdiExecution: session.completedOSDIExecution,
       resolutionSeed: options.randomSeed ?? session.monteCarloSpec?.seed.map(UInt64.init) ?? session.policy.seed,
       resolutionPolicy: "corespice-cli-developer-v1",
       invocation: try ExecutionInvocation.externalProcess(
@@ -257,6 +333,17 @@ struct CLI {
       bsim4Models: session.completedBSIM4Models,
       bsim45Models: session.completedBSIM45Models
     )
+    let serialized = summary.osdiExecution?.precision == nil ? nil : try CoreSpiceCLIJSON.encode(summary)
+    var serializationReservation: SPICESourceStorageReservation?
+    if let serialized, let precisionResources {
+      serializationReservation = try precisionResources.reserveStorage(kind: .liveOwnedBytes, byteCount: UInt64(serialized.utf8.count))
+    }
+    try publication?.publish()
+    return (summary, serialized, serializationReservation)
+    } catch {
+      if var publication { try publication.failed(error) }
+      throw error
+    }
   }
 
   // MARK: REPL command handling
@@ -402,11 +489,11 @@ struct CLI {
     print(
       """
       Usage:
-        corespice prepared <root.cir> [--json] [--osdi-catalog catalog.json] [--csv out.csv] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
+        corespice prepared <root.cir> [--json] [--osdi-catalog catalog.json] [--csv out.csv] [--paired-csv exact.csv] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
         corespice --action-domain [--json]
         corespice metric-improvement-objective --measurement-report report.json --specification spec.json --parameter-space bounds.json [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
         corespice convergence-recovery-objective --diagnostic-report diagnostics.json --netlist deck.cir --analysis-options options.json [--retry-policy policy.json] [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
-        corespice -b <deck.cir> [--json] [--osdi-catalog catalog.json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
+        corespice -b <deck.cir> [--json] [--osdi-catalog catalog.json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--paired-csv exact.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
         corespice measure --waveform <path.csv> --measure "<spec>" [--measure "<spec>" ...] [--json]
         corespice            # interactive shell
 
@@ -417,11 +504,15 @@ struct CLI {
         integers; saved scalars include times and all MNA variables. Work units
         are size-weighted operation counts, not wall time or measured FLOPS.
 
-      OSDI native operating point:
-        --osdi-catalog selects strict schema1 typed bindings and explicit native budgets.
+      OSDI native analysis:
+        --osdi-catalog selects schema1 ordinary bindings or schema2 explicit precision/budgets.
+        Precision output paths must be fresh; existing files and input/output aliases are refused.
+        --paired-csv saves canonical high/low transient components with exact bit patterns; requires catalog schema2.
         N instances use coefficient-free .model name osdi; catalog keys are exact normalized names.
-        Only .op is admitted. Catalog reads are bounded to 4 MiB; artifacts are digest-checked.
-        Completed JSON retains actual descriptor/scoped parameters/Kelvin and raw/global rows.
+        Supported analyses are .op, .ac, .tran and .noise; other OSDI analyses fail explicitly.
+        Catalog reads are bounded to 4 MiB; artifacts are digest-checked.
+        Completed JSON retains actual descriptor/scoped parameters/Kelvin, raw/global rows,
+        full real/complex samples, actual OP, accepted transient steps and noise source PSDs.
 
       Source evaluation policy:
         --mos-profile coreStrictV1|pinnedNgspiceNormalV1 selects explicit MOS input semantics.
@@ -517,14 +608,18 @@ struct Session {
   private var osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?
   private(set) var completedOSDIModels: [CoreSpiceCLIOSDIRecord] = []
   private(set) var completedOSDIVariables: [CoreSpiceCLIOSDIVariableRecord]?
+  private(set) var completedOSDIExecution: CoreSpiceCLIOSDIExecutionRecord?
+  private var precisionNetlist: ParsedNetlist?
+  private var precisionOptions: SPICEAnalysisOptions?
+  private var precisionPrepared: (input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits, runtime: SPICEOSDIRuntimeInputs)?
   private var compiled: CompiledNetlist?
   private var loadedSeed: UInt64
-  var parsedNetlist: ParsedNetlist? { compiled?.source }
-  var analysisOptions: SPICEAnalysisOptions { resolved?.options ?? .default }
+  var parsedNetlist: ParsedNetlist? { precisionNetlist ?? compiled?.source }
+  var analysisOptions: SPICEAnalysisOptions { precisionOptions ?? resolved?.options ?? .default }
   var monteCarloSpec: MonteCarloSpec? {
     parsedNetlist?.analyses.compactMap { if case .monteCarlo(let spec) = $0 { return spec }; return nil }.first
   }
-  var isLoaded: Bool { compiled != nil }
+  var isLoaded: Bool { compiled != nil || precisionPrepared != nil }
 
   init(policy: CoreSpiceCLIExecutionPolicy) { self.policy = policy; loadedSeed = policy.seed }
 
@@ -541,12 +636,52 @@ struct Session {
       seed: seed, selectedAnalysisIndex: nil, osdiInstances: osdiCatalog?.instances ?? [:])
     // Publish only a complete immutable source evaluation; failed replacement keeps the prior deck.
     self.osdiCatalog = osdiCatalog
+    precisionNetlist = nil; precisionOptions = nil; precisionPrepared = nil
     compiled = candidate; resolved = values; loadedSeed = seed; lastSource = deck.source
     plan = nil; phaseCollector = nil; lastWaveform = nil; lastParametric = nil
-    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil
+    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil
+  }
+
+  mutating func adoptPrecision(output: SPICENativeSimulationOutput, completed: CoreSpiceCLIPreparedRunRecord,
+                               catalog: CoreSpiceCLIOSDICatalog.Loaded) throws {
+    guard let execution = completed.osdiExecution, execution.precision != nil else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing actual precision completion") }
+    var candidate = self
+    candidate.precisionNetlist = output.prepared.input.netlist; candidate.precisionOptions = output.prepared.input.configuration.options
+    guard let runtime = output.prepared.osdiRuntimeInputs else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing retained precision runtime") }
+    candidate.precisionPrepared = (output.prepared.input, output.prepared.limits, runtime)
+    candidate.compiled = nil; candidate.resolved = nil; candidate.osdiCatalog = catalog; candidate.plan = output.prepared.plan
+    candidate.phaseCollector = nil; candidate.lastParametric = nil
+    candidate.completedOSDIModels = completed.osdiModels ?? []; candidate.completedOSDIExecution = execution; candidate.completedOSDIVariables = nil
+    candidate.completedDiodeModels = completed.diodeModels; candidate.completedBSIM4Models = []; candidate.completedBSIM45Models = []
+    candidate.lastMeasurements = try candidate.evaluateMeasurements(for: output.waveform)
+    candidate.lastWaveform = try SPICEOutputProjector.project(output.waveform, controls: output.prepared.input.netlist.controls)
+    self = candidate
+  }
+
+  private mutating func runRetainedPrecision(_ analysis: ParsedAnalysisCommand, cancellation: CancellationToken) async throws -> WaveformData {
+    guard let prepared = precisionPrepared, let catalog = osdiCatalog,
+          let budget = catalog.executionBudget,
+          prepared.input.netlist.analyses.indices.contains(prepared.input.configuration.analysisIndex),
+          prepared.input.netlist.analyses[prepared.input.configuration.analysisIndex] == analysis else {
+      throw CoreSpiceCLIOSDIError.unsupportedAnalysis("Retained precision execution requires the original source-selected transient")
+    }
+    let native = SPICENativeSimulation()
+    let owner = try await native.prepare(prepared.input, limits: prepared.limits, osdi: prepared.runtime)
+    let output = try await native.execute(owner, cancellation: cancellation)
+    let completed = try CoreSpiceCLIPreparedRunRecord(output, budget: budget)
+    // Build the replacement while the last complete observation remains owned.
+    var candidate = self
+    try candidate.adoptPrecision(output: output, completed: completed, catalog: catalog)
+    guard let waveform = candidate.lastWaveform else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing retained precision waveform") }
+    self = candidate
+    return waveform
   }
 
   mutating func run(_ command: AnalysisCommand, cancellation: CancellationToken = CancellationToken()) async throws -> WaveformData {
+    if precisionPrepared != nil {
+      guard case .tran(let step, let stop) = command else { throw CoreSpiceCLIOSDIError.unsupportedAnalysis("Precision overrides require the original transient") }
+      return try await runRetainedPrecision(.transient(.init(stopTime: .numeric(stop), stepTime: .numeric(step))), cancellation: cancellation)
+    }
     let analysis: ParsedAnalysisCommand
     switch command {
     case .op: analysis = .op
@@ -571,15 +706,12 @@ struct Session {
     let values = try CoreSpiceCLIResolvedCircuit.resolve(compiled, policy: policy,
       seed: loadedSeed, selectedAnalysisIndex: nil, cancellation: cancellation, osdiInstances: osdiCatalog?.instances ?? [:])
     resolved = values
-    if values.lowered.circuit.instances.contains(where: { $0.osdi != nil }) {
-      throw CoreSpiceCLIOSDIError.unsupportedAnalysis("ac")
-    }
     let owner = try await prepare(values, capabilities: [.dc, .ac])
     let record = owner.record
-    let run = try await ACAnalysis(sweep: sweep, dcConfig: values.options.convergence).run(
+    let run = try await ACAnalysis(sweep: sweep, dcConfig: values.options.convergence, nodeInitialGuess: values.nodeSetVoltages).run(
       circuit: owner, solver: SparseLUSolver(), observer: nil, cancellation: cancellation)
-    let waveform = WaveformData.from(acResult: run.result, topology: record.plan.topology.circuitTopology, title: "AC")
-    try retain(run.phases, record: record, waveform: waveform, prefix: "")
+    let waveform = try WaveformData.from(acResult: run.result, variableLayout: variableLayout(record, map: run.result.variableMap), title: "AC")
+    try retain(run.phases, record: record, waveform: waveform, prefix: "", operatingPoint: run.result.operatingPoint)
     return try finish(waveform, controls: compiled.source.controls)
   }
 
@@ -649,16 +781,17 @@ struct Session {
     }
   }
 
-  mutating func runParsed(_ analysis: ParsedAnalysisCommand) async throws -> WaveformData {
+  mutating func runParsed(_ analysis: ParsedAnalysisCommand, cancellation: CancellationToken = .init()) async throws -> WaveformData {
+    if precisionPrepared != nil { return try await runRetainedPrecision(analysis, cancellation: cancellation) }
     guard let compiled, let index = compiled.source.analyses.firstIndex(of: analysis) else {
       throw CLIError.state("analysis is outside the loaded source")
     }
     try beginRun()
     let values = try CoreSpiceCLIResolvedCircuit.resolve(compiled, policy: policy,
-      seed: loadedSeed, selectedAnalysisIndex: index, osdiInstances: osdiCatalog?.instances ?? [:])
+      seed: loadedSeed, selectedAnalysisIndex: index, cancellation: cancellation, osdiInstances: osdiCatalog?.instances ?? [:])
     resolved = values
     let waveform = try await execute(values.analyses[index], values: values,
-      phasePrefix: "", cancellation: CancellationToken())
+      phasePrefix: "", cancellation: cancellation)
     return try finish(waveform, controls: compiled.source.controls)
   }
 
@@ -707,15 +840,17 @@ struct Session {
 
   private mutating func beginRun() throws {
     phaseCollector = try phaseCollector?.emptyCopy()
-    lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil
+    lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil
   }
 
   private mutating func finish(_ waveform: WaveformData, controls: [ParsedControlStatement]) throws -> WaveformData {
-    if let osdiCatalog, completedOSDIModels.count != osdiCatalog.instances.count {
+    if let osdiCatalog, Set(completedOSDIModels.map(\.instanceName)).count != osdiCatalog.instances.count {
       throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed catalog instance receipts are missing")
     }
     let measurements = try evaluateMeasurements(for: waveform)
     let projected = try SPICEOutputProjector.project(waveform, controls: controls)
+    try completedOSDIExecution?.project(projected)
+    if let completedOSDIExecution { try completedOSDIExecution.validate(models: completedOSDIModels) }
     try phaseCollector?.measurements(measurements, prefix: "", phaseIDs: phaseCollector?.phases.map(\.id) ?? [])
     phaseCollector?.finish(); lastWaveform = projected; lastParametric = nil; lastMeasurements = measurements
     return projected
@@ -752,19 +887,37 @@ struct Session {
       operatingConditions: conditions, limits: limits, numericalLimits: numericalLimits, resources: values.resources)
   }
 
+  private func variableLayout(_ record: NativeCircuitPreparationRecord, map: [MNAVariable: Int]) throws -> WaveformVariableLayout {
+    let thermal = Set(record.osdiVariableKinds.compactMap { variable, kind -> Node? in
+      if kind == .thermalPotential, case .nodeVoltage(let node) = variable { return node }; return nil
+    })
+    return try .init(validatingVariableMap: map, topology: record.plan.topology.circuitTopology, temperatureRiseNodes: thermal)
+  }
+
   private mutating func retain(_ phases: [NativeCircuitExecutionFacts], record: NativeCircuitPreparationRecord,
                                waveform: WaveformData, prefix: String, collectPhases: Bool = true,
-                               poleZeroResult: PoleZeroResult? = nil) throws {
+                               poleZeroResult: PoleZeroResult? = nil, operatingPoint: DCResult? = nil,
+                               transient: TransientResult? = nil, noise: NoiseResult? = nil) throws {
     plan = record.plan
-    completedOSDIVariables = try CoreSpiceCLIOSDIVariableRecord.records(record, waveform: waveform)
+    if !record.osdiPreparationRecords.isEmpty, waveform.metadata.analysisType != .operatingPoint {
+      completedOSDIExecution = try .init(record: record, waveform: waveform, operatingPoint: operatingPoint, transient: transient, noise: noise)
+      completedOSDIVariables = nil
+    } else {
+      completedOSDIVariables = try CoreSpiceCLIOSDIVariableRecord.records(record, waveform: waveform)
+    }
     for (index, facts) in phases.enumerated() {
       let phaseID: String
       if let source = facts.sourceName, let value = facts.sourceValue {
         phaseID = "\(prefix)dc:\(source):point:\(index):value:\(value)"
       } else { phaseID = prefix + facts.analysis }
-      if collectPhases {
-        try phaseCollector?.record(id: phaseID, facts: facts,
-          compiled: recordCompiled(), waveform: waveform, poleZeroResult: poleZeroResult)
+      if collectPhases, let phaseCollector {
+        let observed: WaveformData
+        if facts.analysis == "op", let operatingPoint {
+          observed = try .from(dcResult: operatingPoint,
+            variableLayout: variableLayout(record, map: operatingPoint.variableMap), title: "Operating Point")
+        } else { observed = waveform }
+        try phaseCollector.record(id: phaseID, facts: facts,
+          compiled: recordCompiled(), waveform: observed, poleZeroResult: facts.analysis == "op" ? nil : poleZeroResult)
       }
       guard facts.osdiPreparationRecords.count == record.osdiPreparationRecords.count else {
         throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed OSDI facts are missing")
@@ -807,7 +960,10 @@ struct Session {
       throw CoreSpiceCLICaseError.unsupportedAnalysis("sensitivity")
     }
     if values.lowered.circuit.instances.contains(where: { $0.osdi != nil }) {
-      guard case .op = analysis else { throw CoreSpiceCLIOSDIError.unsupportedAnalysis(Self.analysisName(analysis)) }
+      switch analysis {
+      case .op, .ac, .transient, .noise: break
+      default: throw CoreSpiceCLIOSDIError.unsupportedAnalysis(Self.analysisName(analysis))
+      }
     }
     let options = values.options
     let capabilities: MOSAnalysisCapabilities
@@ -824,6 +980,9 @@ struct Session {
     let solver = SparseLUSolver()
     let waveform: WaveformData
     var poleZeroResult: PoleZeroResult?
+    var operatingPoint: DCResult?
+    var transient: TransientResult?
+    var noise: NoiseResult?
     let phases: [NativeCircuitExecutionFacts]
     switch analysis {
     case .op:
@@ -845,11 +1004,13 @@ struct Session {
       let config = try Self.makeTransientConfig(spec: spec, values: values, limits: policy.numericalLimits)
       let run = try await TransientAnalysis(config: config, convergenceConfig: options.convergence)
         .run(circuit: owner, solver: solver, observer: nil, cancellation: cancellation)
-      waveform = try .checkedFrom(transientResult: run.result, topology: plan.topology.circuitTopology, title: "Transient"); phases = run.phases
+      waveform = try .checkedFrom(transientResult: run.result, variableLayout: variableLayout(record, map: run.result.variableMap), title: "Transient"); phases = run.phases
+      operatingPoint = run.result.operatingPoint; transient = run.result
     case .ac(let spec):
-      let run = try await ACAnalysis(sweep: Self.frequencySweep(from: spec), dcConfig: options.convergence)
+      let run = try await ACAnalysis(sweep: Self.frequencySweep(from: spec), dcConfig: options.convergence, nodeInitialGuess: values.nodeSetVoltages)
         .run(circuit: owner, solver: SparseLUSolver(), observer: nil, cancellation: cancellation)
-      waveform = .from(acResult: run.result, topology: plan.topology.circuitTopology, title: "AC"); phases = run.phases
+      waveform = try .from(acResult: run.result, variableLayout: variableLayout(record, map: run.result.variableMap), title: "AC"); phases = run.phases
+      operatingPoint = run.result.operatingPoint
     case .dc(let spec):
       guard spec.source2 == nil else { throw CLIError.unsupportedAnalysis("nested dc") }
       let start = try Self.numericValue(spec.startValue, field: "dc.start")
@@ -874,9 +1035,10 @@ struct Session {
       let output = try Self.resolveNode(named: spec.outputNode, plan: plan)
       let reference = try spec.referenceNode.map { try Self.resolveNode(named: $0, plan: plan) }
       let run = try await NoiseAnalysis(outputNode: output, outputReferenceNode: reference,
-        inputSourceName: spec.inputSource, sweep: Self.frequencySweep(from: spec), dcConfig: options.convergence)
+        inputSourceName: spec.inputSource, sweep: Self.frequencySweep(from: spec), dcConfig: options.convergence, nodeInitialGuess: values.nodeSetVoltages)
         .run(circuit: owner, solver: solver, observer: nil, cancellation: cancellation)
       waveform = .from(noiseResult: run.result, title: "Noise"); phases = run.phases
+      operatingPoint = run.result.operatingPoint; noise = run.result
     case .transferFunction(let spec):
       let run = try await TransferFunctionAnalysis(outputNode: Self.resolveVoltageOutput(spec.output, plan: plan),
         inputSourceName: spec.input, dcConfig: options.convergence)
@@ -921,7 +1083,7 @@ struct Session {
     }
     let collectPhases: Bool
     if case .dc = analysis { collectPhases = false } else { collectPhases = true }
-    try retain(phases, record: record, waveform: waveform, prefix: phasePrefix, collectPhases: collectPhases, poleZeroResult: poleZeroResult)
+    try retain(phases, record: record, waveform: waveform, prefix: phasePrefix, collectPhases: collectPhases, poleZeroResult: poleZeroResult, operatingPoint: operatingPoint, transient: transient, noise: noise)
     return waveform
   }
 

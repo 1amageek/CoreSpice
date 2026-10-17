@@ -27,10 +27,11 @@ completed domain facts -> host projection -> canonical artifacts -> atomic publi
 For every observed metric retain its waveform/measurement unit, stable extraction algorithm and domain semantic artifact. Generate and retain a canonical ToolQualificationMetricDefinition and bind the original execution schema3 metricDefinitionArtifacts to those exact artifacts. These are original observations/definitions, not comparisons or qualification. All serialization and publication respect existing byte/history/cancellation/atomic-rename budgets.
 
 Declared header units are preserved as producer metadata, never inferred physical
-units. Noise-density metadata currently lacks a voltage/current PSD unit; its
-definition explicitly uses an unspecified noise-density unit identity and marks
-physical-unit-unavailable. Physical qualification must not infer a dimensionless
-PSD or corrected PZ units from this original observation artifact.
+units. Noise-density metadata from the completed typed NoiseResult declares V²/Hz or
+A²/Hz according to the physical input quantity. The metric keeps that exact
+declared PSD unit without rescaling. Older externally constructed dimensionless
+noise metadata remains explicitly physical-unit-unavailable. Original metric
+definitions do not confer physical qualification.
 
 Pole-zero publication consumes the actual typed PoleZeroResult, not its dense
 WaveformData presentation. Publish dc-gain plus each actual pole/zero real/imag

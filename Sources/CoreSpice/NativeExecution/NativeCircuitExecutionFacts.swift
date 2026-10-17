@@ -3,6 +3,7 @@ import CoreSpiceDevices
 import CoreSpiceMOSContracts
 import CoreSpiceDiodeContracts
 import CoreSpiceParsedIR
+import CoreSpiceAnalysis
 
 /// Published only after a concrete numerical phase completes with these actual inputs.
 public struct NativeCircuitExecutionFacts: Sendable {
@@ -17,11 +18,13 @@ public struct NativeCircuitExecutionFacts: Sendable {
     public let completedPointCount: Int
     public let sourceName: String?
     public let sourceValue: Double?
+    /// The actual original-equation gate used by a transient phase, when explicitly selected.
+    public let equationPolicy: DCEquationPolicy?
     private let preparation: NativeCircuitPreparationRecord
     private let reservation: NativeExecutionStorage
     internal init(record: NativeCircuitPreparationRecord, instances: [Instance], analysis: String,
                   completedPointCount: Int, reservation: NativeExecutionStorage, sourceName: String? = nil, sourceValue: Double? = nil,
-                  diodePerturbationReceipts: [DiodePreparationReceipt] = []) {
+                  diodePerturbationReceipts: [DiodePreparationReceipt] = [], equationPolicy: DCEquationPolicy? = nil) {
         preparation = record; self.reservation = reservation
         self.instances = instances; conditions = record.operatingConditions
         self.diodePerturbationReceipts = diodePerturbationReceipts
@@ -29,5 +32,6 @@ public struct NativeCircuitExecutionFacts: Sendable {
         diodePreparationReceipts = record.diodePreparationReceipts
         mosPreparationReceipts = record.mosPreparationReceipts; self.analysis = analysis
         self.completedPointCount = completedPointCount; self.sourceName = sourceName; self.sourceValue = sourceValue
+        self.equationPolicy = equationPolicy
     }
 }

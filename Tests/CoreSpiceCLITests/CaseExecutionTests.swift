@@ -167,10 +167,28 @@ struct CaseExecutionTests {
             .end
             """, in: root)
             let phases = try #require(session.phaseCollector).phases
-            #expect(!phases.isEmpty && phases.allSatisfy { $0.facts.analysis == analysis && $0.facts.completedPointCount > 0 })
+            if analysis == "dc" {
+                #expect(!phases.isEmpty && phases.allSatisfy { $0.facts.analysis == "dc" && $0.facts.completedPointCount == 1 })
+            } else {
+                #expect(phases.map { $0.facts.analysis } == ["op", analysis])
+                #expect(phases.first?.facts.completedPointCount == 1)
+                #expect(phases.last?.facts.completedPointCount == session.lastWaveform?.pointCount)
+                let operatingPoint = try #require(phases.first?.facts.mosPreparationReceipts.first)
+                let outer = try #require(phases.last?.facts.mosPreparationReceipts.first)
+                #expect(operatingPoint == outer)
+                if analysis == "tran" {
+                    let initialGate = try #require(phases.first?.observations["last:V(g)"])
+                    let finalGate = try #require(phases.last?.observations["last:V(g)"])
+                    let expectedFinal = 1.2 + 0.01 * sin(2 * Double.pi * 10_000_000 * 100e-12)
+                    #expect(abs(initialGate - 1.2) < 1e-12)
+                    #expect(abs(finalGate - expectedFinal) < 1e-12)
+                    #expect(initialGate != finalGate)
+                }
+            }
             #expect(Set(execution.phaseIDs) == Set(phases.map(\.id)))
             #expect(receipts.allSatisfy { $0.modelVersion == "4.5.0" && $0.selectedModelIdentifier == "n" })
             #expect(receipts.count == phases.count)
+            #expect(Set(receipts.map(\.phaseID)) == Set(phases.map(\.id)))
             #expect(session.completedBSIM45Models.count == phases.count)
             for phase in phases {
                 let receipt = try #require(phase.facts.mosPreparationReceipts.first)

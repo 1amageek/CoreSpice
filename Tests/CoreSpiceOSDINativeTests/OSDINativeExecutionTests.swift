@@ -218,7 +218,7 @@ struct OSDINativeExecutionTests {
         guard process.terminationStatus == 0 else { throw OSDIDCManifest.Failure.oracleFailure(text) }
     }
 
-    private final class TrackingProvider: OSDILibraryProviding {
+    final class TrackingProvider: OSDILibraryProviding {
         private struct State: ~Copyable { var libraries: [OSDILibrary] = []; var storage: OSDIStorage? }
         private let state = Mutex(State())
         let base: SPICEOSDILocalLibraryProvider

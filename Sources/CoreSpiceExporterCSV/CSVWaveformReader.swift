@@ -11,7 +11,8 @@ import Foundation
 ///
 /// The analysis kind is inferred from the sweep column name because the CSV
 /// format does not record it: `time` maps to transient, `frequency`/`freq`
-/// maps to AC, and any other sweep name maps to DC.
+/// maps to noise when canonical noise-density columns are present and otherwise
+/// to AC, and any other sweep name maps to DC.
 public struct CSVWaveformReader: Sendable {
 
     /// The field separator character.
@@ -48,7 +49,7 @@ public struct CSVWaveformReader: Sendable {
         }
 
         let sweepVariable = sweepDescriptor(for: sweepColumn)
-        let analysisType = inferredAnalysisKind(sweepName: sweepColumn.name)
+        let analysisType = inferredAnalysisKind(sweepName: sweepColumn.name, dataColumns: dataColumns)
         let sweepValues = rows.map { row in row[0] }
 
         if let complexPairs = try complexColumnPairs(dataColumns) {
@@ -177,6 +178,9 @@ public struct CSVWaveformReader: Sendable {
                   dataColumns[index + 1].name == baseName + "_imag" else {
                 throw CSVWaveformReadError.unpairedComplexColumn(name: realColumn.name)
             }
+            guard realColumn.declaredUnit == dataColumns[index + 1].declaredUnit else {
+                throw CSVWaveformReadError.complexUnitMismatch(name: baseName)
+            }
             pairs.append(ComplexPair(
                 baseName: baseName,
                 declaredUnit: realColumn.declaredUnit,
@@ -277,6 +281,10 @@ public struct CSVWaveformReader: Sendable {
             type = .current
         } else if lowered.hasPrefix("dt(") {
             type = .temperature
+        } else if lowered == "output_noise_density" || lowered == "input_referred_noise_density" {
+            type = .noiseDensity
+        } else if lowered == "integrated_output_noise" {
+            type = .voltage
         } else {
             type = .parameter
         }
@@ -288,12 +296,15 @@ public struct CSVWaveformReader: Sendable {
         )
     }
 
-    private func inferredAnalysisKind(sweepName: String) -> AnalysisKind {
+    private func inferredAnalysisKind(sweepName: String, dataColumns: [HeaderColumn]) -> AnalysisKind {
         switch sweepName.lowercased() {
         case "time":
             return .transient
         case "frequency", "freq":
-            return .ac
+            return dataColumns.contains {
+                let name = $0.name.lowercased()
+                return name == "output_noise_density" || name == "input_referred_noise_density"
+            } ? .noise : .ac
         default:
             return .dc
         }

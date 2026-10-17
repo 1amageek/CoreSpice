@@ -16,6 +16,7 @@ struct CoreSpiceCLIExecutionPolicy: Sendable {
     let maximumElements: Int
     let maximumAllocationBytes: UInt64
     let maximumTemporaryBytes: UInt64
+    let precisionBudget: CoreSpiceCLIPrecisionExecutionBudget?
 
     static func developerV1(profile: MOSInputProfile = .pinnedNgspiceNormalV1,
                             seed: UInt64 = 1, diodeProfile: DiodeInputProfile = .genericDiodeV1) throws -> Self {
@@ -39,12 +40,22 @@ struct CoreSpiceCLIExecutionPolicy: Sendable {
                 maximumSavedScalars: 1_000_000, maximumMatrixDimension: 256,
                 maximumWorkUnits: 1_000_000_000, maximumBreakpoints: 100_000),
             maximumElements: elements, maximumAllocationBytes: 64 * 1024 * 1024,
-            maximumTemporaryBytes: 64 * 1024 * 1024)
+            maximumTemporaryBytes: 64 * 1024 * 1024, precisionBudget: nil)
+    }
+
+    func applying(_ budget: CoreSpiceCLIPrecisionExecutionBudget?) throws -> Self {
+        guard let budget else { return self }
+        try budget.validate()
+        return Self(profile: profile, diodeProfile: diodeProfile, diodePreparationLimits: diodePreparationLimits,
+            seed: seed, resolutionLimits: resolutionLimits, preparationLimits: preparationLimits,
+            numericalLimits: numericalLimits, maximumElements: maximumElements,
+            maximumAllocationBytes: budget.maximumNativeAllocationBytes,
+            maximumTemporaryBytes: budget.maximumTemporaryBytes, precisionBudget: budget)
     }
 
     func resources() throws -> SPICESimulationResources {
-        try SPICESimulationResources(maximumLiveBytes: 128 * 1024 * 1024,
+        try SPICESimulationResources(maximumLiveBytes: precisionBudget?.maximumLiveOwnedBytes ?? 128 * 1024 * 1024,
             maximumTemporaryBytes: maximumTemporaryBytes,
-            maximumWorkUnits: 1_000_000_000, maximumHashedBytes: 64 * 1024 * 1024)
+            maximumWorkUnits: 1_000_000_000, maximumHashedBytes: precisionBudget?.maximumHashedBytes ?? 64 * 1024 * 1024)
     }
 }

@@ -3,8 +3,11 @@ import CoreSpiceDevices
 
 /// Reproducible machine-readable record for one completed batch simulation.
 public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
+  public let sourceInputIdentity: String?
+  public let configurationIdentity: String?
   public let schemaVersion: SchemaVersion
   public let diodeResolutionProfile: String
+  public let osdiExecution: CoreSpiceCLIOSDIExecutionRecord?
   public let osdiVariables: [CoreSpiceCLIOSDIVariableRecord]?
   public let osdiModels: [CoreSpiceCLIOSDIRecord]?
   public let diodeModels: [CoreSpiceCLIDiodeRecord]
@@ -31,6 +34,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     diodeModels: [CoreSpiceCLIDiodeRecord] = [],
     osdiModels: [CoreSpiceCLIOSDIRecord]? = nil,
     osdiVariables: [CoreSpiceCLIOSDIVariableRecord]? = nil,
+    osdiExecution: CoreSpiceCLIOSDIExecutionRecord? = nil,
     resolutionSeed: UInt64,
     resolutionPolicy: String,
     invocation: ExecutionInvocation,
@@ -44,6 +48,9 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     bsim4Models: [CoreSpiceCLIBSIM4Record] = [],
     bsim45Models: [CoreSpiceCLIBSIM45Record] = []
   ) {
+    self.sourceInputIdentity = osdiExecution?.precision?.sourceInputIdentity
+    self.configurationIdentity = osdiExecution?.precision?.configurationSHA256
+    self.osdiExecution = osdiExecution
     self.osdiVariables = osdiVariables
     self.osdiModels = osdiModels
     self.diodeResolutionProfile = diodeResolutionProfile; self.diodeModels = diodeModels
@@ -54,7 +61,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     self.bsim4PreparationPolicy = bsim4PreparationPolicy
     self.bsim4Models = bsim4Models
     self.bsim45Models = bsim45Models
-    self.schemaVersion = .v3
+    self.schemaVersion = osdiExecution?.precision == nil ? .v3 : .init(major: 4, minor: 0, patch: 0)
     self.status = "succeeded"
     self.producer = producer
     self.invocation = invocation
@@ -67,6 +74,8 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     schemaVersion = try c.decode(SchemaVersion.self, forKey: .schemaVersion)
+    sourceInputIdentity = try c.decodeIfPresent(String.self, forKey: .sourceInputIdentity)
+    configurationIdentity = try c.decodeIfPresent(String.self, forKey: .configurationIdentity)
     diodeResolutionProfile = try c.decode(String.self, forKey: .diodeResolutionProfile)
     diodeModels = try c.decode([CoreSpiceCLIDiodeRecord].self, forKey: .diodeModels)
     resolutionProfile = try c.decode(String.self, forKey: .resolutionProfile)
@@ -86,8 +95,28 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     waveform = try c.decodeIfPresent(CoreSpiceCLIWaveformSummary.self, forKey: .waveform)
     osdiModels = try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self, forKey: .osdiModels)
     osdiVariables = try c.decodeIfPresent([CoreSpiceCLIOSDIVariableRecord].self, forKey: .osdiVariables)
-    try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
-    if osdiModels != nil {
+    osdiExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .osdiExecution)
+    if let osdiExecution {
+      guard let osdiModels, osdiVariables == nil, status == "succeeded", analyses == [osdiExecution.analysis], waveform?.points == osdiExecution.coordinates.count else {
+        throw CoreSpiceCLIOSDIError.incompleteReceipt("Saved dynamic completion does not match execution")
+      }
+      try osdiExecution.validate(models: osdiModels)
+      if let precision = osdiExecution.precision {
+        guard diodeModels.isEmpty, bsim4Models.isEmpty, bsim45Models.isEmpty,
+              schemaVersion == SchemaVersion(major: 4, minor: 0, patch: 0),
+              sourceInputIdentity == precision.sourceInputIdentity, configurationIdentity == precision.configurationSHA256 else {
+          throw CoreSpiceCLIOSDIError.incompleteReceipt("Batch precision identity or envelope differs")
+        }
+      } else if schemaVersion == SchemaVersion(major: 4, minor: 0, patch: 0) {
+        throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing precision execution in version4 envelope")
+      }
+    } else {
+      guard schemaVersion != SchemaVersion(major: 4, minor: 0, patch: 0), sourceInputIdentity == nil, configurationIdentity == nil else {
+        throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing precision execution evidence")
+      }
+      try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables)
+    }
+    if osdiModels != nil && osdiExecution == nil {
       guard status == "succeeded", analyses == ["op"], waveform?.points == 1 else {
         throw CoreSpiceCLIOSDIError.incompleteReceipt("Saved OSDI completion has no matching operating point")
       }

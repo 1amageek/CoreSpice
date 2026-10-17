@@ -10,6 +10,8 @@ extension SPICENativeSimulation {
         switch input.configuration.analysis {
         case .op, .dc: requested = [.dc]
         case .transient: requested = [.dc, .transient]
+        case .ac: requested = [.dc, .ac]
+        case .noise: requested = [.dc, .ac, .noise]
         }
         guard capabilities.isSuperset(of: requested) else { throw SPICENativePreparationError.diodePreparation(.unsupportedAnalysis) }
     }

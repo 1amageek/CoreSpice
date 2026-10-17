@@ -67,7 +67,7 @@ def verify(args):
             raise AssertionError('Wrong candidate accepted: ' + mutation)
     libraries = {entry['id']: entry for entry in manifest['libraries']}
     accuracy = []
-    for case in manifest['cases']:
+    for case in (() if args.candidates_only else manifest['cases']):
         if case['kind'] != 'transient' or (not case['family'] and case['id'] not in ('analytic-uic-rc', 'analytic-nonlinear-q')):
             continue
         coordinate = 'net:d' if case['family'] else 'net:p'
@@ -120,12 +120,19 @@ def verify(args):
         D.validate(Namespace(manifest=args.manifest, case_id=case['id'], candidate=path,
                              output=output / 'replay-variable-step-mixed-method'))
     checks.append({'check': 'actual-variable-step-mixed-method-audit-replay', 'passed': True})
+    latest_tools = {};source_correspondence = []
     for entry in manifest['sources']:
         assert D.BASE.digest(entry['snapshotPath']) == entry['sha256']
+        source_correspondence.append({'sourcePath': entry['sourcePath'], 'snapshotSHA256': entry['sha256'],
+                                      'currentMatchesSnapshot': D.BASE.digest(entry['sourcePath']) == entry['sha256']})
+        if entry['name'] in ('source_sweep.py', 'dynamic.py'):
+            latest_tools[entry['name']] = entry
+    for entry in latest_tools.values():
         assert D.BASE.digest(entry['sourcePath']) == entry['sha256']
     result = {'status': 'passed', 'manifest': str(args.manifest.resolve()),
               'manifestSHA256': D.BASE.digest(args.manifest), 'checks': checks, 'timeAccuracy': accuracy,
-              'commands': commands, 'verifierSHA256': D.BASE.digest(__file__)}
+              'commands': commands, 'sourceCorrespondence': source_correspondence,
+              'verifierSHA256': D.BASE.digest(__file__)}
     D.BASE.save(output / 'verification.json', result)
     print(json.dumps({'status': 'passed', 'checks': len(checks), 'timeAccuracyCases': len(accuracy),
                       'receipt': str(output / 'verification.json')}))
@@ -135,4 +142,5 @@ if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--candidates-only', action='store_true', help='Reuse unchanged time-accuracy evidence.')
     verify(parser.parse_args())

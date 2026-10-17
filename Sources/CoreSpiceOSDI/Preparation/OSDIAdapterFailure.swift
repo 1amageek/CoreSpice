@@ -16,5 +16,10 @@ public enum OSDIAdapterFailure: Error, Sendable {
     case busy
     case closed
     case nonfiniteEvaluation
+    case invalidNoiseSources
+    case invalidIntegration
+    case transientSessionRequired
+    case transientTimeStepExceedsBound(requested: Double, maximum: Double)
+    indirect case cleanupPending(cause: Self, owner: OSDIExecutionLifetime)
     indirect case cleanup(primary: Self, secondary: Self)
 }

@@ -381,3 +381,12 @@ previous state. Local paths remain availability information. Different typed
 input or previous state must change the configuration digest; saved inspection
 data cannot authorize an executable library. Frontend tests own source transport;
 native API/CLI tests own numerical results, receipt matching and save/reload.
+
+## S4 Frequency Analysis Admission
+
+Existing effective Analysis adds AC and noise configurations. The same source evaluation
+session resolves bounded frequency sweeps, exact output/reference nodes and the independent
+input source. These effective values enter configuration identity. IC remains exclusive to
+transient UIC; nodesets initialize nested operating points. OSDI schedules admit OP/AC/transient/
+noise only; unsupported sweeps remain explicit failures. Nonconstant bound-supply coverage
+retains its existing explicit refusal contract.

@@ -10,7 +10,12 @@ extension SPICENativeSimulation {
         }
         let configuration = input.configuration
         var capabilities: MOSAnalysisCapabilities = [.dc]
-        if case .transient = configuration.analysis { capabilities.insert(.transient) }
+        switch configuration.analysis {
+        case .transient: capabilities.insert(.transient)
+        case .ac: capabilities.insert(.ac)
+        case .noise: capabilities.formUnion([.ac, .noise])
+        case .op, .dc: break
+        }
         if configuration.options.bsim4NoisePreparationRequested { capabilities.insert(.noise) }
         let operating = try configuration.options.operatingConditions()
         guard conditions.ambientKelvin == operating.temperatureKelvin,

@@ -11,18 +11,18 @@ import Testing
 
 @Suite("OSDI CLI actual execution", .timeLimit(.minutes(3)))
 struct OSDICLIExecutionTests {
-    private struct Fixture {
+    struct Fixture {
         let root: URL
         let deck: URL
         let catalog: URL
         let csv: URL
         let json: [String: Any]
     }
-    private func manifest() throws -> OSDIDCManifest {
+    func manifest() throws -> OSDIDCManifest {
         let path = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_MANIFEST"])
         return try JSONDecoder().decode(OSDIDCManifest.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
     }
-    private func fixture(_ point: OSDIDCManifest.Case, manifest: OSDIDCManifest) throws -> Fixture {
+    func fixture(_ point: OSDIDCManifest.Case, manifest: OSDIDCManifest, terminalNames: [String: [String]] = [:]) throws -> Fixture {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("osdi-cli-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         let deck = root.appendingPathComponent("input.cir"), catalog = root.appendingPathComponent("catalog.json")
@@ -48,10 +48,11 @@ struct OSDICLIExecutionTests {
                         "maximumPageCount": 16384, "maximumWorkUnitCount": 32768, "maximumDurationNanoseconds": 10_000_000_000]])
             }
             let reference = try #require(references[library.id])
-            let raw = try #require(point.reference.devices.first { $0.id == device.id }).rawNodes
-            var terminals: [String] = []
-            for index in 0..<device.connectedTerminalCount {
-                terminals.append(try #require(device.terminals[raw[index].name]))
+            let terminals: [String]
+            if let names = terminalNames[device.id] { terminals = try names.map { try #require(device.terminals[$0]) } }
+            else {
+                let raw = try #require(point.reference.devices.first { $0.id == device.id }).rawNodes
+                terminals = try (0..<device.connectedTerminalCount).map { try #require(device.terminals[raw[$0].name]) }
             }
             let symbol = "model_" + device.id.lowercased()
             lines.append(".model \(symbol) osdi")
@@ -84,13 +85,13 @@ struct OSDICLIExecutionTests {
         try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]).write(to: catalog)
         return Fixture(root: root, deck: deck, catalog: catalog, csv: root.appendingPathComponent("waveform.csv"), json: json)
     }
-    private func object<T: Encodable>(_ value: T) throws -> Any {
+    func object<T: Encodable>(_ value: T) throws -> Any {
         try JSONSerialization.jsonObject(with: JSONEncoder().encode(value))
     }
-    private func cleanup(_ fixture: Fixture) {
+    func cleanup(_ fixture: Fixture) {
         do { try FileManager.default.removeItem(at: fixture.root) } catch { Issue.record("Fixture cleanup failed: \(error)") }
     }
-    private func validate(_ point: OSDIDCManifest.Case, models: [CoreSpiceCLIOSDIRecord],
+    func validate(_ point: OSDIDCManifest.Case, models: [CoreSpiceCLIOSDIRecord],
                           variables: [CoreSpiceCLIOSDIVariableRecord], waveform: WaveformData) async throws {
         #expect(waveform.pointCount == 1 && variables.count == waveform.variables.count)
         #expect(variables.map(\.row).sorted() == Array(0..<variables.count))
@@ -146,7 +147,7 @@ struct OSDICLIExecutionTests {
         let result = try await process(executable: #require(point.validationBaseCommand.first), arguments: arguments)
         #expect(result.status == 0, "\(point.id) physical residual: \(result.text)")
     }
-    private func process(executable: String, arguments: [String]) async throws -> (status: Int32, text: String) {
+    func process(executable: String, arguments: [String]) async throws -> (status: Int32, text: String) {
         let process = Process(); process.executableURL = URL(fileURLWithPath: executable); process.arguments = arguments
         process.environment = ProcessInfo.processInfo.environment.filter { ["HOME", "PATH", "TMPDIR", "SDKROOT", "TOOLCHAINS", "MallocNanoZone"].contains($0.key) }
         let output = FileManager.default.temporaryDirectory.appendingPathComponent("osdi-cli-process-\(UUID().uuidString).log")
@@ -295,7 +296,7 @@ struct OSDICLIExecutionTests {
                 let path = fixture.root.appendingPathComponent("linear_dc.osdi")
                 let handle = try FileHandle(forWritingTo: path); try handle.seekToEnd(); try handle.write(contentsOf: Data([0])); try handle.close()
             case "analysis":
-                let text = try String(contentsOf: fixture.deck, encoding: .utf8).replacingOccurrences(of: ".op\n", with: ".tran 1u 10u\n")
+                let text = try String(contentsOf: fixture.deck, encoding: .utf8).replacingOccurrences(of: ".op\n", with: ".dc VREF 0.1 0.2 0.1\n")
                 try text.write(to: fixture.deck, atomically: true, encoding: .utf8)
             default: Issue.record("Unknown fixture mutation")
             }

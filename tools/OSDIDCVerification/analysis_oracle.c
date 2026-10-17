@@ -3,7 +3,7 @@
 #include "oracle.c"
 #include <complex.h>
 
-enum { MAX_FREQUENCIES=16, MAX_STEPS=256, MAX_KNOTS=64, MAX_NOISE=128 };
+enum { MAX_FREQUENCIES=16, MAX_STEPS=1000, MAX_KNOTS=64, MAX_NOISE=128 };
 typedef struct { double time,h; bool trap; } Step;
 typedef struct { double time,value; } Knot;
 static double charges[MAX_UNKNOWNS],capacitance[MAX_UNKNOWNS*MAX_UNKNOWNS];
@@ -98,7 +98,7 @@ static double complex_residual(const double complex *x,const double complex *rhs
 }
 static void load_candidates(void) {
     if(!candidate_file)return;FILE *stream=fopen(candidate_file,"r");if(!stream)fail("candidate","open failed");
-    if(fseek(stream,0,SEEK_END)||ftell(stream)>1024*1024||fseek(stream,0,SEEK_SET))fail("candidate","file bound exceeded");
+    if(fseek(stream,0,SEEK_END)||ftell(stream)>8*1024*1024||fseek(stream,0,SEEK_SET))fail("candidate","file bound exceeded");
     char line[1024],id[256],tag[16],tail;unsigned point;double a,b;
     while(fgets(line,sizeof line,stream)) {
         int fields=sscanf(line,"%15s %u %255s %lf %lf %c",tag,&point,id,&a,&b,&tail);

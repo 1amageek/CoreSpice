@@ -108,18 +108,19 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             } else {
                 guard let selected = netlist.analyses.firstIndex(where: supported) else {
                     if netlist.analyses.isEmpty { throw SPICESimulationPreparationError.missingAnalysis }
-                    throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran")
+                    throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran/ac/noise")
                 }
                 index = selected
             }
             guard supported(netlist.analyses[index]) else {
-                throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran")
+                throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran/ac/noise")
             }
             let selectedCommand = try SPICEAnalysisCommands.resolve(netlist.analyses[index], at: index,
                 from: compiled, session: &session)
             if circuit.instances.contains(where: { $0.osdi != nil }) {
-                guard case .op = selectedCommand else {
-                    throw SPICESimulationPreparationError.unsupportedCapability("OSDI supports operating point only")
+                switch selectedCommand {
+                case .op, .ac, .transient, .noise: break
+                default: throw SPICESimulationPreparationError.unsupportedCapability("OSDI schedule is unsupported")
                 }
             }
             let initial = try SPICENodeVoltageResolver().resolveBounded(.initialConditions, compiled: compiled,
@@ -176,8 +177,24 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                     stopTime: stop, stepTime: step, startTime: start, maxStep: maximum,
                     useInitialConditions: spec.useInitialConditions, initialNodeVoltages: initialDictionary,
                     nodeVoltageGuesses: nodesetDictionary))
-            // FIXME(INCOMPLETE_IMPLEMENTATION): Profile-prepared analyses outside op/dc/tran have no admitted native settings/dispatch. Ordinary APIs remain available; prepared success requires a tested owned configuration and numerical path.
-            default: throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran")
+            case .ac(let spec):
+                guard initial.bindings.isEmpty else { throw SPICESimulationPreparationError.unsupportedCapability("IC requires transient UIC") }
+                analysis = .ac(try frequencySweep(scale: spec.scaleType, count: spec.numberOfPoints,
+                    start: numeric(spec.startFrequency), stop: numeric(spec.stopFrequency), maximum: limits.maximumSweepPoints))
+            case .noise(let spec):
+                guard initial.bindings.isEmpty else { throw SPICESimulationPreparationError.unsupportedCapability("IC requires transient UIC") }
+                let source = try sourceInstance(spec.inputSource, circuit: circuit)
+                guard source.typeName == "vsource" || source.typeName == "isource" else {
+                    throw SPICESimulationPreparationError.unsupportedCapability("Noise input must be an independent source")
+                }
+                let output = try analysisNode(spec.outputNode, circuit: circuit)
+                guard output != circuit.groundNode else { throw SPICESimulationPreparationError.unsupportedCapability("Noise output must be a solved node") }
+                let reference = try spec.referenceNode.map { try analysisNode($0, circuit: circuit) }
+                analysis = .noise(outputNode: output, referenceNode: reference, inputSourceName: source.name,
+                    sweep: try frequencySweep(scale: spec.scaleType, count: spec.numberOfPoints,
+                        start: numeric(spec.startFrequency), stop: numeric(spec.stopFrequency), maximum: limits.maximumSweepPoints))
+            // FIXME(INCOMPLETE_IMPLEMENTATION): Profile-prepared analyses outside op/dc/tran/ac/noise have no admitted native settings/dispatch. Ordinary APIs remain available; prepared success requires a tested owned configuration and numerical path.
+            default: throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran/ac/noise")
             }
             let conditions = try instanceConditions(circuit: circuit, options: effectiveOptions,
                 temperatureDefaulted: options.temperatureProvenance?.ambient == .callerDefault, resources: resources)
@@ -230,8 +247,37 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
     }
 
     private func supported(_ analysis: ParsedAnalysisCommand) -> Bool {
-        switch analysis { case .op, .dc, .transient: true; default: false }
+        switch analysis { case .op, .dc, .transient, .ac, .noise: true; default: false }
     }
+    private func analysisNode(_ name: String, circuit: CircuitIR) throws -> Node {
+        let canonical = name.lowercased()
+        if canonical == "0" || canonical == "gnd" { return circuit.groundNode }
+        var selected: Node?
+        for (node, candidate) in circuit.nodeNames where candidate.lowercased() == canonical {
+            guard selected == nil else { throw SPICESimulationPreparationError.unsupportedCapability("Ambiguous analysis node") }
+            selected = node
+        }
+        guard let selected else { throw SPICESimulationPreparationError.unsupportedCapability("Unknown analysis node") }
+        return selected
+    }
+
+    private func frequencySweep(scale: ACScaleType, count: Int, start: Double, stop: Double, maximum: Int) throws -> FrequencySweep {
+        guard count > 0, start.isFinite, stop.isFinite, start > 0, stop >= start else {
+            throw SPICESimulationPreparationError.unsupportedCapability("Invalid frequency sweep")
+        }
+        let estimate: Double
+        let sweep: FrequencySweep
+        switch scale {
+        case .linear: estimate = Double(count); sweep = .linear(start: start, stop: stop, points: count)
+        case .decade: estimate = (log10(stop / start) * Double(count)).rounded(.towardZero) + 1; sweep = .decade(start: start, stop: stop, pointsPerDecade: count)
+        case .octave: estimate = (log2(stop / start) * Double(count)).rounded(.towardZero) + 1; sweep = .octave(start: start, stop: stop, pointsPerOctave: count)
+        }
+        guard estimate.isFinite, estimate > 0, estimate <= Double(maximum) else {
+            throw SPICESimulationPreparationError.unsupportedCapability("Frequency sweep point ceiling")
+        }
+        return sweep
+    }
+
     private func dictionary(_ owner: SPICEOwnedNodeVoltages) -> [Node: Double] {
         var result: [Node: Double] = [:]; result.reserveCapacity(owner.bindings.count)
         for binding in owner.bindings { result[binding.node] = binding.voltage }
@@ -405,6 +451,15 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             }
         }
     }
+    private func encodeFrequencySweep(_ sweep: FrequencySweep, encoding: inout SPICEPreparationEncoding) throws {
+        switch sweep {
+        case .single(let value): try encoding.field("single"); try encoding.number(value)
+        case .linear(let start, let stop, let count): try encoding.field("linear"); try encoding.number(start); try encoding.number(stop); try encoding.integer(UInt64(count))
+        case .decade(let start, let stop, let count): try encoding.field("decade"); try encoding.number(start); try encoding.number(stop); try encoding.integer(UInt64(count))
+        case .octave(let start, let stop, let count): try encoding.field("octave"); try encoding.number(start); try encoding.number(stop); try encoding.integer(UInt64(count))
+        }
+    }
+
     private func configurationIdentity(analysis: SPICEEffectiveSimulationConfiguration.Analysis, index: Int,
         options: SPICEAnalysisOptions, initial: SPICEOwnedNodeVoltages, nodeset: SPICEOwnedNodeVoltages,
         request: SPICESimulationPreparationRequest, supplies: [[Double]],
@@ -412,7 +467,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         provenance: NetlistEvaluationProvenance,
         resources: any SPICESourceResourceAccounting) throws -> ContentDigest {
         return try SPICEPreparationEncoding.digest(domain: request.osdiInstances.isEmpty
-            ? "CoreSpice.effective-settings.v5.newton-refinement" : "CoreSpice.effective-settings.v6.osdi-inputs",
+            ? "CoreSpice.effective-settings.v5.newton-refinement" : "CoreSpice.effective-settings.v7.osdi-analysis",
             maximumBytes: request.limits.maximumTransformBytes, resources: resources) { e in
             try e.field("newton.accurate-residual.factor-reuse-refinement.v1")
             if !request.osdiInstances.isEmpty {
@@ -467,6 +522,11 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             case .dc(let source, let values, let supply):
                 try e.field("dc"); try e.field(source); try e.integer(supply ? 1 : 0); try e.integer(UInt64(values.count))
                 for value in values { try e.number(value) }
+            case .ac(let sweep): try e.field("ac"); try encodeFrequencySweep(sweep, encoding: &e)
+            case .noise(let output, let reference, let input, let sweep):
+                try e.field("noise"); try e.integer(UInt64(output.id)); try e.integer(reference == nil ? 0 : 1)
+                if let reference { try e.integer(UInt64(reference.id)) }
+                try e.field(input); try encodeFrequencySweep(sweep, encoding: &e)
             case .transient(let t):
                 try e.field("tran")
                 try e.field("transient.checked-be-bootstrap.v1.preferred-method.v1.voltage-lte-d3.v1.minimum-step-admission.v1.newton-minimum-retry.v1")

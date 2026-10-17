@@ -43,19 +43,31 @@ in the exact compiled variable map. It changes only that row's descriptor to
 `dT(name)`, `VariableType.temperature`, `SIUnit.kelvin`; values remain temperature
 rises, without adding ambient temperature. All other descriptors retain their
 existing electrical names and units. The layout retains the map and the checked
-DC converter requires exact map equality and solution width, preserving compiled
+DC, AC and transient converters require exact map equality and solution width, preserving compiled
 row indices. Invalid maps, thermal identities and dimensions throw typed failures.
 
 ```text
 Compiled map + explicit thermal node identities -> validated variable layout
 DC result + exact same map/layout -> shared COW numerical buffer + V/A/K descriptors
                                  -> CSV/RAW unit metadata and CSV reload
+AC/transient + exact same map/layout -> complex/real solver rows + V/A/K descriptors
+Noise result + input quantity -> output V²/Hz + input V²/Hz or A²/Hz + integrated V
 ```
 
 `from(dcResult:variableLayout:title:)` stores the existing solution array directly
 as one row-major point and transports the existing storage lease. It performs no
 numeric reorder, intermediate numeric row creation or sample copy. The existing
 topology-only conversion remains source-compatible and electrical by default.
+
+The checked AC overload preserves every complex solver column in its original
+order. Conversion materializes tuple rows at the existing complex waveform
+storage boundary because Analysis owns `ComplexPair` rows. Transient conversion
+retains the existing row-major COW buffer. A same-width layout with a different
+MNA map is rejected for both. Noise PSD values are already validated by Analysis;
+conversion preserves them without rescaling. `voltSquaredPerHertz` and
+`ampereSquaredPerHertz` declare power spectral density, while integrated output
+noise remains volts. Actual OP phases, accepted-step records and per-source noise
+evidence remain owned by Analysis and Native/CLI results, not display waveforms.
 
 ## State, Ownership, and Lifecycle
 
@@ -76,3 +88,5 @@ Temperature-rise tests verify mixed V/A/K compiled row order, exact-map and widt
 refusal, explicit missing thermal identity refusal and shared numerical storage.
 Exporter regression verifies Kelvin output and thermal descriptor preservation
 across CSV reload; CSV descriptor inference is the consumer change boundary.
+`DynamicWaveformConversionTests` checks exact-map/width refusals, complex mixed
+V/A/K rows, shared transient storage and voltage/current input PSD units.
