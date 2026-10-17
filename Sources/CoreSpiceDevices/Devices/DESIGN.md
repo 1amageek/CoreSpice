@@ -523,3 +523,80 @@ physical current from independently rounded `G*vp - G*vn` arithmetic.
 verify original resistor arithmetic at large common-mode voltage, source DC/branch
 semantics, shape failures and nonfinite state refusal. Full source-native four-family
 OSDI tests compose those same device-owned contributions with raw model residuals.
+
+## S4 Direct RLCVI Transient Equations
+
+The admitted bound RLCVI devices contribute original DC and transient equations through the
+generic physical-residual protocols. Sources evaluate their admitted waveform at candidate
+time. Capacitors use immutable accepted voltage/current history during trials; only accepted
+commit updates current. Inductors use admitted branch/terminal values and integration history.
+All residual reads validate bound indices, finite values and required previous-state width.
+No host reconstructs physical coefficients from source dictionaries. The initial waveform DC
+value remains its actual value at zero; explicit DC plus waveform syntax keeps its existing
+refusal. Component tests cover direct arithmetic, history and nonfinite failure.
+
+Independent AC sources admit finite magnitude and phase in degrees and stamp the corresponding
+complex excitation. This preserves nonzero imaginary source semantics through source preparation
+and existing AC analysis; direct physical transient/DC evaluation continues using its admitted
+waveform.
+
+### S4D Enclosed RLCVI Equations
+
+The five admitted ideal/static bound devices implement
+`TransientPhysicalResidualEnclosureContributing`. Every state-dependent term is
+read as a checked normalized pair with its exact bound node/branch identity.
+The original equations use `CompensatedEnclosure` operations, retaining their DD
+center and outward arithmetic radius until row accumulation. They never certify
+the rounded ordinary companion equation or project absolute coordinates into
+binary64 intervals before subtraction. The resistor's prepared binary64 G is the
+admitted static coefficient; no source resistance is reconstructed. Sources use
+their existing admitted waveform at the exact selected binary64 endpoint.
+
+```text
+paired current/accepted state + admitted G/C/L/source + paired exact interval
+  -> checked physical equation and DD center / outward radius
+  -> fresh row-enclosure gate
+accepted commit -> reactive derivative center / radius -> next trial
+rejected trial ---------------------------------------> unchanged history
+```
+
+| Device | Enclosed original equation | Accepted derivative history |
+|---|---|---|
+| R | `G * (Vp - Vn)` | None |
+| C | `Iq = k*C*(V - Vprev)/h - (TR ? Iqprev : 0)` | Computed Iq, seeded zero |
+| L | KCL branch I; branch equation `V - Iq`, with `Iq = k*L*(I - Iprev)/h - (TR ? Iqprev : 0)` | Computed Iq, seeded zero; never substitute prior terminal V |
+| V | KCL branch I; `Vp - Vn - waveform(time)` | None |
+| I | Positive/negative terminal waveform current | None |
+
+Here `k` is 1 for BE and 2 for TR. `h` is the represented exact
+`IntegrationState.compensatedTimeStep`, not `integration.coefficient` or the
+rounded high interval. BE ignores and replaces the old derivative; TR subtracts
+the last accepted derivative center and its radius. In particular, an allowed
+nonzero prior L equation residual cannot enter the recurrence as terminal V.
+
+`ReactiveResidualHistory` owns one `Mutex<State>` per bound C/L. State contains
+the ordinary capacitor current, precise derivative center/radius and session
+admission bit. Existing ordinary capacitor stamps/current and ordinary inductor
+stamps/terminal-voltage-history equations retain their arithmetic. Accepted
+commit computes both applicable histories before atomic publication; arithmetic
+failure preserves the prior state. Standalone manual commit remains supported.
+Begin rejects a concurrent session before mutation, validates its bound initial
+state, and seeds both histories to zero for OP and UIC. End clears and releases
+the session. The actual Analysis session lifecycle invokes these methods on all
+exit paths; trials do not publish history. Callbacks run after releasing Mutex.
+
+| Logical state | Native / WASM / Embedded storage | Isolation | Read / mutation | Release |
+|---|---|---|---|---|
+| C ordinary and precise current | Same `ReactiveResidualHistory.State` | Same `Mutex<State>` | Snapshot / accepted commit, begin, end | End clears state; final owner release |
+| L precise derivative voltage | Same `ReactiveResidualHistory.State` | Same `Mutex<State>` | Snapshot / accepted commit, begin, end | End clears state; final owner release |
+| R/V/I law and coefficients | Immutable bound values | Sendable value ownership | Checked paired reads / none | Bound value release |
+
+`CompensatedRLCVIResidualTests` owns binary-exact sub-ULP C/L and R/V/I
+counterexamples, exact interval-low retention, BE/TR recurrence/reset and rejected
+trial isolation, the nonzero prior inductor residual counterexample, finite/map
+refusals, session reset/concurrent admission and callback reentry. Root execution
+records the actual tested platform; common source declarations alone do not
+qualify WASM/Embedded synchronization runtime semantics. Numerical-state
+arithmetic changes require rechecking these equations and the Analysis/native
+enclosure gate; device history changes require rechecking their actual session
+initialization and accepted commit callers.

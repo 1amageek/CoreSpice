@@ -6,7 +6,7 @@ This SwiftPM module owns native electrical device binding and stamping. Its
 parent is the [CoreSpice package](../../DESIGN.md), and its device implementation
 children are [Devices](Devices/DESIGN.md), [BSIM3](BSIM3/DESIGN.md),
 [BSIM4](BSIM4/DESIGN.md), [MOSPreparation](MOSPreparation/DESIGN.md), and
-[output-referred noise](OutputReferredNoise/DESIGN.md), and [Diode](Diode/DESIGN.md).
+[output-referred noise](OutputReferredNoise/DESIGN.md), [Diode](Diode/DESIGN.md), and proposed S4D [NumericalState](NumericalState/DESIGN.md).
 
 ## Responsibilities and Boundaries
 
@@ -27,6 +27,7 @@ typed numerical failures; devices never label an analysis successful.
 | [BSIM45](BSIM45/DESIGN.md) | child | Exact 4.5 prepared/bound owner | Existing Analysis composition | Original wrappers need independent qualification |
 | [BSIM4](BSIM4/DESIGN.md) | child | Exact 4.8.3 bound owner | Electrical and history behavior | Preserve stress/noise intent |
 | [Output-referred noise](OutputReferredNoise/DESIGN.md) | child | Correlated spectrum composition | Full-node gain input | Success does not imply qualification |
+| [NumericalState](NumericalState/DESIGN.md) | child | Proposed compensated SolutionState views | S4D numerical representation | Cross-owner D1 freeze precedes implementation |
 | [ParsedIR](../CoreSpiceParsedIR/DESIGN.md) | coordinates with | Original model and instance source roles | Resistor declaration provenance | Unused declaration acceptance is not execution admission |
 | [Lowering](../CoreSpiceLowering/DESIGN.md) | used by | Device preparation and supported parameter roles | Canonical model/instance values and runtime dependencies | Model values must not be flattened into instance overrides |
 | [Analysis](../CoreSpiceAnalysis/DESIGN.md) | used by | Fallible stamps and noise admission | Numerical execution and current PSD consumption | Unsupported requested noise cannot disappear from a successful result |
@@ -149,3 +150,11 @@ The shared capacitance store and unrelated model families remain independent.
 ## S4 Residual Noise Composition
 
 [ResidualNoise](ResidualNoise/DESIGN.md) owns canonical residual-row source metadata, scoped PSD borrowing and the separate noise matrix stamp requirement. Existing electrical and correlated device contracts remain unchanged.
+
+### Checked Physical History Snapshot
+
+SolutionState keeps its variable map private. An internal checkedPreviousSnapshot factory
+uses that same map and requires an explicitly present, finite previous vector of identical
+width. Direct physical residual helpers consume this snapshot; absent history is an error
+and never substitutes the current candidate. The factory preserves array backing through
+Swift value semantics and exposes no mutable map authority.

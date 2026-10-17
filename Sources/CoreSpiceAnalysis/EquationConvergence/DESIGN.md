@@ -47,3 +47,11 @@ Invalid counts, indices or tolerances fail before numerical allocation/stamping.
 ## Verification and Change Impact
 
 [CoreSpiceOSDIAnalysisTests](../../../Tests/CoreSpiceOSDIAnalysisTests) falsifies cross-unit tolerance substitution, flow/thermal gmin contamination, RHS-inflated residual acceptance, invalid policy, singular/nonconvergent/cancelled solves and physical failure publication. Existing DC convergence/refinement suites own nil-profile compatibility. Adapter/native tests own direct physical assembly and required validator injection.
+
+## Original-residual Newton corrections
+
+`NonlinearPhysicalResidualEvaluating.accumulateResidual(state:add:) throws` optionally supplies original signed equations at the current unknown vector. The existing Newton engine then solves `J*delta=-F` directly, refines that correction against the same Jacobian/RHS, forms the full candidate `x+delta`, and retains existing limiting/damping/update/device gates. The regularized system includes `gmin*x` only on policy-eligible electrical rows. Nil evaluator preserves the full-solution matrix/RHS algorithm.
+
+Direct evaluation uses existing residual and scratch vectors for compensated per-row accumulation, checks callback row bounds before indexing and rejects nonfinite terms/sums. Candidate convergence and terminal failure diagnostics use freshly evaluated original residuals with the same absolute row tolerance; `J*x-rhs` cannot certify this path. Each evaluation charges the existing accurate-residual work envelope and checks cancellation before and after callbacks. Evaluation failures propagate without retry or commit.
+
+The demonstrated failure is a transient matrix with a large reactive Jacobian whose reconstructed RHS loses a small physical current. A focused coupled voltage/current fixture has `Jvv=1e12`, `Jvi=Jiv=1`, voltage target 1 and current target 1e-6. Its matrix residual can vanish at the wrong current. Original residual correction must recover the current at the unchanged strict tolerance. Invalid callback rows, nonfinite terms, callback failure and cancellation cannot publish a converged result.

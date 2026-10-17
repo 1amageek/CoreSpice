@@ -5,7 +5,7 @@ import CoreSpiceIR
 ///
 /// Stamps admitted temperature-adjusted DC and independent AC conductances.
 /// Thermal and flicker spectra consume the same prepared static law.
-public struct BoundResistor: BoundDevice, DCPhysicalResidualContributing, NoisyDevice, Sendable {
+public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, NoisyDevice, Sendable {
 
     public let instance: Instance
     private let posNode: Node
@@ -52,6 +52,20 @@ public struct BoundResistor: BoundDevice, DCPhysicalResidualContributing, NoisyD
         let value = try current(state: state)
         if let index = posIdx { add(index, value) }
         if let index = negIdx { add(index, -value) }
+    }
+
+    public func accumulateTransientPhysicalResidual(state: SolutionState, integration: IntegrationState, add: (Int, Double) -> Void) throws {
+        try accumulatePhysicalResidual(state: state, add: add)
+    }
+
+    public func accumulateTransientPhysicalResidualEnclosure(
+        state: SolutionState, integration: IntegrationState, add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+        let current = try voltage.multiplied(by: PhysicalResidualState.scalar(parameters.conductance))
+        if let index = posIdx { add(index, current.center, current.radius) }
+        if let index = negIdx { add(index, current.center.negated(), current.radius) }
     }
 
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws {

@@ -38,3 +38,7 @@ Nil candidate bound means no bound; a present bound is finite positive seconds. 
 ## Verification and Change Impact
 
 [Transient startup tests](../../../Tests/CoreSpiceAnalysisTests/TransientStartupContractTests.swift) and dynamic contract tests verify original failures, accepted history, candidate rejection and finalization ordering. Revalidate parent Analysis and bound session implementers when these contracts change.
+
+## S4D Enclosed Residual Contribution
+
+`TransientPhysicalResidualEnclosureContributing.accumulateTransientPhysicalResidualEnclosure(state:integration:add:) throws` receives the complete paired current/accepted histories and exact interval in the existing views. Its nonescaping callback receives global row, normalized `CompensatedValue` signed center, and finite nonnegative absolute radius in that row's equation unit. It includes the original static and integrated reactive contribution, with arithmetic and model error. Native composition owns complete summation. There is no default precise conformance derived from the old Double callback. Capability, precision and evaluation failures propagate without advancing accepted history.

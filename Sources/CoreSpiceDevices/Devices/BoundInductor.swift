@@ -6,7 +6,7 @@ import CoreSpiceIR
 /// AC: impedance `j * omega * L` (stamped via branch equation).
 /// Transient: companion model with equivalent resistance and
 /// history-dependent voltage source.
-public struct BoundInductor: BoundDevice, CurrentInitialConditionDevice, Sendable {
+public struct BoundInductor: BoundDevice, DCPhysicalResidualContributing, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, CurrentInitialConditionDevice, TransientSessionDevice, Sendable {
 
     public let instance: Instance
     private let posNode: Node
@@ -31,6 +31,7 @@ public struct BoundInductor: BoundDevice, CurrentInitialConditionDevice, Sendabl
     public let initialCurrent: Double
 
     private let branch: Branch
+    private let committedDerivative = ReactiveResidualHistory()
 
     /// Whether this inductor has an explicit initial current set.
     public var hasInitialCondition: Bool {
@@ -69,6 +70,87 @@ public struct BoundInductor: BoundDevice, CurrentInitialConditionDevice, Sendabl
         self.stampNB = stampNB
         self.stampBN = stampBN
         self.stampBB = stampBB
+    }
+
+    public func accumulatePhysicalResidual(state: SolutionState, add: (Int, Double) -> Void) throws {
+        guard let branchIdx else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch", message: "Direct residual requires a bound branch") }
+        let current = try state.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
+        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
+        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
+        let voltage = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode)
+        try PhysicalResidualState.validate(current, voltage)
+        if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
+        add(branchIdx, voltage)
+    }
+
+    public func accumulateTransientPhysicalResidual(state: SolutionState, integration: IntegrationState, add: (Int, Double) -> Void) throws {
+        guard let branchIdx else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch", message: "Direct residual requires a bound branch") }
+        let previous = try PhysicalResidualState.previous(state)
+        let current = try state.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
+        let oldCurrent = try previous.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
+        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
+        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
+        let voltage = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode)
+        let oldVoltage = integration.method == .trapezoidal ? try previous.checkedVoltage(at: posNode) - previous.checkedVoltage(at: negNode) : 0
+        let residual = voltage - inductance * integration.coefficient * (current - oldCurrent) + oldVoltage
+        try PhysicalResidualState.validate(current, residual, integration.timeStep)
+        guard integration.timeStep > 0 else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "timeStep", message: "Physical equation requires a positive timestep") }
+        if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
+        add(branchIdx, residual)
+    }
+
+    public func accumulateTransientPhysicalResidualEnclosure(
+        state: SolutionState, integration: IntegrationState, add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        guard let branchIdx else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch",
+                message: "Enclosed inductor equation requires a bound branch")
+        }
+        let current = try PhysicalResidualState.current(state, branch: branch, index: branchIdx)
+        let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+        let derivative = try unadjustedDerivative(state: state, integration: integration)
+        let adjusted = try integration.method == .trapezoidal
+            ? derivative.subtracting(committedDerivative.snapshot.enclosure) : derivative
+        let residual = try voltage.subtracting(adjusted)
+        if let index = posIdx { add(index, current.center, current.radius) }
+        if let index = negIdx { add(index, current.center.negated(), current.radius) }
+        add(branchIdx, residual.center, residual.radius)
+    }
+
+    private func unadjustedDerivative(state: SolutionState, integration: IntegrationState) throws -> CompensatedEnclosure {
+        guard let branchIdx else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch",
+                message: "Enclosed inductor equation requires a bound branch")
+        }
+        let current = try PhysicalResidualState.current(state, branch: branch, index: branchIdx)
+        let previous = try PhysicalResidualState.previous(state)
+        let oldCurrent = try PhysicalResidualState.current(previous, branch: branch, index: branchIdx)
+        return try PhysicalResidualState.derivative(current.subtracting(oldCurrent),
+            coefficient: inductance, integration: integration)
+    }
+
+    public func beginTransientSession(initialState: SolutionState) throws {
+        guard let branchIdx else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch",
+                message: "Enclosed inductor equation requires a bound branch")
+        }
+        _ = try PhysicalResidualState.current(initialState, branch: branch, index: branchIdx)
+        _ = try PhysicalResidualState.voltageDifference(initialState, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+        try committedDerivative.begin(device: instance.name)
+    }
+
+    public func endTransientSession() { committedDerivative.end() }
+
+    public func commitTransientStep(state: SolutionState, integration: IntegrationState) throws {
+        let derivative = try unadjustedDerivative(state: state, integration: integration)
+        try committedDerivative.update { history in
+            let precise = try integration.method == .trapezoidal
+                ? derivative.subtracting(history.enclosure) : derivative
+            history.center = precise.center
+            history.radius = precise.radius
+        }
     }
 
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {

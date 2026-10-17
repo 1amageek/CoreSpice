@@ -36,3 +36,7 @@ Nil candidate bound means no bound; a present bound is finite positive seconds. 
 ## Verification and Change Impact
 
 [Transient startup tests](../../../Tests/CoreSpiceAnalysisTests/TransientStartupContractTests.swift) and dynamic contract tests verify original failures, accepted history, candidate rejection and finalization ordering. Revalidate parent Analysis and bound session implementers when these contracts change.
+
+## Direct nonlinear residual composition
+
+`TransientPhysicalResidualEvaluating` refines the validation boundary with `accumulateResidual(state:integration:add:) throws`. A per-trial internal adapter captures the immutable accepted electrical vectors and integration context, then supplies original full-circuit equations to the existing Newton correction path. Every ordinary and GMIN transient solve receives the same adapter. The final `validate` hook remains before accepted commits and is independent of the Newton evaluator; callbacks never publish accepted native, charge or current history.

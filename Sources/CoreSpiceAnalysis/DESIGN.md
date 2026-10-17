@@ -4,7 +4,7 @@
 
 This SwiftPM module owns solver and analysis execution. Parent: [CoreSpice](../../DESIGN.md). The [EquationConvergence](EquationConvergence/DESIGN.md) child owns explicit unit-aware DC convergence policy and the final physical-validation boundary.
 
-Children: [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md).
+Children: [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md), and proposed S4D [CompensatedTransient](CompensatedTransient/DESIGN.md).
 
 ## Responsibilities and Boundaries
 
@@ -16,6 +16,7 @@ Analyses own Newton iteration, timestep acceptance, and the lifetime of explicit
 |---|---|---|---|---|
 | [CoreSpice](../../DESIGN.md) | parent | Package composition | Owned module boundary | Revalidate direct consumers when contracts change |
 | [Devices BSIM3](../CoreSpiceDevices/BSIM3/DESIGN.md) | uses | Throwing stamps and transient session | Native solver composition | All run exits must end acquired sessions |
+| [CompensatedTransient](CompensatedTransient/DESIGN.md) | child | Proposed compensated numerical state and bounded original equations | S4D design gate | Cross-owner D1 freeze precedes implementation |
 ## Architecture
 
 ```mermaid
@@ -421,3 +422,25 @@ NoiseResult retains input quantity (voltage or current), actual OP and stable pe
 When a positive full interval advances absolute time but its quarter/half trial times cannot form distinct positive times before the full endpoint, Analysis uses an explicit embedded BE/TR pair at that same full endpoint only after at least one accepted step has committed valid integration history. An initial UIC interval without such history retains the typed subdivision-advance failure. TR is solved first into the existing quarter scratch; BE is solved last and remains the only accepted candidate. Both start from identical accepted electrical, optical and device history. The normalized `abs(BE-TR)` difference estimates the leading BE local error for valid accepted integration history. It cancels common algebraic jumps without constructing fictitious intermediate absolute times. This is an alternative estimator, not a global-error bound. Devices remain responsible for valid accepted charge/current history for TR; missing history and any stamp/solve/validation failure retain their original typed failure.
 
 Full-time TR and BE work consume the existing cumulative Newton/work quotas. The full interval still passes ordinary advancement, endpoint, model-bound and physical gates. The exact endpoint and actual BE interval are retained. No sample is discarded and no tolerance is changed. Adjacent-Double endpoint RC tests include grounded and non-ground UIC initialization and retained integration records.
+
+### Caller-owned transient error-control variable selection
+
+`TransientAnalysis.errorControlVariables` is an optional set of canonical `MNAVariable` identities. Nil preserves the existing LTE selection. An explicit set selects only those coordinates for bootstrap, smooth-history and embedded BE/TR error estimates; an empty set selects none. Every selected identity must exist in the compiled variable map, so ground and unknown variables fail with a typed admission error before DC, session acquisition or stamping. The caller owns proof that its selection covers all required integration error dependencies. No sampled derivative or variable name is used to infer eligibility.
+
+Selection affects only a heuristic indicator of local state integration error. It is not a certified temporal error bound for every reported coordinate, a global time-error bound, or an interval/all-history guarantee. All compiled rows and variables remain in Newton iteration, GMIN policy, device convergence, original physical validation, accepted state commits, result retention and numerical audit. Native composition owns proof of its selected state coordinates; the proof must retain inductor currents, private flow variables and thermal state and may exclude only structurally independent ideal-voltage-source multiplier currents. Explicit time/native-state charge dependence is not inferred absent from a zero bias derivative. Complete-output time accuracy is verified separately from state-LTE control and strict per-point physical equation residuals.
+
+A focused algebraic step fixture verifies that an explicit empty selection permits a correctly solved and physically validated state jump, while default selection retains its LTE refusal. Unknown and ground selections fail before stamps, and original physical validation still rejects an invalid candidate regardless of selection.
+
+### Derived current time accuracy counterexample
+
+`TransientDerivedCurrentAccuracyTests` binds an actual ideal voltage source and an analytic time-dependent charge fixture `Q(t)=1e-6*t*t`, with zero charge Jacobian with respect to all circuit unknowns. The source clamps a known voltage ramp; its algebraic current is determined by the chosen numerical charge derivative. Every accepted point must pass the unchanged 1e-12 physical equation gate. State-only LTE does not imply that this derived current agrees with the continuous derivative `2e-6*t` to 1e-12.
+
+Independent h, h/2 and h/4 runs compare every saved derived current with that analytic derivative for BE and preferred TR. The BE startup derivative history can leave a first-order alternating current error after transition to TR in this fixture; the test verifies measured convergence without asserting second-order derived-output accuracy. This explicitly separates strict discrete physical consistency from time-discretization error in algebraic outputs.
+
+### Recovery when bootstrap subdivision cannot converge
+
+After at least one accepted step has committed derivative history, a recoverable Newton convergence failure in the independent BE quarter or half trial selects the existing same-full-time TR/BE embedded estimator at the unchanged requested interval. This explicitly recovers an estimator subdivision, not a failed model evaluation: at a small interval, subtracting finite-precision charge values can make a quarter-step residual grid coarser than its strict equation tolerance while the full-time pair still has representable candidates.
+
+The failed subdivision is recorded as a rejected attempt with an unchanged requested interval and an explicit estimator-recovery reason. All spent Newton/work attempts remain charged. TR runs first into the existing quarter scratch and BE runs last; neither changes accepted history until BE passes the unchanged embedded state-LTE, candidate-bound and original physical gates. No new vector or lifetime owner is allocated. The same original equations, units and tolerances apply to both methods. The indicator retains its heuristic local-state scope.
+
+Without accepted derivative history, subdivision failure keeps the ordinary shrink/failure path. Device, original-residual, nonfinite, cancellation and capacity errors propagate. Failure of either full-time solve retains the existing bounded shrink policy; a failed pair never commits a candidate. Full BE failure alone does not trigger the alternative estimator. Focused recoverable-precision and terminal-error fixtures plus the actual CMG self-heating schedule own this path's verification.

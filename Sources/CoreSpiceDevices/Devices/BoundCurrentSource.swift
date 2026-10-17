@@ -1,4 +1,5 @@
 import CoreSpiceIR
+import Foundation
 
 /// A current source bound to specific circuit nodes.
 ///
@@ -6,13 +7,14 @@ import CoreSpiceIR
 /// source, to the negative node, so current is drawn from the positive node and
 /// injected into the negative node.
 /// No branch variable is needed; only the RHS is stamped.
-public struct BoundCurrentSource: BoundDevice, DCPhysicalResidualContributing, Sendable {
+public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, Sendable {
 
     public let instance: Instance
     private let posNode: Node
     private let negNode: Node
     private let dcCurrent: Double
     private let acMagnitude: Double
+    private let acPhaseDegrees: Double
     private let waveform: Waveform
 
     /// Pre-resolved matrix index for the positive node (nil for ground).
@@ -26,6 +28,7 @@ public struct BoundCurrentSource: BoundDevice, DCPhysicalResidualContributing, S
         negNode: Node,
         dcCurrent: Double,
         acMagnitude: Double,
+        acPhaseDegrees: Double = 0,
         waveform: Waveform,
         posIdx: Int?,
         negIdx: Int?
@@ -35,6 +38,7 @@ public struct BoundCurrentSource: BoundDevice, DCPhysicalResidualContributing, S
         self.negNode = negNode
         self.dcCurrent = dcCurrent
         self.acMagnitude = acMagnitude
+        self.acPhaseDegrees = acPhaseDegrees.truncatingRemainder(dividingBy: 360)
         self.waveform = waveform
         self.posIdx = posIdx
         self.negIdx = negIdx
@@ -53,6 +57,26 @@ public struct BoundCurrentSource: BoundDevice, DCPhysicalResidualContributing, S
         if let index = negIdx { add(index, -dcCurrent) }
     }
 
+    public func accumulateTransientPhysicalResidual(state: SolutionState, integration: IntegrationState, add: (Int, Double) -> Void) throws {
+        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
+        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
+        try PhysicalResidualState.validate(try state.checkedVoltage(at: posNode), try state.checkedVoltage(at: negNode))
+        let current = waveform.value(at: integration.currentTime)
+        try PhysicalResidualState.validate(current, integration.currentTime)
+        if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
+    }
+
+    public func accumulateTransientPhysicalResidualEnclosure(
+        state: SolutionState, integration: IntegrationState, add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        _ = try PhysicalResidualState.voltage(state, node: posNode, index: posIdx)
+        _ = try PhysicalResidualState.voltage(state, node: negNode, index: negIdx)
+        try PhysicalResidualState.validate(integration.currentTime)
+        let current = try PhysicalResidualState.scalar(waveform.value(at: integration.currentTime))
+        if let index = posIdx { add(index, current.center, current.radius) }
+        if let index = negIdx { add(index, current.center.negated(), current.radius) }
+    }
+
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {
         // SPICE convention: positive current flows from the positive node,
         // through the source, to the negative node. Current is drawn from the
@@ -67,8 +91,8 @@ public struct BoundCurrentSource: BoundDevice, DCPhysicalResidualContributing, S
 
     public func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) {
         // Preserve the same SPICE terminal orientation as DC and transient.
-        if let posIdx { stamper.stampRHS(posIdx, -acMagnitude, 0) }
-        if let negIdx { stamper.stampRHS(negIdx, acMagnitude, 0) }
+        if let posIdx { stamper.stampRHS(posIdx, -acMagnitude * cos(acPhaseDegrees * .pi / 180), -acMagnitude * sin(acPhaseDegrees * .pi / 180)) }
+        if let negIdx { stamper.stampRHS(negIdx, acMagnitude * cos(acPhaseDegrees * .pi / 180), acMagnitude * sin(acPhaseDegrees * .pi / 180)) }
     }
 
     public func stampTransient(

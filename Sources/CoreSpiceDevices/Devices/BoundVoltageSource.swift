@@ -1,16 +1,18 @@
 import CoreSpiceIR
+import Foundation
 
 /// A voltage source bound to specific circuit nodes and a branch variable.
 ///
 /// The voltage source imposes `V(pos) - V(neg) = V` and introduces
 /// a branch current variable into the MNA system.
-public struct BoundVoltageSource: BoundDevice, DCPhysicalResidualContributing, Sendable {
+public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, DCPhysicalResidualContributing, Sendable {
 
     public let instance: Instance
     private let posNode: Node
     private let negNode: Node
     private let dcVoltage: Double
     private let acMagnitude: Double
+    private let acPhaseDegrees: Double
     private let waveform: Waveform
     private let branch: Branch
 
@@ -31,6 +33,7 @@ public struct BoundVoltageSource: BoundDevice, DCPhysicalResidualContributing, S
         negNode: Node,
         dcVoltage: Double,
         acMagnitude: Double,
+        acPhaseDegrees: Double = 0,
         waveform: Waveform,
         branch: Branch,
         posIdx: Int? = nil,
@@ -46,6 +49,7 @@ public struct BoundVoltageSource: BoundDevice, DCPhysicalResidualContributing, S
         self.negNode = negNode
         self.dcVoltage = dcVoltage
         self.acMagnitude = acMagnitude
+        self.acPhaseDegrees = acPhaseDegrees.truncatingRemainder(dividingBy: 360)
         self.waveform = waveform
         self.branch = branch
         self.posIdx = posIdx
@@ -73,6 +77,34 @@ public struct BoundVoltageSource: BoundDevice, DCPhysicalResidualContributing, S
         add(branchIdx, residual)
     }
 
+    public func accumulateTransientPhysicalResidual(state: SolutionState, integration: IntegrationState, add: (Int, Double) -> Void) throws {
+        guard let branchIdx else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch", message: "Direct transient residual requires a bound branch") }
+        let current = try state.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
+        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
+        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
+        let residual = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode) - waveform.value(at: integration.currentTime)
+        try PhysicalResidualState.validate(current, residual, integration.currentTime)
+        if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
+        add(branchIdx, residual)
+    }
+
+    public func accumulateTransientPhysicalResidualEnclosure(
+        state: SolutionState, integration: IntegrationState, add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        guard let branchIdx else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch",
+                message: "Enclosed source equation requires a bound branch")
+        }
+        let current = try PhysicalResidualState.current(state, branch: branch, index: branchIdx)
+        let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+        try PhysicalResidualState.validate(integration.currentTime)
+        let residual = try voltage.subtracting(PhysicalResidualState.scalar(waveform.value(at: integration.currentTime)))
+        if let index = posIdx { add(index, current.center, current.radius) }
+        if let index = negIdx { add(index, current.center.negated(), current.radius) }
+        add(branchIdx, residual.center, residual.radius)
+    }
+
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {
         if let sv = stamper.stampValue, let bIdx = branchIdx, stampPB != nil || stampBP != nil {
             if let idx = stampPB { sv(idx, 1.0) }
@@ -90,7 +122,7 @@ public struct BoundVoltageSource: BoundDevice, DCPhysicalResidualContributing, S
         // the AC stimulus magnitude as a real-valued RHS.
         stamper.stampVoltageSource(
             posNode: posNode, negNode: negNode, branch: branch,
-            real: acMagnitude, imag: 0.0
+            real: acMagnitude * cos(acPhaseDegrees * .pi / 180), imag: acMagnitude * sin(acPhaseDegrees * .pi / 180)
         )
     }
 

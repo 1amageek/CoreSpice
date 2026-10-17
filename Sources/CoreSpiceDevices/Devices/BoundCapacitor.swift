@@ -1,19 +1,4 @@
 import CoreSpiceIR
-import Synchronization
-
-/// Thread-safe mutable storage for a single Double value.
-///
-/// Used by BoundCapacitor to track the capacitor current across
-/// timesteps. Wraps `Mutex<Double>` in a reference type so it can
-/// be stored in a Copyable struct.
-private final class MutableDouble: Sendable {
-    private let storage: Mutex<Double>
-    init(_ value: Double) { storage = Mutex(value) }
-    var value: Double {
-        get { storage.withLock { $0 } }
-        set { storage.withLock { $0 = newValue } }
-    }
-}
 
 /// A capacitor bound to specific circuit nodes.
 ///
@@ -26,7 +11,7 @@ private final class MutableDouble: Sendable {
 /// from the previous accepted timestep. This is stored in
 /// `committedCapCurrent` and updated after each step acceptance
 /// via `commitTransientStep(state:integration:)`.
-public struct BoundCapacitor: BoundDevice, VoltageInitialConditionDevice, TransientStateCommittingDevice, Sendable {
+public struct BoundCapacitor: BoundDevice, DCPhysicalResidualContributing, TransientPhysicalResidualContributing, TransientPhysicalResidualEnclosureContributing, VoltageInitialConditionDevice, TransientSessionDevice, Sendable {
 
     public let instance: Instance
     private let posNode: Node
@@ -63,7 +48,7 @@ public struct BoundCapacitor: BoundDevice, VoltageInitialConditionDevice, Transi
     /// Without tracking i_{n-1} recursively, approximating it as
     /// C*(V_{n-1}-V_{n-2})/h is only 1st-order accurate, which
     /// degrades the trapezoidal method from O(h²) to O(h).
-    private let committedCapCurrent: MutableDouble
+    private let committedCapCurrent: ReactiveResidualHistory
 
     init(
         instance: Instance,
@@ -89,8 +74,54 @@ public struct BoundCapacitor: BoundDevice, VoltageInitialConditionDevice, Transi
         self.stampNN = stampNN
         self.stampPN = stampPN
         self.stampNP = stampNP
-        self.committedCapCurrent = MutableDouble(0.0)
+        self.committedCapCurrent = ReactiveResidualHistory()
     }
+
+    public func accumulatePhysicalResidual(state: SolutionState, add: (Int, Double) -> Void) throws {
+        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
+        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
+        try PhysicalResidualState.validate(try state.checkedVoltage(at: posNode), try state.checkedVoltage(at: negNode))
+    }
+
+    public func accumulateTransientPhysicalResidual(state: SolutionState, integration: IntegrationState, add: (Int, Double) -> Void) throws {
+        try accumulatePhysicalResidual(state: state, add: add)
+        let previous = try PhysicalResidualState.previous(state)
+        let voltage = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode)
+        let oldVoltage = try previous.checkedVoltage(at: posNode) - previous.checkedVoltage(at: negNode)
+        let history = integration.method == .trapezoidal ? committedCapCurrent.snapshot.ordinary : 0
+        let current = capacitance * integration.coefficient * (voltage - oldVoltage) - history
+        try PhysicalResidualState.validate(current, history, integration.timeStep)
+        guard integration.timeStep > 0 else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "timeStep", message: "Physical equation requires a positive timestep") }
+        if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
+    }
+
+    public func accumulateTransientPhysicalResidualEnclosure(
+        state: SolutionState, integration: IntegrationState, add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        let derivative = try unadjustedDerivative(state: state, integration: integration)
+        let current = try integration.method == .trapezoidal
+            ? derivative.subtracting(committedCapCurrent.snapshot.enclosure) : derivative
+        if let index = posIdx { add(index, current.center, current.radius) }
+        if let index = negIdx { add(index, current.center.negated(), current.radius) }
+    }
+
+    private func unadjustedDerivative(state: SolutionState, integration: IntegrationState) throws -> CompensatedEnclosure {
+        let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+        let previous = try PhysicalResidualState.previous(state)
+        let oldVoltage = try PhysicalResidualState.voltageDifference(previous, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+        return try PhysicalResidualState.derivative(voltage.subtracting(oldVoltage),
+            coefficient: capacitance, integration: integration)
+    }
+
+    public func beginTransientSession(initialState: SolutionState) throws {
+        _ = try PhysicalResidualState.voltageDifference(initialState, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+        try committedCapCurrent.begin(device: instance.name)
+    }
+
+    public func endTransientSession() { committedCapCurrent.end() }
 
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {
         // A capacitor is an open circuit at DC; no stamp needed.
@@ -137,7 +168,7 @@ public struct BoundCapacitor: BoundDevice, VoltageInitialConditionDevice, Transi
             // where i_cap_prev is the actual capacitor current at the
             // previous accepted timestep, tracked recursively to maintain
             // 2nd-order accuracy.
-            let iCapPrev = committedCapCurrent.value
+            let iCapPrev = committedCapCurrent.snapshot.ordinary
             ieq = geq * vPrev + iCapPrev
         }
 
@@ -158,7 +189,8 @@ public struct BoundCapacitor: BoundDevice, VoltageInitialConditionDevice, Transi
     /// The capacitor current at step n is:
     ///   BE:   i_n = (C/h)(V_n - V_{n-1})
     ///   Trap: i_n = (2C/h)(V_n - V_{n-1}) - i_{n-1}
-    public func commitTransientStep(state: SolutionState, integration: IntegrationState) {
+    public func commitTransientStep(state: SolutionState, integration: IntegrationState) throws {
+        let derivative = try unadjustedDerivative(state: state, integration: integration)
         let vPos = posIdx.map { state.value(at: $0) } ?? 0.0
         let vNeg = negIdx.map { state.value(at: $0) } ?? 0.0
         let v = vPos - vNeg
@@ -167,16 +199,23 @@ public struct BoundCapacitor: BoundDevice, VoltageInitialConditionDevice, Transi
         let vPrevNeg = negIdx.map { state.previousValue(at: $0) } ?? 0.0
         let vPrev = vPrevPos - vPrevNeg
 
-        let newCurrent: Double
-        switch integration.method {
-        case .backwardEuler:
-            newCurrent = (capacitance / integration.timeStep) * (v - vPrev)
-        case .trapezoidal:
-            let geq = integration.coefficient * capacitance
-            let iCapPrev = committedCapCurrent.value
-            newCurrent = geq * (v - vPrev) - iCapPrev
+        try committedCapCurrent.update { history in
+            let newCurrent: Double
+            let precise: CompensatedEnclosure
+            switch integration.method {
+            case .backwardEuler:
+                newCurrent = (capacitance / integration.timeStep) * (v - vPrev)
+                precise = derivative
+            case .trapezoidal:
+                let geq = integration.coefficient * capacitance
+                newCurrent = geq * (v - vPrev) - history.ordinary
+                precise = try derivative.subtracting(history.enclosure)
+            }
+            try PhysicalResidualState.validate(newCurrent)
+            history.ordinary = newCurrent
+            history.center = precise.center
+            history.radius = precise.radius
         }
-        committedCapCurrent.value = newCurrent
     }
 
     public func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult {

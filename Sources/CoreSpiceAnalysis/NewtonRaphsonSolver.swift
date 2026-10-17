@@ -20,9 +20,15 @@ public struct NewtonRaphsonSolver: Sendable {
     public let config: ConvergenceConfig
     /// Optional global-row units and caller absolute tolerances.
     public let equationPolicy: DCEquationPolicy?
+    public let physicalResidualEvaluator: (any NonlinearPhysicalResidualEvaluating)?
+    public let physicalResidualEncloser: (any NonlinearPhysicalResidualEnclosing)?
     var executionBudget: TransientExecutionBudget?
 
-    public init(config: ConvergenceConfig = ConvergenceConfig(), equationPolicy: DCEquationPolicy? = nil) {
+    public init(config: ConvergenceConfig = ConvergenceConfig(), equationPolicy: DCEquationPolicy? = nil,
+                physicalResidualEvaluator: (any NonlinearPhysicalResidualEvaluating)? = nil,
+                physicalResidualEncloser: (any NonlinearPhysicalResidualEnclosing)? = nil) {
+        self.physicalResidualEncloser = physicalResidualEncloser
+        self.physicalResidualEvaluator = physicalResidualEvaluator
         self.config = config
         self.equationPolicy = equationPolicy
     }
@@ -91,8 +97,64 @@ public struct NewtonRaphsonSolver: Sendable {
         analysisID: AnalysisID,
         cancellation: CancellationToken
     ) async throws -> Int {
+        var unusedLow: [Double] = []
+        return try await solveInternal(initialGuess: initialGuess, initialLowComponents: nil,
+            solution: &solution, solutionLowComponents: &unusedLow, matrix: &matrix, rhs: &rhs, devices: devices, variableMap: variableMap,
+            solver: &solver, stampFunction: stampFunction, observer: observer,
+            analysisID: analysisID, cancellation: cancellation)
+    }
+
+    public func solve(
+        initialGuess: [Double],
+        initialLowComponents: [Double],
+        solution: inout [Double],
+        solutionLowComponents: inout [Double],
+        matrix: inout SparseMatrix,
+        rhs: inout [Double],
+        devices: [any BoundDevice],
+        variableMap: [MNAVariable: Int],
+        solver: inout any LinearSolver,
+        stampFunction: (_ stamper: inout MatrixStamper, _ state: SolutionState) throws -> Void,
+        observer: EventDispatcher?,
+        analysisID: AnalysisID,
+        cancellation: CancellationToken
+    ) async throws -> Int {
+        return try await solveInternal(initialGuess: initialGuess, initialLowComponents: initialLowComponents,
+            solution: &solution, solutionLowComponents: &solutionLowComponents, matrix: &matrix, rhs: &rhs, devices: devices, variableMap: variableMap,
+            solver: &solver, stampFunction: stampFunction, observer: observer,
+            analysisID: analysisID, cancellation: cancellation)
+    }
+
+    internal func solveInternal(
+        initialGuess: [Double],
+        initialLowComponents: [Double]?,
+        solution: inout [Double],
+        solutionLowComponents: inout [Double],
+        matrix: inout SparseMatrix,
+        rhs: inout [Double],
+        devices: [any BoundDevice],
+        variableMap: [MNAVariable: Int],
+        solver: inout any LinearSolver,
+        stampFunction: (_ stamper: inout MatrixStamper, _ state: SolutionState) throws -> Void,
+        observer: EventDispatcher?,
+        analysisID: AnalysisID,
+        cancellation: CancellationToken
+    ) async throws -> Int {
         if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
         let n = initialGuess.count
+        let compensated = initialLowComponents != nil
+        guard compensated == (physicalResidualEncloser != nil),
+              physicalResidualEncloser == nil || physicalResidualEvaluator == nil else {
+            throw NumericalStateError.incompatiblePrecisionConfiguration
+        }
+        if let initialLowComponents {
+            try SolutionState(variables: initialGuess, variableMap: variableMap,
+                variableLowComponents: initialLowComponents).validateCompensatedComponents()
+            guard !devices.contains(where: { $0 is any VoltageLimitingDevice }) else {
+                throw NumericalStateError.unsupportedVoltageLimiter
+            }
+            guard equationPolicy != nil else { throw NumericalStateError.incompatiblePrecisionConfiguration }
+        }
         if let equationPolicy {
             try equationPolicy.validate(dimension: n, variableMap: variableMap, config: config)
             guard matrix.structure.dimension == n, rhs.count == n,
@@ -101,6 +163,10 @@ public struct NewtonRaphsonSolver: Sendable {
             }
         }
         try executionBudget?.beginSolve()
+        if let initialLowComponents {
+            if solutionLowComponents.count != n { solutionLowComponents = [Double](repeating: 0, count: n) }
+            for index in 0..<n { solutionLowComponents[index] = initialLowComponents[index] }
+        }
         if solution.count != n {
             solution = [Double](repeating: 0.0, count: n)
         }
@@ -121,6 +187,8 @@ public struct NewtonRaphsonSolver: Sendable {
         )
 
         // Pre-allocate working buffers (reused across iterations)
+        var previousLow = compensated ? [Double](repeating: 0, count: n) : []
+        var residualRadii = compensated ? [Double](repeating: 0, count: n) : []
         var previousX = [Double](repeating: 0, count: n)
         var dx = [Double](repeating: 0, count: n)
         var vdspTemp = [Double](repeating: 0, count: n)
@@ -145,6 +213,7 @@ public struct NewtonRaphsonSolver: Sendable {
             }
 
             try executionBudget?.beginIteration()
+            if compensated { try executionBudget?.chargeWork(TransientExecutionBudget.multiply(n, 64, "compensated update work")) }
             await observer?.emit(.newtonIterationStarted(NewtonInfo(
                 id: analysisID,
                 iteration: iter,
@@ -160,7 +229,8 @@ public struct NewtonRaphsonSolver: Sendable {
             }
 
             // Build the Jacobian and residual from the current solution
-            let state = SolutionState(variables: solution, variableMap: variableMap)
+            let state = SolutionState(variables: solution, variableMap: variableMap,
+                variableLowComponents: compensated ? solutionLowComponents : nil)
             var stamper = MatrixStamper(
                 variableMap: variableMap,
                 stampMatrix: { row, col, val in
@@ -179,6 +249,18 @@ public struct NewtonRaphsonSolver: Sendable {
             // Add Gmin to diagonal for numerical stability
             for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
                 localMatrix.addValue(row: i, col: i, value: config.gmin)
+            }
+
+            if let physicalResidualEncloser {
+                try evaluateResidualEnclosure(physicalResidualEncloser, state: state,
+                    residual: &residualProduct, low: &vdspTemp, radii: &residualRadii,
+                    nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
+                for i in 0..<n { localRHS[i] = -(residualProduct[i] + vdspTemp[i]) }
+            } else if let physicalResidualEvaluator {
+                try evaluatePhysicalResidual(physicalResidualEvaluator, state: state,
+                    residual: &residualProduct, corrections: &vdspTemp,
+                    nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
+                for i in 0..<n { localRHS[i] = -residualProduct[i] }
             }
 
             // Factorize and solve the linear system
@@ -212,10 +294,19 @@ public struct NewtonRaphsonSolver: Sendable {
                 branchCurrentIndices: branchCurrentIndices, iteration: iter,
                 cancellation: cancellation)
 
+            if physicalResidualEvaluator != nil {
+                // The direct solve produced a correction; existing limiting/damping consume a full candidate.
+                for i in 0..<n { dx[i] += solution[i] }
+            }
+
             // Compute raw update norm for adaptive damping (vDSP — SIMD accelerated)
-            vDSP_vsubD(solution, 1, dx, 1, &vdspTemp, 1, vDSP_Length(n))
             var rawUpdateNorm = 0.0
-            vDSP_maxmgvD(vdspTemp, 1, &rawUpdateNorm, vDSP_Length(n))
+            if compensated {
+                vDSP_maxmgvD(dx, 1, &rawUpdateNorm, vDSP_Length(n))
+            } else {
+                vDSP_vsubD(solution, 1, dx, 1, &vdspTemp, 1, vDSP_Length(n))
+                vDSP_maxmgvD(vdspTemp, 1, &rawUpdateNorm, vDSP_Length(n))
+            }
 
             // Adaptive damping: reduce step when divergence is detected
             var damping = 1.0
@@ -228,6 +319,7 @@ public struct NewtonRaphsonSolver: Sendable {
 
             // Save previous solution via O(1) pointer swap, then compute new x
             swap(&solution, &previousX)
+            if compensated { swap(&solutionLowComponents, &previousLow) }
             // Now: previousX = old x, solution = stale buffer (will be overwritten)
 
             // Device-level voltage limiting on the raw NR solution, applied before
@@ -250,7 +342,17 @@ public struct NewtonRaphsonSolver: Sendable {
             //            = previousX[i] + damping * (dx[i] - previousX[i])
             //            = (1 - damping) * previousX[i] + damping * dx[i]
             var d = damping
-            vDSP_vintbD(previousX, 1, dx, 1, &d, &solution, 1, vDSP_Length(n))
+            if compensated {
+                let scale = try CompensatedValue(high: damping)
+                for i in 0..<n {
+                    let old = try CompensatedValue(high: previousX[i], low: previousLow[i])
+                    let update = try CompensatedValue(high: dx[i]).multiplied(by: scale)
+                    let candidate = try old.adding(update)
+                    solution[i] = candidate.high; solutionLowComponents[i] = candidate.low
+                }
+            } else {
+                vDSP_vintbD(previousX, 1, dx, 1, &d, &solution, 1, vDSP_Length(n))
+            }
             if let invalidIndex = solution.firstIndex(where: { !$0.isFinite }) {
                 throw AnalysisError.nonFiniteSolution(
                     iteration: iter,
@@ -271,11 +373,28 @@ public struct NewtonRaphsonSolver: Sendable {
                 branchCurrentIndices: branchCurrentIndices
             )
 
+            if compensated {
+                converged = true
+                residualNorm = 0
+                for i in 0..<n {
+                    let current = try CompensatedValue(high: solution[i], low: solutionLowComponents[i])
+                    let previous = try CompensatedValue(high: previousX[i], low: previousLow[i])
+                    let change = try CompensatedEnclosure(center: current).subtracting(
+                        CompensatedEnclosure(center: previous)).absoluteUpperBound
+                    residualNorm = max(residualNorm, change)
+                    let absolute = equationPolicy?.rows[i].variableAbsoluteTolerance
+                        ?? (branchCurrentIndices.contains(i) ? config.abstol : config.vntol)
+                    let tolerance = config.reltol * abs(current.high) + absolute
+                    if change > tolerance { converged = false }
+                }
+            }
 
             // Poll per-device convergence when global convergence is met
             if converged {
-                let currentState = SolutionState(variables: solution, variableMap: variableMap)
-                let prevState = SolutionState(variables: previousX, variableMap: variableMap)
+                let currentState = SolutionState(variables: solution, variableMap: variableMap,
+                variableLowComponents: compensated ? solutionLowComponents : nil)
+                let prevState = SolutionState(variables: previousX, variableMap: variableMap,
+                    variableLowComponents: compensated ? previousLow : nil)
                 for device in devices {
                     if case .notConverged = device.checkConvergence(
                         state: currentState, previousState: prevState
@@ -289,7 +408,32 @@ public struct NewtonRaphsonSolver: Sendable {
             // Re-stamp the candidate and check (G(x) + admitted gmin) * x - rhs(x).
             // This detects stalled updates; caller direct physical validation in
             // DCAnalysis remains independent of cancellation in this linearized form.
-            if converged {
+            if converged, let physicalResidualEncloser {
+                try evaluateResidualEnclosure(physicalResidualEncloser,
+                    state: SolutionState(variables: solution, variableMap: variableMap,
+                        variableLowComponents: solutionLowComponents),
+                    residual: &residualProduct, low: &vdspTemp, radii: &residualRadii,
+                    nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
+                for i in 0..<n {
+                    let enclosed = try CompensatedEnclosure(center: CompensatedValue(high: residualProduct[i], low: vdspTemp[i]),
+                        radius: residualRadii[i])
+                    let tolerance = equationTolerance(at: i, rhs: localRHS[i], branchCurrentIndices: branchCurrentIndices)
+                    if enclosed.radius > tolerance {
+                        throw NonlinearPhysicalResidualError.insufficientPrecision(row: i, radius: enclosed.radius, tolerance: tolerance)
+                    }
+                    if enclosed.absoluteUpperBound > tolerance { converged = false; break }
+                }
+            } else if converged, let physicalResidualEvaluator {
+                try evaluatePhysicalResidual(physicalResidualEvaluator,
+                    state: SolutionState(variables: solution, variableMap: variableMap,
+                variableLowComponents: compensated ? solutionLowComponents : nil),
+                    residual: &residualProduct, corrections: &vdspTemp,
+                    nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
+                for i in 0..<n {
+                    let tolerance = equationTolerance(at: i, rhs: localRHS[i], branchCurrentIndices: branchCurrentIndices)
+                    if abs(residualProduct[i]) > tolerance { converged = false; break }
+                }
+            } else if converged {
                 residualMatrix.clear()
                 for i in 0..<n { residualRHS[i] = 0 }
                 var residualStamper = MatrixStamper(
@@ -304,7 +448,8 @@ public struct NewtonRaphsonSolver: Sendable {
                         residualMatrix.addValueDirect(at: idx, value: val)
                     }
                 )
-                let residualState = SolutionState(variables: solution, variableMap: variableMap)
+                let residualState = SolutionState(variables: solution, variableMap: variableMap,
+                variableLowComponents: compensated ? solutionLowComponents : nil)
                 try stampFunction(&residualStamper, residualState)
                 for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
                     residualMatrix.addValue(row: i, col: i, value: config.gmin)
@@ -350,37 +495,55 @@ public struct NewtonRaphsonSolver: Sendable {
         matrix = localMatrix
         rhs = localRHS
 
-        residualMatrix.clear()
-        for i in 0..<n {
-            residualRHS[i] = 0
-        }
-        var finalResidualStamper = MatrixStamper(
-            variableMap: variableMap,
-            stampMatrix: { row, col, value in
-                residualMatrix.addValue(row: row, col: col, value: value)
-            },
-            stampRHS: { row, value in
-                residualRHS[row] += value
-            },
-            stampValue: { index, value in
-                residualMatrix.addValueDirect(at: index, value: value)
+        if let physicalResidualEncloser {
+            try evaluateResidualEnclosure(physicalResidualEncloser,
+                state: SolutionState(variables: solution, variableMap: variableMap, variableLowComponents: solutionLowComponents),
+                residual: &residualProduct, low: &vdspTemp, radii: &residualRadii,
+                nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
+        } else if let physicalResidualEvaluator {
+            try evaluatePhysicalResidual(physicalResidualEvaluator,
+                state: SolutionState(variables: solution, variableMap: variableMap,
+                variableLowComponents: compensated ? solutionLowComponents : nil),
+                residual: &residualProduct, corrections: &vdspTemp,
+                nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
+        } else {
+            residualMatrix.clear()
+            for i in 0..<n {
+                residualRHS[i] = 0
             }
-        )
-        try stampFunction(
-            &finalResidualStamper,
-            SolutionState(variables: solution, variableMap: variableMap)
-        )
-        for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
-            residualMatrix.addValue(row: i, col: i, value: config.gmin)
+            var finalResidualStamper = MatrixStamper(
+                variableMap: variableMap,
+                stampMatrix: { row, col, value in
+                    residualMatrix.addValue(row: row, col: col, value: value)
+                },
+                stampRHS: { row, value in
+                    residualRHS[row] += value
+                },
+                stampValue: { index, value in
+                    residualMatrix.addValueDirect(at: index, value: value)
+                }
+            )
+            try stampFunction(
+                &finalResidualStamper,
+                SolutionState(variables: solution, variableMap: variableMap,
+                variableLowComponents: compensated ? solutionLowComponents : nil)
+            )
+            for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
+                residualMatrix.addValue(row: i, col: i, value: config.gmin)
+            }
+            if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+            try executionBudget?.chargeAccurateResidual(nonZeroCount: residualMatrix.structure.nonZeroCount)
+            try residualMatrix.checkedResidual(vector: solution, rhs: residualRHS, into: &residualProduct)
         }
-        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
-        try executionBudget?.chargeAccurateResidual(nonZeroCount: residualMatrix.structure.nonZeroCount)
-        try residualMatrix.checkedResidual(vector: solution, rhs: residualRHS, into: &residualProduct)
 
         var residual = 0.0
         var worstIndex: Int?
         for i in 0..<n {
-            let physicalResidual = abs(residualProduct[i])
+            let physicalResidual: Double
+            if compensated {
+                physicalResidual = try CompensatedEnclosure(center: CompensatedValue(high: residualProduct[i], low: vdspTemp[i]),
+                    radius: residualRadii[i]).absoluteUpperBound
+            } else { physicalResidual = abs(residualProduct[i]) }
             guard physicalResidual.isFinite else {
                 throw AnalysisError.nonFiniteResidual(
                     iteration: config.maxIterations,
@@ -483,6 +646,77 @@ public struct NewtonRaphsonSolver: Sendable {
             maximum = max(maximum, quality)
         }
         return maximum
+    }
+
+    /// Reuses two exclusive Newton vectors; callback terms never index storage before validation.
+    private func evaluatePhysicalResidual(
+        _ evaluator: any NonlinearPhysicalResidualEvaluating, state: SolutionState,
+        residual: inout [Double], corrections: inout [Double], nonZeroCount: Int, cancellation: CancellationToken
+    ) throws {
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+        try executionBudget?.chargeAccurateResidual(nonZeroCount: nonZeroCount)
+        for index in residual.indices { residual[index] = 0; corrections[index] = 0 }
+        var failure: NonlinearPhysicalResidualError?
+        func add(_ row: Int, _ value: Double) {
+            guard failure == nil else { return }
+            guard residual.indices.contains(row) else {
+                failure = .invalidRow(row: row, dimension: residual.count); return
+            }
+            guard value.isFinite else { failure = .nonfiniteContribution(row: row, value: value); return }
+            let sum = residual[row], next = sum + value
+            let correction = abs(sum) >= abs(value) ? (sum - next) + value : (value - next) + sum
+            residual[row] = next
+            corrections[row] += correction
+            if !next.isFinite || !corrections[row].isFinite {
+                failure = .nonfiniteContribution(row: row, value: next)
+            }
+        }
+        try evaluator.accumulateResidual(state: state, add: add)
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+        if let failure { throw failure }
+        for index in residual.indices {
+            if equationPolicy?.rows[index].kind.allowsGmin ?? true { add(index, config.gmin * state.variables[index]) }
+        }
+        if let failure { throw failure }
+        for index in residual.indices {
+            residual[index] += corrections[index]
+            guard residual[index].isFinite else {
+                throw NonlinearPhysicalResidualError.nonfiniteContribution(row: index, value: residual[index])
+            }
+        }
+    }
+
+    /// Reuses two center vectors and one admitted radius vector; no callback can publish history.
+    internal func evaluateResidualEnclosure(
+        _ evaluator: any NonlinearPhysicalResidualEnclosing, state: SolutionState,
+        residual: inout [Double], low: inout [Double], radii: inout [Double],
+        nonZeroCount: Int, cancellation: CancellationToken
+    ) throws {
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+        try executionBudget?.chargeAccurateResidual(nonZeroCount: nonZeroCount)
+        try executionBudget?.chargeWork(TransientExecutionBudget.multiply(residual.count, 128, "enclosed residual work"))
+        for index in residual.indices { residual[index] = 0; low[index] = 0; radii[index] = 0 }
+        var failure: (any Error)?
+        func add(_ row: Int, _ center: CompensatedValue, _ radius: Double) {
+            guard failure == nil else { return }
+            guard residual.indices.contains(row) else {
+                failure = NonlinearPhysicalResidualError.invalidRow(row: row, dimension: residual.count); return
+            }
+            do {
+                let current = try CompensatedEnclosure(center: CompensatedValue(high: residual[row], low: low[row]), radius: radii[row])
+                let next = try current.adding(CompensatedEnclosure(center: center, radius: radius))
+                residual[row] = next.center.high; low[row] = next.center.low; radii[row] = next.radius
+            } catch { failure = error }
+        }
+        try evaluator.accumulateResidualEnclosure(state: state, add: add)
+        if let failure { throw failure }
+        for index in residual.indices where equationPolicy?.rows[index].kind.allowsGmin ?? true {
+            let term = try CompensatedEnclosure(center: state.checkedCompensatedValue(at: index))
+                .multiplied(by: CompensatedEnclosure(center: CompensatedValue(high: config.gmin)))
+            add(index, term.center, term.radius)
+        }
+        if let failure { throw failure }
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
     }
 
     private func equationTolerance(at index: Int, rhs: Double, branchCurrentIndices: Set<Int>) -> Double {
