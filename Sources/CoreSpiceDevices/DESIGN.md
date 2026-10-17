@@ -141,3 +141,11 @@ silently choosing a second nominal or operating temperature.
 07N replaces generic diode legacy I/G and variable-C history with the exact
 [diode-owned numerical and session contract](Diode/DESIGN.md#07n-generic-numerical-law).
 The shared capacitance store and unrelated model families remain independent.
+
+## S4 Transient Boundary
+
+[TransientLifecycle](TransientLifecycle/DESIGN.md) owns explicit initialization and fresh candidate-step queries. The existing session protocol adds a requirement with a default witness delegating to the original begin method, preserving existing devices. Accepted step constraints may change after commits and are read before each next proposal; positive infinity denotes no accepted-state limit. Candidate constraints are optional finite positive seconds, queried from a freshly solved full candidate before acceptance. No query publishes native/Q/current history.
+
+## S4 Residual Noise Composition
+
+[ResidualNoise](ResidualNoise/DESIGN.md) owns canonical residual-row source metadata, scoped PSD borrowing and the separate noise matrix stamp requirement. Existing electrical and correlated device contracts remain unchanged.

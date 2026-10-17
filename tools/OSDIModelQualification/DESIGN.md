@@ -1,4 +1,4 @@
-# OSDI Model Family DC Qualification Capture
+# OSDI Model Family Qualification Capture
 
 ## Purpose and Scope
 
@@ -11,6 +11,10 @@ the official source/version admission conflict. The existing unchanged BULK
 [independent DC tool](../OSDIDCVerification/DESIGN.md). A successful capture
 establishes only its recorded native circuit cases; model physics, foundry
 qualification and other analysis/platform capabilities are outside this scope.
+The S4 capture/replay entry point composes the independent
+[dynamic ABI contract](../OSDIDCVerification/DESIGN.md#s4-independent-dynamic-qualification)
+with the same admitted four model images. It does not infer dynamic results from
+the preceding DC evidence.
 
 ## Responsibilities and Boundaries
 
@@ -154,3 +158,30 @@ capture took 0.394 seconds, and its explicit family matrix is complete for BULK
 fragment/request and executable/tool snapshot identities were rechecked. A
 fragment retaining the mismatched SOI100.1.1 label was explicitly rejected.
 Prior captures remain unchanged; API/CLI agreement is still the integration owner.
+
+### Retained S4 dynamic evidence
+
+`dynamic.py capture` consumes `--dc-manifest`, the explicitly selected two-slot
+`--protocol-source`, and one fresh `--output` directory. `dynamic.py validate`
+consumes `--manifest`, `--case-id`, a complete `--candidate` JSON result and one
+fresh output directory. The manifest records the complete command prefixes.
+Analysis manifest/result JSON reads are bounded at eight MiB; request/fragment
+JSON and the flattened C candidate remain bounded at one MiB. An accepted-step
+schedule exceeding the independent driver's 256-step profile fails explicitly.
+
+The frozen fifty-case capture contains forty-six successful AC/noise/transient
+cases and four expected reverse-polarity negative-source-PSD failures. Every
+original real circuit remains present; each family also has a separately named
+valid p-forward noise control using the same model image. Negative densities are
+retained verbatim with source index, name and frequency, without repair.
+
+The final capture completed in 2.658 seconds. Eleven analytic checks cover complex
+RC, voltage/current input PSD units, AC versus noise context, evaluated nonlinear
+Q, non-ground UIC, mixed flow/thermal coordinates and actual generated retained
+state under a rejected trial. `verify_dynamic.py` revalidated all forty-six
+successful complete candidates, rejected corrupted complex/trajectory/PSD values,
+and replayed an actual variable-step mixed BE/TR audit. Independent h/h2/h4 runs
+passed for twelve real and two analytic trajectories; the analytic controls also
+converged toward their closed-form ODE reference. These observations establish
+only the recorded profiles. Production API/CLI agreement remains the integration
+owner's evidence.

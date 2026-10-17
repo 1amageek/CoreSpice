@@ -49,7 +49,7 @@ struct TransientStartupContractTests {
         #expect(observed.commits.count == result.timeSteps)
         #expect(observed.commits[0].method == .backwardEuler)
         #expect(observed.commits[1].method == .backwardEuler)
-        #expect(observed.commits[2].method == .trapezoidal)
+        #expect(observed.commits[2].method == .backwardEuler)
         let breakpoint = try #require(observed.commits.firstIndex { $0.currentTime == 0.3 })
         #expect(observed.commits[breakpoint + 1].method == .backwardEuler)
         #expect(observed.commits[breakpoint + 2].method == .backwardEuler)
@@ -65,7 +65,7 @@ struct TransientStartupContractTests {
         #expect(statistics.solveAttempts >= statistics.acceptedSteps + 4)
         // The .3 breakpoint constrains the first full trial to .15, half to .075.
         // RC BE bootstrap defect is approximately .0091, above this fixture's .005.
-        let firstHalf = try #require(observed.stamps.first)
+        let firstHalf = try #require(observed.stamps.first { $0.timeStep == 2 * observed.stamps[0].timeStep })
         #expect(firstHalf.method == .backwardEuler)
         #expect(firstHalf.currentTime == firstHalf.timeStep)
         #expect(observed.stamps.contains {
@@ -129,7 +129,7 @@ struct TransientStartupContractTests {
             if case .timeStepCompleted(let info) = event { return info }; return nil
         }
         #expect(accepted.count == 2)
-        #expect(abs(try #require(accepted.first).lte - 5.0 / 6.0) < 1e-10)
+        #expect(abs(try #require(accepted.first).lte - 2.0 / 3.0) < 1e-10)
         #expect(accepted.allSatisfy { $0.lte <= 1 })
     }
 
@@ -166,8 +166,8 @@ struct TransientStartupContractTests {
             #expect(abs(try result.voltage(at: output, timeIndex: 2) - 1.25) < 1e-12)
             #expect(probe.snapshot.commits.count == 2)
             let statistics = try #require(result.executionStatistics)
-            #expect(statistics.solveAttempts == 6)
-            #expect(statistics.newtonIterations == 12)
+            #expect(statistics.solveAttempts == 9)
+            #expect(statistics.newtonIterations == 18)
             #expect(statistics.acceptedSteps == 2 && statistics.rejectedSteps == 1)
         } catch let error as AnalysisError {
             print("NR_MINIMUM_RETRY_REFUSAL initial=\(initialStep) stop=\(stopTime) maximumConverging=\(maximumConvergingStep) commits=\(probe.snapshot.commits.count) error=\(error)")

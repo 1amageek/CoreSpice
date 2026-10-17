@@ -32,6 +32,8 @@ public struct DCAnalysis: Analysis, Sendable {
 
     /// Node-coordinate guesses used as the Newton starting point.
     /// Explicit thermal rows use temperature rise in K; electrical nodes use V.
+    public let completionFinalizer: (any AnalysisCompletionFinalizing)?
+
     public let nodeInitialGuess: [Node: Double]
 
     public init(
@@ -40,8 +42,10 @@ public struct DCAnalysis: Analysis, Sendable {
         sourceStepping: SourceStepping = SourceStepping(),
         nodeInitialGuess: [Node: Double] = [:],
         equationPolicy: DCEquationPolicy? = nil,
-        physicalResidualValidator: (any DCPhysicalResidualValidating)? = nil
+        physicalResidualValidator: (any DCPhysicalResidualValidating)? = nil,
+        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil
     ) {
+        self.completionFinalizer = completionFinalizer
         self.config = config
         self.gminStepping = gminStepping
         self.sourceStepping = sourceStepping
@@ -149,6 +153,7 @@ public struct DCAnalysis: Analysis, Sendable {
                 }
             }
 
+            try completionFinalizer?.finalizeCompletion()
             await observer?.emit(.analysisFinished(AnalysisFinishedInfo(
                 id: analysisID,
                 type: .dc,

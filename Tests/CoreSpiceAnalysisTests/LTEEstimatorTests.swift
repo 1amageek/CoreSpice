@@ -105,9 +105,30 @@ struct LTEEstimatorTests {
 
     @Test("Independent backward-Euler trials estimate startup error")
     func bootstrapDefectUsesSameAcceptedState() throws {
-        let estimate = try estimator.estimateBootstrap(current: [4], half: [1], previous: [0],
+        let estimate = try estimator.estimateBootstrap(current: [4], half: [1], quarter: [0.25],
             branchCurrentIndices: [], reltol: 0, vntol: 1)
         #expect(estimate == 2)
+    }
+
+
+    @Test("Positive-time bootstrap cancels algebraic initialization jumps")
+    func bootstrapAlgebraicJumpAndUnitTolerance() throws {
+        let jump = try estimator.estimateBootstrap(current: [1], half: [1], quarter: [1],
+            branchCurrentIndices: [], reltol: 0, vntol: 1e-6)
+        #expect(jump == 0)
+        let thermal = try estimator.estimateBootstrap(current: [4], half: [1], quarter: [0.25],
+            branchCurrentIndices: [], reltol: 0, vntol: 1e-6, variableAbsoluteTolerances: [2])
+        #expect(thermal == 1)
+    }
+
+    @Test("Same-endpoint embedded estimate measures BE/TR disagreement in row units")
+    func embeddedPairUsesActualDifference() throws {
+        let value = try estimator.estimateEmbedded(current: [1, 4], reference: [1, 2],
+            branchCurrentIndices: [], reltol: 0, vntol: 1e-6, variableAbsoluteTolerances: [1e-6, 2])
+        #expect(value == 1)
+        #expect(throws: LTEEstimator.EstimationError.invalidVectorDimensions) {
+            try estimator.estimateEmbedded(current: [1], reference: [], branchCurrentIndices: [], reltol: 0, vntol: 1e-6)
+        }
     }
 
     // MARK: - Test 3: LTE with Unequal Timesteps

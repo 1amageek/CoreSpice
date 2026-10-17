@@ -123,7 +123,10 @@ struct BoundedTransientContractTests {
                 errors.append(error)
             }
             let statistics = try #require(result.executionStatistics)
-            #expect(statistics.savedScalars == result.timePoints.count * (plan.topology.dimension + 1))
+            let auditScalars = (MemoryLayout<TransientAcceptedStep>.stride + MemoryLayout<Double>.stride - 1) / MemoryLayout<Double>.stride
+            let expectedScalars = result.timePoints.count * (plan.topology.dimension + 1)
+                + result.acceptedSteps.count * auditScalars + (result.operatingPoint?.variables.count ?? 0)
+            #expect(statistics.savedScalars == expectedScalars)
             #expect(statistics.acceptedSteps == result.timeSteps)
             #expect(statistics.solveAttempts >= statistics.acceptedSteps)
             #expect(statistics.newtonIterations >= statistics.solveAttempts)
@@ -283,7 +286,7 @@ struct BoundedTransientContractTests {
         }
     }
 
-    @Test(arguments: [0.0, Double.nan, Double.infinity])
+    @Test(arguments: [0.0, Double.nan, -Double.infinity])
     func invalidDeviceTimeStepCannotReturnCompleted(_ maximum: Double) async throws {
         let (netlist, _) = try rc(1)
         let (plan, devices) = try CircuitFactory.compile(netlist)

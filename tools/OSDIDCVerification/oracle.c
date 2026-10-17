@@ -35,6 +35,9 @@ typedef struct {
     unsigned evaluations; size_t allocated_bytes;
 } Circuit;
 static Circuit circuit;
+static uint32_t evaluation_flags=CALC_RESIST_RESIDUAL|CALC_RESIST_JACOBIAN|CALC_OP|ANALYSIS_DC|ANALYSIS_STATIC;
+static double evaluation_time=0;
+static void (*evaluation_extra)(Device *)=NULL;
 static char failure_stage[80], failure_reason[160];
 
 static void json_string(const char *s) {
@@ -187,6 +190,8 @@ static void prepare(void) {
             }
             dev->global[i]=(uint32_t)(g+1);dev->roots[i]=r;
         }
+        uint32_t *state_indices=span(dev->instance,d->instance_size,d->state_idx_off,d->num_states*sizeof(uint32_t));
+        for(uint32_t i=0;i<d->num_states;i++)state_indices[i]=i;
         uint32_t *mapping=span(dev->instance,d->instance_size,d->node_mapping_offset,n*sizeof(uint32_t));
         for(uint32_t i=0;i<n;i++)mapping[i]=dev->global[i];
         double **pointers=span(dev->instance,d->instance_size,d->jacobian_ptr_resist_offset,d->num_jacobian_entries*sizeof(double *));
@@ -215,11 +220,12 @@ static void evaluate(const double *x) {
     for(int k=0;k<circuit.device_count;k++) {
         Device *dev=&circuit.devices[k];OsdiDescriptor *d=dev->descriptor;uint32_t raw=d->num_nodes;
         dev->solve[0]=0;for(int i=0;i<n;i++)dev->solve[i+1]=x[i];
-        memset(dev->raw_g,0,sizeof dev->raw_g);memset(dev->next,0,sizeof dev->next);
-        OsdiSimInfo info={.paras=paras,.abstime=0,.prev_solve=dev->solve,.prev_state=dev->previous,.next_state=dev->next,
-            .flags=CALC_RESIST_RESIDUAL|CALC_RESIST_JACOBIAN|CALC_OP|ANALYSIS_DC|ANALYSIS_STATIC};
+        memset(dev->raw_g,0,sizeof dev->raw_g);memcpy(dev->next,dev->previous,sizeof dev->next);
+        OsdiSimInfo info={.paras=paras,.abstime=evaluation_time,.prev_solve=dev->solve,.prev_state=dev->previous,.next_state=dev->next,
+            .flags=evaluation_flags};
         uint32_t flags=d->eval(NULL,dev->instance,dev->model,&info);if(flags) {fprintf(stderr,"device %s eval flags=%u\n",dev->id,flags);fail("eval","native model flags");}
         d->load_jacobian_resist(dev->instance,dev->model);
+        if(evaluation_extra)evaluation_extra(dev);
         for(uint32_t i=0;i<raw;i++) {
             int row=(int)dev->global[i]-1;uint32_t offset=d->nodes[i].resist_residual_off;
             double f=offset==UINT32_MAX?0:*(double *)span(dev->instance,d->instance_size,offset,sizeof(double));add_f(row,f);
@@ -295,7 +301,7 @@ static void print_result(const char *status,const char *reason,int iterations) {
 static void cleanup(void) {
     for(int i=0;i<circuit.device_count;i++) {Device *d=&circuit.devices[i];free(d->model);free(d->instance);free(d->given);if(dlclose(d->library))fail("cleanup","library close failed");}
 }
-int main(int argc,char **argv) {
+static void parse_circuit(int argc,char **argv) {
     circuit.max_iterations=80;circuit.max_backtracks=24;circuit.mode="solve";
     size_t argv_bytes=0;if(argc>8192)fail("input","argument count limit");
     for(int i=0;i<argc;i++){size_t length=strlen(argv[i]);if(length>4096||argv_bytes>1024*1024-length)fail("input","argument bytes limit");argv_bytes+=length;}
@@ -331,9 +337,8 @@ int main(int argc,char **argv) {
     for(int i=0;i<6;i++)if(!circuit.tolerance_given[i])fail("policy","missing explicit unit tolerance");
     if(!circuit.reltol_given)fail("policy","missing relative tolerance");
     if(strcmp(circuit.mode,"solve")&&strcmp(circuit.mode,"validate"))fail("input","invalid mode");
-    prepare();assignments(circuit.initial,circuit.initial_count,circuit.x,false);
-    if(!strcmp(circuit.mode,"validate")) {assignments(circuit.candidate,circuit.candidate_count,circuit.x,true);evaluate(circuit.x);bool valid=merit()<=1;print_result(valid?"valid":"invalid",valid?"physical residual accepted":"physical residual rejected",0);cleanup();return valid?0:3;}
-    if(circuit.candidate_count)fail("input","candidate requires validate mode");
+}
+static const char *solve_dc(int *iteration_count,const char **failure) {
     const char *status="nonconvergent",*reason="iteration limit";int iterations=0;
     evaluate(circuit.x);
     for(int iter=0;iter<circuit.max_iterations;iter++) {
@@ -354,5 +359,14 @@ int main(int argc,char **argv) {
         if(update_ok&&merit()<=1){status="converged";reason="update and physical residual accepted";break;}
         if(!changed){reason="stagnated above physical tolerance";break;}
     }
+    *iteration_count=iterations;*failure=reason;return status;
+}
+#ifndef OSDI_ORACLE_NO_MAIN
+int main(int argc,char **argv) {
+    parse_circuit(argc,argv);prepare();assignments(circuit.initial,circuit.initial_count,circuit.x,false);
+    if(!strcmp(circuit.mode,"validate")) {assignments(circuit.candidate,circuit.candidate_count,circuit.x,true);evaluate(circuit.x);bool valid=merit()<=1;print_result(valid?"valid":"invalid",valid?"physical residual accepted":"physical residual rejected",0);cleanup();return valid?0:3;}
+    if(circuit.candidate_count)fail("input","candidate requires validate mode");
+    int iterations=0;const char *reason;const char *status=solve_dc(&iterations,&reason);
     print_result(status,reason,iterations);cleanup();return !strcmp(status,"converged")?0:3;
 }
+#endif

@@ -50,7 +50,8 @@ public struct LTEEstimator: Sendable {
         abstol: Double = 1e-12,
         earlyExitThreshold: Double? = nil,
         threePrevious: [Double]? = nil,
-        twoPreviousTimeStep: Double? = nil
+        twoPreviousTimeStep: Double? = nil,
+        variableAbsoluteTolerances: [Double]? = nil
     ) throws(EstimationError) -> Double {
         guard current.count == previous.count, let twoPrevious, twoPrevious.count == current.count else {
             if twoPrevious == nil { throw .insufficientHistory }
@@ -63,6 +64,9 @@ public struct LTEEstimator: Sendable {
             guard let threePrevious, let twoPreviousTimeStep else { throw .insufficientHistory }
             guard threePrevious.count == current.count else { throw .invalidVectorDimensions }
             guard twoPreviousTimeStep > 0, twoPreviousTimeStep.isFinite else { throw .invalidTimeSteps }
+        }
+        if let tolerances = variableAbsoluteTolerances {
+            guard tolerances.count == current.count, tolerances.allSatisfy({ $0.isFinite && $0 > 0 }) else { throw .invalidTolerance }
         }
         var maxLTE: Double = 0
 
@@ -105,7 +109,7 @@ public struct LTEEstimator: Sendable {
             }
 
             // Normalize by voltage node tolerance
-            let tol = reltol * abs(current[i]) + vntol
+            let tol = reltol * abs(current[i]) + (variableAbsoluteTolerances?[i] ?? vntol)
             let normalizedLTE = lte / tol
             guard normalizedLTE.isFinite else { return .infinity }
             maxLTE = max(maxLTE, normalizedLTE)
@@ -120,19 +124,42 @@ public struct LTEEstimator: Sendable {
         return maxLTE
     }
 
-    /// Compares independent full and half backward-Euler trials from one accepted state.
-    /// Neither trial is committed here. Only the full candidate may be accepted by the caller.
+    /// Compares independent positive-time BE trials without using an inconsistent algebraic t=0 value.
     func estimateBootstrap(
-        current: [Double], half: [Double], previous: [Double],
-        branchCurrentIndices: Set<Int>, reltol: Double, vntol: Double
+        current: [Double], half: [Double], quarter: [Double],
+        branchCurrentIndices: Set<Int>, reltol: Double, vntol: Double,
+        variableAbsoluteTolerances: [Double]? = nil
     ) throws(EstimationError) -> Double {
-        guard current.count == half.count, current.count == previous.count else { throw .invalidVectorDimensions }
+        guard current.count == half.count, current.count == quarter.count else { throw .invalidVectorDimensions }
         guard reltol >= 0, reltol.isFinite, vntol > 0, vntol.isFinite else { throw .invalidTolerance }
+        if let tolerances = variableAbsoluteTolerances {
+            guard tolerances.count == current.count, tolerances.allSatisfy({ $0.isFinite && $0 > 0 }) else { throw .invalidTolerance }
+        }
         var maximum = 0.0
         for index in current.indices {
             if branchCurrentIndices.contains(index) { continue }
-            let raw = abs(current[index] - 2 * half[index] + previous[index])
-            let normalized = raw / (reltol * abs(current[index]) + vntol)
+            let raw = (4.0 / 3.0) * abs(current[index] - 3 * half[index] + 2 * quarter[index])
+            let normalized = raw / (reltol * abs(current[index]) + (variableAbsoluteTolerances?[index] ?? vntol))
+            guard normalized.isFinite else { return .infinity }
+            maximum = max(maximum, normalized)
+        }
+        return maximum
+    }
+
+    /// Embedded same-endpoint BE/TR estimate when distinct positive bootstrap times are unrepresentable.
+    func estimateEmbedded(
+        current: [Double], reference: [Double], branchCurrentIndices: Set<Int>,
+        reltol: Double, vntol: Double, variableAbsoluteTolerances: [Double]? = nil
+    ) throws(EstimationError) -> Double {
+        guard current.count == reference.count else { throw .invalidVectorDimensions }
+        guard reltol >= 0, reltol.isFinite, vntol > 0, vntol.isFinite else { throw .invalidTolerance }
+        if let tolerances = variableAbsoluteTolerances {
+            guard tolerances.count == current.count, tolerances.allSatisfy({ $0.isFinite && $0 > 0 }) else { throw .invalidTolerance }
+        }
+        var maximum = 0.0
+        for index in current.indices where !branchCurrentIndices.contains(index) {
+            let normalized = abs(current[index] - reference[index])
+                / (reltol * abs(current[index]) + (variableAbsoluteTolerances?[index] ?? vntol))
             guard normalized.isFinite else { return .infinity }
             maximum = max(maximum, normalized)
         }

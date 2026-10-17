@@ -115,3 +115,7 @@ inspection evidence only; native binding consumes the separately retained owner.
 Native DC circuits and directly rejects a resolved-only OSDI circuit before sparse
 construction. Its execution record joins every raw model row to the actual
 compiled row, including optional trailing terminals and private flow/thermal rows.
+
+## S4 Direct Complex CSR Stamping
+
+ComplexSparseMatrix.addValueDirect mirrors the existing real CSR contract: the binding owner supplies an index checked against the immutable structure, and repeated stamps add directly without a row/column lookup. ComplexMatrixStamper exposes this optional capability; legacy callers continue using row/column stamps. Analysis frequency tests compare direct and ordinary complex entries through the actual solver.

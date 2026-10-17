@@ -2,7 +2,7 @@
 import PackageDescription
 import Foundation
 
-// S3 development-only exact local Git dependency; see DESIGN.md.
+// S3/S4 development-only exact local Git dependency; see DESIGN.md.
 let osdiRepositoryURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
     .deletingLastPathComponent().appendingPathComponent("swift-osdi").absoluteString
 
@@ -35,7 +35,7 @@ let package = Package(
         .executable(name: "corespice", targets: ["CoreSpiceCLI"]),
     ],
     dependencies: [
-        .package(url: osdiRepositoryURL, revision: "b4d45760c9473cc9c9d9d9d7a5017a53f47763bd"),
+        .package(url: osdiRepositoryURL, revision: "836995218cd8ee9d2ab63c1227782c602bf0eed2"),
         .package(url: "https://github.com/1amageek/ToolQualification.git", revision: "4a2f804b9b1fe8a5f8e828c60832a9fd39668810"),
         circuiteFoundationDependency,
         signoffToolSupportDependency,
@@ -89,7 +89,7 @@ let package = Package(
 
         // --- Devices ---
         .target(name: "CoreSpiceDevices", dependencies: ["CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceCompactModels", "CoreSpiceMOSContracts", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts"],
-                exclude: ["README.md", "DESIGN.md", "Devices/DESIGN.md", "BSIM3/DESIGN.md", "BSIM4/DESIGN.md", "BSIM45/DESIGN.md", "OutputReferredNoise/DESIGN.md", "MOSPreparation/DESIGN.md", "Diode/DESIGN.md"]),
+                exclude: ["README.md", "DESIGN.md", "Devices/DESIGN.md", "BSIM3/DESIGN.md", "BSIM4/DESIGN.md", "BSIM45/DESIGN.md", "OutputReferredNoise/DESIGN.md", "MOSPreparation/DESIGN.md", "Diode/DESIGN.md", "ResidualNoise/DESIGN.md", "TransientLifecycle/DESIGN.md"]),
 
         // --- Compile ---
         .target(
@@ -115,7 +115,7 @@ let package = Package(
                                "CoreSpiceDiodeContracts", "CoreSpiceEvaluationContracts",
                                "CoreSpiceLAPACK",
                                "CoreSpiceBackend", "CoreSpiceEvent"],
-                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md"]),
+                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md"]),
 
         // --- Photonic Plugin ---
         // Note: Photonic shaders are provided by CoreSpiceBackend

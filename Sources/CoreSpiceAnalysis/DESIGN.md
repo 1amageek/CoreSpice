@@ -4,6 +4,8 @@
 
 This SwiftPM module owns solver and analysis execution. Parent: [CoreSpice](../../DESIGN.md). The [EquationConvergence](EquationConvergence/DESIGN.md) child owns explicit unit-aware DC convergence policy and the final physical-validation boundary.
 
+Children: [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md).
+
 ## Responsibilities and Boundaries
 
 Analyses own Newton iteration, timestep acceptance, and the lifetime of explicit transient device sessions. Device implementations own their physics/history.
@@ -260,7 +262,7 @@ rigorous global-error bounds or physical qualification.
 
 ```text
 Accepted electrical/device/optical state
- -> insufficient smooth history: independent BE half trial, then BE full trial
+ -> insufficient smooth history: independent BE quarter, half and full trials
  -> otherwise preferred method candidate plus accepted samples
  -> checked normalized LTE / cumulative execution budget
  -> reject without accepted commit OR commit full candidate once
@@ -310,17 +312,16 @@ The breaking public `preferredMethod` name replaces `initialMethod`; its default
 is trapezoidal. Startup and post-breakpoint bootstrap always use checked BE until
 three smooth accepted samples exist, then use the requested preferred method.
 An explicit preferred BE stays BE after bootstrap. Each bootstrap computes BE at
-h/2 and h independently from the same accepted electrical/device history and
-accepted optical snapshot, using `abs(full-2*half+accepted)` as the leading BE
-local error. Only the full candidate can be accepted/committed/saved. Half trials
-are never committed and are not output samples. Both trials' Newton/GMIN work,
+h/4, h/2 and h independently from the same accepted electrical/device history and
+accepted optical snapshot, using `(4/3)*abs(full-3*half+2*quarter)` as the leading BE
+local error. Only the full candidate can be accepted/committed/saved. Quarter and half trials
+are never committed and are not output samples. All trials' Newton/GMIN work,
 retry work, estimator scans and cancellation use the same run budget/control.
 
 During bootstrap the unavailable oldest accepted-vector slot is reusable half
 trial scratch; trial stamps read only the current and previous accepted vectors.
 The existing accepted-buffer rotation restores the older accepted sample before
-smooth history becomes usable. No additional dimension-sized vector allocation
-is needed. Valid accepted intervals rotate only on acceptance. Explicit waveform
+smooth history becomes usable. One additional admitted dimension-sized quarter-trial vector is allocated once per run. Valid accepted intervals rotate only on acceptance. Explicit waveform
 breakpoints reset smooth history and interval availability, preventing a divided
 difference across a derivative discontinuity. Optical trial iteration begins
 from the same accepted value snapshot for every half/full/retry; accepted optical
@@ -390,3 +391,33 @@ solve/gate behavior, not new TRAP assembly or full physical horizon success.
 ## Explicit DC Equation Convergence
 
 [EquationConvergence](EquationConvergence/DESIGN.md) defines the optional per-global-row policy consumed by the existing Newton/SparseLU path. The same immutable policy reaches direct and recovery solves. The optional Sendable physical validator runs before accepted-state commits and completed publication, propagating its original failure. OSDI native composition requires the validator and owns direct residual assembly; Analysis has no OSDI dependency. A nil policy and validator preserve existing electrical profiles.
+
+## S4 Transient Numerical and Lifecycle Contract
+
+UIC preserves the explicit t=0 sample and starts smooth-history count at zero. Bootstrap solves independently from accepted history at h/4, h/2 and h. Its normalized defect is `(4/3)*abs(full-3*half+2*quarter)`: constants and linear terms cancel while the quadratic term matches the existing BE leading error. The extra fixed dimension scratch is admitted before allocation. Accepted history rotates only after LTE, fresh candidate bounds and direct physical validation pass. A bound below the candidate interval rejects it and consumes the existing rejection/retry budget. Accepted-state limits are reread before each step.
+
+Explicit equation policy reaches initial DC, every ordinary Newton and every GMIN recovery solve. Variable-unit tolerances normalize LTE; thermal rows receive K/W tolerances and no electrical GMIN. Nil policy preserves legacy branch-current exclusion and voltage tolerance. Actual nested OP and accepted integration records are retained under existing caller scalar/byte/count ceilings. The initialization phase is passed through the device session requirement.
+
+```text
+OP or UIC -> explicit begin -> independent trial(s) -> LTE / candidate bound / physical validator
+ -> reject without commit OR commit once -> retain actual integration record
+ -> result validation -> end sessions -> completion finalizer -> completed
+```
+
+Failure, cancellation and partial session admission release all acquired sessions through the same defer. Finalizer failure emits failed, never completed. The completion barrier and acceptance types are defined by the linked child contracts.
+
+## S4 Frequency and Residual Noise Execution
+
+[FrequencyNoise](FrequencyNoise/DESIGN.md) owns the source transfer/input-quantity boundary.
+
+AC and noise forward optional node guesses, explicit equation policy and pure OP physical validation into their actual nested DC solve. Results retain the actual OP. Explicit row policy restricts gmin to electrical potential rows; noise voltage outputs reject thermal rows while coupled thermal/flow equations remain in the matrix. Optional caller finalization runs after result validation and before outer completed; nested OP does not finalize the operation.
+
+[ResidualNoise](../CoreSpiceDevices/ResidualNoise/DESIGN.md) supplies immutable canonical source metadata and a synchronously borrowed PSD span. Analysis validates source index uniqueness, endpoint units and exact density shape, and accumulates independent `|H|² S` using the existing complex LU. Ground and collapse use additive cancellation. A separate noise matrix hook selects actual noise context; pure AC remains pure. Legacy independent and correlated sources follow one accounting path each. Result storage admission precedes retained spectrum growth and uses the existing native accounting owner; saved-scalar/work admission remains independent.
+
+NoiseResult retains input quantity (voltage or current), actual OP and stable per-source output PSD. Input voltage-source injection uses explicit owned branch identity, preserving the legacy inferred path only when ownership is absent. Voltage output is the supported measurement; thermal outputs fail explicitly under the supplied row policy. Existing trapezoidal integration and single-frequency zero bandwidth remain unchanged. Tests in CoreSpiceAnalysisTests own actual A/V/W transfer, mode, failure, finalization and input-unit behavior; Native/CLI own resource/lifetime and artifact projection.
+
+### Representable full interval with unrepresentable bootstrap subdivisions
+
+When a positive full interval advances absolute time but its quarter/half trial times cannot form distinct positive times before the full endpoint, Analysis uses an explicit embedded BE/TR pair at that same full endpoint only after at least one accepted step has committed valid integration history. An initial UIC interval without such history retains the typed subdivision-advance failure. TR is solved first into the existing quarter scratch; BE is solved last and remains the only accepted candidate. Both start from identical accepted electrical, optical and device history. The normalized `abs(BE-TR)` difference estimates the leading BE local error for valid accepted integration history. It cancels common algebraic jumps without constructing fictitious intermediate absolute times. This is an alternative estimator, not a global-error bound. Devices remain responsible for valid accepted charge/current history for TR; missing history and any stamp/solve/validation failure retain their original typed failure.
+
+Full-time TR and BE work consume the existing cumulative Newton/work quotas. The full interval still passes ordinary advancement, endpoint, model-bound and physical gates. The exact endpoint and actual BE interval are retained. No sample is discarded and no tolerance is changed. Adjacent-Double endpoint RC tests include grounded and non-ground UIC initialization and retained integration records.

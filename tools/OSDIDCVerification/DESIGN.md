@@ -191,3 +191,82 @@ solution revalidations and three malformed/wrong-candidate rejection checks pass
 The free BSIM thermal result was a 0.006743935598302726 K rise with a
 3.8116482626443515e-20 W residual. These are local ordinary-point observations;
 CoreSpice agreement belongs to the consuming tests and is not inferred here.
+
+## S4 Independent Dynamic Qualification
+
+The approved [S4 package contract](../../DESIGN.md#s4-dynamic-osdi-composition-contract)
+extends this tool component with one direct-ABI analysis driver. Shared admission,
+raw topology, parameter assignment and dense real solve helpers remain in this
+component. The dynamic driver adds independent complex LU, direct Q/C projection,
+time integration and source-index PSD transfer; no Swift numerical source is used.
+S3 snapshots/executables/manifests remain immutable. Dynamic observations require a
+fresh executable, source snapshots and `corespice.osdi.analysis-manifest.v1` capture.
+
+### Evaluation and history contracts
+
+All contexts request F/Q/G/C and OP. AC uses ANALYSIS_AC; noise uses AC|NOISE plus
+CALC_NOISE; transient uses TRAN; explicit initialization uses TRAN|IC|STATIC. The
+absolute time is an explicit finite nonnegative input. Native previous state is
+copied from accepted state for every evaluation and untouched candidate slots are
+initialized from it. Generated state indices are installed explicitly. Candidate
+state/Q/F becomes accepted only after a converged step satisfies its original
+physical equation and current-trial bound-step limit. Rejected trials retain the
+same Q/F/native accepted state. Initial UIC values are preserved without inventing
+a DC solve. Native state and external charge history remain separate owners.
+
+AC independently assembles `Y=P^T(G+j*omega*C)P+YRVI` and checks complete complex
+candidates against `Y*z-b`. Transient BE checks `F+(Q-Qprev)/h`; TR checks
+`F+2*(Q-Qprev)/h+Fprev`. This uses evaluated Q, never C*x. Accepted records carry
+absolute time, h and actual BE/TR method. Time-discretization accuracy is assessed
+separately on h/h2/h4 grids with declared comparison outputs and fixed tolerances.
+
+Noise evaluates fresh generated `load_noise` PSD at each positive frequency after
+the same noise-context evaluation. The exported PSD already includes factor².
+Each descriptor source index retains its raw endpoint pair and A/V/W equation
+unit; collapsed endpoints cancel and ground has no row. Transfer solves use all
+internal/thermal/flow coordinates. Output PSD sums independent source-index
+contributions; correlated model effects remain in the generated auxiliary G/C
+network. External resistor thermal PSD is explicitly 4*kB*T*g with the same exact
+Kelvin and Boltzmann constant as the declared circuit. Input voltage/current
+referral preserves V²/Hz/A²/Hz respectively. Negative/nonfinite PSD, unsupported
+nature/type, zero/nonfinite input transfer and integral overflow fail explicitly.
+
+### Dynamic manifest boundary
+
+`corespice.osdi.analysis-manifest.v1` retains the existing library records and
+`cases: [{id, kind, family?, input, reference, validationBaseCommand}]`.
+`input.circuit` is the unchanged S3 circuit request; `input.analysis` owns:
+
+| Kind | Input |
+|---|---|
+| AC | `frequenciesHz`, `stimulus: {sourceID, real, imag}` |
+| Noise | `frequenciesHz`, `output: {positiveUnknownID, negativeUnknownID?}`, `inputSourceID`, `resistorTemperatureKelvin` |
+| Transient | `initialization`, `uicInitialUnknowns`, `stimulus: {sourceID, points: [{timeSeconds, value}]}`, `steps: [{timeSeconds, timeStepSeconds, method}]` |
+
+References retain actual OP, every semantic unknown with units, full complex
+frequency solutions, per-source index/PSD/transfer/output contribution, input gain,
+integrated output noise and accepted transient time/h/method/history facts.
+Validation consumes a complete external candidate at the recorded circuit/context;
+it never repairs a failed candidate by solving it. Production adaptive transient
+audit supplies its actual accepted methods/times for exact physical replay.
+
+### Matrix and resource evidence
+
+The real matrix contains three circuits per exact family: n-loaded, p-reverse and
+series/thermal/correlated-noise, each with three AC/noise frequencies and short
+nonzero transient stimulus. Analytic generated controls own complex RC, nonlinear
+Q, non-ground UIC, flow/thermal rows, mode/time/IC, white/flicker noise and retained
+state. A separately labeled two-slot ABI fixture owns native transport/failure
+controls. Model physics and universal hidden-state support are not inferred.
+
+Every child retains the existing 30-second wall/CPU and output bounds. Capture
+checks free disk above 2 GiB before materialization and each child and uses at most
+two concurrent jobs. Frequency/step/channel/unknown counts, history snapshots,
+complex buffers and dense work are pre-admitted. Fresh captures record exact
+header/compiler/profile/image/source/argv and preserve prior receipts unchanged.
+
+The final S4 capture and independent candidate/accuracy checks are recorded by the
+[family capture owner](../OSDIModelQualification/DESIGN.md#retained-s4-dynamic-evidence).
+The candidate validator rejects a manufactured UIC operating point and preserves
+the supplied non-ground initial vector without testing it as a DC equilibrium.
+Normal initialization requires an actual complete operating-point candidate.

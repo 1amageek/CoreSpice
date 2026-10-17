@@ -102,6 +102,11 @@ public struct ComplexSparseMatrix: Sendable {
         values[idx] = values[idx] + value
     }
 
+    /// Adds through a CSR index resolved against this immutable structure by binding.
+    public mutating func addValueDirect(at valueIndex: Int, value: ComplexPair) {
+        values[valueIndex] = values[valueIndex] + value
+    }
+
     /// Returns the complex value at the given position.
     ///
     /// Returns ``ComplexPair/zero`` for positions outside the sparsity pattern.

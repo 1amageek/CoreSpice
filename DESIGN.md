@@ -759,19 +759,29 @@ explicit and never inferred from time zero.
 
 UIC correction must remove the demonstrated algebraic initial-jump LTE failure
 without raising tolerances or overwriting explicit initial samples. The chosen
-bootstrap uses independent positive-time BE trials at h, h/2 and h/4, with the
-same accepted history and the corresponding second-order error estimate. The
-inconsistent initial algebraic vector does not seed later TR smooth-history LTE.
+bootstrap uses independent positive-time BE trials at h, h/2 and h/4 when those
+absolute times are representable, with the same accepted history and the
+corresponding second-order error estimate. After accepted history exists, an
+adjacent-representable endpoint that cannot be subdivided uses an embedded full-time
+BE/TR comparison, retaining the BE candidate and explicit failure on unavailable
+history or failed error acceptance. It neither invents substep times nor discards
+the endpoint. The [transient numerical owner](Sources/CoreSpiceAnalysis/DESIGN.md#s4-transient-numerical-and-lifecycle-contract)
+defines this bounded branch. The inconsistent initial algebraic vector does not
+seed later TR smooth-history LTE.
 Additional solves, scratch, accepted-step records, noise channels and serialization
 are admitted under caller-owned count/byte/work/output limits before retention.
 
 ### Verification and Change Impact
 
 The same exact four official model artifacts remain input authority. New dynamic
-references use twelve circuits: n-loaded, p-reverse and an internal/series/thermal
-or correlated-noise case per family. Each exercises nonzero complex response,
-actual charge dynamics and nonzero frequency-dependent noise. Independent direct
-ABI references validate complete returned candidates, not only plotted ports.
+references retain twelve circuits: n-loaded, p-reverse and an internal/series/thermal
+or correlated-noise case per family. AC and transient exercise nonzero complex
+response and actual charge dynamics. A native artifact returning negative PSD
+must fail explicitly for that unchanged input; it cannot be qualified by clipping,
+absolute value or omitting the channel. Such profiles remain expected-failure
+regressions, alongside separately named loaded forward-polarity noise controls
+that establish nonzero valid spectra for each family and polarity. Independent
+direct ABI references validate complete returned candidates, not only plotted ports.
 A transient's actual accepted schedule/method is replayed separately from h/h2/h4
 time-accuracy tests. External resistor thermal noise participates consistently.
 

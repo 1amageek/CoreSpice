@@ -1,9 +1,9 @@
-# OSDI DC Circuit Fixtures
+# OSDI Circuit Fixtures
 
 ## Purpose and Scope
 
 Own actual analytic Verilog-A inputs and exact circuit requests for S3 independent
-DC evidence. Parent: [CoreSpice](../../../DESIGN.md#s3-verification-ownership).
+DC evidence and S4 dynamic analytic controls. Parent: [CoreSpice](../../../DESIGN.md#s3-verification-ownership).
 No children. Tool and schema authority is the
 [independent DC verification design](../../../tools/OSDIDCVerification/DESIGN.md).
 
@@ -53,6 +53,15 @@ hash-pinned by the tool design; no model equations are edited or recreated here.
 Source conditions include exact Kelvin and typed parameter scope. Fixture results
 retain every internal unknown and every source branch current. Ground/collapse and
 ordinary auxiliary coordinates do not erase unit, ownership or residual checks.
+
+The genuinely compiled `dynamic_rc.va`, `dynamic_context.va`,
+`dynamic_flow_thermal.va` and `dynamic_latch.va` inputs implement the analytic
+controls defined by the
+[independent dynamic contract](../../../tools/OSDIDCVerification/DESIGN.md#s4-independent-dynamic-qualification).
+That design owns analysis flags, initialization/history, candidate replay and
+numerical acceptance. The
+[family capture design](../../../tools/OSDIModelQualification/DESIGN.md#retained-s4-dynamic-evidence)
+owns the frozen dynamic matrix and retained behavioral evidence.
 
 ## Failure, Concurrency, and Constraints
 

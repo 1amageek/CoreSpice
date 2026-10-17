@@ -33,6 +33,9 @@ public struct TransientResult: Sendable, AnalysisResultStorageRetaining {
     /// Number of rejected (and retried) timesteps.
     public let rejectedSteps: Int
 
+    public let operatingPoint: DCResult?
+    public let acceptedSteps: [TransientAcceptedStep]
+
     public let executionStatistics: TransientExecutionStatistics?
 
     public init(
@@ -41,7 +44,9 @@ public struct TransientResult: Sendable, AnalysisResultStorageRetaining {
         variableMap: [MNAVariable: Int],
         timeSteps: Int,
         rejectedSteps: Int,
-        executionStatistics: TransientExecutionStatistics? = nil
+        executionStatistics: TransientExecutionStatistics? = nil,
+        operatingPoint: DCResult? = nil,
+        acceptedSteps: [TransientAcceptedStep] = []
     ) throws {
         guard timeSteps >= 0 else {
             throw AnalysisResultValidationError.negativeCount(
@@ -98,6 +103,23 @@ public struct TransientResult: Sendable, AnalysisResultStorageRetaining {
                 throw AnalysisResultValidationError.duplicateVariableIndex(index)
             }
         }
+        if let operatingPoint, operatingPoint.variableMap != variableMap {
+            throw AnalysisResultValidationError.variableMapMismatch
+        }
+        if !acceptedSteps.isEmpty {
+            guard acceptedSteps.count == timeSteps, acceptedSteps.count == timePoints.count - 1 else {
+                throw AnalysisResultValidationError.countMismatch(field: "acceptedSteps", expected: timePoints.count - 1, actual: acceptedSteps.count)
+            }
+            for (index, step) in acceptedSteps.enumerated() {
+                guard step.time == timePoints[index + 1], step.timeStep.isFinite, step.timeStep > 0,
+                      abs((step.time - timePoints[index]) - step.timeStep) <= max(abs(step.time), step.timeStep) * 64 * Double.ulpOfOne,
+                      step.previousTimeStep.map({ $0.isFinite && $0 > 0 }) ?? true else {
+                    throw AnalysisResultValidationError.nonFiniteValue(field: "acceptedSteps", index: index, value: step.timeStep)
+                }
+            }
+        }
+        self.operatingPoint = operatingPoint
+        self.acceptedSteps = acceptedSteps
         self.executionStatistics = executionStatistics
         self.timePoints = timePoints
         self.solutionTrace = solutionTrace
@@ -113,6 +135,8 @@ public struct TransientResult: Sendable, AnalysisResultStorageRetaining {
     }
 
     private init(retaining result: Self, owner: any Sendable) {
+        self.operatingPoint = result.operatingPoint?.retainingStorage(owner)
+        self.acceptedSteps = result.acceptedSteps
         self.executionStatistics = result.executionStatistics
         self.timePoints = result.timePoints
         self.solutionTrace = result.solutionTrace
