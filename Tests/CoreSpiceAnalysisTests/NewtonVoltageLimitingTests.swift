@@ -8,6 +8,126 @@ import CoreSpiceEvent
 
 @Suite("Newton simultaneous voltage limiting", .timeLimit(.minutes(1)))
 struct NewtonVoltageLimitingTests {
+    @Test("Grounded BJT base limits both junctions on the first iteration",
+          arguments: ["npn", "pnp"], [true, false])
+    func groundedBJTTerminals(_ typeName: String, _ groundedCollector: Bool) throws {
+        var netlist = Netlist()
+        let emitter = netlist.node("emitter")
+        let collector = groundedCollector ? Node.ground : netlist.node("collector")
+        try netlist.addInstance(name: "Q1", typeName: typeName,
+            nodes: [groundedCollector ? "0" : "collector", "0", "emitter"],
+            parameters: ["is": .real(1e-16)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let index = try #require(plan.topology.variableMap[.nodeVoltage(emitter)])
+        let previous = [Double](repeating: 0, count: plan.topology.dimension)
+        var raw = previous
+        raw[index] = typeName == "npn" ? -100 : 100
+        if !groundedCollector {
+            let collectorIndex = try #require(plan.topology.variableMap[.nodeVoltage(collector)])
+            raw[collectorIndex] = raw[index]
+        }
+        var candidate = previous, scratch = previous
+
+        let alpha = try #require(NewtonVoltageLimiting.apply(raw: raw, previous: previous,
+            candidate: &candidate, scratch: &scratch, devices: devices, firstIteration: true,
+            damping: 1, maxProbes: 100, executionBudget: nil, cancellation: CancellationToken()))
+
+        #expect(alpha < 1)
+        let junctionVoltage = typeName == "npn" ? -candidate[index] : candidate[index]
+        let parameters = BJTModelParameters()
+        #expect(PNJunctionLimiter.limit(vNew: junctionVoltage, vOld: 0,
+            vt: parameters.thermalVoltage, isat: parameters.saturationCurrent) == junctionVoltage)
+        let collectorVoltage = groundedCollector ? 0
+            : candidate[try #require(plan.topology.variableMap[.nodeVoltage(collector)])]
+        let collectorJunction = typeName == "npn" ? -collectorVoltage : collectorVoltage
+        #expect(PNJunctionLimiter.limit(vNew: collectorJunction, vOld: 0,
+            vt: parameters.thermalVoltage, isat: parameters.saturationCurrent) == collectorJunction)
+    }
+
+    @Test("Grounded BJT terminals converge through the actual DC path with finite equation residuals",
+          arguments: ["npn", "pnp"])
+    func groundedBJTDC(_ typeName: String) async throws {
+        var netlist = Netlist()
+        let emitter = netlist.node("emitter")
+        try netlist.addInstance(name: "Q1", typeName: typeName, nodes: ["0", "0", "emitter"],
+            parameters: ["is": .real(1e-16)])
+        try netlist.addInstance(name: "I1", typeName: "isource", nodes: ["emitter", "0"],
+            parameters: ["i": .real(typeName == "npn" ? 4e-10 : -4e-10)])
+        let config = ConvergenceConfig(gmin: 0)
+        let result = try await CircuitFactory.runDC(netlist, config: config)
+        let voltage = try result.voltage(at: emitter)
+        #expect(voltage.isFinite)
+        #expect(typeName == "npn" ? voltage < 0 : voltage > 0)
+
+        let (_, devices) = try CircuitFactory.compile(netlist)
+        let state = SolutionState(variables: result.variables, variableMap: result.variableMap)
+        var residual = 0.0
+        var stamper = MatrixStamper(variableMap: result.variableMap,
+            stampMatrix: { _, column, value in residual += value * result.variables[column] },
+            stampRHS: { _, value in residual -= value })
+        for device in devices { try device.stampDC(into: &stamper, state: state) }
+        #expect(residual.isFinite && abs(residual) <= config.abstol)
+    }
+
+    @Test("Grounded BJT collector still limits BC when BE needs no correction",
+          arguments: ["npn", "pnp"])
+    func groundedBJTCollector(_ typeName: String) throws {
+        var netlist = Netlist()
+        let base = netlist.node("base"), emitter = netlist.node("emitter")
+        try netlist.addInstance(name: "Q1", typeName: typeName, nodes: ["0", "base", "emitter"],
+            parameters: ["is": .real(1e-16)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let baseIndex = try #require(plan.topology.variableMap[.nodeVoltage(base)])
+        let emitterIndex = try #require(plan.topology.variableMap[.nodeVoltage(emitter)])
+        let previous = [Double](repeating: 0, count: plan.topology.dimension)
+        var raw = previous
+        raw[baseIndex] = typeName == "npn" ? 100 : -100
+        raw[emitterIndex] = raw[baseIndex]
+        var candidate = previous, scratch = previous
+
+        let alpha = try #require(NewtonVoltageLimiting.apply(raw: raw, previous: previous,
+            candidate: &candidate, scratch: &scratch, devices: devices, firstIteration: true,
+            damping: 1, maxProbes: 100, executionBudget: nil, cancellation: CancellationToken()))
+
+        #expect(alpha < 1)
+        let polarity = typeName == "npn" ? 1.0 : -1.0
+        let parameters = BJTModelParameters()
+        for junction in [polarity * (candidate[baseIndex] - candidate[emitterIndex]),
+                         polarity * candidate[baseIndex]] {
+            #expect(PNJunctionLimiter.limit(vNew: junction, vOld: 0,
+                vt: parameters.thermalVoltage, isat: parameters.saturationCurrent) == junction)
+        }
+    }
+
+    @Test("Grounded BJT collector and emitter retain either junction limiting rule",
+          arguments: ["npn", "pnp"], [true, false])
+    func groundedBJTCollectorAndEmitter(_ typeName: String, _ forwardRequiresLimiting: Bool) throws {
+        let nf = forwardRequiresLimiting ? 1.0 : 100.0
+        let nr = forwardRequiresLimiting ? 100.0 : 1.0
+        var netlist = Netlist()
+        let base = netlist.node("base")
+        try netlist.addInstance(name: "Q1", typeName: typeName, nodes: ["0", "base", "0"],
+            parameters: ["is": .real(1e-16), "nf": .real(nf), "nr": .real(nr)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let index = try #require(plan.topology.variableMap[.nodeVoltage(base)])
+        let previous = [Double](repeating: 0, count: plan.topology.dimension)
+        var raw = previous
+        raw[index] = typeName == "npn" ? 1 : -1
+        var candidate = previous, scratch = previous
+
+        let alpha = try #require(NewtonVoltageLimiting.apply(raw: raw, previous: previous,
+            candidate: &candidate, scratch: &scratch, devices: devices, firstIteration: true,
+            damping: 1, maxProbes: 100, executionBudget: nil, cancellation: CancellationToken()))
+
+        #expect(alpha < 1)
+        let junction = typeName == "npn" ? candidate[index] : -candidate[index]
+        let parameters = BJTModelParameters()
+        for coefficient in [nf, nr] {
+            #expect(PNJunctionLimiter.limit(vNew: junction, vOld: 0,
+                vt: coefficient * parameters.thermalVoltage, isat: parameters.saturationCurrent) == junction)
+        }
+    }
+
     @Test("Shared diode terminals retain every limiter constraint independent of device order")
     func coupledDiodeTerminals() throws {
         var netlist = Netlist()

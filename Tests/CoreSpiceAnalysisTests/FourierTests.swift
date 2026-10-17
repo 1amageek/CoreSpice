@@ -355,6 +355,100 @@ struct FourierTests {
         #expect(abs(components[1].phase + 240.0 * duration) < 1e-22)
     }
 
+    @Test(arguments: [0.0, 1e15, 1e16])
+    func largeAbsoluteTimeRampPreservesPhase(start: Double) {
+        let analysis = FourierAnalysis(
+            fundamentalFrequency: 0.5, harmonicCount: 3, outputNodes: [],
+            transientConfig: TransientConfig(stopTime: 2.0, executionLimits: .validationFixture)
+        )
+        let components = analysis.computeHarmonics(
+            waveform: [(time: start, value: 0.0), (time: start + 2.0, value: 1.0)],
+            period: 2.0
+        )
+        #expect(abs(components[0].magnitude - 0.5) < 1e-14)
+        for component in components.dropFirst() {
+            // Each start is an exact whole number of periods; the ramp has a_k=0 and b_k=-1/(k*pi).
+            let expectedMagnitude = 1.0 / (Double(component.harmonic) * .pi)
+            #expect(abs(component.magnitude - expectedMagnitude) < 1e-14)
+            #expect(abs(component.phase - 90.0) < 1e-12)
+        }
+    }
+
+    @Test func largeAbsoluteTimePreservesFractionalProductPhase() {
+        let analysis = FourierAnalysis(
+            fundamentalFrequency: 0.1, harmonicCount: 1, outputNodes: [],
+            transientConfig: TransientConfig(stopTime: 10.0, executionLimits: .validationFixture)
+        )
+        let components = analysis.computeHarmonics(
+            waveform: [(time: 1e15, value: 0.0), (time: 1e15 + 10.0, value: 1.0)],
+            period: 10.0
+        )
+        // Independent 100-digit integration uses the exact binary64 frequency, including its fractional product.
+        #expect(abs(components[1].magnitude - 0.31830988618379065) < 1e-14)
+        #expect(abs(components[1].phase - 88.00159855567472) < 1e-12)
+    }
+
+    private struct CancelOnTransientCompletion: AnalysisObserver {
+        let cancellation: CancellationToken
+
+        func onEvent(_ event: AnalysisEvent) {
+            if case .analysisFinished(let info) = event,
+               info.type == .tran, info.status == .completed {
+                cancellation.cancel()
+            }
+        }
+    }
+
+    @Test func cancellationAfterTransientPreventsFourierCompletion() async throws {
+        let (netlist, output) = try CircuitFactory.resistiveDivider(v: 5.0, r1: 1000.0, r2: 1000.0)
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let cancellation = CancellationToken()
+        let buffered = try BufferingObserver(capacity: 10_000)
+        let observer = EventDispatcher(observers: [
+            CancelOnTransientCompletion(cancellation: cancellation), buffered
+        ])
+        let analysis = FourierAnalysis(
+            fundamentalFrequency: 1000.0, harmonicCount: 3, outputNodes: [output],
+            transientConfig: TransientConfig(stopTime: 0.002, executionLimits: .validationFixture)
+        )
+        do {
+            _ = try await analysis.run(plan: plan, devices: devices, solver: SparseLUSolver(),
+                observer: observer, cancellation: cancellation)
+            Issue.record("Fourier analysis completed after cancellation at the transient boundary")
+        } catch let error as AnalysisError {
+            guard case .cancelled = error else { throw error }
+        }
+        #expect(cancellation.isCancelled)
+        let finished = buffered.events.compactMap { event -> AnalysisFinishedInfo? in
+            if case .analysisFinished(let info) = event, info.type == .fourier { return info }
+            return nil
+        }
+        #expect(finished.count == 1)
+        #expect(finished.first?.status == .cancelled)
+    }
+
+    @Test func overflowingHarmonicCountFailsBeforeTransient() async throws {
+        let (netlist, output) = try CircuitFactory.resistiveDivider(v: 5.0, r1: 1000.0, r2: 1000.0)
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let buffered = try BufferingObserver(capacity: 100)
+        let analysis = FourierAnalysis(
+            fundamentalFrequency: 1000.0, harmonicCount: .max, outputNodes: [output],
+            transientConfig: TransientConfig(stopTime: 0.002, executionLimits: .validationFixture)
+        )
+        do {
+            _ = try await analysis.run(plan: plan, devices: devices, solver: SparseLUSolver(),
+                observer: EventDispatcher(observers: [buffered]), cancellation: CancellationToken())
+            Issue.record("Fourier analysis accepted an overflowing component count")
+        } catch let error as TransientExecutionError {
+            guard case .arithmeticOverflow(let operation) = error else { throw error }
+            #expect(operation == "Fourier component count")
+        }
+        #expect(!buffered.events.contains { event in
+            if case .analysisStarted(let info) = event { return info.type == .tran }
+            return false
+        })
+    }
+
     @Test func offsetTwoToneOnIrregularGrid() {
         let start = 0.137
         var waveform: [(time: Double, value: Double)] = []

@@ -114,6 +114,27 @@ tests reproduced 56 violations before the implementation change.
 This evidence covers the native L3 implementation and analysis consumers on that
 host. It does not qualify BSIM3/4, Metal execution, WASM, or Embedded targets.
 
+## BJT Voltage Limiting
+
+`BoundBJT` owns polarity-normalized BE/BC limiting through `PNJunctionLimiter`.
+Ground is an allowed terminal and has no mutable solution coordinate. With a
+grounded base, emitter and collector corrections are referenced to that fixed
+base. With a grounded collector and a mutable emitter, base and emitter
+corrections use that fixed collector. If both collector and emitter are grounded,
+the mutable base receives a nonzero BE correction when present, otherwise the BC
+correction. Different emission coefficients can make only one junction require
+limiting; neither correction may silently disappear into a ground coordinate.
+The simultaneous admission probe retries until both device rules leave the
+candidate unchanged. Other topologies retain the existing emitter-referenced
+base/collector correction.
+
+The device owns junction rules and terminal mapping; Analysis only probes the
+device through `VoltageLimitingDevice`. This changes no BJT current, Jacobian,
+capacitance, history, or exponential evaluation rule. The NPN/PNP grounded-terminal
+regressions in
+[NewtonVoltageLimitingTests](../../../Tests/CoreSpiceAnalysisTests/NewtonVoltageLimitingTests.swift)
+verify first-iteration candidate admission and actual DC equation residuals.
+
 ## Independent Source Admission
 
 Voltage/current descriptors own DC, pulse, sine and PWL selection. `pwl` is a

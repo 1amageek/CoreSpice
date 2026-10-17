@@ -439,6 +439,29 @@ public struct BoundBJT: BoundDevice, VoltageLimitingDevice, TransientStateCommit
         let bcCorrection = vbcLimited - vbcNew
 
         if beCorrection != 0 || bcCorrection != 0 {
+            if baseIdx == nil {
+                // Grounded base fixes the reference; move the other junction terminals.
+                let polarity = isNPN ? 1.0 : -1.0
+                if let eIdx = emitterIdx {
+                    solution[eIdx] -= polarity * beCorrection
+                }
+                if let cIdx = collectorIdx {
+                    solution[cIdx] -= polarity * bcCorrection
+                }
+                return
+            }
+            if collectorIdx == nil, let bIdx = baseIdx {
+                let polarity = isNPN ? 1.0 : -1.0
+                if let eIdx = emitterIdx {
+                    // Grounded collector fixes BC; preserve the requested BE correction through E.
+                    solution[bIdx] += polarity * bcCorrection
+                    solution[eIdx] += polarity * (bcCorrection - beCorrection)
+                } else {
+                    // Both fixed terminals share one base coordinate; either active rule must reject the probe.
+                    solution[bIdx] += polarity * (beCorrection != 0 ? beCorrection : bcCorrection)
+                }
+                return
+            }
             // Fix emitter node, adjust base and collector to achieve
             // the desired junction voltage corrections exactly.
             //

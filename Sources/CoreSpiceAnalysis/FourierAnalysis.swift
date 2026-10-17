@@ -97,6 +97,7 @@ public struct FourierAnalysis: Analysis, Sendable {
                     "Fourier harmonic count must be at least one"
                 )
             }
+            let componentCount = try TransientExecutionBudget.add(harmonicCount, 1, "Fourier component count")
             guard !outputs.isEmpty else {
                 throw AnalysisError.invalidConfiguration(
                     "Fourier analysis requires at least one output node"
@@ -130,6 +131,7 @@ public struct FourierAnalysis: Analysis, Sendable {
                 observer: observer,
                 cancellation: cancellation
             )
+            try Self.checkCancellation(cancellation)
 
             let scratchBytes = try TransientExecutionBudget.add(256,
                 TransientExecutionBudget.multiply(transientResult.timePoints.count, 32, "Fourier scratch capacity"),
@@ -144,6 +146,7 @@ public struct FourierAnalysis: Analysis, Sendable {
             var allTHD: [String: Double] = [:]
 
             for output in outputs {
+                try Self.checkCancellation(cancellation)
                 guard let varIndex = variableMap[output.variable] else {
                     throw AnalysisError.internalError(
                         "Validated Fourier output \(output.name) disappeared from variable map"
@@ -153,7 +156,7 @@ public struct FourierAnalysis: Analysis, Sendable {
 
                 // Admit the complete per-output integration and result before creating its buffers.
                 if let budget = executionBudget {
-                    let components = try TransientExecutionBudget.add(harmonicCount, 1, "Fourier component count")
+                    let components = componentCount
                     let integrationPasses = try TransientExecutionBudget.add(
                         TransientExecutionBudget.multiply(harmonicCount, 2, "Fourier integration passes"), 1, "Fourier integration passes")
                     let integrationWork = try TransientExecutionBudget.multiply(
@@ -166,10 +169,11 @@ public struct FourierAnalysis: Analysis, Sendable {
                 }
 
                 // Extract time-value pairs for the last period
-                let waveform = Self.extractLastPeriod(
+                let waveform = try Self.extractLastPeriod(
                     timePoints: transientResult.timePoints,
                     values: try transientResult.solutionTrace.column(variableIndex: varIndex),
-                    period: period
+                    period: period,
+                    checkCancellation: { try Self.checkCancellation(cancellation) }
                 )
 
                 guard waveform.count >= 2 else {
@@ -179,7 +183,8 @@ public struct FourierAnalysis: Analysis, Sendable {
                 }
 
                 // Compute harmonics
-                let components = computeHarmonics(waveform: waveform, period: period)
+                let components = try computeHarmonics(waveform: waveform, period: period,
+                    checkCancellation: { try Self.checkCancellation(cancellation) })
                 allHarmonics[varName] = components
 
                 // Compute THD
@@ -187,6 +192,7 @@ public struct FourierAnalysis: Analysis, Sendable {
                 if fundamental > 1e-30 {
                     var sumSquared = 0.0
                     for comp in components where comp.harmonic >= 2 {
+                        if comp.harmonic.isMultiple(of: 256) { try Self.checkCancellation(cancellation) }
                         sumSquared += comp.magnitude * comp.magnitude
                     }
                     allTHD[varName] = sqrt(sumSquared) / fundamental * 100.0
@@ -195,6 +201,7 @@ public struct FourierAnalysis: Analysis, Sendable {
                 }
             }
 
+            try Self.checkCancellation(cancellation)
             await observer?.emit(.analysisFinished(AnalysisFinishedInfo(
                 id: analysisID,
                 type: .fourier,
@@ -239,12 +246,22 @@ public struct FourierAnalysis: Analysis, Sendable {
         values: Values,
         period: Double
     ) -> [(time: Double, value: Double)] where Values.Element == Double, Values.Index == Int {
+        extractLastPeriod(timePoints: timePoints, values: values, period: period, checkCancellation: {})
+    }
+
+    private static func extractLastPeriod<Values: Collection>(
+        timePoints: [Double],
+        values: Values,
+        period: Double,
+        checkCancellation: () throws -> Void
+    ) rethrows -> [(time: Double, value: Double)] where Values.Element == Double, Values.Index == Int {
         guard let lastTime = timePoints.last else { return [] }
         let periodStart = lastTime - period
 
         var result: [(time: Double, value: Double)] = []
         result.reserveCapacity(timePoints.count)
         for (i, t) in timePoints.enumerated() {
+            if i.isMultiple(of: 256) { try checkCancellation() }
             if t >= periodStart {
                 if result.isEmpty, t > periodStart, i > 0 {
                     let previousTime = timePoints[i - 1]
@@ -271,14 +288,24 @@ public struct FourierAnalysis: Analysis, Sendable {
         waveform: [(time: Double, value: Double)],
         period: Double
     ) -> [FourierResult.HarmonicComponent] {
+        computeHarmonics(waveform: waveform, period: period, checkCancellation: {})
+    }
+
+    private func computeHarmonics(
+        waveform: [(time: Double, value: Double)],
+        period: Double,
+        checkCancellation: () throws -> Void
+    ) rethrows -> [FourierResult.HarmonicComponent] {
+        try checkCancellation()
         var components: [FourierResult.HarmonicComponent] = []
         components.reserveCapacity(harmonicCount + 1)
 
         // DC component (harmonic 0)
-        let dc = trapezoidalIntegrate(waveform: waveform) { _, value in value } / period
+        let dc = try trapezoidalIntegrate(waveform: waveform, checkCancellation: checkCancellation) { _, value in value } / period
         var fundamentalMagnitude = 0.0
 
         for k in 0...harmonicCount {
+            try checkCancellation()
             let freq = Double(k) * fundamentalFrequency
             let omega = 2.0 * .pi * Double(k) * fundamentalFrequency
 
@@ -289,7 +316,8 @@ public struct FourierAnalysis: Analysis, Sendable {
                 ak = dc
                 bk = 0
             } else {
-                let integrals = integrateHarmonic(waveform: waveform, omega: omega)
+                let integrals = try integrateHarmonic(waveform: waveform, harmonic: k, omega: omega,
+                    checkCancellation: checkCancellation)
                 ak = (2.0 / period) * integrals.cosine
                 bk = (2.0 / period) * integrals.sine
             }
@@ -322,17 +350,25 @@ public struct FourierAnalysis: Analysis, Sendable {
 
     private func integrateHarmonic(
         waveform: [(time: Double, value: Double)],
-        omega: Double
-    ) -> (cosine: Double, sine: Double) {
+        harmonic: Int,
+        omega: Double,
+        checkCancellation: () throws -> Void
+    ) rethrows -> (cosine: Double, sine: Double) {
         guard waveform.count >= 2 else { return (0, 0) }
         var cosineIntegral = 0.0
         var sineIntegral = 0.0
         for i in 1..<waveform.count {
+            if i.isMultiple(of: 256) { try checkCancellation() }
             let left = waveform[i - 1]
             let right = waveform[i]
             let duration = right.time - left.time
             let halfAngle = 0.5 * omega * duration
-            let midpointAngle = omega * (left.time + 0.5 * duration)
+            // Reduce the exact product in cycles before forming an angle or an unrepresentable midpoint.
+            let cycles = fundamentalFrequency * left.time
+            let cycleError = (-cycles).addingProduct(fundamentalFrequency, left.time)
+            let reducedCycles = (cycles.remainder(dividingBy: 1.0) + cycleError.remainder(dividingBy: 1.0))
+                .remainder(dividingBy: 1.0)
+            let midpointAngle = 2.0 * .pi * (Double(harmonic) * reducedCycles).remainder(dividingBy: 1.0) + halfAngle
             let sinc: Double
             let linearWeight: Double
             if abs(halfAngle) < 1e-3 {
@@ -358,12 +394,14 @@ public struct FourierAnalysis: Analysis, Sendable {
     /// Computes the trapezoidal integral of f(t, v) over the waveform data.
     private func trapezoidalIntegrate(
         waveform: [(time: Double, value: Double)],
+        checkCancellation: () throws -> Void,
         function: (Double, Double) -> Double
-    ) -> Double {
+    ) rethrows -> Double {
         guard waveform.count >= 2 else { return 0 }
 
         var integral = 0.0
         for i in 1..<waveform.count {
+            if i.isMultiple(of: 256) { try checkCancellation() }
             let t0 = waveform[i - 1].time
             let t1 = waveform[i].time
             let f0 = function(t0, waveform[i - 1].value)
@@ -371,5 +409,9 @@ public struct FourierAnalysis: Analysis, Sendable {
             integral += 0.5 * (f0 + f1) * (t1 - t0)
         }
         return integral
+    }
+
+    private static func checkCancellation(_ cancellation: CancellationToken) throws {
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
     }
 }

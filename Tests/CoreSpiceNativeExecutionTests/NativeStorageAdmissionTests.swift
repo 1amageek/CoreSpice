@@ -128,6 +128,47 @@ extension PreparedNativeExecutionTests {
         nested = nil
         #expect(resources.used(.liveOwnedBytes) == 0)
     }
+    private struct CancelFourierAfterTransient: AnalysisObserver {
+        let cancellation: CancellationToken
+
+        func onEvent(_ event: AnalysisEvent) {
+            if case .analysisFinished(let info) = event,
+               info.type == .tran, info.status == .completed {
+                cancellation.cancel()
+            }
+        }
+    }
+
+    @Test func fourierCancellationAfterTransientReleasesAllNativeStorage() async throws {
+        let input = try await input("Fourier cancelled boundary\nV1 out 0 1\nR1 out 0 1k\n.tran 10u 100u\n.end\n")
+        guard case .transient(var config) = input.configuration.analysis else {
+            Issue.record("Missing transient"); return
+        }
+        config.executionLimits = storageLimits()
+        let resources = SourceBoundaryTestResources(liveLimit: 1_000_000, temporaryLimit: 1_000_000)
+        let cancellation = CancellationToken()
+        let buffered = try BufferingObserver(capacity: 10_000)
+        let dispatcher = EventDispatcher(observers: [CancelFourierAfterTransient(cancellation: cancellation), buffered])
+        do {
+            let owner = try storageCircuit(input, limits: config.requiredExecutionLimits(), resources: resources)
+            let out = try #require(owner.plan.ir.nodeNames.first { $0.value == "out" }?.key)
+            do {
+                _ = try await FourierAnalysis(fundamentalFrequency: 20_000, harmonicCount: 3,
+                    outputNodes: [out], transientConfig: config).run(circuit: owner,
+                        solver: SparseLUSolver(), observer: dispatcher, cancellation: cancellation)
+                Issue.record("Cancelled Fourier published a Native result")
+            } catch SPICENativeExecutionError.cancelled {}
+        }
+        #expect(resources.used(.liveOwnedBytes) == 0)
+        #expect(resources.used(.temporaryBytes) == 0)
+        let terminal = buffered.events.compactMap { event -> AnalysisFinishedInfo? in
+            if case .analysisFinished(let info) = event, info.type == .fourier { return info }
+            return nil
+        }
+        #expect(terminal.count == 1)
+        #expect(terminal.first?.status == .cancelled)
+    }
+
     @Test func storageFailurePoisonsTheOwnerAndLeavesNoPendingLease() async throws {
         let input = try await input("Failed capacity owner\nV1 out 0 1\nR1 out 0 1k\n.op\n.end\n")
         let resources = SourceBoundaryTestResources()

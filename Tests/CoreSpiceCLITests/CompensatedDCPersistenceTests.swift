@@ -7,6 +7,35 @@ import Testing
 
 @Suite("Actual CLI compensated DC persistence", .timeLimit(.minutes(1)))
 struct CompensatedDCPersistenceTests {
+    @Test(arguments: [0.9, -0.9])
+    func batchAndPreparedReloadExactDecimalSweepEndpoint(stop: Double) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("decimal-dc-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer {
+            do { try FileManager.default.removeItem(at: root) }
+            catch { Issue.record("Temporary DC fixture cleanup failed: \(error)") }
+        }
+        let deck = root.appendingPathComponent("decimal.cir")
+        let step = stop > 0 ? 0.3 : -0.3
+        try "decimal endpoint\nV1 out 0 0\nR1 out 0 1k\n.dc V1 0 \(stop) \(step)\n.end\n"
+            .write(to: deck, atomically: true, encoding: .utf8)
+        let arguments = ["-b", deck.path, "--json"]
+        var session = try Session(policy: .developerV1())
+        let batch = try await CLI(arguments: arguments).executeBatch(options: .init(arguments: arguments), session: &session)
+        let batchBytes = Data(try CoreSpiceCLIJSON.encode(batch).utf8)
+        let batchReload = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: batchBytes)
+        let prepared = try await CoreSpicePreparedCommand(arguments: [deck.path, "--json"]).executeWithRecord()
+        let preparedBytes = Data(try CoreSpiceCLIJSON.encode(prepared.record).utf8)
+        let preparedReload = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: preparedBytes)
+        let expected = [0.0, step, 2 * step, stop].map(\.bitPattern)
+        for saved in [batchReload.nativeDCResult, preparedReload.nativeDCResult] {
+            let canonical = try #require(saved)
+            #expect(canonical.coordinateBits == expected)
+            #expect(canonical.points.count == expected.count)
+        }
+        #expect(batchReload.nativeDCResult == preparedReload.nativeDCResult)
+    }
+
     @Test(arguments: [".op", ".dc V1 .5 .6 .1"])
     func batchAndPreparedSaveReloadCompletePairs(analysis: String) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("paired-dc-\(UUID().uuidString)")

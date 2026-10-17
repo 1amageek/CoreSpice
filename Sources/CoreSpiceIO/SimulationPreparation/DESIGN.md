@@ -396,8 +396,10 @@ retains its existing explicit refusal contract.
 `SPICEDCSweepSchedule` owns finite directional numeric DC coordinates for both
 prepared execution and actual batch CLI. Coordinates use `start + index * step`;
 a stop within one binary64 representational step of the final grid coordinate is
-included as the exact requested stop. Nongrid stops are not rounded by a fraction
-of the sweep step. Finite span, direction, checked point count and advancing values
+included as the exact requested stop, for both undershoot and overshoot. The initial
+coordinate always preserves the requested start. Endpoint normalization preserves
+the advancing-value check; a repeated grid coordinate remains a failure. Nongrid
+stops are not rounded by a fraction of the sweep step. Finite span, direction, checked point count and advancing values
 are validated before publishing a schedule. The prepared caller retains its
 per-point cancellation/work accounting through the utility's checked callback.
 Decimal endpoints, descending sweeps, nongrid stop exclusion and count refusals

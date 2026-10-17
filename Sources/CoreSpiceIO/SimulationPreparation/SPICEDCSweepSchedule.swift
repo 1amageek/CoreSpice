@@ -34,6 +34,10 @@ public enum SPICEDCSweepSchedule {
             if let previous = values.last, (step > 0 ? value <= previous : value >= previous) {
                 throw Failure.nonAdvancingPoint
             }
+            if index == last, index > 0,
+               value == (step > 0 ? stop.nextDown : stop.nextUp) {
+                value = stop
+            }
             values.append(value)
         }
         return values

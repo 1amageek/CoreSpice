@@ -453,15 +453,22 @@ between samples, interpolation supplies that boundary; the final sample supplies
 the right boundary. DC is the exact linear-segment area divided by the period.
 Each harmonic integrates that same interpolant times the absolute-time sine and
 cosine basis analytically. A stable small-angle expression avoids cancellation
-on short segments. This retains the existing absolute-time phase convention and
+on short segments. Absolute-time phase is reduced modulo the harmonic period before
+angular multiplication; a segment midpoint is formed from the reduced left phase
+and half-angle, rather than from a potentially unrepresentable absolute midpoint.
+This retains the existing absolute-time phase convention and
 public result representation, and does not remove a fitted offset or special-case
 constant signals. Insufficient transient duration remains an explicit run failure.
 
 The run owns O(N) selected samples and O(H) coefficients; harmonic work remains
-O(H*N) and uses the existing operation budget before integration. No shared state,
+O(H*N) and uses the existing operation budget before integration. The run checks
+cancellation after transient completion, during waveform extraction and harmonic
+integration, and before publishing completed. A cancelled child completion observer
+must produce a cancelled Fourier terminal event, never completed. No shared state,
 new target capability, device physics, or transient acceptance rule is introduced.
 FourierTests owns nonuniform constant, boundary interpolation, shifted affine
-closed-form, short-segment, multitone and insufficient-period regressions. The
+closed-form, large-time phase, short-segment, multitone, insufficient-period and
+post-transient cancellation regressions. The
 existing transient/Fourier integration and Native API/CLI consumers establish
 composition after the scoped numerical changes settle.
 

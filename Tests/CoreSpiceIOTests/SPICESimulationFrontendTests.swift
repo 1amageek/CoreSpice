@@ -253,6 +253,8 @@ struct SPICESimulationFrontendTests {
         let cases: [(String, [Double])] = [
             (".5 .6 .1", [0.5, 0.6]),
             (".6 .5 -.1", [0.6, 0.5]),
+            ("0 .9 .3", [0, 0.3, 0.6, 0.9]),
+            ("0 -.9 -.3", [0, -0.3, -0.6, -0.9]),
             ("0 1 .3", [0, 0.3, 0.6, 3 * 0.3]),
             ("0 1 .6", [0, 0.6]),
             ("0 .3 .1", [0, 0.1, 0.2, 0.3])
@@ -283,6 +285,16 @@ struct SPICESimulationFrontendTests {
         }
         #expect(throws: SPICEDCSweepSchedule.Failure.self) {
             _ = try SPICEDCSweepSchedule.values(from: 0, through: .infinity, by: 0.1, maximumCount: 10)
+        }
+        let adjacentStart = (0.9).nextDown
+        let startOnly = try SPICEDCSweepSchedule.values(from: adjacentStart, through: 0.9, by: 1, maximumCount: 2)
+        #expect(startOnly.map(\.bitPattern) == [adjacentStart.bitPattern])
+        do {
+            _ = try SPICEDCSweepSchedule.values(from: 1, through: (1.0).nextUp,
+                by: Double.ulpOfOne / 2, maximumCount: 4)
+            Issue.record("Repeated DC grid coordinate succeeded")
+        } catch let failure as SPICEDCSweepSchedule.Failure {
+            guard case .nonAdvancingPoint = failure else { throw failure }
         }
     }
 
