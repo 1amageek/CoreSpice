@@ -40,7 +40,7 @@ let package = Package(
             "CoreSpice", "CoreSpiceCompile", "CoreSpiceAnalysis", "CoreSpiceIO", "CoreSpiceMOSContracts", "CoreSpiceWaveform",
             .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
             .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation")
-        ], path: "tools/SparseQualification", exclude: ["DESIGN.md", "prepare.py", "cold_run.py", "verify.py", "test_prepare.py"],
+        ], path: "tools/SparseQualification", exclude: ["DESIGN.md", "prepare.py", "cold_run.py", "verify.py", "transient_oracle.py", "test_prepare.py"],
             sources: ["QualificationTool.swift", "SparseMatrixQualification.swift"]),
         // --- C module: Metal-compatible types ---
         .target(name: "SharedTypes", path: "Sources/SharedTypes", exclude: ["README.md"], publicHeadersPath: "include"),

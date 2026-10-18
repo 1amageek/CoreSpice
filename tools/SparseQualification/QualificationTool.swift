@@ -9,16 +9,21 @@ import Foundation
 
 @main
 struct SparseQualificationTool {
-    enum Failure: Error { case arguments, missingValue, roundtripMismatch, unexpectedInclude(String), sourceOverridesWorkLimit }
+    enum Failure: Error { case arguments, missingValue(String), roundtripMismatch(String), unexpectedInclude(String), sourceOverridesWorkLimit }
     static func main() async throws {
         let arguments = Array(CommandLine.arguments.dropFirst())
         if arguments.first == "--matrix" { try SparseMatrixQualification.run(arguments); return }
-        guard arguments.count == 5, let bytesLimit = UInt64(arguments[3]), bytesLimit > 0,
+        guard arguments.count == 5 || arguments.count == 7, let bytesLimit = UInt64(arguments[3]), bytesLimit > 0,
               let workLimit = Int(arguments[4]), workLimit > 0 else { throw Failure.arguments }
-        // Arguments: deck, CSV, JSON, admitted bytes, numerical work units.
+        let liveBytes: UInt64
+        if arguments.count == 7 {
+            guard arguments[5] == "--live-bytes", let value = UInt64(arguments[6]), value > 0 else { throw Failure.arguments }
+            liveBytes = value
+        } else { liveBytes = bytesLimit }
+        // Arguments: deck, CSV, JSON, admitted bytes, numerical work units, optional live-owned bytes.
         let started = ProcessInfo.processInfo.systemUptime
         let bytes = Array(try Data(contentsOf: URL(fileURLWithPath: arguments[0])))
-        let resources = try SPICESimulationResources(maximumLiveBytes: bytesLimit,
+        let resources = try SPICESimulationResources(maximumLiveBytes: liveBytes,
             maximumTemporaryBytes: bytesLimit, maximumWorkUnits: UInt64(workLimit), maximumHashedBytes: bytesLimit)
         let digest = try SHA256ContentDigester().digest(using: .sha256,
             limits: .init(maximumChunkByteCount: UInt64(bytes.count), maximumTotalByteCount: UInt64(bytes.count), maximumUpdateCount: 1)) {
@@ -59,23 +64,38 @@ struct SparseQualificationTool {
         _ = try await SPICEIO.exportToCSV(output.waveform, path: arguments[1])
         let exported = ProcessInfo.processInfo.systemUptime
         let reloaded = try CSVWaveformReader().read(contentsOfFile: arguments[1])
-        guard reloaded.variables.map(\.name) == output.waveform.variables.map(\.name),
-              reloaded.pointCount == output.waveform.pointCount,
-              reloaded.isComplex == output.waveform.isComplex else { throw Failure.roundtripMismatch }
+        let savedNames = reloaded.variables.map(\.name), actualNames = output.waveform.variables.map(\.name)
+        guard savedNames == actualNames else {
+            let first = zip(savedNames, actualNames).enumerated().first { $0.element.0 != $0.element.1 }
+            throw Failure.roundtripMismatch("metadata.variables savedCount=\(savedNames.count) actualCount=\(actualNames.count) firstDifference=\(String(describing: first))")
+        }
+        guard reloaded.pointCount == output.waveform.pointCount else {
+            throw Failure.roundtripMismatch("metadata.pointCount saved=\(reloaded.pointCount) actual=\(output.waveform.pointCount)")
+        }
+        guard reloaded.isComplex == output.waveform.isComplex else {
+            throw Failure.roundtripMismatch("metadata.isComplex saved=\(reloaded.isComplex) actual=\(output.waveform.isComplex)")
+        }
         var maximumRoundtripError = 0.0
         for point in 0..<output.waveform.pointCount {
             guard let savedCoordinate = reloaded.sweepValue(at: point),
-                  let coordinate = output.waveform.sweepValue(at: point),
-                  abs(savedCoordinate - coordinate) <= 5e-15 * max(abs(coordinate), 1e-300) else {
-                throw Failure.roundtripMismatch
+                  let coordinate = output.waveform.sweepValue(at: point) else {
+                throw Failure.missingValue("coordinate point=\(point) csvLine=\(point + 2) savedCount=\(reloaded.sweepValues.count) actualCount=\(output.waveform.sweepValues.count)")
+            }
+            let coordinateBound = csvRoundtripBound(saved: savedCoordinate, actual: coordinate)
+            guard abs(savedCoordinate - coordinate) <= coordinateBound else {
+                throw Failure.roundtripMismatch("coordinate point=\(point) csvLine=\(point + 2) saved=\(number(savedCoordinate)) actual=\(number(coordinate)) absoluteError=\(abs(savedCoordinate - coordinate)) bound=\(coordinateBound)")
             }
             for variable in output.waveform.variables.indices {
                 guard let saved = reloaded.complexValue(variable: variable, point: point),
                       let actual = output.waveform.complexValue(variable: variable, point: point),
-                      actual.real.isFinite, actual.imag.isFinite else { throw Failure.missingValue }
-                for (lhs, rhs) in [(saved.real, actual.real), (saved.imag, actual.imag)] {
-                    let error = abs(lhs - rhs)
-                    guard error <= 5e-15 * max(abs(rhs), 1e-300) else { throw Failure.roundtripMismatch }
+                      actual.real.isFinite, actual.imag.isFinite else {
+                    throw Failure.missingValue("value point=\(point) csvLine=\(point + 2) variable=\(variable) name=\(actualNames[variable])")
+                }
+                for (lane, lhs, rhs) in [("real", saved.real, actual.real), ("imag", saved.imag, actual.imag)] {
+                    let error = abs(lhs - rhs), bound = csvRoundtripBound(saved: lhs, actual: rhs)
+                    guard error <= bound else {
+                        throw Failure.roundtripMismatch("value point=\(point) csvLine=\(point + 2) variable=\(variable) name=\(actualNames[variable]) lane=\(lane) coordinate=\(number(coordinate)) savedCoordinate=\(number(savedCoordinate)) saved=\(number(lhs)) actual=\(number(rhs)) absoluteError=\(error) bound=\(bound)")
+                    }
                     maximumRoundtripError = max(maximumRoundtripError, error)
                 }
             }
@@ -86,7 +106,7 @@ struct SparseQualificationTool {
             configurationIdentity: output.configurationIdentity.hexadecimalValue,
             solverIdentity: output.prepared.solverIdentity,
             algorithmIdentity: output.prepared.algorithmIdentity,
-            maximumAdmittedBytes: bytesLimit, maximumResolutionRetainedBytes: bytesLimit / 8, maximumWorkUnits: input.configuration.numericalLimits.maximumWorkUnits,
+            maximumAdmittedBytes: bytesLimit, maximumLiveOwnedBytes: liveBytes, maximumResolutionRetainedBytes: bytesLimit / 8, maximumWorkUnits: input.configuration.numericalLimits.maximumWorkUnits,
             frontendSeconds: frontendFinished - started,
             nativePreparationSeconds: preparationFinished - frontendFinished,
             executionSeconds: executionFinished - preparationFinished,
@@ -99,8 +119,15 @@ struct SparseQualificationTool {
         let encoded = try encoder.encode(receipt)
         try encoded.write(to: URL(fileURLWithPath: arguments[2]), options: .atomic)
         let restored = try JSONDecoder().decode(Receipt.self, from: Data(contentsOf: URL(fileURLWithPath: arguments[2])))
-        guard restored == receipt else { throw Failure.roundtripMismatch }
+        guard restored == receipt else { throw Failure.roundtripMismatch("JSON receipt differs after exact Codable reload") }
         print(String(decoding: encoded, as: UTF8.self))
+    }
+    // Default CSV uses 15 significant decimal digits; parsing may add one binary64 ulp.
+    private static func csvRoundtripBound(saved: Double, actual: Double) -> Double {
+        actual == 0 ? 0 : 5e-15 * abs(actual) + max(actual.ulp, saved.ulp)
+    }
+    private static func number(_ value: Double) -> String {
+        "\(String(reflecting: value)) bits=0x\(String(value.bitPattern, radix: 16)) ulp=\(value.ulp)"
     }
     private struct NoIncludes: SPICEExactSourceProviding {
         func source(for binding: SPICEExactSourceBinding, work: any SPICESourceWorkAccounting,
@@ -116,6 +143,7 @@ struct SparseQualificationTool {
         let solverIdentity: String
         let algorithmIdentity: String
         let maximumAdmittedBytes: UInt64
+        let maximumLiveOwnedBytes: UInt64
         let maximumResolutionRetainedBytes: UInt64
         let maximumWorkUnits: Int
         let frontendSeconds: Double

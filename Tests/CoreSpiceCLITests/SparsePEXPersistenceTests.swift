@@ -73,10 +73,55 @@ struct SparsePEXPersistenceTests {
         }
     }
 
+
+    @Test func defaultCSVPrecisionAdmitsDecimalRoundingPlusBinaryParseULP() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("sparse-csv-boundary-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer {
+            do { try FileManager.default.removeItem(at: directory) }
+            catch { Issue.record("CSV boundary fixture cleanup failed: \(error)") }
+        }
+        let deck = directory.appendingPathComponent("boundary.cir")
+        try "CSV decimal boundary\nV1 out 0 0\nI1 out 0 1.000287244593695e-6\n.op\n.end\n"
+            .write(to: deck, atomically: true, encoding: .utf8)
+        let preparedCSV = directory.appendingPathComponent("prepared.csv")
+        let prepared = try await CoreSpicePreparedCommand(arguments: [deck.path, "--csv", preparedCSV.path, "--json"]).executeWithRecord()
+        let apiPrepared = try SPICENativeSimulation().prepare(prepared.output.prepared.input, limits: prepared.output.prepared.limits)
+        let api = try await SPICENativeSimulation().execute(apiPrepared, cancellation: .init())
+        let apiCSV = directory.appendingPathComponent("api.csv")
+        _ = try await SPICEIO.exportToCSV(api.waveform, path: apiCSV.path)
+        #expect(api.sourceInputIdentity == prepared.output.sourceInputIdentity)
+        #expect(api.configurationIdentity == prepared.output.configurationIdentity)
+        let batchCSV = directory.appendingPathComponent("batch.csv")
+        let arguments = ["-b", deck.path, "--csv", batchCSV.path, "--json"]
+        var session = try Session(policy: .developerV1())
+        _ = try await CLI(arguments: arguments).executeBatch(options: .init(arguments: arguments), session: &session)
+        let batch = try #require(session.lastWaveform)
+        let exact = -1.000287244593695e-6
+        let rounded = -1.0002872445937e-6
+        for (waveform, path) in [(api.waveform, apiCSV), (prepared.output.waveform, preparedCSV), (batch, batchCSV)] {
+            let saved = try CSVWaveformReader().read(contentsOfFile: path.path)
+            let variable = try #require(waveform.variables.firstIndex { $0.name.lowercased() == "i(v1)" })
+            let actual = try #require(waveform.realValue(variable: variable, point: 0))
+            let restored = try #require(saved.realValue(variable: variable, point: 0))
+            #expect(actual.bitPattern == exact.bitPattern)
+            #expect(restored.bitPattern == rounded.bitPattern)
+            #expect(abs(restored - actual) > 5e-15 * abs(actual))
+            #expect(abs(restored - actual) <= 5e-15 * abs(actual) + max(actual.ulp, restored.ulp))
+            try compareEveryValue(saved, waveform)
+        }
+        #expect(withinDefaultCSVPrecision(0, 0))
+        #expect(!withinDefaultCSVPrecision(Double.leastNonzeroMagnitude, 0))
+    }
+
+    private func withinDefaultCSVPrecision(_ saved: Double, _ actual: Double) -> Bool {
+        actual == 0 ? saved == 0 : abs(saved - actual) <= 5e-15 * abs(actual) + max(actual.ulp, saved.ulp)
+    }
+
     private func compareEveryValue(_ saved: WaveformData, _ actual: WaveformData) throws {
         #expect(saved.sweepValues.count == actual.sweepValues.count)
         for (lhs, rhs) in zip(saved.sweepValues, actual.sweepValues) {
-            #expect(abs(lhs - rhs) <= 5e-15 * max(abs(rhs), 1e-300))
+            #expect(withinDefaultCSVPrecision(lhs, rhs))
         }
         #expect(saved.variables.map(\.name) == actual.variables.map(\.name))
         #expect(saved.isComplex == actual.isComplex)
@@ -84,8 +129,8 @@ struct SparsePEXPersistenceTests {
             for point in 0..<actual.pointCount {
                 let lhs = try #require(saved.complexValue(variable: variable, point: point))
                 let rhs = try #require(actual.complexValue(variable: variable, point: point))
-                #expect(abs(lhs.real - rhs.real) <= 5e-15 * max(abs(rhs.real), 1e-300))
-                #expect(abs(lhs.imag - rhs.imag) <= 5e-15 * max(abs(rhs.imag), 1e-300))
+                #expect(withinDefaultCSVPrecision(lhs.real, rhs.real))
+                #expect(withinDefaultCSVPrecision(lhs.imag, rhs.imag))
             }
         }
     }

@@ -82,9 +82,37 @@ assigned fabricated timing/results.
 ngspice against the exact complete expected node-voltage and source-current set.
 OP requires one point, AC requires the complete retained sweep grid, and transient
 requires the retained start/end and maximum output gap. Comparisons use matching
-coordinates (linear interpolation only for adaptive transient grids), and evaluates independent original-edge DC/AC KCL at every non-driver node.
-Transient comparison tolerance is explicit and interpolation is reported;
-transient KCL is not inferred from interpolated derivatives.
+coordinates. Transient evidence requires every candidate time to be present in
+the oracle; interpolation across PWL derivative corners is not qualification.
+`transient_oracle.py` preserves original electrical statement bytes, independently
+checks all retained resistor/capacitor/source values against the edge receipt,
+and adds an audited isolated 2x2 ideal-source clock block to request those times.
+Raw parsing scans and validates every declared point while retaining only the exact
+requested candidate times; hashing and CSV row decoding stream their input.
+Its two extra variables are excluded only with an audit bound to the candidate,
+original/candidate/oracle decks and successful oracle run receipt. The complete
+oracle deck must equal the candidate deck plus exactly the declared clock and
+strict oracle option lines; unrelated directives cannot alter the reference. Oracle reltol, vntol and abstol are explicit finite positive caller inputs,
+recorded in the audit and matched exactly to the appended option line. Existing
+defaults remain available for regression fixtures; an oracle precision profile
+must be checked for convergence before attributing a numerical discrepancy to
+Native. Precision selection never changes physical comparison bounds. `verify.py` evaluates independent original-edge DC/AC KCL at every non-driver node.
+Oracle comparison takes separate explicit absolute bounds in volts and amperes,
+plus a dimensionless relative bound, and reports separate V/A error maxima.
+Probe CSV-reload failures identify metadata, point/CSV line, variable/lane and exact
+binary64 values/bits. The default CSV's lossy 15-significant-digit formatting is
+checked with `5e-15 * abs(actual) + max(actual.ulp, saved.ulp)` for nonzero values:
+the decimal rounding bound plus one binary64 parsing ulp. Actual zero requires
+saved zero exactly. This serialization-only bound does not alter simulation or
+physical-oracle tolerances. A source-driven Native/prepared/batch regression retains
+the observed current boundary `-1.000287244593695e-6` and its exact default CSV
+rounding `-1.0002872445937e-6`.
+Transient comparison tolerance is explicit and interpolation is refused;
+transient KCL is not inferred from derivatives of sampled results. Local discrete
+KCL acceptance is distinct from global continuous-time accuracy against the oracle.
+Caller calibration preserves electrical bytes and declares convergence/LTE options;
+trapezoidal order 2 follows backward-Euler order 1 bootstrap as selected by Analysis.
+No per-step runtime order trace is inferred from a configured method alone.
 
 The probe's `--matrix edges.json output.json frequency iterations` mode stamps
 retained R/ground-C/coupling-C and ideal-driver MNA directly into CSR, using source
@@ -118,7 +146,9 @@ limits are caller inputs and are reported with measurements.
 ## Verification and Change Impact
 
 `test_prepare.py` owns malformed-unit/mirror/mapping/driver rejection and original
-corpus receipt checks. Native tests own analytic coupled RC DC/AC/transient/noise,
+corpus receipt checks, plus actual small-ngspice forced-time comparison and
+rejection of changed electrical bytes/values, hashes, numerical profile, missing
+requested times and unrelated oracle variables. Native tests own analytic coupled RC DC/AC/transient/noise,
 bounded failure and result ownership. Their source-transform admission is 128 MiB:
 the existing frontend preflight includes 4,096 bytes per admitted element and
 64 times the source bytes; the 20,000-element fixtures requested 82–88 MiB.
@@ -130,7 +160,15 @@ for 501 nodes / 2,503 devices and 115,271,680 bytes for 529 nodes / 3,611 device
 The bound follows the preparer's actual local triplet/extent formulas and is
 separate from the solver's actual managed-capacity admission. The probe uses one eighth of caller-admitted bytes for each
 frontend resolution ledger (256 MiB at a 2 GiB invocation) and reports that
-selection; it has no fixed 64 MiB cap. These caller admissions do not change
+selection; it has no fixed 64 MiB cap. Optional probe-only `--live-bytes`
+selects a separate source/live-owned ceiling and records it independently; Native
+allocation, temporary storage and resolution ceilings retain their existing
+selection from the original admitted-byte argument. The five-argument default
+continues to use the admitted-byte value for live-owned storage. These caller admissions do not change
 numerical limits or tolerances. CLI tests own source-driven batch/prepared
 CSV and JSON save/reload. Large external-input benchmarks run separately with
 explicit process timeouts; their evidence applies only to measured cases.
+
+Measured results and reproducible identities are recorded in the
+[Native CPU qualification report](../../docs/sparse-pex-qualification.md). This is
+an evidence record; the contracts above remain authoritative.
