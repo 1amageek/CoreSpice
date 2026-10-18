@@ -185,7 +185,16 @@ struct OSDICLIExecutionTests {
                 let reloaded = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: Data(contentsOf: saved))
                 let waveform = try CSVWaveformReader().read(contentsOfFile: fixture.csv.path)
                 try await validate(point, models: #require(reloaded.osdiModels), variables: #require(reloaded.osdiVariables), waveform: waveform)
-                #expect(reloaded.inputArtifacts.count == 2)
+                let referencer = try CoreSpiceCLIArtifactReferencer()
+                var expectedInputs = Set([try referencer.input(path: fixture.deck.path, kind: .netlist, format: .spice),
+                    try referencer.input(path: fixture.catalog.path, kind: .model, format: .json)])
+                let artifacts = try #require(fixture.json["artifacts"] as? [[String: Any]])
+                for artifact in artifacts {
+                    let reference = try JSONDecoder().decode(ArtifactReference.self,
+                        from: JSONSerialization.data(withJSONObject: try #require(artifact["reference"])))
+                    expectedInputs.insert(reference)
+                }
+                #expect(Set(reloaded.inputArtifacts) == expectedInputs)
                 print("OSDI CLI batch \(point.id): saved/reloaded all \(waveform.variables.count) coordinates validated")
             } catch {
                 guard point.reference.status != "converged" else { throw error }
@@ -301,7 +310,7 @@ struct OSDICLIExecutionTests {
                 let path = fixture.root.appendingPathComponent("linear_dc.osdi")
                 let handle = try FileHandle(forWritingTo: path); try handle.seekToEnd(); try handle.write(contentsOf: Data([0])); try handle.close()
             case "analysis":
-                let text = try String(contentsOf: fixture.deck, encoding: .utf8).replacingOccurrences(of: ".op\n", with: ".dc VREF 0.1 0.2 0.1\n")
+                let text = try String(contentsOf: fixture.deck, encoding: .utf8).replacingOccurrences(of: ".op\n", with: ".dc VREF 0.1 0.2 0.1 VREF 0.1 0.2 0.1\n")
                 try text.write(to: fixture.deck, atomically: true, encoding: .utf8)
             default: Issue.record("Unknown fixture mutation")
             }
@@ -314,14 +323,16 @@ struct OSDICLIExecutionTests {
                 Issue.record("Invalid \(mutation) completed")
             } catch {
                 let code = CoreSpiceCLIFailure(error: error).code
-                #expect(code.hasPrefix("osdi.") || code == "lowering.osdi_input", "\(mutation): \(code)")
+                #expect(mutation == "analysis" ? code == "osdi.unsupported-analysis"
+                    : code.hasPrefix("osdi.") || code == "lowering.osdi_input", "\(mutation): \(code)")
                 #expect(session.completedOSDIModels.isEmpty)
             }
             #expect(!FileManager.default.fileExists(atPath: fixture.csv.path))
             do { _ = try await CoreSpicePreparedCommand(arguments: [fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path]).execute(); Issue.record("Invalid prepared \(mutation) completed") }
             catch {
                 let code = CoreSpiceCLIFailure(error: error).code
-                #expect(code.hasPrefix("osdi.") || code == "lowering.osdi_input" || code == "preparation.unsupported-capability", "prepared \(mutation): \(code)")
+                #expect(mutation == "analysis" ? code == "preparation.unsupported-capability"
+                    : code.hasPrefix("osdi.") || code == "lowering.osdi_input" || code == "preparation.unsupported-capability", "prepared \(mutation): \(code)")
             }
             #expect(!FileManager.default.fileExists(atPath: fixture.csv.path))
         }

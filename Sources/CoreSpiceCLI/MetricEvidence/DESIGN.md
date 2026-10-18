@@ -44,6 +44,16 @@ observation rejects nonfinite input. Padded NaN presentation slots are never
 converted to observations, and genuinely nonfinite typed numerical construction
 fails before publication. Existing history/encoded bounds apply to every value.
 
+Sensitivity consumes Native's successful typed result and exact ordered fresh
+completion ledger. Original selected baseline/child outputs form physical phases;
+absolute and available normalized derivatives form an explicit derived phase.
+A versioned CoreSpice artifact retains all frequencies, compensated DC/complex AC
+observations, source-coordinate patches and effective increments. Metric domain
+entries bind its opaque artifact reference; each derivative metric names its
+baseline and matching child as contributors. Reload verifies the derivative from
+the actual observations and refuses a mismatched source replacement. A missing
+normalized value is explicit unavailable data, not a zero observation.
+
 ## State, Ownership, and Lifecycle
 
 Immutable projection values; per-invocation phase collector owns synchronized history.
@@ -61,3 +71,10 @@ No callbacks or I/O run under the collector lock.
 DiodeCLIAdmissionTests and affected case-output tests execute real adapters, decode
 canonical artifacts and verify exact links; built CLI fixtures check success and
 no-publication failures. Recheck native assumptions when preparation schema changes.
+
+The collector's history, metric bindings and sensitivity artifact inventory share
+one `Mutex<State>` on the host CLI target. Reads use snapshots, writes use the
+same lock, and serialization/I/O occur after leaving it. There is no target
+conditional storage or isolation replacement; CLI is a host adapter and is not
+compiled as a WASM/Embedded target. Value artifacts retain their source-accounting
+reservation; copying a value preserves the reservation owner until all copies end.

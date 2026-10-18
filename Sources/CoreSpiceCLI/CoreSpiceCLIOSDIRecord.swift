@@ -9,6 +9,10 @@ public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
     public let schemaVersion: Int
     public let profile: String
     public let phase: String
+    public let sourceName: String?
+    public let sourcePointIndex: Int?
+    public let sourceValueBits: UInt64?
+    public var sourceValue: Double? { sourceValueBits.map(Double.init(bitPattern:)) }
     public let instanceName: String
     public let modelName: String
     public let artifact: ArtifactReference
@@ -25,9 +29,13 @@ public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
     public let rawEquationUnits: [String]
     public let completedPointCount: Int
 
-    init(phase: String, completed: NativeOSDIPreparationRecord, completedPointCount: Int) throws {
+    init(phase: String, completed: NativeOSDIPreparationRecord, completedPointCount: Int,
+         sourceName: String? = nil, sourceValue: Double? = nil, sourcePointIndex: Int? = nil) throws {
         let receipt = completed.receipt, binding = receipt.resolved.binding
-        schemaVersion = phase == "op" ? 1 : 2; profile = phase == "op" ? "nativeOSDI.op.v1" : "nativeOSDI.analysis.v2"; self.phase = phase
+        let general = ["tf", "pz", "sens", "sens-ac", "fourier"].contains(phase)
+        schemaVersion = phase == "dc" ? 4 : phase == "op" ? 1 : general ? 3 : 2
+        profile = phase == "dc" ? "nativeOSDI.dc.v4" : phase == "op" ? "nativeOSDI.op.v1" : general ? "nativeOSDI.analysis.v3" : "nativeOSDI.analysis.v2"; self.phase = phase
+        self.sourceName = sourceName; self.sourcePointIndex = sourcePointIndex; sourceValueBits = sourceValue?.bitPattern
         instanceName = completed.instanceName; modelName = binding.modelName; artifact = binding.artifact
         descriptorIndex = binding.descriptorIndex; expectedDescriptorName = binding.expectedDescriptorName
         modelParameters = binding.modelParameters.map { .init($0) }
@@ -47,7 +55,7 @@ public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
         try validate()
     }
     private func validate() throws {
-        guard ((schemaVersion == 1 && profile == "nativeOSDI.op.v1" && phase == "op") || (schemaVersion == 2 && profile == "nativeOSDI.analysis.v2" && ["ac", "tran", "noise"].contains(phase))),
+        guard ((schemaVersion == 1 && profile == "nativeOSDI.op.v1" && phase == "op") || (schemaVersion == 2 && profile == "nativeOSDI.analysis.v2" && ["ac", "tran", "noise"].contains(phase)) || (schemaVersion == 3 && profile == "nativeOSDI.analysis.v3" && ["tf", "pz", "sens", "sens-ac", "fourier"].contains(phase)) || (schemaVersion == 4 && profile == "nativeOSDI.dc.v4" && phase == "dc")),
               !instanceName.isEmpty, !modelName.isEmpty, descriptorIndex >= 0, !expectedDescriptorName.isEmpty,
               effectiveKelvin.isFinite, effectiveKelvin > 0, completedPointCount > 0, (phase != "op" || completedPointCount == 1),
               previousState.allSatisfy(\.isFinite),
@@ -61,10 +69,21 @@ public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
               resolvedParameters.allSatisfy({ $0.descriptorIndex != nil && $0.isGiven != nil }) else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Invalid completed OSDI identity, phase, units, mapping or parameter facts")
         }
+        if schemaVersion == 4 {
+            guard sourceName?.isEmpty == false, sourcePointIndex.map({ $0 >= 0 }) == true,
+                  sourceValue?.isFinite == true, completedPointCount == 1 else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing exact OSDI DC point identity")
+            }
+        } else if sourceName != nil || sourcePointIndex != nil || sourceValueBits != nil {
+            throw CoreSpiceCLIOSDIError.incompleteReceipt("Spurious OSDI source point identity")
+        }
     }
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion); profile = try c.decode(String.self, forKey: .profile)
+        sourceName = try c.decodeIfPresent(String.self, forKey: .sourceName)
+        sourcePointIndex = try c.decodeIfPresent(Int.self, forKey: .sourcePointIndex)
+        sourceValueBits = try c.decodeIfPresent(UInt64.self, forKey: .sourceValueBits)
         phase = try c.decode(String.self, forKey: .phase); instanceName = try c.decode(String.self, forKey: .instanceName)
         modelName = try c.decode(String.self, forKey: .modelName); artifact = try c.decode(ArtifactReference.self, forKey: .artifact)
         descriptorIndex = try c.decode(Int.self, forKey: .descriptorIndex)

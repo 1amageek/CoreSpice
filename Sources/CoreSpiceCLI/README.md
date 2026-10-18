@@ -623,8 +623,11 @@ keeps op/DC/AC/tran/noise/TF/PZ/Fourier/seeded Monte Carlo and DC/AC sensitivity
 Sensitivity names are role-qualified (`model.is`, `model.m`, `instance.m`); every
 changed diode gets fresh checked values and a fresh executable owner. Its receipt
 retains the original source basis and explicitly marks numeric perturbation evidence.
-Existing source-level MOS sensitivity and sensitivity case-publication limitations
-remain explicit refusals. The prepared-source command keeps its op/DC/transient subset.
+Source DC/AC sensitivity retains actual fresh child observations and model inputs,
+including MOS/OSDI parameters, in canonical source-completion and derivation artifacts.
+The prepared-source command retains every selected temperature case for
+op/DC/AC/transient/noise/TF/PZ/sensitivity/Fourier. The admitted source `.mc`
+profile has transient, AC and DC inner analyses; `.mc ... tf` is unsupported.
 
 Batch JSON schema3 requires `diodeResolutionProfile` and `diodeModels`; model and
 instance dictionaries are separate, with canonical units/origins/dispositions,
@@ -649,3 +652,39 @@ Binary64-only CLI records retain their existing schema versions.
 CSV, RAW and waveform summaries are **binary64 display projections**. Save the
 JSON completion record to preserve compensated DC state; CSV alone cannot reload
 its low components. DC state has no OSDI transient precision receipt.
+
+### Prepared temperature and Monte Carlo families
+
+The prepared command captures the declared source catalog once and runs every
+selected `.temp` value and `.mc` seed through fresh source evaluation. JSON schema6
+retains all cases in temperature/iteration order with exact configuration
+identities, complete waveform values, measurements, and actual model receipts.
+A failed case refuses the whole result and output publication. `--csv` exports a
+long-form family table with case, temperature and seed columns. Ordinary single
+waveform CSV output retains its existing format.
+
+Prepared TF, PZ, sensitivity and Fourier use the same checked Native analysis
+implementations. General case completion uses schema7 inside the family envelope.
+Sensitivity evidence includes the exact fresh source patches and consumed model
+values for every child solve. These execution records do not issue model
+qualification or release authorization.
+
+Ordinary `--case-output` sensitivity emits selected baseline/child physical
+observations and `sensitivity-N.json`, linked from each metric domain definition.
+The artifact records the exact fresh source scalar replacement, effective
+increment and directly solved outputs. Undefined normalized sensitivities remain
+unavailable. Prepared sensitivity includes the same complete derivation evidence.
+
+Prepared precision Fourier uses completion schema8 with a required underlying
+transient high/low trace, separate from its Fourier waveform. Family CSV includes
+`phase` and `low` columns for complete physical precision traces. A paired CSV
+request supports exactly one prepared case; multiple selected cases fail before
+execution without publishing partial files.
+
+
+TF completion JSON includes exact gain and typed finite/open input/output port
+impedances. Its saved finite waveform and CSV always include gain; `Zin`/`Zout`
+columns exist only for finite ports. Explicit port flags remain in saved waveform
+metadata. Column absence alone does not establish an open circuit: use canonical
+JSON or the typed API. Ordinary declared TF uses batch schema 7 with the same
+bounded source-completion bytes retained in canonical case output.

@@ -1,6 +1,7 @@
 import CircuiteFoundation
 import CoreSpiceDevices
 import CoreSpice
+import Foundation
 import CoreSpiceCompile
 
 /// Reproducible machine-readable record for one completed batch simulation.
@@ -26,6 +27,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   public let inputArtifacts: [ArtifactReference]
   public let outputArtifacts: [ArtifactReference]
   public let analyses: [String]
+  public let analysisCompletions: [CoreSpiceCLIAnalysisCompletion]?
   public let measurements: [CoreSpiceCLIMeasurement]
   public let bsim4NoisePreparationRequested: Bool
   public let bsim4PreparationPolicy: BSIM4PreparationPolicy?
@@ -51,6 +53,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     inputArtifacts: [ArtifactReference],
     outputArtifacts: [ArtifactReference],
     analyses: [String],
+    analysisCompletions: [CoreSpiceCLIAnalysisCompletion]? = nil,
     measurements: [CoreSpiceCLIMeasurement],
     waveform: CoreSpiceCLIWaveformSummary?,
     bsim4PreparationPolicy: BSIM4PreparationPolicy? = nil,
@@ -74,19 +77,24 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     self.bsim4PreparationPolicy = bsim4PreparationPolicy
     self.bsim4Models = bsim4Models
     self.bsim45Models = bsim45Models
-    self.schemaVersion = nativeDCResult != nil ? .init(major: 5, minor: 0, patch: 0) : osdiExecution?.precision == nil ? .v3 : .init(major: 4, minor: 0, patch: 0)
+    self.schemaVersion = analysisCompletions != nil ? .init(major: analysisCompletions?.count == 1 ? 7 : 6, minor: 0, patch: 0) : nativeDCResult != nil ? .init(major: 5, minor: 0, patch: 0) : osdiExecution?.precision == nil ? .v3 : .init(major: 4, minor: 0, patch: 0)
     self.status = "succeeded"
     self.producer = producer
     self.invocation = invocation
     self.inputArtifacts = inputArtifacts
     self.outputArtifacts = outputArtifacts
     self.analyses = analyses
+    self.analysisCompletions = analysisCompletions
     self.measurements = measurements
     self.waveform = waveform
   }
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     schemaVersion = try c.decode(SchemaVersion.self, forKey: .schemaVersion)
+    guard [SchemaVersion.v3, .init(major: 4, minor: 0, patch: 0), .init(major: 5, minor: 0, patch: 0),
+           .init(major: 6, minor: 0, patch: 0), .init(major: 7, minor: 0, patch: 0)].contains(schemaVersion) else {
+      throw DecodingError.dataCorruptedError(forKey: .schemaVersion, in: c, debugDescription: "Unsupported batch schema version")
+    }
     solverIdentity = try c.decodeIfPresent(String.self, forKey: .solverIdentity)
     executionProfile = try c.decodeIfPresent(CoreSpiceCLIExecutionProfile.self, forKey: .executionProfile)
     executionProfileReference = try c.decodeIfPresent(ArtifactReference.self, forKey: .executionProfileReference)
@@ -111,6 +119,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     }
     outputArtifacts = try c.decode([ArtifactReference].self, forKey: .outputArtifacts)
     analyses = try c.decode([String].self, forKey: .analyses)
+    analysisCompletions = try c.decodeIfPresent([CoreSpiceCLIAnalysisCompletion].self, forKey: .analysisCompletions)
     measurements = try c.decode([CoreSpiceCLIMeasurement].self, forKey: .measurements)
     bsim4NoisePreparationRequested = try c.decode(Bool.self, forKey: .bsim4NoisePreparationRequested)
     bsim45Models = try c.decode([CoreSpiceCLIBSIM45Record].self, forKey: .bsim45Models)
@@ -121,6 +130,32 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     osdiVariables = try c.decodeIfPresent([CoreSpiceCLIOSDIVariableRecord].self, forKey: .osdiVariables)
     nativeDCResult = try c.decodeIfPresent(SPICENativeStoredDCResult.self, forKey: .nativeDCResult)
     osdiExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .osdiExecution)
+    if let analysisCompletions {
+      guard [SchemaVersion(major: 6, minor: 0, patch: 0), .init(major: 7, minor: 0, patch: 0)].contains(schemaVersion), status == "succeeded",
+            (schemaVersion.major == 6 ? analysisCompletions.count > 1 : analysisCompletions.count == 1 && analysisCompletions[0].preparedCompletionJSON != nil), analysisCompletions.map(\.analysis) == analyses,
+            waveform == analysisCompletions.last?.waveform, nativeDCResult == nil,
+            osdiExecution == nil, osdiModels == nil, osdiVariables == nil,
+            sourceInputIdentity == nil, configurationIdentity == nil else {
+        throw CoreSpiceCLIOSDIError.incompleteReceipt("Saved declared-analysis completion set differs")
+      }
+      for completion in analysisCompletions {
+        try completion.validate()
+        if let json = completion.preparedCompletionJSON, let artifact = completion.preparedCompletionArtifact {
+          let nested = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(json.utf8))
+          guard let sources = nested.sensitivityEvidence?.sourceArtifacts ?? nested.transferFunction?.sourceArtifacts,
+                sources.allSatisfy({ inputArtifacts.contains($0) }),
+                (nested.osdiModels ?? []).allSatisfy({ inputArtifacts.contains($0.artifact) }),
+                (nested.sensitivityEvidence?.children ?? []).allSatisfy({ child in child.source.osdiModels.allSatisfy { inputArtifacts.contains($0.artifact) } }),
+                outputArtifacts.contains(artifact) else {
+            throw CoreSpiceCLICaseError.incompleteOutput("Outer source captures or completion artifact differ")
+          }
+        }
+      }
+      return
+    }
+    guard schemaVersion != SchemaVersion(major: 6, minor: 0, patch: 0), schemaVersion != SchemaVersion(major: 7, minor: 0, patch: 0) else {
+      throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing declared-analysis completion set")
+    }
     guard (schemaVersion == SchemaVersion(major: 5, minor: 0, patch: 0)) == (nativeDCResult != nil) else {
       throw SPICENativeStoredDCResult.Failure.invalidState
     }

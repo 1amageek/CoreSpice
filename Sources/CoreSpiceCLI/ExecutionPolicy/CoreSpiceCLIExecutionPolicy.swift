@@ -45,7 +45,9 @@ struct CoreSpiceCLIExecutionPolicy: Sendable {
                 maximumSavedScalars: 1_000_000, maximumMatrixDimension: 256,
                 maximumWorkUnits: 1_000_000_000, maximumBreakpoints: 100_000),
             maximumElements: elements, maximumAllocationBytes: 64 * 1024 * 1024,
-            maximumTemporaryBytes: 64 * 1024 * 1024, precisionBudget: nil)
+            maximumTemporaryBytes: 64 * 1024 * 1024, precisionBudget: nil,
+            invocationResources: try SPICESimulationResources(maximumLiveBytes: 128 * 1024 * 1024,
+                maximumTemporaryBytes: 64 * 1024 * 1024, maximumWorkUnits: 1_000_000_000, maximumHashedBytes: 64 * 1024 * 1024))
     }
 
     func applying(_ budget: CoreSpiceCLIPrecisionExecutionBudget?) throws -> Self {
@@ -56,7 +58,9 @@ struct CoreSpiceCLIExecutionPolicy: Sendable {
             seed: seed, resolutionLimits: resolutionLimits, preparationLimits: preparationLimits,
             numericalLimits: numericalLimits, maximumElements: maximumElements,
             maximumAllocationBytes: budget.maximumNativeAllocationBytes,
-            maximumTemporaryBytes: budget.maximumTemporaryBytes, precisionBudget: budget)
+            maximumTemporaryBytes: budget.maximumTemporaryBytes, precisionBudget: budget,
+            invocationResources: try SPICESimulationResources(maximumLiveBytes: budget.maximumLiveOwnedBytes,
+                maximumTemporaryBytes: budget.maximumTemporaryBytes, maximumWorkUnits: 1_000_000_000, maximumHashedBytes: budget.maximumHashedBytes))
     }
 
     func resources() throws -> SPICESimulationResources {

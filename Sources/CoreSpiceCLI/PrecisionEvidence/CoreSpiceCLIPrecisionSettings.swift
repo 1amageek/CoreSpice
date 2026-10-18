@@ -65,8 +65,13 @@ public struct CoreSpiceCLIPrecisionSettings: Codable, Sendable, Hashable {
 
     init(_ record: SPICENativeSimulationRecord) throws {
         let config = record.input.configuration
-        guard case .transient(let value) = config.analysis else { throw CoreSpiceCLIOSDIError.unsupportedAnalysis("precision evidence requires transient") }
-        analysis = "tran"; analysisIndex = config.analysisIndex; seed = config.seed
+        let value: TransientConfig
+        switch config.analysis {
+        case .transient(let transient): value = transient; analysis = "tran"
+        case .fourier(_, _, let transient): value = transient; analysis = "four"
+        default: throw CoreSpiceCLIOSDIError.unsupportedAnalysis("precision evidence requires transient or Fourier")
+        }
+         analysisIndex = config.analysisIndex; seed = config.seed
         convergence = .init(config.options.convergence); transient = .init(value); numericalLimits = config.numericalLimits
         temperatureKelvin = record.circuitPreparation.operatingConditions.temperatureKelvin
         nominalTemperatureKelvin = record.circuitPreparation.operatingConditions.nominalTemperatureKelvin
@@ -81,7 +86,7 @@ public struct CoreSpiceCLIPrecisionSettings: Codable, Sendable, Hashable {
     }
     func validate(rowCount: Int) throws {
         try convergence.validate(); try transient.validate(); try numericalLimits.validate()
-        guard analysis == "tran", analysisIndex >= 0, temperatureKelvin.isFinite, temperatureKelvin > 0,
+        guard ["tran", "four"].contains(analysis), analysisIndex >= 0, temperatureKelvin.isFinite, temperatureKelvin > 0,
               nominalTemperatureKelvin.isFinite, nominalTemperatureKelvin > 0,
               [initialConditions, nodeSets].allSatisfy({ values in
                   values.count <= rowCount + 1 && Set(values.map { $0.row ?? -1 }).count == values.count &&

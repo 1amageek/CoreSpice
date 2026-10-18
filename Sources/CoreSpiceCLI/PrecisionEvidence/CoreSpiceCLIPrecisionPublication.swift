@@ -2,7 +2,7 @@ import CoreSpiceIO
 import Darwin
 import Foundation
 
-/// Private sibling staging and no-replace publication for one precision command.
+/// Private sibling staging and no-replace publication for one CLI invocation.
 struct CoreSpiceCLIPrecisionPublication {
     private struct Entry {
         let destination: String
@@ -12,40 +12,15 @@ struct CoreSpiceCLIPrecisionPublication {
     private var published: [String] = []
 
     init(inputs: [String], outputs: [String]) throws {
-        struct Identity: Equatable {
-            let path: String
-            let device: UInt64?
-            let inode: UInt64?
-            func aliases(_ other: Self) -> Bool {
-                path == other.path || (device != nil && device == other.device && inode != nil && inode == other.inode)
-            }
-        }
-        func identity(_ path: String) throws -> Identity {
-            let url = URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath()
-            if FileManager.default.fileExists(atPath: url.path) {
-                let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-                return .init(path: url.path, device: (attributes[.systemNumber] as? NSNumber)?.uint64Value,
-                    inode: (attributes[.systemFileNumber] as? NSNumber)?.uint64Value)
-            }
-            return .init(path: url.path, device: nil, inode: nil)
-        }
-        let protected = try inputs.map(identity)
-        var selected: [Identity] = []
-        for path in outputs {
-            let value = try identity(path)
-            guard !protected.contains(where: { $0.aliases(value) }), !selected.contains(where: { $0.aliases(value) }) else {
-                throw CoreSpiceCLIOSDIError.incompleteReceipt("Precision output aliases an input or another output")
-            }
-            guard !FileManager.default.fileExists(atPath: path) else {
-                throw CoreSpiceCLIOSDIError.incompleteReceipt("Precision output already exists; choose a fresh immutable destination")
-            }
-            selected.append(value)
+        do { try CoreSpiceCLIOutputPathGuard.validate(inputs: inputs, outputs: outputs) }
+        catch let failure as CoreSpiceCLIOutputPathGuard.Failure {
+            throw CoreSpiceCLIOSDIError.incompleteReceipt(failure.reason)
         }
     }
 
     mutating func stage(for destination: String) throws -> String {
         let parent = URL(fileURLWithPath: destination).deletingLastPathComponent()
-        let path = parent.appendingPathComponent(".corespice-precision-" + UUID().uuidString).path
+        let path = parent.appendingPathComponent(".corespice-output-" + UUID().uuidString).path
         let descriptor = Darwin.open(path, O_WRONLY | O_CREAT | O_EXCL, mode_t(0o600))
         guard descriptor >= 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
         entries.append(.init(destination: destination, staged: path))
@@ -80,7 +55,7 @@ struct CoreSpiceCLIPrecisionPublication {
         }
         entries = []; published = []
         guard failures.isEmpty else {
-            throw CoreSpiceCLIOSDIError.incompleteReceipt("Precision publication failed: \(primary); cleanup failed: \(failures.joined(separator: "; "))")
+            throw CoreSpiceCLIOSDIError.incompleteReceipt("CLI output publication failed: \(primary); cleanup failed: \(failures.joined(separator: "; "))")
         }
         throw primary
     }

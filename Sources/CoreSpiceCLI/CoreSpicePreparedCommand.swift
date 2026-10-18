@@ -2,6 +2,7 @@ import CircuiteFoundation
 import CircuiteFoundationCrypto
 import CoreSpice
 import CoreSpiceDevices
+import CoreSpiceAnalysis
 import CoreSpiceIO
 import CoreSpiceMOSContracts
 import CoreSpiceDiodeContracts
@@ -105,10 +106,9 @@ struct CoreSpicePreparedCommand {
         if pairedCSVPath != nil && osdiCatalog?.executionBudget == nil {
             throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires explicit precision transient input")
         }
-        var publication = try osdiCatalog?.executionBudget.map { _ in
-            try CoreSpiceCLIPrecisionPublication(inputs: paths.map { $0.1 } + (osdiCatalog?.protectedInputPaths ?? []),
-                outputs: [csvPath, pairedCSVPath].compactMap { $0 })
-        }
+        var publication = try CoreSpiceCLIPrecisionPublication(
+            inputs: paths.map { $0.1 } + (osdiCatalog?.protectedInputPaths ?? []) + [executionProfilePath].compactMap { $0 },
+            outputs: [csvPath, pairedCSVPath].compactMap { $0 })
         // CLI finite developer policy v1; source-declared complete numerical policy remains authoritative.
         let resources = try policy.resources()
         var sources: [SPICECheckedSource] = []
@@ -138,29 +138,84 @@ struct CoreSpicePreparedCommand {
             sources.append(try .admit(binding:binding,bytes:array.span,resources:resources,maximumPageByteCount:4096))
             withExtendedLifetime((readReservation,arrayReservation)) {}
         }
-        let output = try await Self.execute(sources: sources, routes: routes, policy: policy,
-            osdiCatalog: osdiCatalog, resources: resources, cancellation: cancellation)
-        let record = try CoreSpiceCLIPreparedRunRecord(output, budget: osdiCatalog?.executionBudget,
-            executionProfile: policy.executionProfile, executionProfileReference: policy.executionProfileReference)
-        // Serialize and strictly reload precision evidence before publishing files.
-        let serializedPrecisionJSON = record.osdiExecution?.precision == nil ? nil : try CoreSpiceCLIJSON.encode(record)
+        let request = try await Self.request(sources: sources, routes: routes, policy: policy,
+            osdiCatalog: osdiCatalog, resources: resources, monteCarloSeedOverride: hasSeed ? seed : nil)
+        let family = try await SPICESimulationPreparer().prepareRuns(request, resources: resources)
+        if pairedCSVPath != nil && family.selections.count != 1 {
+            throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires exactly one prepared case")
+        }
+        var executionResources: AnalysisExecutionResources?
+        var lastOutput: SPICENativeSimulationOutput?
+        var caseRecords: [CoreSpiceCLIPreparedCase] = []
+        var singleRecord: CoreSpiceCLIPreparedRunRecord?
+        var recordsFamily = false
+        for index in family.selections.indices {
+            // Completed case DTOs own prior evidence; only the final output is returned.
+            lastOutput = nil
+            try resources.checkCancellation()
+            if cancellation.isCancelled { throw CancellationError() }
+            let input = try family.prepareRun(at: index)
+            if executionResources == nil { executionResources = try .init(limits: input.configuration.numericalLimits) }
+            let selection = input.configuration.runSelection
+            let hasMeasures = input.netlist.controls.contains { if case .measure = $0 { return true }; return false }
+            recordsFamily = family.selections.count > 1 || selection.temperatureSelection != nil ||
+                selection.monteCarloIteration != nil || hasMeasures ||
+                ["tf", "pz", "sens", "four"].contains(Self.analysisName(input.configuration.analysis)) ||
+                (Self.analysisName(input.configuration.analysis) == "dc" && input.circuit.instances.contains { $0.osdi != nil })
+            let output = try await Self.execute(input: input, policy: policy, osdiCatalog: osdiCatalog, cancellation: cancellation,
+                executionResources: executionResources)
+            let completed = try CoreSpiceCLIPreparedRunRecord(output, budget: osdiCatalog?.executionBudget,
+                executionProfile: policy.executionProfile, executionProfileReference: policy.executionProfileReference)
+            if recordsFamily {
+                caseRecords.append(try .init(index: index, output: output, completion: completed, resources: resources))
+            } else { singleRecord = completed }
+            lastOutput = output
+        }
+        guard let output = lastOutput else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing prepared completion") }
+        let record: CoreSpiceCLIPreparedRunRecord
+        if recordsFamily {
+            let temperatureCount = family.selections.reduce(0) { $0 + (($1.monteCarloIteration ?? 0) == 0 ? 1 : 0) }
+            record = try .init(cases: caseRecords, expectedCaseCount: family.selections.count,
+                temperatureCount: temperatureCount, numericalUsage: try requireExecutionUsage(executionResources), resources: resources)
+        } else {
+            guard let singleRecord else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing single prepared completion") }
+            record = singleRecord
+        }
+        // Admit family serialization before JSONEncoder materializes the complete values.
+        let serializationCeiling = min(policy.maximumTemporaryBytes, policy.executionProfile?.maximumHashedBytes ?? 64 * 1024 * 1024)
+        let serializedUpperBound = try record.cases.map { _ in try CoreSpiceCLIJSONUpperBound.count(record, maximumBytes: min(serializationCeiling, policy.maximumTemporaryBytes / 4), resources: resources) }
+        var serializationScratch = try serializedUpperBound.map { try resources.reserveStorage(kind: .temporaryBytes, byteCount: CoreSpiceCLIPrecisionExecution.multiply($0, 4)) }
+        let serializedPrecisionJSON = record.osdiExecution?.precision == nil && record.cases == nil ? nil : try CoreSpiceCLIJSON.encode(record)
+        if let serializedPrecisionJSON {
+            guard UInt64(serializedPrecisionJSON.utf8.count) <= (serializedUpperBound ?? serializationCeiling) else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Prepared family serialization exceeds caller ceiling")
+            }
+            _ = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(serializedPrecisionJSON.utf8))
+        }
         let serializationReservation = try serializedPrecisionJSON.map { try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: UInt64($0.utf8.count)) }
+        withExtendedLifetime(serializationScratch) { }
+        serializationScratch = nil
         do {
             if let pairedCSVPath {
-                guard let execution = record.osdiExecution else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing precision companion source") }
-                let target = try publication?.stage(for: pairedCSVPath) ?? pairedCSVPath
+                guard let execution = record.osdiExecution ?? record.cases?.first?.completion.fourierTransientExecution ?? record.cases?.first?.completion.osdiExecution else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing precision companion source") }
+                let target = try publication.stage(for: pairedCSVPath)
                 try execution.savePairedCSV(path: target)
             }
             if let csvPath {
                 try Task.checkCancellation()
                 if cancellation.isCancelled { throw CancellationError() }
-                let projected = try SPICEOutputProjector.project(output.waveform, controls: output.prepared.input.netlist.controls)
-                let target = try publication?.stage(for: csvPath) ?? csvPath
-                _ = try await SPICEIO.exportToCSV(projected, path: target)
+                let target = try publication.stage(for: csvPath)
+                if let cases = record.cases {
+                    try CoreSpiceCLIPreparedFamilyCSV.write(cases, path: target, resources: resources,
+                        maximumBytes: policy.executionProfile?.maximumHashedBytes ?? 64 * 1024 * 1024, cancellation: cancellation)
+                } else {
+                    let projected = try SPICEOutputProjector.project(output.waveform, controls: output.prepared.input.netlist.controls)
+                    _ = try await SPICEIO.exportToCSV(projected, path: target)
+                }
             }
-            try publication?.publish()
+            try publication.publish()
         } catch {
-            if var publication { try publication.failed(error) }
+            try publication.failed(error)
             throw error
         }
         return (output, record, serializedPrecisionJSON, serializationReservation)
@@ -169,26 +224,56 @@ struct CoreSpicePreparedCommand {
     /// Shared typed composition; callers supply the exact already captured immutable source graph.
     static func execute(sources: [SPICECheckedSource], routes: [SPICESourceCatalogRoute],
                         policy: CoreSpiceCLIExecutionPolicy, osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?,
-                        resources: SPICESimulationResources, cancellation: CancellationToken = .init()) async throws -> SPICENativeSimulationOutput {
+                        resources: SPICESimulationResources, cancellation: CancellationToken = .init(),
+                        analysisIndex: Int? = nil, seed: UInt64? = nil,
+                        executionResources: AnalysisExecutionResources? = nil) async throws -> SPICENativeSimulationOutput {
+        let input = try await prepareInput(sources: sources, routes: routes, policy: policy,
+            osdiCatalog: osdiCatalog, resources: resources, analysisIndex: analysisIndex, seed: seed)
+        return try await execute(input: input, policy: policy, osdiCatalog: osdiCatalog, cancellation: cancellation,
+            executionResources: executionResources)
+    }
+
+    static func prepareInput(sources: [SPICECheckedSource], routes: [SPICESourceCatalogRoute],
+                             policy: CoreSpiceCLIExecutionPolicy, osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?,
+                             resources: SPICESimulationResources, analysisIndex: Int? = nil,
+                             seed: UInt64? = nil) async throws -> PreparedSPICESimulation {
+        let request = try await Self.request(sources: sources, routes: routes, policy: policy,
+            osdiCatalog: osdiCatalog, resources: resources, analysisIndex: analysisIndex, seed: seed)
+        return try await SPICESimulationPreparer().prepare(request, resources: resources)
+    }
+
+    private static func request(sources: [SPICECheckedSource], routes: [SPICESourceCatalogRoute],
+                                policy: CoreSpiceCLIExecutionPolicy, osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?,
+                                resources: SPICESimulationResources, monteCarloSeedOverride: UInt64? = nil,
+                                analysisIndex: Int? = nil, seed: UInt64? = nil) async throws -> SPICESimulationPreparationRequest {
         guard !sources.isEmpty else { throw CLIError.state("No captured root source") }
         let parser = ParserConfiguration(resolveIncludes:true)
         let environment = try SPICEPreprocessingEnvironment.empty(policyIdentity:"corespice-cli-prepared-v1",
             configuration:parser,resources:resources,maximumPageByteCount:4096)
         let limits = policy.numericalLimits
-        let input = try await SPICESimulationPreparer().prepare(.init(root:sources[0],environment:environment,
-            catalog:sources.map(\.binding),routes:routes,provider:Provider(sources:sources),configuration:parser,
+        return .init(root:sources[0],environment:environment,
+            catalog:sources.map(\.binding),routes:routes,provider:Provider(sources:sources),configuration:parser,analysisIndex:analysisIndex,
             operatingPolicy:.recordActual,limits:.init(maximumElements:policy.maximumElements,maximumTransformBytes:policy.maximumTemporaryBytes,
-                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:policy.profile,seed:policy.seed,resolutionLimits:policy.resolutionLimits,diodeProfile:policy.diodeProfile,osdiInstances:osdiCatalog?.instances ?? [:]),resources:resources)
+                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:policy.profile,seed:seed ?? policy.seed,resolutionLimits:policy.resolutionLimits,diodeProfile:policy.diodeProfile,osdiInstances:osdiCatalog?.instances ?? [:],monteCarloSeedOverride:monteCarloSeedOverride)
+    }
+
+    static func execute(input: PreparedSPICESimulation, policy: CoreSpiceCLIExecutionPolicy,
+                                osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?, cancellation: CancellationToken,
+                                executionResources: AnalysisExecutionResources? = nil) async throws -> SPICENativeSimulationOutput {
         if osdiCatalog?.executionBudget != nil {
-            guard case .transient = input.configuration.analysis else {
-                throw CoreSpiceCLIOSDIError.unsupportedAnalysis("precision catalog supports transient only")
+            switch input.configuration.analysis {
+            case .transient, .fourier: break
+            default: throw CoreSpiceCLIOSDIError.unsupportedAnalysis("precision catalog requires transient or Fourier")
             }
         }
         let native = SPICENativeSimulation()
         let conditions = try input.configuration.options.operatingConditions()
         let capabilities: MOSAnalysisCapabilities
         switch input.configuration.analysis {
-        case .op, .dc: capabilities = [.dc]
+        case .op, .dc, .transferFunction: capabilities = [.dc]
+        case .poleZero: capabilities = [.dc, .ac]
+        case .sensitivity(_, let ac): capabilities = ac == nil ? [.dc] : [.dc, .ac]
+        case .fourier: capabilities = [.dc, .transient]
         case .transient: capabilities = [.dc, .transient]
         case .ac: capabilities = [.dc, .ac]
         case .noise: capabilities = [.dc, .ac, .noise]
@@ -208,9 +293,29 @@ struct CoreSpicePreparedCommand {
         let prepared: PreparedNativeSPICESimulation
         if let osdiCatalog { prepared = try await native.prepare(input, limits: nativeLimits, osdi: osdiCatalog.runtime) }
         else { prepared = try native.prepare(input, limits: nativeLimits) }
-        let output = try await native.execute(prepared,cancellation:cancellation)
+        let shared = try executionResources ?? AnalysisExecutionResources(limits: input.configuration.numericalLimits)
+        let output = try await native.execute(prepared, cancellation: cancellation, executionResources: shared)
         return output
     }
+    private func requireExecutionUsage(_ resources: AnalysisExecutionResources?) throws -> AnalysisExecutionUsage {
+        guard let resources else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing prepared numerical invocation owner") }
+        return resources.usage
+    }
+
+    private static func analysisName(_ analysis: SPICEEffectiveSimulationConfiguration.Analysis) -> String {
+        switch analysis {
+        case .op: return "op"
+        case .dc: return "dc"
+        case .ac: return "ac"
+        case .transient: return "tran"
+        case .noise: return "noise"
+        case .transferFunction: return "tf"
+        case .poleZero: return "pz"
+        case .sensitivity: return "sens"
+        case .fourier: return "four"
+        }
+    }
+
     private struct Provider: SPICEExactSourceProviding {
         let sources: [SPICECheckedSource]
         func source(for binding:SPICEExactSourceBinding,work:any SPICESourceWorkAccounting,

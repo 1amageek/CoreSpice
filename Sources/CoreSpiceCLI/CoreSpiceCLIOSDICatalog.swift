@@ -108,6 +108,9 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         let thermalResidualAbsoluteWatts: Double
     }
     struct Loaded: Sendable {
+        let sourcePath: String
+        let sourceBytes: Data
+        let evidenceInputPaths: [String: ArtifactReference]
         let protectedInputPaths: [String]
         let executionBudget: CoreSpiceCLIPrecisionExecutionBudget?
         let sourceReference: ArtifactReference
@@ -183,6 +186,15 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         if let precision = catalog.transientPrecision {
             protectedPaths.append(precision.worker.relativePath.reduce(URL(fileURLWithPath: precision.workerRootPath)) { $0.appendingPathComponent($1) }.path)
         }
-        return Loaded(protectedInputPaths: protectedPaths, executionBudget: catalog.executionBudget, sourceReference: reference, instances: selected, runtime: runtime)
+        var evidenceInputPaths = [path: reference]
+        for artifact in catalog.artifacts {
+            let artifactPath = artifact.relativePath.reduce(URL(fileURLWithPath: catalog.libraryRootPath)) { $0.appendingPathComponent($1) }.path
+            evidenceInputPaths[artifactPath] = artifact.reference
+        }
+        if let precision = catalog.transientPrecision {
+            let workerPath = precision.worker.relativePath.reduce(URL(fileURLWithPath: precision.workerRootPath)) { $0.appendingPathComponent($1) }.path
+            evidenceInputPaths[workerPath] = precision.worker.reference
+        }
+        return Loaded(sourcePath: path, sourceBytes: bytes, evidenceInputPaths: evidenceInputPaths, protectedInputPaths: protectedPaths, executionBudget: catalog.executionBudget, sourceReference: reference, instances: selected, runtime: runtime)
     }
 }

@@ -36,7 +36,7 @@ extension CoreSpiceCLIPrecisionExecution {
             return try .init(kind: kind, variableAbsoluteTolerance: row.variableAbsoluteTolerance, equationAbsoluteTolerance: row.equationAbsoluteTolerance)
         }
         let cold: [Facts.ColdModel] = try coldModels.map { receipt in
-            guard let model = models.first(where: { $0.instanceName == receipt.instanceName && $0.phase == "tran" }) else {
+            guard let model = models.first(where: { $0.instanceName == receipt.instanceName && $0.phase == (settings.analysis == "four" ? "fourier" : "tran") }) else {
                 throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing model facts for Native configuration verification")
             }
             let p = receipt.program

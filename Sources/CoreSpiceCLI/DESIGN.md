@@ -681,3 +681,276 @@ continues to bind captured input artifacts and invocation, while the prepared
 command retains its actual Native source/configuration identity. Precision replay
 requires the new identity in both the Native facts verifier and CLI gate. JSON
 capacity framing admits the additional field before encoding.
+
+## Release CLI Output and Invocation Integrity
+
+Every batch and prepared invocation validates all output paths against the exact
+root/include/catalog/profile input inventory and all other output paths before
+creating staging files. Canonical path plus existing device/inode identity rejects
+symlink and hard-link aliases. Files are generated at exclusive sibling staging
+paths; only a complete successful run publishes the output set using no-replace
+links, with rollback on publication failure. Artifact digests describe staged bytes and therefore the bytes published at each
+final destination; content references do not carry filesystem locations.
+
+```text
+capture input inventory -> reject aliases -> execute every requested phase
+ -> stage outputs + digest staged bytes -> publish complete set or roll back
+```
+
+The measure command captures bounded CSV bytes once, hashes those bytes and parses
+that same capture. A replaced pathname cannot change the measured evidence identity.
+The developer policy owns one shared invocation resource ledger, including all
+Monte Carlo samples and retained ensemble waveforms; creating a fresh source
+resolution session never resets work or storage admission.
+
+Batch source dispatch executes every declared analysis in source order, preserves
+all completed phase receipts, and evaluates each measurement in its matching
+analysis domain. Every requested measurement must complete; a missing domain or
+failed crossing refuses the successful run record and output publication. The last
+requested analysis remains the display/export waveform. Fourier retains its
+source transient schedule and independent completed execution receipts.
+
+Verification belongs to CLI release integrity tests: input/output aliases preserve
+all existing bytes, every published artifact digest matches its final path,
+post-capture replacement preserves measure values and identity, multi-analysis
+measurements all run or fail, and finite cumulative MC admission releases capacity
+when the retained ensemble is released.
+
+Multiple declared analyses use batch schema v6 with a required ordered
+`analysisCompletions` array. Each entry owns the analysis name, output summary and
+its native DC/OSDI completion evidence; each saved entry is validated against its
+own points and model receipts. The top-level single-analysis numerical fields are
+absent in v6. Single-analysis v3/v4/v5 contracts remain unchanged. This prevents an
+earlier operating-point result from being mislabeled as the last transient result.
+
+## Prepared Run Families
+
+Prepared source orchestration consumes the IO-owned parse-once run family and
+prepares one fresh temperature/seed selection at a time. It never performs source
+substitution, model perturbation, or numerical dispatch itself. Native execution
+owns TF/PZ/sensitivity/Fourier and its fresh-source device binding. Each completed
+case retains exact source/configuration identity, actual run-selection metadata,
+selected-model receipts, full output values and all requested measurements.
+
+```text
+exact catalog -> IO run family (shared owned parse + bounded selections)
+  -> each selection -> fresh resolved input -> Native execution
+  -> complete case record + full waveform + measures
+  -> ordered family envelope -> strict reload -> atomic publication
+```
+
+Prepared family schema v6 is separate from batch schema v6. Its case list is
+ordered, nonempty and complete: indices, expected count, source identity and every
+selection must agree. A failure or cancellation in any case refuses the family
+and all outputs. Single prepared case records retain their existing schema2–5
+contracts; the v6 family embeds those case completion records with actual
+selection and full waveform. CSV publication exports all cases with explicit
+case/temperature/seed coordinates, never a last-case-only file. All case snapshots,
+serialization and outputs remain charged to the invocation owner.
+
+The compatibility return value exposes the final native output only after the
+entire family completes. Before preparing the next case, the orchestrator clears
+its previous `lastOutput`; that output is not a fallback after failure. Completed
+case DTOs and their complete saved waveforms retain all required evidence under
+the invocation budget, without keeping the previous executable input alive solely
+for the compatibility return slot. Cancellation and publication failure still
+refuse the complete family and leave no successful output set.
+
+Prepared general-analysis case completion uses schema7 for TF/PZ/sensitivity/
+Fourier full values, while the surrounding source family remains schema6. General
+OSDI model phase receipts use schema3 for `tf`, `pz`, `sens`, `sens-ac`, and
+`fourier`; earlier receipt schemas keep their original phase sets. Successful
+sensitivity cases additionally retain every Native-owned source reexecution:
+exact input/configuration identities, source scalar patches, selected MOS/diode
+preparation receipts, and effective case coordinates. A baseline receipt alone
+cannot complete this evidence path. The source ledger is consumed only after the
+owning sensitivity analysis succeeds.
+
+Family CSV is a long-form complete scalar table with explicit case, ambient and
+nominal temperature, seed, analysis, sweep coordinate, variable, real/imaginary
+values and unit. It is a family interchange table; individual waveform CSV keeps
+its established single-plot dialect. Family JSON encoding pre-admits the selected
+finite temporary serialization ceiling, strictly reloads the full envelope, and
+transfers the exact resulting bytes into a live reservation before publication.
+
+A prepared family and an ordinary multi-analysis/MC run each create one
+`AnalysisExecutionResources` from their first actual resolved numerical policy.
+Every case retains its local statistics/output ceilings while sharing cumulative
+solve-attempt/Newton/work/dimension admission. Later incompatible source policies
+fail explicitly through Native admission. Family `numericalUsage` is independent
+from case statistics, and strict reload requires their actual numerical totals to
+agree. Source evaluation, output storage and numerical work use their own shared
+owners rather than resetting any of them for a fresh seed.
+
+Prepared MC seed priority matches ordinary CLI: an explicitly present `--seed`
+(including zero), then the source `.mc` seed, then the request default. Each case
+retains the actual base seed, incremented seed, iteration and seed origin. Absence
+is represented explicitly and never inferred from a numeric sentinel.
+
+## Original Sensitivity Case Publication
+
+Ordinary sensitivity uses captured sources through the same source-backed Native
+binding as prepared execution. The Session's older IR-only binding is not an
+execution path for source sensitivity. A completed child observation contains the
+actual source parameter replacement, the effective increment consumed by the
+algorithm, and the directly solved selected output. DC retains compensated output
+pairs; AC retains the original selected complex outputs at every actual frequency.
+The Native completion joins these observations to the fresh preparation and model
+origins from that child's own source identity space.
+
+```text
+captured deck -> source-backed Native sensitivity
+ -> baseline physical solve + each fresh child physical solve
+ -> joined original source/preparation/solved-output evidence
+ -> CoreSpice sensitivity derivation artifact
+ -> opaque metric domain reference -> canonical case execution
+```
+
+The case publishes physical baseline/child phases and an explicitly derived
+sensitivity phase. The derived metric's contributors are its actual baseline and
+matching child phase. It does not describe a sensitivity vector as an operating
+point or infer a child's solved value from a derivative. Absolute sensitivity
+retains its exact source-numeric-unit meaning; unavailable physical units are
+explicitly marked. A normalized value for a zero baseline is unavailable and is
+never replaced by zero.
+
+A CoreSpice-owned versioned sensitivity artifact owns raw baseline/child outputs,
+source/configuration identities, exact patches, model inputs, effective increments
+and derivation identity. The existing Foundation artifact references and
+ToolQualification metric-definition domain artifact bind it into the case graph.
+The canonical Foundation/ToolQualification schema remains unchanged. All added
+observations and artifacts share existing case history, serialization, storage,
+publication and cancellation owners. Any incomplete child, mismatched origin,
+missing observation, failure or cancellation refuses successful case publication.
+
+OSDI DC uses the general schema7 completion with the actual stored DC result and
+full waveform, including binary64 runs. Schema4 OSDI point receipts bind each
+source name, exact source-value bits and point index to one completed DC point.
+Reload requires the full instance-by-point Cartesian receipt set and agreement
+between stored DC and waveform coordinates. Native DC without OSDI retains its
+existing schema5 contract.
+
+Fourier precision keeps the actual derived Fourier waveform separate from its
+underlying complete transient execution in `fourierTransientExecution` of the
+schema8 completion. Its schema version requires that trace so removing it cannot
+downgrade the completed precision claim to ordinary Fourier. Precision schema2 records the selected `four` analysis and
+actual `fourier` completion facts; schema1 remains transient-only. Both high/low
+solution components and all model/interval facts remain retained per family case.
+Family CSV adds an explicit phase and low-component column for these physical
+transient traces. The existing paired CSV dialect identifies one execution only;
+a multi-case family requesting it fails before execution and publishes nothing.
+
+Ordinary source sensitivity uses batch schema7 for a single complete source-backed
+analysis and keeps multiphase schema6 for declared sequences. Each source-backed
+analysis embeds one bounded canonical prepared completion JSON plus its exact
+content reference in `CoreSpiceCLIAnalysisCompletion`. The public outer DTO keeps
+Hashable value semantics without exposing internal prepared DTOs. Reload verifies
+the nested bytes/reference, strictly decodes their schema, and cross-checks source
+captures, selected analysis, full waveform and ordered completed child receipts.
+The same encoded completion owner supplies case publication, avoiding divergent
+regeneration. OSDI sensitivity uses this path and never enters the older AC-only
+execution record. Case evidence captures catalog/library bytes as integrity-bound
+inputs; OSDI model receipts describe the actual completed baseline/child bindings.
+
+Filesystem output identity checks share one path guard. Case publication owns
+case-destination admission and maps only the guard's typed refusals to the existing
+CoreSpiceCLICaseError contract before any sibling output staging. File publication
+keeps its existing file-error mapping. Exclusive final publication independently
+rejects a destination created after preflight.
+
+Sensitivity source patches follow their actual source owner: ordinary devices use
+scalar overrides, while OSDI devices use typed model/instance assignments. OSDI
+child projection records the actual resolved descriptor index matching the source
+parameter alias. Reload requires both the exact scoped real assignment and the
+matching consumed descriptor fact. An empty primitive override array is valid for
+that typed OSDI path; a primitive child still requires its exact scalar override.
+
+A selected ordinary source sensitivity prepares its IO input before Native
+execution and then transfers Session frontend authority to that exact prepared
+owner. The previous independently evaluated Session graph remains accounted during
+preparation and is released before baseline/child Native foreign owners coexist.
+`sourcePreparedInput` retains the replacement compiled graph and effective options;
+no compiled graph outlives its frontend admission. Source dispatch precedes ordinary
+IR resolution, and declared sequences retain raw parsed commands rather than an
+old compiled owner across the transfer. Numerical resources use the actual prepared
+effective limits. Default invocation ceilings remain unchanged.
+
+### Transfer-function port classification
+
+The CLI consumes `TransferFunctionResult.inputPortImpedance` and
+`outputPortImpedance` as the authority for finite impedance or an open circuit.
+General prepared completion schema 7 requires `transferFunction` schema 1 for
+actual `tf`, including each schema 6 family member. The record preserves exact
+finite gain/impedance bit patterns, explicit open classifications, and exact
+captured source artifact references. Missing waveform columns never determine
+port classification.
+
+```text
+captured source -> native TF result -> typed TF completion -> canonical JSON
+                               \-> finite waveform columns -> CSV
+                                      ^ exact typed completion validation
+```
+
+The saved waveform retains the two explicit port classification options. Gain is
+always present; `Zin`/`Zout` are present exactly when their typed port is finite.
+All columns remain finite, and their order, descriptors, coordinates, and bit
+patterns must match the typed result. Open ports have no numeric impedance cell.
+CSV is a finite presentation; the canonical JSON/API retains open-port meaning.
+
+Ordinary declared TF uses the captured-source native execution path and existing
+bounded canonical source-completion bytes, shared by batch schema 7 and case
+publication. Actual baseline `op` and completed `tf` phases provide the execution
+facts; finite metrics link to the same source-completion artifact. The old dynamic
+OSDI AC envelope is not used for TF. Schema 3–5 ordinary batch records and old
+prepared non-TF records retain their decoding contracts.
+
+Verification owner: `Tests/CoreSpiceCLITests/TransferFunctionPersistenceTests.swift`
+covers finite/open actual source solves, exact saved values, strict round trips,
+and missing/altered typed facts, classifications, columns, and flags. Four-family
+OSDI TF execution remains owned by the OSDI CLI integration suite.
+
+
+The admitted source Monte Carlo profile accepts only transient, AC and DC inner
+analyses. `SPICEParser.parseMonteCarloAnalysis` is the grammar authority; a typed
+`MonteCarloSpec` capable of naming other analyses does not establish source CLI
+support. TF classification applies to actual declared TF and prepared temperature
+families. `.mc ... tf` is outside the current source profile and is not claimed as
+an executed or completed capability.
+
+### Original physical-equation failure diagnostics
+
+`SPICEOSDIPhysicalResidualFailure` is a completed numerical attempt that failed
+its original physical equation gate. CLI preserves this typed cause through
+`SPICENativeExecutionError.numerical` and emits `analysis.physical-residual` at
+stage `analysis`, retaining the actual compiled row, equation kind, signed
+residual and absolute tolerance with the corresponding A/V/W equation unit.
+The message reports the supplied residual and the failed gate without asserting
+that a compensated enclosure's center alone exceeded tolerance. Diagnostic
+adaptation neither changes numerical admission nor authorizes a successful run.
+`PhysicalResidualFailureTests` owns direct/wrapped classification and JSON
+round-trip verification; OSDI integration owns actual physical gate execution.
+
+### JSON grammar capacity bound
+
+The pre-encoding visitor bounds the actual `CoreSpiceCLIJSON` format: pretty
+printed, sorted keys, and no slash escaping. It counts container punctuation,
+newlines and two-space indentation at the JSON value depth, keys and string
+escaping, and conservative scalar token lengths. Generic Codable forwarding and
+single-value wrappers do not introduce JSON nesting or duplicate structural
+charges. Explicit nested containers and superclass encoders contribute their
+actual member/element and container syntax. Repeated visits may overcount keys,
+but cannot reduce the reservation.
+
+ASCII strings count quotes/backslashes as two bytes and controls as at most six;
+ordinary ASCII (including `/`) uses one. Non-ASCII UTF-8 bytes retain a conservative
+six-byte allowance, including possible Unicode line-separator escaping. Numeric
+values keep a 64-byte bound. Empty containers include their complete boundary
+allowance. Overflow and exceeding the existing selected byte ceiling remain
+explicit failures before JSON materialization.
+
+This changes the bound's fidelity, not output contents, accepted schemas, product
+ceilings or Data/String coexistence multipliers. Independent `JSONEncoder`
+comparisons in `JSONUpperBoundTests` cover escaping, Unicode, finite numeric
+extremes, empty/large/nested containers, generic forwarding and super encoders.
+Actual four-family CMG completion upper/encoded sizes are integration evidence,
+not inferred from these isolated grammar tests.

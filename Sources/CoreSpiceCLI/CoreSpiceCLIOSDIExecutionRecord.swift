@@ -281,7 +281,7 @@ public struct CoreSpiceCLIOSDIExecutionRecord: Codable, Sendable, Hashable {
             }
         }
         try require(!models.isEmpty && Set(models.map { $0.phase + ":" + $0.instanceName }).count == models.count)
-        let outer = models.filter { $0.phase == analysis }
+        let outer = models.filter { $0.phase == (precision?.settings.analysis == "four" ? "fourier" : analysis) }
         try require(!outer.isEmpty && outer.allSatisfy { $0.completedPointCount == coordinates.count })
         let op = models.filter { $0.phase == "op" }
         try require((operatingPoint == nil && op.isEmpty) || (operatingPoint != nil && Set(op.map(\.instanceName)) == Set(outer.map(\.instanceName)) && op.allSatisfy { $0.completedPointCount == 1 }))

@@ -90,3 +90,37 @@ Root verifies all four complete workflows using explicitly filtered full or
 prerequisite-bound continuation methods. The independent tool replays every
 accepted F/DeltaQ/h equation at the saved high/low candidate. Source/profile,
 parameters, stop, policy or runtime changes invalidate affected evidence.
+
+The composite CLI suite owns ordinary four-family DC/AC sensitivity case publication:
+outer batch and nested prepared completion must strictly reload, source completion
+bytes must equal the published artifact, and metric semantics bind both derivation
+and source-completion identities. Missing nested completion, changed content/hash,
+and altered source joins must be rejected. Actual typed child parameter receipts
+and physical finite differences are checked against the selected baseline.
+
+### Measured Ordinary SOI Sensitivity Admission
+
+The ordinary `soi101-n-dd-hot-series-thermal` DC/AC sensitivity fixture owns an
+explicit version1 execution profile with a 144 MiB live-owned ceiling. The exact
+profile bytes are an input artifact, and the saved batch must retain that profile
+and its reference. Native allocation, temporary storage, hashed bytes, source
+bytes, preparation work, resolution storage and element ceilings retain the
+developer defaults. Other composite model fixtures retain the default profile.
+
+| Measured boundary | Bytes | Fixture guarantee |
+|---|---:|---|
+| Default live ceiling | 134217728 | Typed storage refusal publishes no case or CSV |
+| Refused current live plus request | 134174134 + 353495 | The complete input exceeds default admission |
+| Full DC/AC peak live | 137357646 | All supplied parameter children and saved facts retained |
+| Full DC/AC peak temporary | 55141420 | Existing 64 MiB temporary ceiling retained |
+| Selected explicit live ceiling | 150994944 | Measured workload completes with bounded headroom |
+
+The root-owned `soi-metadata-storage-diagnostic` and
+`soi-peak-profile-diagnostic` receipts under
+`.verification/production-release-20261018` own those measurements. This is an
+operational fixture choice based on the actual complete workload. It changes no
+production default, source/model conditions, child count or numerical tolerance.
+The success path strictly reloads the batch and complete source evidence and
+reloads every CSV coordinate and value at the existing display precision. The
+default refusal regression uses the same original ordinary batch publication
+path, without an execution profile override.

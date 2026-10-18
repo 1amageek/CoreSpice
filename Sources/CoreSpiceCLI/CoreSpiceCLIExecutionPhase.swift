@@ -5,6 +5,7 @@ import CoreSpiceLowering
 import CoreSpiceDevices
 import CoreSpiceWaveform
 import CoreSpiceIO
+import CoreSpiceParsedIR
 import Synchronization
 
 /// Completed numerical phase and the actual device inputs that produced its observations.
@@ -15,6 +16,8 @@ struct CoreSpiceCLIExecutionPhase: Sendable {
     var instances: [Instance] { facts.instances }
     var conditions: OperatingConditions { facts.conditions }
     let observations: [String: Double]
+    let modelOrigins: [String: ParsedModelOrigin]?
+    let diodeModelNames: [String: String]?
 }
 
 /// Per-invocation in-memory evidence; callbacks and I/O execute outside its lock.
@@ -24,6 +27,11 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
         var metrics: [String: Double] = [:]
         var metricPhases: [String: [String]] = [:]
         var metricSemantics: [String: CoreSpiceCLIMetricSemantics] = [:]
+        var sourceCompletionMetricGroups: [String: [String]] = [:]
+        var sourceCompletions: [String: CoreSpiceCLISourceCompletion] = [:]
+        var sensitivityArtifacts: [String: CoreSpiceCLISensitivityEvidence] = [:]
+        var sensitivityMetricGroups: [String: [String]] = [:]
+        var sensitivityEncodedBounds: [String: Int] = [:]
         var complete = false
         var instanceRecordCount = 0
         var observationCount = 0
@@ -51,6 +59,11 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
     var metrics: [String: Double] { state.withLock { $0.metrics } }
     var metricPhases: [String: [String]] { state.withLock { $0.metricPhases } }
     var metricSemantics: [String: CoreSpiceCLIMetricSemantics] { state.withLock { $0.metricSemantics } }
+    var sourceCompletionMetricGroups: [String: [String]] { state.withLock { $0.sourceCompletionMetricGroups } }
+    var sourceCompletions: [String: CoreSpiceCLISourceCompletion] { state.withLock { $0.sourceCompletions } }
+    var sensitivityArtifacts: [String: CoreSpiceCLISensitivityEvidence] { state.withLock { $0.sensitivityArtifacts } }
+    var sensitivityMetricGroups: [String: [String]] { state.withLock { $0.sensitivityMetricGroups } }
+    var sensitivityEncodedBounds: [String: Int] { state.withLock { $0.sensitivityEncodedBounds } }
     var isComplete: Bool { state.withLock { $0.complete } }
 
     func record(id: String, facts: NativeCircuitExecutionFacts, compiled: CompiledNetlist,
@@ -97,6 +110,20 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
             }
         }
         }
+        try record(id: id, facts: facts, compiled: compiled, observations: observations, semantics: semantics)
+    }
+
+    func record(id: String, facts: NativeCircuitExecutionFacts, compiled: CompiledNetlist,
+                observations: [String: Double], semantics: [String: CoreSpiceCLIMetricSemantics],
+                contributors: [String: [String]] = [:], modelOrigins: [String: ParsedModelOrigin]? = nil,
+                diodeModelNames: [String: String]? = nil) throws {
+        try Task.checkCancellation()
+        guard facts.completedPointCount > 0, !observations.isEmpty,
+              observations.values.allSatisfy(\.isFinite), Set(observations.keys) == Set(semantics.keys),
+              Set(contributors.keys).isSubset(of: Set(observations.keys)) else {
+            throw CoreSpiceCLICaseError.incompleteOutput("Incomplete completed phase observations")
+        }
+        let instances = facts.instances
         var charge = id.utf8.count * (1 + observations.count) + observations.keys.reduce(0) { $0 + $1.utf8.count + 128 }
         for instance in instances {
             if case .prepared(let receipt) = instance.diode {
@@ -130,9 +157,13 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
         let encodedCharge = semanticEncodedCharge + id.utf8.count * 6 + 16 + observations.keys.reduce(0) {
             $0 + (id.utf8.count * 3 + $1.utf8.count * 2) * 6 + 160
         }
-        let phase = CoreSpiceCLIExecutionPhase(id: id, facts: facts, compiled: compiled, observations: observations)
+        let phase = CoreSpiceCLIExecutionPhase(id: id, facts: facts, compiled: compiled, observations: observations, modelOrigins: modelOrigins, diodeModelNames: diodeModelNames)
         try state.withLock { state in
             state.complete = false
+            let available = Set(state.phases.map(\.id) + [id])
+            guard contributors.values.allSatisfy({ !$0.isEmpty && Set($0).isSubset(of: available) }) else {
+                throw CoreSpiceCLICaseError.incompleteOutput("Unknown sensitivity contributor phase")
+            }
             guard !state.phases.contains(where: { $0.id == id }) else {
                 throw CoreSpiceCLICaseError.incompleteOutput("duplicate phase identity")
             }
@@ -150,7 +181,7 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
             for (name, value) in observations {
                 let key = "\(id):\(name)"
                 state.metrics[key] = value
-                state.metricPhases[key] = [id]
+                state.metricPhases[key] = contributors[name] ?? [id]
                 state.metricSemantics[key] = semantics[name]
             }
         }
@@ -185,6 +216,35 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
                 state.metricPhases[key] = phaseIDs
                 state.metricSemantics[key] = .measurement(name: measurement.name, unit: measurement.unit)
             }
+        }
+    }
+
+    func sensitivityArtifact(_ evidence: CoreSpiceCLISensitivityEvidence, id: String, prefix: String,
+                             resources: any SPICESourceResourceAccounting) throws {
+        let upper = try CoreSpiceCLIJSONUpperBound.count(evidence, maximumBytes: UInt64(maximumEncodedBytes), resources: resources)
+        try state.withLock { state in
+            let metrics = state.metrics.keys.filter { $0.hasPrefix(prefix) }.sorted()
+            guard !metrics.isEmpty, state.sensitivityArtifacts[id] == nil,
+                  upper <= UInt64(maximumEncodedBytes - state.encodedByteCharge),
+                  upper <= UInt64(maximumRetainedBytes - state.retainedByteCharge) else {
+                throw CoreSpiceCLICaseError.incompleteOutput("Sensitivity artifact history budget exceeded")
+            }
+            state.complete = false
+            state.retainedByteCharge += Int(upper); state.encodedByteCharge += Int(upper)
+            state.sensitivityArtifacts[id] = evidence; state.sensitivityMetricGroups[id] = metrics
+            state.sensitivityEncodedBounds[id] = Int(upper)
+        }
+    }
+
+    func sourceCompletion(_ completion: CoreSpiceCLISourceCompletion, id: String, metricPrefix: String) throws {
+        try state.withLock { state in
+            let bytes = completion.json.utf8.count
+            guard state.sourceCompletions[id] == nil, bytes <= maximumEncodedBytes - state.encodedByteCharge else {
+                throw CoreSpiceCLICaseError.incompleteOutput("Source completion history budget exceeded")
+            }
+            state.encodedByteCharge += bytes; state.sourceCompletions[id] = completion
+            state.sourceCompletionMetricGroups[id] = state.metrics.keys.filter { $0.hasPrefix(metricPrefix) }.sorted()
+            state.complete = false
         }
     }
 

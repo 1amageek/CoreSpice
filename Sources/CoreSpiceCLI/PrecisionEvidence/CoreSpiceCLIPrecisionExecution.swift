@@ -102,7 +102,7 @@ public struct CoreSpiceCLIPrecisionExecution: Codable, Sendable, Hashable {
     init(output: SPICENativeSimulationOutput, budget: CoreSpiceCLIPrecisionExecutionBudget, high: [Double], coordinates: [Double]) throws {
         try budget.validate()
         guard let result = output.transientResult, result.solutionLowTrace != nil,
-              let facts = output.phases.first(where: { $0.analysis == "tran" }), let policy = facts.equationPolicy,
+              let facts = output.phases.first(where: { $0.analysis == (output.fourierResult == nil ? "tran" : "fourier") }), let policy = facts.equationPolicy,
               output.prepared.osdiPreparationRecords.allSatisfy({ $0.transientPrecision != nil }),
               !output.prepared.osdiPreparationRecords.isEmpty else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Completed precision result, policy or cold receipts missing") }
         var coldBytes: UInt64 = 0
@@ -116,7 +116,7 @@ public struct CoreSpiceCLIPrecisionExecution: Codable, Sendable, Hashable {
         guard retained <= budget.maximumEvidenceBytes else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Precision retained evidence budget exceeded") }
         let resources = output.prepared.input.resources
         let reservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: retained)
-        schemaVersion = 1; configurationSHA256 = output.configurationIdentity.hexadecimalValue
+        schemaVersion = output.fourierResult == nil ? 1 : 2; configurationSHA256 = output.configurationIdentity.hexadecimalValue
         sourceInputIdentity = output.sourceInputIdentity.hexadecimalValue; algorithmIdentity = output.prepared.algorithmIdentity
         guard let binding = output.prepared.precisionConfigurationBinding else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing actual Native configuration binding") }
         legacyBaseDigest = binding.legacyBaseDigest.hexadecimalValue; solverIdentity = output.prepared.solverIdentity
@@ -198,7 +198,7 @@ public struct CoreSpiceCLIPrecisionExecution: Codable, Sendable, Hashable {
         _ = try ContentDigest(algorithm: .sha256, hexadecimalValue: sourceInputIdentity)
         _ = try ContentDigest(algorithm: .sha256, hexadecimalValue: legacyBaseDigest)
         try executionBudget.validate(); try sources.validate(); try settings.validate(rowCount: execution.rows.count)
-        guard schemaVersion == 1, execution.analysis == "tran", endpointLowComponent.bitPattern == 0,
+        guard ((schemaVersion == 1 && settings.analysis == "tran") || (schemaVersion == 2 && settings.analysis == "four")), execution.analysis == "tran", endpointLowComponent.bitPattern == 0,
               algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3", solverIdentity == SparseLUSolver.implementationIdentity, displayRepresentation == "rounded-binary64",
               operatingPointRepresentation == (execution.operatingPoint == nil ? "absent-uic" : "binary64"),
               solutionLow.count == execution.real.count, highBits == execution.real.map(\.bitPattern),
@@ -223,7 +223,7 @@ public struct CoreSpiceCLIPrecisionExecution: Codable, Sendable, Hashable {
             }
         }
         if let models {
-            let outer = models.filter { $0.phase == "tran" }
+            let outer = models.filter { $0.phase == (settings.analysis == "four" ? "fourier" : "tran") }
             guard Set(outer.map(\.instanceName)) == Set(coldModels.map(\.instanceName)) else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing model precision receipt") }
             for cold in coldModels {
                 guard let model = outer.first(where: { $0.instanceName == cold.instanceName }),

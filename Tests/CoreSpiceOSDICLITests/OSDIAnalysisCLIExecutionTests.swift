@@ -302,7 +302,8 @@ struct OSDIAnalysisCLIExecutionTests {
             stage = "ordinary independent candidate validation"
             try await validate(point, input: input, fixture: fixture, execution: execution, models: models)
             stage = "prepared execution"
-            let prepared = try await CoreSpicePreparedCommand(arguments: [fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path]).execute()
+            let preparedCSV = fixture.root.appendingPathComponent("prepared.csv")
+            let prepared = try await CoreSpicePreparedCommand(arguments: [fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", preparedCSV.path]).execute()
             stage = "prepared JSON/CSV reload"
             let record = try CoreSpiceCLIPreparedRunRecord(prepared)
             let preparedSaved = fixture.root.appendingPathComponent("prepared.json")
@@ -310,7 +311,7 @@ struct OSDIAnalysisCLIExecutionTests {
             let repeated = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(contentsOf: preparedSaved))
             let complete = try #require(repeated.osdiExecution)
             #expect(complete == execution && repeated.osdiModels == models)
-            try compareCSV(complete, path: fixture.csv.path)
+            try compareCSV(complete, path: preparedCSV.path)
         } catch {
             print("OSDI CLI S4 \(point.id) [\(stage)] failed: \(error)")
             throw error
@@ -467,12 +468,14 @@ struct OSDIAnalysisCLIExecutionTests {
         let execution = try #require(record.osdiExecution)
         try compareCSV(execution, path: fixture.csv.path)
         try await validate(point, input: input, fixture: fixture, execution: execution, models: #require(record.osdiModels))
-        let prepared = try await helper.process(executable: executable, arguments: ["prepared", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"])
+        let preparedCSV = fixture.root.appendingPathComponent("executable-prepared.csv")
+        let prepared = try await helper.process(executable: executable, arguments: ["prepared", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", preparedCSV.path, "--json"])
         try #require(prepared.status == 0, "\(prepared.text)")
         let preparedSaved = fixture.root.appendingPathComponent("executable-prepared.json")
         try Data(prepared.text.utf8).write(to: preparedSaved)
         let receipt = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(contentsOf: preparedSaved))
         #expect(receipt.osdiExecution == execution && receipt.osdiModels == record.osdiModels)
+        try compareCSV(try #require(receipt.osdiExecution), path: preparedCSV.path)
     }
 
     @Test func realExecutableACNoiseAndAnalyticTransientsPublishCompleteJSONAndCSV() async throws {
@@ -494,15 +497,16 @@ struct OSDIAnalysisCLIExecutionTests {
         let fixture = try await fixture(point, input: input); defer { helper.cleanup(fixture) }
         let executable = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_CLI_EXECUTABLE"])
         for command in ["-b", "prepared"] {
+            let csv = fixture.root.appendingPathComponent(command == "-b" ? "thermal-batch.csv" : "thermal-prepared.csv")
             let result = try await helper.process(executable: executable, arguments: [command, fixture.deck.path,
-                "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"])
-            try #require(result.status == 2, "Ordinary IMG thermal completed unexpectedly: \(result.text)")
+                "--osdi-catalog", fixture.catalog.path, "--csv", csv.path, "--json"])
+            try #require(result.status == 2, "Ordinary IMG thermal completed unexpectedly: \(result.text.prefix(1024))")
             let bytes = Data(result.text.utf8)
             let failure = try JSONDecoder().decode(CoreSpiceCLIFailure.self, from: bytes)
             #expect(failure.status == "failed" && failure.code == "analysis.timestep-too-small")
             let json = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
             #expect(json["osdiExecution"] == nil && json["osdiModels"] == nil)
-            #expect(!FileManager.default.fileExists(atPath: fixture.csv.path))
+            #expect(!FileManager.default.fileExists(atPath: csv.path))
         }
     }
 

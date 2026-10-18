@@ -95,27 +95,25 @@ struct BSIM4ProductionRecordTests {
 
 }
 
-@Suite("CLI refuses stale MOS sensitivity", .timeLimit(.minutes(1)))
+@Suite("CLI fresh source MOS sensitivity", .timeLimit(.minutes(1)))
 struct MOSCLISensitivityTests {
-    @Test func dcAndACSensitivityRequireFreshResolution() async throws {
+    @Test func dcAndACSensitivityUseFreshResolution() async throws {
         for directive in [".sens V(d)", ".sens V(d) ac dec 1 1k 1Meg"] {
             var session = try Session(policy: .developerV1())
             try await session.loadNetlist(source: """
             Fresh MOS sensitivity
             .model n nmos level=1 vto=.5 kp=1m
             VG g 0 1
-            VD d 0 1
+            VS supply 0 dc 1 ac 1
+            R1 supply d 1k
             M1 d g 0 0 n l=1u w=2u
             \(directive)
             .end
             """, fileName: nil)
-            do {
-                _ = try await session.runParsed(session.requiredDefaultRunnableAnalysis())
-                Issue.record("MOS sensitivity reused resolved values")
-            } catch {
-                #expect(CoreSpiceCLIFailure(error: error).code == "analysis.requires-fresh-mos-resolution")
-                #expect(session.lastWaveform == nil)
-            }
+            let waveform = try await session.runParsed(session.requiredDefaultRunnableAnalysis())
+            #expect(waveform.metadata.analysisType.rawValue == "sens")
+            #expect(waveform.pointCount > 0 && waveform.variableCount > 0)
+            #expect(session.lastWaveform != nil)
         }
     }
 }

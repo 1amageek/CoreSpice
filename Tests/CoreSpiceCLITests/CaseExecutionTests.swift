@@ -577,18 +577,19 @@ struct CaseExecutionTests {
         #expect(session.plan?.ir.instances.count == 3)
     }
 
-    @Test func selectedChargeAndPhysicalCapacitorPublishNoCompletedCase() async throws {
-        for component in ["Cq out 0 q={missing*v(out)}", "C1 out 0 cm\n.model cm C cap=1n"] {
+    @Test func selectedInvalidChargeAndUnsupportedCapacitorLevelPublishNoCompletedCase() async throws {
+        for component in ["Cq out 0 q={missing*v(out)}", "C1 out 0 cm\n.model cm C level=2 cap=1n"] {
             let root = try directory(); defer { cleanup(root) }
             do {
                 _ = try await batch("unsupported selected capacitor\nV1 out 0 1\nR1 out 0 1k\n\(component)\n.op\n.end\n", in: root)
-                Issue.record("Unsupported capacitor published success")
+                Issue.record("Invalid charge expression or unsupported capacitor level published success")
             } catch {
                 let failure = CoreSpiceCLIFailure(error: error)
                 #expect(failure.code == "deck.lower")
                 #expect(failure.stage == "lower")
             }
             #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("case").path))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: root.path).sorted() == ["deck.cir"])
         }
     }
 
