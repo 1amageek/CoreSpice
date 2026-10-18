@@ -20,8 +20,6 @@ public struct NativeCircuitPreparationRecord: Sendable {
     internal let osdiLifetime: OSDIExecutionLifetime?
     public let diodePreparationReceipts: [DiodePreparationReceipt]
     public let mosPreparationReceipts: [MOSPreparationReceipt]
-    public let bsim45Models: [NativeBSIM45PreparationRecord]
-    public let bsim4Models: [NativeBSIM4PreparationRecord]
     internal let resources: any SPICESourceResourceAccounting
     internal let compileCapacity: UInt64
     internal let reservations: [SPICESourceStorageReservation]
@@ -37,7 +35,7 @@ public struct NativeCircuitPreparationRecord: Sendable {
             limits: limits, numericalLimits: numericalLimits, osdiPreparationRecords: osdiPreparationRecords,
             osdiRuntimeInputs: osdiRuntimeInputs, osdiVariableKinds: osdiVariableKinds, osdiLifetime: nil,
             diodePreparationReceipts: diodePreparationReceipts, mosPreparationReceipts: mosPreparationReceipts,
-            bsim45Models: bsim45Models, bsim4Models: bsim4Models, resources: resources,
+            resources: resources,
             compileCapacity: bytes, reservations: retained)
     }
 
@@ -47,7 +45,7 @@ public struct NativeCircuitPreparationRecord: Sendable {
             limits: limits, numericalLimits: numericalLimits, osdiPreparationRecords: osdiPreparationRecords,
             osdiRuntimeInputs: osdiRuntimeInputs, osdiVariableKinds: osdiVariableKinds, osdiLifetime: osdiLifetime,
             diodePreparationReceipts: diodePreparationReceipts, mosPreparationReceipts: mosPreparationReceipts,
-            bsim45Models: bsim45Models, bsim4Models: bsim4Models, resources: self.resources,
+            resources: self.resources,
             compileCapacity: compileCapacity, reservations: reservations)
     }
 
@@ -60,7 +58,7 @@ public struct NativeCircuitPreparationRecord: Sendable {
         return Self(executionResources: executionResources, plan: plan, operatingConditions: operatingConditions, limits: limits, numericalLimits: numericalLimits,
             osdiPreparationRecords: osdiPreparationRecords, osdiRuntimeInputs: osdiRuntimeInputs, osdiVariableKinds: osdiVariableKinds,
             osdiLifetime: osdiLifetime, diodePreparationReceipts: diodePreparationReceipts, mosPreparationReceipts: mosPreparationReceipts,
-            bsim45Models: bsim45Models, bsim4Models: bsim4Models, resources: resources, compileCapacity: capacity,
+            resources: resources, compileCapacity: capacity,
             reservations: reservations + [reservation])
     }
 }

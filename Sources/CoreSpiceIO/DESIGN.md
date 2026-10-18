@@ -179,25 +179,6 @@ Carlo, while an unused failing command must remain unevaluated. Component-owned
 resource and node-binding evidence is indexed in the corresponding child designs.
 
 
-## BSIM4 preparation policy composition
-
-SPICEAnalysisOptions resolves explicit `.options bsim4stressiterations=<positive UInt32>`
-once through its compiled scalar slot into [BSIM4PreparationPolicy](../CoreSpiceDevices/BSIM4/DESIGN.md). Missing
-policy remains nil and Level54 preparation fails typed. Malformed/zero/overflow
-values fail; no fallback selects a budget. The same options value supplies explicit native preparation conditions, including
-every CLI rebind. The standard registry is descriptor metadata only; it owns no MOS
-preparation policy. Lowering no longer performs cold numerical preparation. Runtime
-policy and kernel qualification diagnostics belong to execution provenance,
-not physical model IR. Other model families do not require this policy.
-
-## BSIM4 Noise Preparation Intent
-
-SPICEAnalysisOptions resolves parsed .noise intent into one explicit
-bsim4NoisePreparationRequested choice. The same options owner supplies explicit native preparation conditions, including
-CLI source overrides/Monte Carlo/sensitivity rebinds. The registry is metadata only. The choice is execution provenance, not model IR. Direct
-API callers may request noise capability before lowering/binding; late requests
-on electrical-only topology fail explicitly.
-
 ## Host capture policy
 
 SPICESourceCapturePolicy.hostDefault selects operational ceilings of 64 MiB of
@@ -464,3 +445,11 @@ preferred method.
 The existing session remains the only scalar/environment owner. The
 [prepared source component](SimulationPreparation/DESIGN.md#s3-explicit-osdi-input-transport)
 owns retained source/configuration identity; native setup owns loading and execution.
+
+
+## Legacy Native BSIM Migration
+IO exposes no BSIM preparation policy or stress-iteration configuration.
+A supplied legacy bsim4stressiterations option is an explicit unsupported-option
+failure with OSDI migration guidance. Deck coverage marks legacy MOS 49/54 as
+blocked rather than counting them as supported classical devices. Explicit OSDI
+bindings retain their independent typed parameter and source contracts.

@@ -138,8 +138,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         let matrixCeiling = min(limits.maximumMatrixDimension, numericalLimits.maximumMatrixDimension)
         guard baseDimension <= matrixCeiling else { throw SPICENativePreparationError.capacityExceeded }
         // This bounds IR/owner storage before preparation, not the eventual matrix dimension.
-        let auxiliaryUpper = try multiply(UInt64(mosCount), 8)
-        let irExtent = try add(UInt64(baseDimension), auxiliaryUpper)
+        let irExtent = UInt64(baseDimension)
         let irBytes = try multiply(try add(UInt64(circuit.instances.count), irExtent), 4096)
         let mosRetainedBytes = try multiply(UInt64(mosCount), limits.mosPreparationLimits?.maximumRetainedBytes ?? 0)
         let mosTemporaryBytes = try multiply(UInt64(mosCount), limits.mosPreparationLimits?.maximumTemporaryBytes ?? 0)
@@ -158,8 +157,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             let scratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: preparationTemporaryBytes)
             defer { withExtendedLifetime(scratch) {} }
             mosOwners.reserveCapacity(circuit.instances.count)
-            let mosCircuit = try prepareMOSCircuit(circuit, resources: resources, limits: limits,
-                matrixCeiling: matrixCeiling, baseDimension: baseDimension, owners: &mosOwners)
+            let mosCircuit = try prepareMOSCircuit(circuit, resources: resources, limits: limits, owners: &mosOwners)
             return try prepareDiodeCircuit(mosCircuit, resources: resources, limits: limits, owners: &diodeOwners)
         }()
         var dimension = preparedCircuit.branches.count
@@ -200,20 +198,10 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         }
         var diodeReceipts: [DiodePreparationReceipt] = []
         var receipts: [MOSPreparationReceipt] = []
-        var bsim4: [NativeBSIM4PreparationRecord] = []
-        var bsim45: [NativeBSIM45PreparationRecord] = []
         receipts.reserveCapacity(mosCount)
         for device in devices {
             if case .prepared(let receipt) = device.instance.mos { receipts.append(receipt) }
             if case .prepared(let receipt) = device.instance.diode { diodeReceipts.append(receipt) }
-            if let model = device as? BoundBSIM45, case .prepared(let receipt) = model.instance.mos {
-                bsim45.append(.init(device: model.instance.name,
-                    implementationIdentity: receipt.identity.implementationIdentity, diagnostics: model.diagnostics))
-            }
-            if let model = device as? BoundBSIM4 {
-                bsim4.append(.init(device: model.instance.name, diagnostics: model.diagnostics,
-                    maintainerUnsupportedNoiseMode: model.topology.maintainerUnsupportedNoiseMode))
-            }
         }
         if osdiInputs != nil {
             guard devices.allSatisfy({ $0 is any DCPhysicalResidualContributing }) else {
@@ -263,7 +251,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             osdiPreparationRecords: osdiRecords, osdiRuntimeInputs: osdiInputs,
             osdiVariableKinds: osdiBatch?.variableKinds ?? [:], osdiLifetime: osdiBatch?.lifetime,
             diodePreparationReceipts: diodeReceipts, mosPreparationReceipts: receipts,
-            bsim45Models: bsim45, bsim4Models: bsim4, resources: resources, compileCapacity: completeCapacity,
+            resources: resources, compileCapacity: completeCapacity,
             reservations: reservations), devices: devices)
     }
     private func context(plan: ExecutionPlan, operatingConditions: OperatingConditions) throws -> BindingContext {

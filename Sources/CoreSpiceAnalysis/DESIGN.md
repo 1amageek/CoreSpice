@@ -15,7 +15,8 @@ Analyses own Newton iteration, timestep acceptance, and the lifetime of explicit
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [CoreSpice](../../DESIGN.md) | parent | Package composition | Owned module boundary | Revalidate direct consumers when contracts change |
-| [Devices BSIM3](../CoreSpiceDevices/BSIM3/DESIGN.md) | uses | Throwing stamps and transient session | Native solver composition | All run exits must end acquired sessions |
+| [Transient device lifecycle](../CoreSpiceDevices/TransientLifecycle/DESIGN.md) | depends on | Throwing stamps and accepted/trial session boundary | Native solver composition | All run exits must end acquired sessions |
+| [OSDI adapter](../CoreSpiceOSDI/DESIGN.md) | coordinates with | Official-model prepared owners and circuit stamps | Sole compact-model boundary | OSDI physics is external to the Swift analysis algorithms |
 | [CompensatedTransient](CompensatedTransient/DESIGN.md) | child | Proposed compensated numerical state and bounded original equations | S4D design gate | Cross-owner D1 freeze precedes implementation |
 ## Architecture
 
@@ -51,7 +52,7 @@ requested perturbation names a non-MOS device.
 
 ## State, Ownership, and Lifecycle
 
-A transient run begins sessions once after its initial solution; a scope defer ends every acquired session on success, throw, cancellation, or partial acquisition failure. One bound BSIM3 owner admits one transient run; rejected concurrent acquisition cannot reset accepted state. Trial stamps never commit history. Accepted steps re-evaluate the accepted bias and commit only its valid kernel token.
+A transient run begins sessions once after its initial solution; a scope defer ends every acquired session on success, throw, cancellation, or partial acquisition failure. Mutable device-session admission belongs to the concrete bound owner; rejected concurrent acquisition cannot reset accepted state. Trial stamps never commit history. Accepted steps re-evaluate and commit the accepted candidate through the device lifecycle contract.
 
 ## Failure, Concurrency, and Constraints
 
@@ -59,19 +60,19 @@ PreparedCircuit validates physical and auxiliary identities. Sessions remain com
 
 ## Verification and Change Impact
 
-Actual DC/AC/transient integration tests cover BSIM3 QS/NQS and series nodes, repeated run reset, rejected trial history, concurrent admission, cancellation and failure release. Existing L3 and affected analysis regressions cover the widened throwing boundary.
+Analysis and transient lifecycle tests cover repeated run reset, rejected trial history, concurrent admission, cancellation and failure release. The OSDI Native/CLI suites separately exercise the actual four official-model families; classic L1/L2/L3 and affected analysis regressions retain their own numerical scope. Retired native-BSIM integration tests are not current evidence.
 
 ## Execution backend impact
 
 | Production path | Actual implementation | Changed stamp contract | Evidence owner |
 |---|---|---|---|
-| CLI electrical analyses | Explicit SparseLUSolver; AC uses ComplexSparseLUSolver | Yes, fallible MNA stamping | BSIM3 integration and affected analysis suites |
+| CLI electrical analyses | Explicit SparseLUSolver; AC uses ComplexSparseLUSolver | Yes, fallible MNA stamping | OSDI Native/CLI and affected analysis suites |
 | Optoelectrical DAG | OpticalNetworkEvaluator uses CPU emitter/receiver/propagate protocols | Electrical fallback stamps are throwing; optical requirements remain nonthrowing | Affected analysis/optical regressions |
 | Metal photonic mesh | PhotonicExecutor.execute takes PhotonicMesh512 and PhotonicComputeBackend; dispatches MZI layers | No BoundDevice, MNA or Newton solver path | Existing Metal execution owner, unchanged by this sprint |
 
 MetalBackend is a ComputeBackend/PhotonicComputeBackend, not a LinearSolver. The
-package has no production selector that executes BSIM3 on Metal. CPU BSIM3 evidence
-does not qualify GPU execution, and no GPU compact-model capability is advertised.
+electrical analysis path does not delegate MNA solving to the photonic backend.
+CPU evidence does not qualify GPU execution; no GPU compact-model capability is advertised.
 
 
 ### Noise ownership and checked failure
@@ -81,7 +82,8 @@ operating point. It validates positive finite frequency and finite nonnegative
 PSDs and known nodes before a transfer solve. Coincident source nodes inject
 +1 and -1 additively and cancel. A source name/node identity list is fixed by
 the first frequency; subsequent identity changes fail rather than misattribute
-contributions. Four BSIM sources map through the full series/NQS complex matrix.
+contributions. OSDI noise sources map through the exact prepared internal-node
+topology; retired native-BSIM source catalogs are not used.
 
 CoreSpice integrates sampled output PSD by its existing trapezoidal rule over
 exactly [firstFrequency,lastFrequency]. A single frequency has zero bandwidth
@@ -143,14 +145,13 @@ unverified; native evidence does not qualify those targets or Metal.
 | WASM | Same shared source | Same shared source | Same run owner | Unverified |
 | Embedded | Same shared source | Same shared source | Same run owner | Unverified |
 
-## BSIM4 analysis composition
+## Compact-Model Analysis Boundary
 
-[BSIM4](../CoreSpiceDevices/BSIM4/DESIGN.md) participates through existing throwing
-BoundDevice and transient-session protocols. The unchanged analysis run owns
-begin/defer-end and accepted-step commits. Complex AC uses the device's original
-frequency response and reserved-q constraint. Noise admission requires caller-owned
-noise-capable preparation before OP; correlated composition follows the contract
-below. Actual host CPU public DC/AC/transient and noise evidence bounds admission.
+Official compact models participate through the prepared OSDI adapter and existing
+throwing BoundDevice/session protocols. Model source equations and native storage
+remain with swift-osdi; Analysis owns original circuit equations, accepted/rejected
+history, integration, complex solves and noise transfer. Removed in-tree BSIM
+kernels grant no execution or enclosure capability.
 
 ## Correlated Output-Referred Noise
 

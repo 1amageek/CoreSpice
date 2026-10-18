@@ -263,8 +263,7 @@ struct OSDISoi101PrecisionCLITests {
             maximumMatrixDimension: bound.maximumMatrixDimension, maximumAllocationBytes: bound.maximumAllocationBytes,
             mosPreparationLimits: policy.preparationLimits,
             mosPreparationConditions: try .init(ambientKelvin: precise.settings.temperatureKelvin,
-                nominalKelvin: precise.settings.nominalTemperatureKelvin, analysisCapabilities: [.dc, .transient],
-                maximumStressIterations: 1),
+                nominalKelvin: precise.settings.nominalTemperatureKelvin, analysisCapabilities: [.dc, .transient]),
             diodePreparationLimits: policy.diodePreparationLimits, diodeAnalyses: [.dc, .transient])
         return (catalog, prepared, limits)
     }

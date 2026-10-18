@@ -196,6 +196,6 @@ struct NativePrecisionConfigurationTests {
             limits: limits, numericalLimits: r.numericalLimits,
             osdiPreparationRecords: r.osdiPreparationRecords, osdiRuntimeInputs: r.osdiRuntimeInputs, osdiVariableKinds: r.osdiVariableKinds,
             osdiLifetime: r.osdiLifetime, diodePreparationReceipts: r.diodePreparationReceipts, mosPreparationReceipts: r.mosPreparationReceipts,
-            bsim45Models: r.bsim45Models, bsim4Models: r.bsim4Models, resources: r.resources, compileCapacity: r.compileCapacity, reservations: r.reservations)
+            resources: r.resources, compileCapacity: r.compileCapacity, reservations: r.reservations)
     }
 }

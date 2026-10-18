@@ -63,13 +63,22 @@ struct OSDIPreparedSourceTests {
         #expect(first.circuit.evaluationEnvironment?.ambientKelvinBits == Double(313.15).bitPattern)
         #expect(first.configuration.instanceOperatingConditions.first { $0.instanceName == "n1" }?.modelName == "foreign")
     }
-    @Test func preparedSweepAndTransientRefuseBeforeNativeExecution() async throws {
+    @Test func preparedDynamicIntentRetainsExactBindingForNativeAdmission() async throws {
         for analysis in [".dc V1 0 1 .5", ".tran 1u 10u"] {
-            do {
-                _ = try await prepare(OSDIFrontendTests().input(), analysis: analysis)
-                Issue.record("OSDI unsupported analysis was prepared")
-            } catch SPICESimulationPreparationError.unsupportedCapability(let reason) {
-                #expect(reason.contains("OSDI"))
+            let selected = try OSDIFrontendTests().input()
+            let prepared = try await prepare(selected, analysis: analysis)
+            let instance = try #require(prepared.circuit.instances.first { $0.name == "n1" })
+            #expect(instance.osdi?.resolved == selected)
+            switch prepared.configuration.analysis {
+            case .dc(let sourceName, let values, _):
+                #expect(analysis.hasPrefix(".dc") && sourceName.lowercased() == "v1")
+                #expect(values == [0, 0.5, 1])
+            case .transient(let configuration):
+                #expect(analysis.hasPrefix(".tran"))
+                #expect(configuration.stopTime == 10 * 1e-6)
+                #expect(configuration.initialTimeStep == 1e-6)
+            default:
+                Issue.record("Prepared OSDI source changed the requested dynamic analysis")
             }
         }
     }

@@ -278,16 +278,11 @@ struct CoreSpicePreparedCommand {
         case .ac: capabilities = [.dc, .ac]
         case .noise: capabilities = [.dc, .ac, .noise]
         }
-        if input.configuration.options.bsim4PreparationPolicy == nil,
-           let instance = input.circuit.instances.first(where: {
-               if case .resolved(let selected) = $0.mos { return selected.release == .bsim4_4_8_3 }; return false
-           }) { throw CoreSpiceDevices.BSIM4DeviceError.missingPreparationPolicy(instance.name) }
         let nativeLimits = SPICENativeExecutionLimits(maximumDeviceCount:policy.maximumElements,
             maximumMatrixDimension:input.configuration.numericalLimits.maximumMatrixDimension,maximumAllocationBytes:policy.maximumAllocationBytes,
             mosPreparationLimits:policy.preparationLimits,
             mosPreparationConditions:try .init(ambientKelvin:conditions.temperatureKelvin,
-                nominalKelvin:conditions.nominalTemperatureKelvin,analysisCapabilities:capabilities,
-                maximumStressIterations:input.configuration.options.bsim4PreparationPolicy?.maximumStressIterations ?? 1),
+                nominalKelvin:conditions.nominalTemperatureKelvin,analysisCapabilities:capabilities),
             diodePreparationLimits:policy.diodePreparationLimits,diodeAnalyses:.init(rawValue:capabilities.rawValue))
         if cancellation.isCancelled { throw CancellationError() }
         let prepared: PreparedNativeSPICESimulation

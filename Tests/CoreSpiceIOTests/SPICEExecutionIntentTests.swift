@@ -675,7 +675,7 @@ struct SPICEExecutionIntentTests {
         #expect(item(named: "model:dmod", in: report)?.status == .blocked)
         #expect(item(named: "model:nch", in: report)?.status == .supported)
         #expect(item(named: "model:sky", in: report)?.status == .blocked)
-        #expect(item(named: "model:sky", in: report)?.message.contains("4.8.3") == true)
+        #expect(item(named: "model:sky", in: report)?.message.contains("OSDI") == true)
         #expect(item(named: "model:swmod", in: report)?.status == .supported)
         #expect(item(named: "model:cswmod", in: report)?.status == .supported)
         #expect(item(named: "model:jmod", in: report)?.status == .supported)

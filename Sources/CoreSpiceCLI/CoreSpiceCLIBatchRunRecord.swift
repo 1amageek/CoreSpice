@@ -1,5 +1,4 @@
 import CircuiteFoundation
-import CoreSpiceDevices
 import CoreSpice
 import Foundation
 import CoreSpiceCompile
@@ -29,11 +28,39 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   public let analyses: [String]
   public let analysisCompletions: [CoreSpiceCLIAnalysisCompletion]?
   public let measurements: [CoreSpiceCLIMeasurement]
-  public let bsim4NoisePreparationRequested: Bool
-  public let bsim4PreparationPolicy: BSIM4PreparationPolicy?
-  public let bsim45Models: [CoreSpiceCLIBSIM45Record]
-  public let bsim4Models: [CoreSpiceCLIBSIM4Record]
   public let waveform: CoreSpiceCLIWaveformSummary?
+
+  private enum RemovedNativeKeys: String, CodingKey {
+    case bsim4Models, bsim45Models, bsim4NoisePreparationRequested, bsim4PreparationPolicy
+  }
+
+  // Old OSDI records encoded empty native metadata; this input-only check never restores a native backend.
+  private static func validateRemovedNativeEvidence(_ decoder: any Decoder) throws {
+    let legacy = try decoder.container(keyedBy: RemovedNativeKeys.self)
+    do {
+      for key in [RemovedNativeKeys.bsim4Models, .bsim45Models] where legacy.contains(key) {
+        let values = try legacy.nestedUnkeyedContainer(forKey: key)
+        guard values.isAtEnd else {
+          throw DecodingError.dataCorruptedError(forKey: key, in: legacy,
+            debugDescription: "Native BSIM execution was removed; nonempty native model evidence requires migration to OSDI")
+        }
+      }
+      if legacy.contains(.bsim4NoisePreparationRequested) {
+        // The former flag recorded parsed .noise intent for OSDI too, rather than native execution.
+        _ = try legacy.decode(Bool.self, forKey: .bsim4NoisePreparationRequested)
+      }
+      if legacy.contains(.bsim4PreparationPolicy) {
+        guard try legacy.decodeNil(forKey: .bsim4PreparationPolicy) else {
+          throw DecodingError.dataCorruptedError(forKey: .bsim4PreparationPolicy, in: legacy,
+            debugDescription: "Native BSIM execution was removed; native preparation policy requires migration to OSDI")
+        }
+      }
+    } catch {
+      throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+        debugDescription: "Removed native BSIM backend evidence is unsupported; only empty model arrays, typed analysis intent and absent native policy from current OSDI records are accepted",
+        underlyingError: error))
+    }
+  }
 
   public init(
     producer: ProducerIdentity,
@@ -55,11 +82,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     analyses: [String],
     analysisCompletions: [CoreSpiceCLIAnalysisCompletion]? = nil,
     measurements: [CoreSpiceCLIMeasurement],
-    waveform: CoreSpiceCLIWaveformSummary?,
-    bsim4PreparationPolicy: BSIM4PreparationPolicy? = nil,
-    bsim4NoisePreparationRequested: Bool = false,
-    bsim4Models: [CoreSpiceCLIBSIM4Record] = [],
-    bsim45Models: [CoreSpiceCLIBSIM45Record] = []
+    waveform: CoreSpiceCLIWaveformSummary?
   ) {
     self.solverIdentity = solverIdentity
     self.executionProfile = executionProfile; self.executionProfileReference = executionProfileReference
@@ -73,10 +96,6 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     self.resolutionProfile = resolutionProfile
     self.resolutionSeed = resolutionSeed
     self.resolutionPolicy = resolutionPolicy
-    self.bsim4NoisePreparationRequested = bsim4NoisePreparationRequested
-    self.bsim4PreparationPolicy = bsim4PreparationPolicy
-    self.bsim4Models = bsim4Models
-    self.bsim45Models = bsim45Models
     self.schemaVersion = analysisCompletions != nil ? .init(major: analysisCompletions?.count == 1 ? 7 : 6, minor: 0, patch: 0) : nativeDCResult != nil ? .init(major: 5, minor: 0, patch: 0) : osdiExecution?.precision == nil ? .v3 : .init(major: 4, minor: 0, patch: 0)
     self.status = "succeeded"
     self.producer = producer
@@ -89,6 +108,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     self.waveform = waveform
   }
   public init(from decoder: any Decoder) throws {
+    try Self.validateRemovedNativeEvidence(decoder)
     let c = try decoder.container(keyedBy: CodingKeys.self)
     schemaVersion = try c.decode(SchemaVersion.self, forKey: .schemaVersion)
     guard [SchemaVersion.v3, .init(major: 4, minor: 0, patch: 0), .init(major: 5, minor: 0, patch: 0),
@@ -121,10 +141,6 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     analyses = try c.decode([String].self, forKey: .analyses)
     analysisCompletions = try c.decodeIfPresent([CoreSpiceCLIAnalysisCompletion].self, forKey: .analysisCompletions)
     measurements = try c.decode([CoreSpiceCLIMeasurement].self, forKey: .measurements)
-    bsim4NoisePreparationRequested = try c.decode(Bool.self, forKey: .bsim4NoisePreparationRequested)
-    bsim45Models = try c.decode([CoreSpiceCLIBSIM45Record].self, forKey: .bsim45Models)
-    bsim4Models = try c.decode([CoreSpiceCLIBSIM4Record].self, forKey: .bsim4Models)
-    bsim4PreparationPolicy = try c.decodeIfPresent(BSIM4PreparationPolicy.self, forKey: .bsim4PreparationPolicy)
     waveform = try c.decodeIfPresent(CoreSpiceCLIWaveformSummary.self, forKey: .waveform)
     osdiModels = try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self, forKey: .osdiModels)
     osdiVariables = try c.decodeIfPresent([CoreSpiceCLIOSDIVariableRecord].self, forKey: .osdiVariables)
@@ -172,7 +188,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
       }
       try osdiExecution.validate(models: osdiModels)
       if let precision = osdiExecution.precision {
-        guard diodeModels.isEmpty, bsim4Models.isEmpty, bsim45Models.isEmpty,
+        guard diodeModels.isEmpty,
               schemaVersion == SchemaVersion(major: 4, minor: 0, patch: 0),
               sourceInputIdentity == precision.sourceInputIdentity, configurationIdentity == precision.configurationSHA256 else {
           throw CoreSpiceCLIOSDIError.incompleteReceipt("Batch precision identity or envelope differs")

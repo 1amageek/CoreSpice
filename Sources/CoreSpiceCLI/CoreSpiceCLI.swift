@@ -374,11 +374,7 @@ struct CLI {
           unit: measurement.unit.isEmpty ? nil : measurement.unit
         )
       },
-      waveform: waveformSummary,
-      bsim4PreparationPolicy: session.analysisOptions.bsim4PreparationPolicy,
-      bsim4NoisePreparationRequested: session.analysisOptions.bsim4NoisePreparationRequested,
-      bsim4Models: session.completedBSIM4Models,
-      bsim45Models: session.completedBSIM45Models
+      waveform: waveformSummary
     )
     let hasSourceCompletion = summary.analysisCompletions?.contains { $0.preparedCompletionJSON != nil } == true
     let serializationResources = try hasSourceCompletion ? effectivePolicy.resources() : precisionResources
@@ -597,11 +593,6 @@ struct CLI {
         It conflicts with OSDI executionBudget; source numerical .options stay authoritative.
         Exceeding these selected ceilings fails; they do not guarantee wall time or qualification.
 
-      Native BSIM4 preparation policy:
-        Level 54 exact 4.8.3 requires .options bsim4stressiterations=<positive UInt32>.
-        This bounds original stress preprocessing and is retained in JSON run records.
-        Parsed .noise intent prepares the original noise-dependent private topology.
-
       Canonical case output:
         --case-output publishes exact captured inputs, executable, model receipts,
         execution.json and availability.json in a new directory. Completed phase
@@ -677,9 +668,7 @@ struct Session {
   private(set) var protectedInputPaths: [String] = []
   private var completedSourceCompletion: CoreSpiceCLISourceCompletion?
   private(set) var analysisCompletions: [CoreSpiceCLIAnalysisCompletion]?
-  private(set) var completedBSIM45Models: [CoreSpiceCLIBSIM45Record] = []
   private(set) var completedDiodeModels: [CoreSpiceCLIDiodeRecord] = []
-  private(set) var completedBSIM4Models: [CoreSpiceCLIBSIM4Record] = []
   private var osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?
   private(set) var completedOSDIModels: [CoreSpiceCLIOSDIRecord] = []
   private(set) var completedOSDIVariables: [CoreSpiceCLIOSDIVariableRecord]?
@@ -734,7 +723,7 @@ struct Session {
     precisionNetlist = nil; precisionOptions = nil; precisionPrepared = nil
     compiled = candidate; resolved = values; sourcePreparedInput = nil; loadedSeed = seed; loadedSeedOverride = randomSeed; lastSource = deck.source
     plan = nil; phaseCollector = nil; lastWaveform = nil; lastParametric = nil
-    lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil; completedNativeDCResult = nil
+    lastMeasurements = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil; completedNativeDCResult = nil
   }
 
   mutating func adoptPrecision(output: SPICENativeSimulationOutput, completed: CoreSpiceCLIPreparedRunRecord,
@@ -748,7 +737,7 @@ struct Session {
     candidate.phaseCollector = nil; candidate.lastParametric = nil
     candidate.completedNativeDCResult = nil
     candidate.completedOSDIModels = completed.osdiModels ?? []; candidate.completedOSDIExecution = execution; candidate.completedOSDIVariables = nil
-    candidate.completedDiodeModels = completed.diodeModels; candidate.completedBSIM4Models = []; candidate.completedBSIM45Models = []
+    candidate.completedDiodeModels = completed.diodeModels
     candidate.lastMeasurements = try candidate.evaluateMeasurements(for: output.waveform)
     candidate.lastWaveform = try SPICEOutputProjector.project(output.waveform, controls: output.prepared.input.netlist.controls)
     self = candidate
@@ -1024,7 +1013,7 @@ struct Session {
   private mutating func beginRun() throws {
     phaseCollector = try phaseCollector?.emptyCopy()
     analysisCompletions = nil; numericalExecutionResources = nil; completedSourceCompletion = nil
-    plan = nil; lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedBSIM4Models = []; completedBSIM45Models = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil; completedNativeDCResult = nil
+    plan = nil; lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil; completedNativeDCResult = nil
   }
 
   private mutating func finish(_ waveform: WaveformData, controls: [ParsedControlStatement]) throws -> WaveformData {
@@ -1047,21 +1036,14 @@ struct Session {
       throw CLIError.invalidArguments("execution policy is incomplete")
     }
     let conditions = try options.operatingConditions()
-    var requestedCapabilities = capabilities
-    if options.bsim4NoisePreparationRequested { requestedCapabilities.formUnion([.ac, .noise]) }
+    let requestedCapabilities = capabilities
     var registry = options.deviceRegistry(); registry.registerOptoelectronicDevices()
-    if options.bsim4PreparationPolicy == nil,
-       let model = values.lowered.circuit.instances.first(where: {
-         if case .resolved(let selected) = $0.mos { return selected.release == .bsim4_4_8_3 }; return false
-       }) { throw BSIM4DeviceError.missingPreparationPolicy(model.name) }
-    let stress = options.bsim4PreparationPolicy?.maximumStressIterations ?? 1
     let numericalLimits = options.executionLimits ?? policy.numericalLimits
     let limits = SPICENativeExecutionLimits(maximumDeviceCount: policy.maximumElements,
       maximumMatrixDimension: numericalLimits.maximumMatrixDimension, maximumAllocationBytes: policy.maximumAllocationBytes,
       mosPreparationLimits: policy.preparationLimits,
       mosPreparationConditions: try .init(ambientKelvin: conditions.temperatureKelvin,
-        nominalKelvin: conditions.nominalTemperatureKelvin, analysisCapabilities: requestedCapabilities,
-        maximumStressIterations: stress), diodePreparationLimits: policy.diodePreparationLimits,
+        nominalKelvin: conditions.nominalTemperatureKelvin, analysisCapabilities: requestedCapabilities), diodePreparationLimits: policy.diodePreparationLimits,
       diodeAnalyses: .init(rawValue: requestedCapabilities.rawValue))
     if numericalExecutionResources == nil { numericalExecutionResources = try .init(limits: numericalLimits) }
     guard let numericalExecutionResources else { throw CLIError.state("Missing numerical invocation owner") }
@@ -1141,14 +1123,6 @@ struct Session {
         let model = try compiled.modelName(for: receipt.identity.resolved)
         completedDiodeModels.append(.init(phase: phaseID, receipt: receipt, modelName: model,
           completedPointCount: facts.completedPointCount))
-      }
-      completedBSIM45Models += record.bsim45Models.map {
-        .init(phase: phaseID, device: $0.device, implementationIdentity: $0.implementationIdentity,
-          diagnostics: $0.diagnostics)
-      }
-      completedBSIM4Models += record.bsim4Models.map {
-        .init(phase: phaseID, device: $0.device, diagnostics: $0.diagnostics,
-          maintainerUnsupportedNoiseMode: $0.maintainerUnsupportedNoiseMode)
       }
     }
   }

@@ -298,6 +298,23 @@ struct OSDIAnalysisCLIExecutionTests {
             let saved = fixture.root.appendingPathComponent("batch.json"); try bytes.write(to: saved)
             let reloaded = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: Data(contentsOf: saved))
             let execution = try #require(reloaded.osdiExecution), models = try #require(reloaded.osdiModels)
+            if point.kind == "noise", point.family != nil {
+                stage = "legacy OSDI noise intent cold reload"
+                var legacy = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+                legacy["bsim4Models"] = []; legacy["bsim45Models"] = []
+                legacy["bsim4NoisePreparationRequested"] = true
+                legacy["bsim4PreparationPolicy"] = NSNull()
+                let legacySaved = fixture.root.appendingPathComponent("legacy-noise-batch.json")
+                try JSONSerialization.data(withJSONObject: legacy).write(to: legacySaved)
+                let compatible = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self,
+                    from: Data(contentsOf: legacySaved))
+                #expect(compatible == reloaded)
+                let currentBytes = try JSONEncoder().encode(compatible)
+                let current = try #require(JSONSerialization.jsonObject(with: currentBytes) as? [String: Any])
+                for key in ["bsim4Models", "bsim45Models", "bsim4NoisePreparationRequested", "bsim4PreparationPolicy"] {
+                    #expect(current[key] == nil)
+                }
+            }
             try compareCSV(execution, path: fixture.csv.path)
             stage = "ordinary independent candidate validation"
             try await validate(point, input: input, fixture: fixture, execution: execution, models: models)

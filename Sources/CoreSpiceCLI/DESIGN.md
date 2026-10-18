@@ -12,8 +12,8 @@ run records. Parent: [CoreSpice](../../DESIGN.md). It has no child design units.
 
 Session loads the production deck gate, resolves analysis options, lowers,
 compiles and binds, then calls public analysis APIs. Domain physics belongs to
-Devices and its evaluators. This change owns explicit BSIM4 preparation policy
-and immutable qualification provenance throughout initial and repeated binding.
+Devices and the OSDI consumer. The CLI owns exact source/model provenance and
+completed phase evidence throughout initial and repeated binding.
 
 ## Related Designs
 
@@ -23,7 +23,7 @@ and immutable qualification provenance throughout initial and repeated binding.
 | [IO](../CoreSpiceIO/DESIGN.md) | depends on | Resolved SPICEAnalysisOptions | One policy source | No implicit model work budget |
 | [Lowering](../CoreSpiceLowering/DESIGN.md) | depends on | CompiledNetlist and exclusive session | Final scalar and circuit values | Profile, seed and limits are mandatory |
 | [NativeExecution](../CoreSpice/NativeExecution/DESIGN.md) | depends on | Consuming concrete analysis APIs and completed facts | Executable ownership and preparation | No BoundDevice exposure |
-| [Devices BSIM4](../CoreSpiceDevices/BSIM4/DESIGN.md) | depends on | Native registry and diagnostics | Original Level54 | Successful execution does not assert qualification |
+| [OSDI](../CoreSpiceOSDI/DESIGN.md) | depends on | Typed model receipts through NativeExecution | Official four-family model integration | Execution is not foundry qualification |
 
 Prepared CLI diagnostic adaptation unwraps `SPICESimulationPreparationError`
 and preserves its first resource cause, exact-source failure, parser diagnostic
@@ -103,10 +103,8 @@ successful publication.
 
 ### Required selected-model receipts
 
-Current BSIM4 run records retain instance diagnostics and preparation policy,
-but do not provide the complete selected source/model/version binding needed by
-[case-bound qualification](../../../ToolQualification/DESIGN.md).
-The target record must derive that binding from the actual lowered and bound
+Completed records derive the selected source/model/version binding required by
+[case-bound qualification](../../../ToolQualification/DESIGN.md) from the actual lowered and bound
 instances and verified input sources, retaining effective geometry, temperature,
 analysis profile and original result identity. It must not copy requested model
 IDs or infer execution from included declarations. Rebinding observations belong
@@ -118,7 +116,7 @@ record structure alone does not establish the contract.
 
 `LoadedSPICEDeck` retains the bytes consumed by parsing and the declaration
 origin inventory. For non-MOS devices, `ResolvedDeviceModel.declarationID` carries exact
-selected origins for semiconductor resistor and BSIM3/4 physical models.
+selected origins for semiconductor resistors; MOS and OSDI receipts retain their own source binding.
 `Instance.modelConsumption` separately records selected source models for all
 flattened families and generated FET/URC elements, without altering physical
 model-role maps. Unrecorded consumption is distinct from explicitly model-free
@@ -129,14 +127,6 @@ executable bytes, canonical model receipts and `execution.json` in one new,
 immutable directory. Publication is bounded by the captured-input policy and
 finite output byte budget. A failed/partial publication cannot produce a success
 envelope; an existing directory is refused. CLI does not issue qualification.
-
-The actual deck option bsim4stressiterations is the caller's positive UInt32 work
-budget. Each exclusive Session evaluation resolves one options object used by lowering, native preparation and operating conditions. Each Monte Carlo seed has its own evaluation. The batch
-record preserves effective policy separately from physical IR and retains BSIM4
-completed-phase preparation diagnostics and immutable maintainer qualification
-limitations. Each model record names a completed numerical phase; Monte Carlo seeds retain their own preparation diagnostics.
-Missing/invalid policy, unprepared noise topology and invalid noise numerics remain
-failed JSON records.
 
 ## State, Ownership, and Lifecycle
 
@@ -196,18 +186,9 @@ merely importing Backend does not execute Metal. This evidence is host CPU only.
 
 ## Verification and Change Impact
 
-CoreSpiceCLITests owns actual batch success/effective-policy records and typed
-missing/invalid/version/noise failures. CoreSpiceBSIM4IntegrationTests owns public
-analysis/session proof. Revalidate existing options/CLI consumers after convergence.
-
-## BSIM4 Noise Execution Provenance
-
-The same resolved SPICEAnalysisOptions noise-preparation choice reaches lowering
-and every bind, and is recorded in the batch execution record. Parsed .noise
-executes actual public NoiseAnalysis and publishes output/input densities and
-integrated output RMS through the existing waveform conversion. Typed refusal
-for late unprepared topology, invalid modes/gains/numerics and cancellation
-remains failure. Mode1 qualification metadata is never promoted by execution.
+CoreSpiceCLITests owns actual batch success, model provenance and typed failures.
+Classic MOS tests cover Levels1/2/3; OSDI adapter/Native/CLI suites own the four
+external compact-model families and complete saved-result validation.
 
 ## Prepared Native Command
 
@@ -260,19 +241,39 @@ using non-ground MNA rows; policy maxima do not allocate a maximum-size matrix.
 MOS private rows come from the single prepared receipt before compiler admission;
 the preparation byte envelope does not increase logical matrix dimension.
 
-## BSIM4 4.5 Run Diagnostics
+## Removed Native Compact-Model Evidence
 
-Completed phases retain a separate `CoreSpiceCLIBSIM45Record`: phase, instance,
-preparation implementation identity and original bounded diagnostics. Native
-records are projected to host Codable values only at the artifact boundary. No
-Codable dependency enters the portable evaluator. Unsupported original versions
-fail schema admission before execution artifacts can be published.
+Public native BSIM preparation/diagnostic DTOs, batch initializer parameters,
+Session completion arrays and encoder fields are removed. Native MOS Levels1/2/3
+retain generic consuming preparation and source-backed receipts. Official BSIM
+families execute through the OSDI route; their existing batch schema3–7,
+prepared schemas, identities, phase facts, source artifacts, physical gates and
+finite quotas remain unchanged.
 
-The completed batch record uses schema v3: `bsim45Models`, `diodeModels` and
-`diodeResolutionProfile` are required. Empty model arrays explicitly denote runs
-without that family. The v3 fixture and actual CLI round-trip tests consume this
-shape; missing evidence is a decoding failure. No legacy compatibility decoder
-is provided. Prepared completion uses its separate strict schema2.
+An input-only compatibility check preserves current OSDI records previously
+encoded with unconditional empty native-model fields. It accepts only
+`bsim4Models: []`, `bsim45Models: []`, a typed Bool for
+`bsim4NoisePreparationRequested`, and absent/null `bsim4PreparationPolicy`.
+The former flag represented parsed `.noise` analysis intent for every backend,
+including OSDI; true alone is not native-model execution evidence. Its value is
+validated and discarded without restoring a field or backend. Empty arrays are
+checked through an unkeyed container without decoding removed DTOs. Any nonempty
+array, nonnull policy or wrong JSON type fails with `DecodingError` identifying
+the removed native backend. These keys have no output or execution route; new encodings omit
+them completely. This compatibility does not claim a native BSIM execution.
+
+```text
+saved current OSDI3–7 + exact empty legacy metadata -> validation -> current record
+saved native BSIM evidence or malformed legacy metadata -> explicit decode failure
+new classic/OSDI execution -> current record -> JSON with no native BSIM keys
+```
+
+`RunRecordTests` owns old-empty compatibility, output-key absence, roundtrip and
+forged legacy refusal. `OSDIAnalysisCLIExecutionTests` cold-reloads actual OSDI
+noise results with legacy empty arrays and true intent, checks exact complete
+record equality and omitted keys on re-encoding. Actual OSDI suites retain full phase/identity/all-point
+persistence checks. No schema version is changed solely by removing obsolete
+empty metadata, and no old native-model execution is reconstructed.
 
 ## D3 Resolution Diagnostic Lifetime
 
@@ -451,7 +452,7 @@ The existing AnalysisSetupTests owns this small built-in-device regression.
 
 A completed OP phase consumes the actual nested DCResult waveform. AC/noise/
 transient outer phases consume their own completed waveform. The case collector
-never labels an outer final sample as an OP observation. The existing BSIM4 4.5
+never labels an outer final sample as an OP observation. The classic MOS
 transient source fixture witnesses the distinct initial and final gate values;
 Monte Carlo checks exact OP/outer phase order, per-seed receipt equality and fresh
 geometry between seeds. This is an observation binding contract, not a second

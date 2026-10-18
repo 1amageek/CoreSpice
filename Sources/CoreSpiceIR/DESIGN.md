@@ -50,7 +50,7 @@ Invalid allocation requests and name collisions produce NetlistError. Owner iden
 
 ## Verification and Change Impact
 
-BSIM3 integration tests trace provenance, private identities, and actual sparse topology. Revalidate Compile, Devices binding, Analysis composition, Lowering, and instance-copy consumers.
+IR ownership tests and OSDI integration tests trace provenance, private identities, and actual sparse topology. Revalidate Compile, Devices binding, Analysis composition, Lowering, and instance-copy consumers.
 
 ## Typed Source Vector Input
 

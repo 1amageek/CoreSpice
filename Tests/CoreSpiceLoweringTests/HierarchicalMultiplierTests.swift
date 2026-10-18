@@ -7,7 +7,7 @@ import Testing
 @Suite("Pinned ordinary subcircuit multiplicity", .timeLimit(.minutes(1)))
 struct HierarchicalMultiplierTests {
     private func lower(_ body: String, profile: MOSInputProfile = .pinnedNgspiceNormalV1) async throws -> LoweredCircuit {
-        let parsed = try await SPICEParser().parse(source: "Multiplicity\n.model n nmos level=54 version=4.5\n\(body)\n.end\n").get()
+        let parsed = try await SPICEParser().parse(source: "Multiplicity\n.model n nmos level=1\n\(body)\n.end\n").get()
         let limits = try FrontendTestLowering.limits()
         let compiled = try NetlistLowering.compile(parsed, limits: limits)
         var session = try NetlistLowering.beginEvaluation(compiled, profile: profile, limits: limits, seed: 42)

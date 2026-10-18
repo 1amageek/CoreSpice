@@ -76,8 +76,7 @@ public struct ResolvedMOSInstance: Sendable, Hashable {
            release.exactVersion != nil || release.level != level { throw .invalidResolvedInstance }
         if case .defaulted(let originProfile) = releaseOrigin {
             guard originProfile == profile,
-                  release == .level1 || (profile == .pinnedNgspiceNormalV1 &&
-                    (release == .bsim3_3_3_0 || release == .bsim4_4_8_3)) else {
+                  release == .level1 else {
                 throw .invalidResolvedInstance
             }
         }

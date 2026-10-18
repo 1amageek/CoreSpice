@@ -198,8 +198,8 @@ DC initial guess. Transient receives the prepared UIC and IC/nodeset dictionarie
 
 | Native admission | Contract |
 |---|---|
-| Preparation storage | Before cold setup, reserve the MOS retained/temporary bounds and a bounded IR/owner envelope `(devices + baseDimension + 8 * MOS) * 4096`. This byte reservation is not a logical matrix dimension. |
-| Compile dimension / devices | Check the non-ground node+branch lower bound first. Prepared receipts determine actual private nodes; reject an extension beyond either matrix ceiling before allocating its auxiliary IR. Check the exact completed topology before compilation. |
+| Preparation storage | Before cold setup, reserve the MOS retained/temporary bounds and a bounded IR/owner envelope `(devices + baseDimension) * 4096`. This byte reservation is not a logical matrix dimension. |
+| Compile dimension / devices | Check the non-ground node+branch lower bound first. Classic MOS adds no private nodes. OSDI preparation independently admits its actual private rows. Check the exact completed topology against both matrix ceilings before compilation. |
 | Compile / bind storage | After prepared topology is fixed, reserve a checked local-connectivity/IR/compiler envelope before compiler/binder materialization. Release preparation scratch before compilation scratch. Actual sparse factor growth is admitted separately through the execution owner. |
 | Numerical topology / work | Existing TransientExecutionBudget admitted against exact compiled topology; DC uses the same shared owner across the entire point schedule |
 | Execution storage | Preparation envelope retained once; requested result capacity admitted incrementally before allocation, independently of the saved-scalar ceiling |
@@ -286,7 +286,7 @@ input; it never aliases numerical history from a previous run.
 
 ```text
 resolved IR -> prepare each MOS once -> UniqueArray<NativePreparedMOSDevice?>
-    -> receipt-derived auxiliary allocation -> prepared IR -> StandardCompiler
+    -> fixed classic four-port prepared IR -> StandardCompiler
     -> take each indexed slot -> consuming bind -> private bound devices
     -> consuming execute -> completed output + copyable record
 ```
@@ -294,11 +294,13 @@ resolved IR -> prepare each MOS once -> UniqueArray<NativePreparedMOSDevice?>
 Native limits optionally carry explicit `mosPreparationLimits` and
 `mosPreparationConditions`; both are required when MOS is present. Non-MOS circuits
 need neither. Conditions must match IO ambient/nominal temperature, exact requested
-analysis capability and explicit BSIM4 stress policy. No implicit condition change
+analysis capability. Native MOS preparation supports only classic Levels1/2/3; official compact models enter through OSDI. No implicit condition change
 or re-preparation is allowed. Aggregate execution reservations include actual native
-owner receipts and topology allocation before publication. Private auxiliary IDs
-are fresh, overflow checked, present in CircuitIR, and cannot collide with diagnostic
-node names. A failed stage publishes no partial circuit or executable owner.
+owner receipts and topology admission before publication. Classic MOS has exactly
+four ordered D/G/S/B terminals and no auxiliary nodes; it does not allocate or
+reserve obsolete compact-model private slots. OSDI owns its independent dynamic
+topology through the existing preparation contract. A failed stage publishes no
+partial circuit or executable owner.
 
 All MOS parameters come from `Instance.mos.resolved`; legacy model-name/dictionary
 lookup is refused. Non-MOS descriptors keep their existing interpretation. During
@@ -355,7 +357,7 @@ It accepts resolved CircuitIR, the existing non-MOS DeviceRegistry, explicit
 OperatingConditions, native and numerical limits, and the existing synchronized
 source resource owner. It constructs the optical graph before publishing one
 `PreparedNativeCircuit: ~Copyable`. This owner keeps devices private; its copyable
-record exposes plan, conditions, limits, MOS receipts and immutable BSIM4 diagnostics.
+record exposes plan, conditions, limits, classic MOS receipts and OSDI preparation evidence.
 SPICENativeSimulation delegates this same composition and retains IO-specific exact
 source identity encoding. No caller repeats MOS preparation, compilation or binding.
 
@@ -381,8 +383,7 @@ classified as cancellation after the task/token check.
 
 Preparation facts are not execution proof. Completed facts have internal constructors
 and retain actual instances (including exact source overrides), conditions and MOS
-receipts whose resolved snapshots own final values and source provenance. BSIM4
-initial diagnostics are immutable preparation evidence. Generic dictionary sensitivity
+receipts whose resolved snapshots own final values and source provenance. Generic dictionary sensitivity
 or Monte Carlo cannot reuse a MOS receipt; callers must supply newly resolved inputs
 or receive AnalysisError.requiresFreshMOSResolution before sampling or rebinding.
 Concrete operations admit the receipt capability set before numerical work: DC and
@@ -422,32 +423,8 @@ NativeCircuitBudgetTests owns the six embedded-Newton counterexamples, aggregate
 sensitivity solve refusal, Fourier coexistence refusal, admitted harmonic output
 postprocessing work exhaustion, extracted DC/transient/Fourier result lifetime and
 retained sweep callback points after failure. Existing
-native and BSIM analyses revalidate
+native classic MOS and OSDI analyses revalidate
 physical results after package budget transport changes.
-
-## Original Sky130 Source Verification
-
-The opt-in `Sky130OriginalSourceVerificationTests` uses
-`MOS_ORIGINAL_SKY130_ROOT` to locate the unchanged installed sky130A revision.
-The public source preparer receives exact checked owners for the original
-`sky130_fd_pr__nfet_01v8__tt.pm3.spice` and mismatch corner, with an explicit
-caller wrapper supplying TT Monte Carlo switches, micron geometry scale and
-W=0.65/L=0.15/NF=1. The wrapper owns those operating inputs; it neither extracts
-nor replaces any model declaration or coefficient.
-
-One public `SPICESimulationPreparer` invocation owns options, the shared evaluation
-session and lowering. The test verifies selected declaration identity, original
-source occurrence and statement coordinates, normalized/selection dimensions,
-release and candidate evidence before invoking `NativeCircuitPreparer`. Exact
-BSIM4 4.5 now uses its separate prepared owner and records the selected release,
-adaptation, topology and diagnostics. This source fixture verifies interpretation
-and numerical preparation; it does not certify original PDK process accuracy. Absent the opt-in environment, the test is skipped.
-
-The S5 external runner records the complete original PDK file inventory and SHA-256
-before and after execution; any content or inventory drift invalidates this proof.
-The probe writes observed selection facts only when an output path is supplied.
-The normal verification driver owns toolchain, timeout, test status and production
-source hashes. This contract adds no production fallback or public evaluator access.
 
 ## Incremental Result Capacity Ownership
 
@@ -501,17 +478,40 @@ ensemble members therefore retain admission after local run/facts release. Only
 the lease is transported; discarded numerical payload arrays are not retained.
 The reserved scalar envelope covers simultaneous conversion/projection buffers.
 
-## BSIM4 4.5 Composition
+## Classic MOS and OSDI Model Boundary
 
-[Devices BSIM45](../../CoreSpiceDevices/BSIM45/DESIGN.md) supplies one consuming
-owner per resolved 4.5 MOS. This composition adds no model search or solver rule.
-The existing per-instance reservation covers immutable receipt/mapping metadata;
-MOS retained receipts count the exact C allocation/Swift payload and diagnostics.
-`NativeBSIM45PreparationRecord` shares retained diagnostic backing after binding,
-with exact implementation identity. It is separate from 4.8.3 metadata.
-The public source execution gate checks the same explicit stress policy against
-conditions for both releases. DC/AC/transient/noise evidence is issued only after
-the corresponding existing analysis actually completes.
+Native MOS preparation retains only classic Levels1/2/3, with exact resolved
+source, ambient/nominal temperature and requested analysis capabilities.
+`NativeCircuitPreparationRecord` retains generic `mosPreparationReceipts` and
+`osdiPreparationRecords`; no native compact-model diagnostics DTO or empty
+placeholder array remains. The MOS source identity encoding uses
+`mos-preparation.v2` after removal of the obsolete stress-policy field. Its topology
+encoding contains the fixed local-node count4; no obsolete native compact-model
+role/alias fields remain. Matrix admission still counts the complete circuit,
+including OSDI-provided private rows, before compilation.
+A resolved classic instance must supply neither owned nodes nor owned branches.
+Preparation rejects either declaration with `mosBinding(.topologyMismatch)` before
+creating a MOS owner or compiling; it never sanitizes ownership metadata. Failed
+preparation releases every acquired reservation and permits a fresh valid prepare
+using the same resource owner.
+Official BULK107.2.1/CMG112.1.0/IMG103.1.0/SOI101.0.0 models use the existing
+OSDI provider, actual typed preparation receipts, original physical validation
+and exactly-once foreign lifetime. `NativeOSDIValueEvidence` owns its existing
+independent admission and does not depend on native MOS diagnostic records.
+
+```text
+classic MOS resolved input -> classic consuming owner -> generic MOS receipt
+OSDI resolved input -> OSDI consuming owner -> typed OSDI value evidence
+                       -> unchanged analysis/physical gates -> completed result
+```
+
+`PreparedMOSNativeExecutionTests` owns classic L1/L2/L3 matrix admission, conditions,
+lease release, source sweep, malformed supplied-ownership refusal and fresh rerun
+proof. Existing OSDI adapter/Native/CLI
+suites own the four external model families; deleted native BSIM and native
+Sky130 fixtures are not completion evidence for that route. Changes here must
+retain OSDI source identity, mixed-unit rows, paired state, cumulative quotas and
+cleanup failures without introducing another model evaluator or fallback.
 
 ## Designed Diode Owner Adoption
 
@@ -533,7 +533,7 @@ runtime expressions. D5 tests preservation across compile, cloning and execution
 
 NativeCircuitPreparer checks the optional CircuitIR evaluation stamp against checked
 OperatingConditions before reservations, topology preparation, compilation or
-binding. This applies equally to scalar resistors and MOS. MOS topology expansion
+binding. This applies equally to scalar resistors and classic MOS. Classic MOS preparation
 preserves the stamp. Executable owners continue to retain immutable conditions for
 rebinding DC sources; no bias/sweep point changes the frozen environment.
 StandardCircuitDeviceBinding enforces the same guard for direct analysis consumers.
@@ -854,7 +854,7 @@ Qualification profiles explicitly choose their intended final PWL time. Native e
 never coalesces distinct requested event times or drops a requested terminal interval.
 A requested stop at the final knot's next representable Double remains a separate numerical
 problem; if the original physical tolerance cannot be met, execution fails before completed
-output and closes model buffers/libraries. The adjacent-stop BSIM regression preserves this
+output and closes model buffers/libraries. The adjacent-stop native regression preserves this
 failure while the normal source profile uses its explicitly selected PWL endpoint.
 
 

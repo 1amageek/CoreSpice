@@ -16,10 +16,30 @@ Updated: 2026-10-19
 [DESIGN.md](DESIGN.md#released-osdi-adoption-and-semiconductor-production-gates) is the requirement authority.
 [PROGRESS.md](PROGRESS.md) is the sole current task-control record. Historic
 reports retain their original finite qualification scope.
-The current finite qualification is bound to committed compiled source
+The retained pre-retirement finite qualification is bound to committed compiled source
 `7b654ae12ed19af9543bf249a2e358cb90311276`, fixed public dependencies and retained
 executables in `.verification/production-release-20261018/finite-qualification.json`
 (SHA-256 `520698204599f291b6cc43a285157d9b62bb30a8acfbe6dd3cb01443e28b8150`).
 Pre-existing uncommitted enclosure work is excluded. The receipt explicitly sets
 `releaseReady` to false. Source/solver identity admission and independent oracle
 capacity profiles are recorded separately from physical trajectory results.
+
+## Model Boundary Correction
+
+The obsolete embedded BSIM3/4/4.5 kernels, custom Swift compact-model wrappers,
+source-specific enclosure and associated native schemas/records are removed.
+The independent BSIM-BULK-swift repository is retired from the active package
+inventory with unpublished history, pending changes and evidence preserved.
+Compact-model physics now has one production boundary: swift-osdi.
+Historical native-BSIM/Sky130 receipts do not establish current OSDI model support.
+
+CoreSpice must own its circuit/solver/analysis algorithms in Swift. Newton vDSP
+and PZ LAPACK remain explicit replacement gaps until the next numerical sprint is
+qualified. Model-boundary cleanup alone does not complete PR20, PVT, RF or release.
+
+The post-removal candidate passed all 1,378 tests in fifteen affected owner
+products and all eight selected actual-model Native/API and production CLI
+compositions, including full ordinary DC/AC/noise candidates and saved/reloaded
+artifacts. The exact post-removal source and executable are recorded in
+`.verification/native-bsim-retirement-20261019/verification.json`. These results
+qualify removal and migration, not the pending numerical replacement or PR20.

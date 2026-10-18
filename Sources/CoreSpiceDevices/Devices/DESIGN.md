@@ -17,8 +17,8 @@ and transient history. Non-MOS descriptors own parameter-domain admission. MOS
 descriptors retain registry metadata and refuse raw binding with
 MOSBindingFailure.missingPreparedReceipt. [MOSPreparation](../MOSPreparation/DESIGN.md)
 owns checked resolved-input admission and consuming binding for every MOS release.
-BSIM3/4 and
-foundry temperature/noise fidelity are not provided by this Level 3 model.
+Native BSIM devices are removed; compact models use the separate OSDI adapter.
+Foundry temperature/noise fidelity is not provided by this Level 3 model.
 
 ## Related Designs
 

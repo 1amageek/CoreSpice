@@ -736,20 +736,8 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
             switch level {
             case 1, 2, 3:
                 return nil
-            case 49:
-                if let value = model.parameters["version"] {
-                    guard case .string("3.3.0") = value else {
-                        return "Native BSIM3 level 49 requires exact version 3.3.0"
-                    }
-                }
-                return nil
-            case 54:
-                if let value = model.parameters["version"] {
-                    guard case .string("4.8.3") = value else {
-                        return "Native BSIM4 level 54 requires exact version 4.8.3"
-                    }
-                }
-                return nil
+            case 49, 54:
+                return "Native BSIM models were removed; use an explicit OSDI model/catalog binding for level \(level)"
             default:
                 return "MOS level \(level) models are parsed, but no native CoreSpice device descriptor exists"
             }
@@ -983,7 +971,10 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
         switch control {
         case .option(let option, let value, _):
             let key = option.lowercased().replacingOccurrences(of: "_", with: "")
-            if key == "maxord" {
+            if key == "bsim4stressiterations" {
+                status = .blocked
+                message = "Native BSIM preparation was removed; use an explicit OSDI model binding"
+            } else if key == "maxord" {
                 status = .blocked
                 message = "Persistent transient integration order is unsupported"
             } else if key == "method" {

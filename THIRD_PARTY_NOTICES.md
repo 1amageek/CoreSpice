@@ -1,0 +1,49 @@
+# Third-party notices
+
+The repository-level [MIT license](LICENSE) applies to original CoreSpice code.
+It does not replace incorporated source terms or grant MIT-only redistribution
+of a product combined with GPL-covered code.
+
+## Current source and dependency inventory
+
+| Material | License and attribution | Exact source |
+|---|---|---|
+| `swift-osdi` 1.0.1: OSDIContracts and OSDIRuntime, including COSDI | GPL-3.0-only; retain its [LICENSE](https://github.com/1amageek/swift-osdi/blob/9e321b082d71528b64c7ca69d640389c0e144cbb/LICENSE) and [NOTICE](https://github.com/1amageek/swift-osdi/blob/9e321b082d71528b64c7ca69d640389c0e144cbb/NOTICE), including separately identified upstream/support terms | Revision `9e321b082d71528b64c7ca69d640389c0e144cbb` in [Package.resolved](Package.resolved) |
+| Unmodified OSDI 0.4 header at `tools/OSDIDCVerification/osdi_0_4.h` | Retained upstream GPL terms: [complete license](ThirdParty/OpenVAF-Reloaded/LICENSE), [attribution](ThirdParty/OpenVAF-Reloaded/NOTICE), [source/license provenance](ThirdParty/OpenVAF-Reloaded/Source.json) | OpenVAF/OpenVAF-Reloaded commit `fdf2522b70f42793f64b1c72f0195c96dea0cc19`; header SHA-256 `0f3eeb9ef3c9f0bea9b3c59f34c632555e2367f6e28722e219d8c3f1d655a16f` |
+| Other fetched SwiftPM dependencies | Retain their own exact-revision licenses and notices. CircuiteFoundation, SignoffToolSupport and ToolQualification use MIT; SwiftCrypto uses Apache-2.0. A resolved package is not necessarily linked into every product | [Package.swift](Package.swift), [Package.resolved](Package.resolved) |
+
+CoreSpice products directly link GPL-covered swift-osdi code. Conveying a
+combined product must comply with GPLv3, including the applicable license,
+notice and Corresponding Source requirements. Original MIT file notices remain
+intact. This inventory is not a complete binary license bundle; a binary
+distribution must provide the material required for its actual linked contents.
+See [distribution licensing](docs/distribution-licensing.md).
+
+## Separate external artifacts
+
+Official OSDI model sources and compiled model libraries retain their own
+copyright, license, attribution and provenance. Loading or compiling a model
+with CoreSpice does not grant its use or redistribution rights. Foundry/PDK
+inputs and external simulator executables are not covered by CoreSpice's MIT
+grant.
+
+OpenVAF/OpenVAF-Reloaded compiler distributions and upstream-derived compiler
+patches retain their GPL terms. The original support material identified by
+swift-osdi's compiler-fixture NOTICE retains its separately stated attribution
+license. Compiler use does not replace the license of a model or its generated
+artifact; actual distributed contents must be checked.
+
+The optional external precision worker and any shipped GMP/MPFR libraries retain
+their own licenses at the versions actually distributed. They are not relicensed
+by this repository. The worker is a separate product; its numeric libraries are
+not linked by the OSDIContracts/OSDIRuntime dependency graph itself.
+
+## Retired implementations and history
+
+The current source tree no longer vendors the native BSIM3, BSIM4, BSIM4.5,
+BSIM4.5 Enclosure or CoreSpiceCompactModels implementations. Their old notices
+are not an inventory of current incorporated source. Past commits, archived
+copies and previously built binaries retain their applicable original terms;
+removal does not relicense those materials. Retired sources, local preservation
+archives and old build products are not part of a new post-removal source
+snapshot merely because they remain on the development machine.

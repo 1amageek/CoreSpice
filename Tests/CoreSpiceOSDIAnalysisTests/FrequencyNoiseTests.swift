@@ -24,7 +24,7 @@ struct FrequencyNoiseTests {
             structure: plan.matrixStructure, output: output, thermal: thermal, flow: flow, fault: fault), policy)
     }
 
-    @Test func actualOPModeAndElectricalOnlyGminUseRealComplexLU() async throws {
+    @Test func recoveryGminDoesNotAlterOriginalACOrNoiseMatrices() async throws {
         let (plan, device, policy) = try fixture()
         let ac = try await ACAnalysis(sweep: .single(1000), dcConfig: .init(gmin: 0.5),
             nodeInitialGuess: [thermal: 2], equationPolicy: policy).run(plan: plan, devices: [device],
@@ -33,7 +33,7 @@ struct FrequencyNoiseTests {
         let lease = FrequencyStorageLease()
         let retainedAC = ac.retainingStorage(lease)
         #expect(retainedAC.operatingPoint?.retainedStorage as? FrequencyStorageLease === lease)
-        #expect(abs(ac.solutions[0][0].real + 8.0 / 3) < 1e-12)
+        #expect(abs(ac.solutions[0][0].real + 4) < 1e-12)
         #expect(ac.solutions[0][1].real == 1)
         #expect(ac.solutions[0][2].real == 1)
         let noise = try await NoiseAnalysis(outputNode: output, sweep: .linear(start: 1000, stop: 2000, points: 2),
@@ -46,8 +46,12 @@ struct FrequencyNoiseTests {
         #expect(noise.deviceContributions.map { $0.residualSource?.index } == [0, 1, 2, 3])
         #expect(noise.deviceContributions.map { $0.sourceSpectralDensity?.first } == [9, 16, 25, 100])
         #expect(noise.deviceContributions[3].spectralDensity == [0, 0])
-        #expect(abs(noise.outputNoiseDensity[0] - 3.52) < 1e-12)
-        #expect(abs(noise.integratedOutputNoise - (3520.0).squareRoot()) < 1e-10)
+        // The original noise matrix has output transfer row [1/2, -1/4, -3/10].
+        for (contribution, expected) in zip(noise.deviceContributions, [2.25, 1, 2.25, 0]) {
+            #expect(abs(contribution.spectralDensity[0] - expected) < 1e-12)
+        }
+        #expect(abs(noise.outputNoiseDensity[0] - 5.5) < 1e-12)
+        #expect(abs(noise.integratedOutputNoise - (5500.0).squareRoot()) < 1e-10)
         #expect(!noise.deviceContributions.contains { $0.noiseName == "must-not-double-count" })
     }
 

@@ -337,14 +337,14 @@ Runtime hertz remains explicitly unsupported, including when a parameter has tha
 name. Runtime temper remains ambient Celsius supplied at binding/rebinding.
 
 The MOS branch bypasses legacy context.model, mapComponentType, model flattening,
-legacy geometry refusal and cold BSIM admission. resolveMOS supplies the exact
+legacy geometry refusal and classical native admission. resolveMOS supplies the exact
 selected source/release/schema and separate normalized values. Lowering emits
 Instance.mos.resolved with physical nodes and zero owned auxiliary nodes. Generic
 parameters, model and modelConsumption maps do not duplicate or override MOS
 truth. IR/compiler refuse resolved or legacy MOS as numerical admission. Execution
 composition alone prepares, allocates fresh auxiliary identities, replaces the
-stage with its receipt, compiles, and consumes binding. BSIM4.5 resolved inspection
-remains successful even though native preparation rejects that exact release.
+stage with its receipt, compiles, and consumes binding. Legacy native BSIM input
+is rejected with its actual declaration source and explicit OSDI migration guidance.
 
 ## Runtime Flows
 
@@ -399,7 +399,7 @@ release, family or backend.
 | Shared scalar composition | Global/header/body/X/non-MOS/MOS/control rand share one deterministic stream; repeated same slot does not draw twice; sibling slots do |
 | Model slot semantics | Enclosing coefficient names resolve as parameters; coefficient-only peer reference fails without publication/retry |
 | Runtime boundary | B/R V/I/time/temper and PWL survive; lexical functions, node/branch mapping and temperature rebinding remain exact |
-| MOS stage | Scale once, scoped exact/family selection, separate roles, actual selected origin, zero auxiliary nodes, successful independent BSIM4.5 inspection |
+| MOS stage | Scale once, scoped exact/family selection, separate roles, actual selected origin, zero auxiliary nodes, source-positioned legacy native BSIM refusal |
 | Public IO | Numeric options and analyses use the same session; option scale/rand are not re-evaluated; text options do not spuriously evaluate |
 | Public native composition | Resolved IR is refused by compiler; admitted preparation/receipt/owned topology/consuming bind execute through actual CPU path |
 | Reuse / failure | Same snapshot with fresh graph/constants/seed/session; wrong identity, cancellation, budgets and poison produce typed failure |
@@ -746,3 +746,10 @@ A longer-lived caller admits this result's header and dynamic payload before
 publishing the independent retained value. `ImmutableProvenanceStorageTests`
 verifies exact dynamic payload, source text/array capacity, unchanged evaluation
 facts and diagnostic-budget independence through actual lowering.
+
+
+## Classical and OSDI Model Separation
+Native MOS resolution accepts classical Levels 1/2/3. Legacy BSIM declarations
+fail with the actual model source occurrence and explicit OSDI binding guidance;
+no level/version conversion or classical fallback occurs. The OSDI emitter and
+its caller-supplied exact typed catalog are unchanged by native schema removal.

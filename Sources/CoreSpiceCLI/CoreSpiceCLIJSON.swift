@@ -54,7 +54,7 @@ public enum CoreSpiceCLIJSON {
         CoreSpiceCLIPrecisionExecution.add(128, CoreSpiceCLIPrecisionExecution.multiply(UInt64(value.utf8.count), 6)))
     }
     if let batch = value as? CoreSpiceCLIBatchRunRecord {
-      guard batch.diodeModels.isEmpty, batch.bsim4Models.isEmpty, batch.bsim45Models.isEmpty else {
+      guard batch.diodeModels.isEmpty else {
         throw CoreSpiceCLIOSDIError.incompleteReceipt("Precision envelope contains unsupported legacy model evidence")
       }
       try text(batch.solverIdentity)

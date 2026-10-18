@@ -32,6 +32,9 @@ public struct StandardCompiler: CircuitCompiler {
                 throw CompileError.diodePreparationRequired(instance: diode.name)
             }
         }
+        for instance in ir.instances where ["nmos_l49", "pmos_l49", "nmos_l54", "pmos_l54"].contains(instance.typeName) {
+            throw CompileError.osdiPreparationRequired(instance: instance.name)
+        }
         try admitOSDIInstances(in: ir)
         try admitMOSInstances(in: ir)
         let topology = MatrixTopology(ir: ir)
@@ -83,14 +86,8 @@ public struct StandardCompiler: CircuitCompiler {
     }
 
     private func admitMOSInstances(in ir: CircuitIR) throws(CompileError) {
-        var physicalNodes: Set<Node> = []
         guard ir.instances.contains(where: { $0.mos != nil || mosType(named: $0.typeName) != nil }) else { return }
-        var ownershipCounts: [Node: Int] = [:]
         let inventory = Set(ir.nodes)
-        for instance in ir.instances {
-            for node in instance.nodes { physicalNodes.insert(node) }
-            for node in instance.ownedNodes { ownershipCounts[node, default: 0] += 1 }
-        }
         for instance in ir.instances {
             let expected = mosType(named: instance.typeName)
             guard let expected else {
@@ -110,20 +107,13 @@ public struct StandardCompiler: CircuitCompiler {
             guard instance.nodes.count == 4 else {
                 throw .mosPhysicalPortCount(instance: instance.name, actual: instance.nodes.count)
             }
-            let topology = receipt.topology
-            guard instance.ownedNodes.count == topology.auxiliaryNodeCount,
-                  topology.localNodeCount == 4 + instance.ownedNodes.count else {
-                throw .mosAuxiliaryNodeCount(instance: instance.name, expected: topology.auxiliaryNodeCount, actual: instance.ownedNodes.count)
+            guard instance.ownedNodes.isEmpty, instance.ownedBranches.isEmpty else {
+                throw .unexpectedMOSStage(instance: instance.name)
             }
             for node in instance.nodes {
                 guard node == ir.groundNode || inventory.contains(node) else { throw .mosNodeMissing(instance: instance.name, node: node.id) }
             }
-            for node in instance.ownedNodes {
-                guard inventory.contains(node) else { throw .mosNodeMissing(instance: instance.name, node: node.id) }
-                guard node != ir.groundNode, !physicalNodes.contains(node), ownershipCounts[node] == 1 else {
-                    throw .mosPrivateNodeAlias(instance: instance.name, node: node.id)
-                }
-            }
+
         }
     }
 
@@ -135,10 +125,6 @@ public struct StandardCompiler: CircuitCompiler {
         case "pmos_l2": return (2, .pmos)
         case "nmos_l3": return (3, .nmos)
         case "pmos_l3": return (3, .pmos)
-        case "nmos_l49": return (49, .nmos)
-        case "pmos_l49": return (49, .pmos)
-        case "nmos_l54": return (54, .nmos)
-        case "pmos_l54": return (54, .pmos)
         default: return nil
         }
     }

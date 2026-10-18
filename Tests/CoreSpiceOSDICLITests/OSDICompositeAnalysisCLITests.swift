@@ -54,6 +54,20 @@ struct OSDICompositeAnalysisCLITests {
             let batch = try await CLI(arguments: args).executeBatch(options: .init(arguments: args), session: &session)
             #expect(batch.schemaVersion.major == 7)
             let bytes = try JSONEncoder().encode(batch)
+            var legacyEmpty = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+            for key in ["bsim4Models", "bsim45Models", "bsim4NoisePreparationRequested", "bsim4PreparationPolicy"] {
+                #expect(legacyEmpty[key] == nil)
+            }
+            legacyEmpty["bsim4Models"] = []; legacyEmpty["bsim45Models"] = []
+            legacyEmpty["bsim4NoisePreparationRequested"] = false; legacyEmpty["bsim4PreparationPolicy"] = NSNull()
+            let compatible = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self,
+                from: JSONSerialization.data(withJSONObject: legacyEmpty))
+            #expect(compatible == batch)
+            legacyEmpty["bsim4Models"] = [["device": "m1"]]
+            #expect(throws: DecodingError.self) {
+                try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self,
+                    from: JSONSerialization.data(withJSONObject: legacyEmpty))
+            }
             let batchURL = fixture.root.appendingPathComponent("batch.json")
             try bytes.write(to: batchURL)
             let reloaded = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: Data(contentsOf: batchURL))

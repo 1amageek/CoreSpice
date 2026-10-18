@@ -5,7 +5,6 @@ import CoreSpiceCompile
 import CoreSpiceMOSContracts
 import CoreSpiceDiodeContracts
 import CoreSpiceDevices
-import CoreSpiceCompactModels
 import CoreSpiceExporterCSV
 import CoreSpiceIO
 import Foundation
@@ -205,8 +204,21 @@ extension CoreSpiceCLIFailure {
       if case .evaluation(_, let cause) = nodeError { self.init(error: cause) }
       else { self.init(code: "deck.node-voltage", message: Self.describe(nodeError), stage: "lower") }
 
+    case MOSSchemaFailure.osdiBindingRequired(let level, let version):
+      self.init(code: "mos.osdi-binding-required",
+        message: "MOS level \(level) version \(version ?? "unspecified") requires an explicit OSDI catalog/model binding",
+        stage: "lower", suggestedActions: ["provide an OSDI catalog and bind the external model"])
+
     case let failure as MOSResolutionFailure:
-      self.init(code: "mos.resolution", message: Self.describe(failure), stage: "lower")
+      if case .osdiBindingRequired(let level, let version, let source) = failure {
+        let location = (source.path ?? source.captureID ?? "captured source") + ":" +
+          (source.line.map(String.init) ?? "unknown") + ":" + (source.column.map(String.init) ?? "unknown")
+        self.init(code: "mos.osdi-binding-required",
+          message: "MOS level \(level) version \(version ?? "unspecified") requires an explicit OSDI catalog/model binding at \(location)",
+          stage: "lower", suggestedActions: ["provide an OSDI catalog and bind the external model"])
+      } else {
+        self.init(code: "mos.resolution", message: Self.describe(failure), stage: "lower")
+      }
 
     case let cliError as CLIError:
       self.init(cliError: cliError)
@@ -290,31 +302,6 @@ extension CoreSpiceCLIFailure {
         message: Self.describe(bindingError),
         stage: "compile"
       )
-
-    case let deviceError as BSIM4DeviceError:
-      let suffix: String
-      switch deviceError {
-      case .missingPreparationPolicy: suffix = "missing-preparation-policy"
-      case .missingModel, .modelTypeMismatch: suffix = "model-provenance"
-      case .invalidAuxiliaryTopology: suffix = "auxiliary-topology"
-      case .transientSessionAlreadyActive, .transientSessionRequired: suffix = "session"
-      case .unsupportedAnalysis: suffix = "unsupported-analysis"
-      }
-      self.init(code: "device.bsim4." + suffix, message: Self.describe(deviceError),
-        stage: suffix == "unsupported-analysis" || suffix == "session" ? "analysis" : "prepare")
-
-    case let modelError as BSIM4Error:
-      let suffix: String
-      switch modelError {
-      case .unsupportedVersion: suffix = "version"
-      case .invalidConfiguration, .invalidParameter, .modelRejected: suffix = "model-admission"
-      case .nonFiniteEvaluation: suffix = "non-finite"
-      case .resourceBudgetExceeded: suffix = "preparation-budget"
-      case .allocationFailure, .diagnosticCapacityExceeded: suffix = "resources"
-      case .invalidHistory: suffix = "history"
-      case .noiseNotPrepared: suffix = "noise-not-prepared"
-      }
-      self.init(code: "device.bsim4." + suffix, message: Self.describe(modelError), stage: "device")
 
     case let budgetError as TransientExecutionError:
       self.init(code: "analysis.transient-execution", message: budgetError.description, stage: "analysis")

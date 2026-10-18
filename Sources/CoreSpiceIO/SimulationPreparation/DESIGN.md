@@ -372,22 +372,24 @@ under unchanged caller tolerances. Source identity and public artifact fields ar
 unchanged. Exact previous preparation digests are rejected by the OP/DC/transient
 identity regression; repeat preparation remains deterministic.
 
-## S3 Explicit OSDI Input Transport
+## Explicit OSDI Input Transport
 
 `SPICESimulationPreparationRequest.osdiInstances` supplies exact flattened names
 to typed portable resolved instances. The same source session forwards this map
 to Lowering; no source coefficient kind inference or second evaluator is added.
-An OSDI-containing circuit admits only the selected `.op` directive. Its frozen
-Kelvin environment remains unchanged and native preparation owns actual setup.
+Preparation retains the selected effective analysis, including bounded source DC
+sweeps and transient intent, without evaluating a foreign model. Its frozen Kelvin
+environment remains unchanged. Native preparation owns actual setup and
+model/analysis capability admission; source transport is not numerical coverage.
 
 ```text
 exact source + typed OSDI instance map -> one source session -> resolved CircuitIR
  -> configuration identity including exact artifact/descriptor/typed scopes/state
- -> existing native preparation and operating-point execution
+ -> existing native preparation and selected analysis execution
 ```
 
-Non-OSDI requests preserve the existing v5 encoding. The `v6.osdi-inputs` semantic
-domain binds every instance map key, complete artifact
+The historical `v6.osdi-inputs` semantic domain was extended by the current
+source-reexecution domains above. The current encoding binds every instance map key, complete artifact
 reference, descriptor selection, ordered scoped assignment kinds/values and
 previous state. Local paths remain availability information. Different typed
 input or previous state must change the configuration digest; saved inspection
@@ -399,8 +401,9 @@ native API/CLI tests own numerical results, receipt matching and save/reload.
 Existing effective Analysis adds AC and noise configurations. The same source evaluation
 session resolves bounded frequency sweeps, exact output/reference nodes and the independent
 input source. These effective values enter configuration identity. IC remains exclusive to
-transient UIC; nodesets initialize nested operating points. OSDI schedules admit OP/AC/transient/
-noise only; unsupported sweeps remain explicit failures. Nonconstant bound-supply coverage
+transient UIC; nodesets initialize nested operating points. Source DC sweeps and
+other selected analyses retain their effective intent and exact model bindings;
+Native model capability checks decide execution support. Nonconstant bound-supply coverage
 retains its existing explicit refusal contract.
 
 ### Shared inclusive DC schedule
@@ -473,3 +476,9 @@ and node-map storage from actual lowered instance/node counts before building th
 collections. The source transform ceiling applies to the combined IO reservation;
 policy `maximumElements` remains an admission ceiling and is never an eager allocation
 size. Frontend compilation/evaluation retains its independently checked envelope.
+
+The prepared OSDI frontend test `preparedDynamicIntentRetainsExactBindingForNativeAdmission`
+checks exact DC coordinates, transient timing and unchanged typed model input.
+The former S3-only rejection test is retired because dynamic source preparation is
+implemented. Actual-worker Native/CLI tests own numerical success and capability
+refusal; this frontend test grants neither model execution nor flow authority.

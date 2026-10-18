@@ -48,11 +48,12 @@ L and W; exact models preserve omitted dimensions as absent.
 | Missing bound | invalid declaration | exclude with retained reason |
 | Invalid/inverted visited bounds | typed failure | typed failure |
 | Selection width | full normalized drawn width | full width; explicit global flag uses raw W/NF then scale |
-| Missing BSIM version | reject | 3.3.0 / 4.8.3 with default origin |
+| Legacy BSIM levels 49/54 | OSDI binding required | OSDI binding required |
 
 Explicit classic levels retain `explicitLevel`; an omitted level defaults to L1.
 Exact version strings never prefix-match or substitute an executable release.
-BSIM4 4.5 resolution/inspection succeeds independently of preparation admission.
+Legacy native BSIM cards fail before schema evaluation and retain the actual
+visited declaration source; they cannot be inspected as supported resolved models.
 All visited active-card assignments evaluate in source order. Strict rejects
 canonical alias collisions; pinned evaluates each then keeps the last assignment.
 The resulting model/instance buffer has one winning raw SymbolID/value per schema
@@ -149,3 +150,10 @@ Focused tests must distinguish two instances sharing one declaration, changed
 literal hierarchical geometry, changed effective model coefficient, unchanged
 source/cache identity, rejection of unknown/non-real parameters and independent
 inspection of the fresh result. No resolved or prepared receipt is mutated.
+
+
+## Classical Schema Boundary
+Only actual Level 1/2/3 parameter semantics survive native BSIM removal.
+The resolver does not invent classical bin-bound or finger semantics. Old BSIM
+bin-normalization fixtures are removed; source indexing, lexical ownership,
+classical exact-model evaluation and failure evidence remain independently tested.

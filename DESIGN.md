@@ -59,135 +59,49 @@ digests or provenance.
 |---|---|
 | Artifact, provenance, evidence, and diagnostic vocabulary | CircuiteFoundation |
 | SPICE syntax, netlist lowering, circuit IR | CoreSpice |
-| Device physics and numerical solvers | CoreSpice |
+| Circuit equations, elementary device laws and numerical solvers | CoreSpice |
+| Compact-model physics and model-local derivatives | Official model / external compiler through swift-osdi |
 | Waveform serialization and SPICE-compatible formats | CoreSpice |
 | Process timeout and external tool cleanup | SignoffToolSupport |
 | Tool qualification and trust gates | ToolQualification / DesignFlowKernel |
 | Project/run persistence and human approval | Xcircuite / DesignFlowKernel |
 | DRC, LVS, PEX, STA, EM/IR, and physical signoff rules | Domain signoff engines |
 
-## BSIM4 4.5 Implementation Units
+## Sole Compact-Model Boundary and Retired Physics
 
-The optional Native-only [BSIM45 enclosure module](Sources/CoreSpiceBSIM45Enclosure/DESIGN.md)
-owns generated, bounded raw-preparation and constitutive source replay. It is a
-separate dependency from the existing portable point targets; its child design
-owns capability and incomplete-implementation boundaries.
+The adopted model boundary is [swift-osdi](../swift-osdi/DESIGN.md), consumed by
+[CoreSpiceOSDI](Sources/CoreSpiceOSDI/DESIGN.md). Official Verilog-A models and
+external OpenVAF-generated evaluation code own compact-model physics. Those
+external implementations need not be Swift. CoreSpice owns circuit assembly,
+sparse solution, Newton iteration, integration, analyses and artifacts in Swift;
+model equations are not duplicated in Swift or in an embedded C kernel.
 
-Status: B45-1 portable schema, B45-2 isolated C preparation and B45-3 static
-I/Q/Jacobians are implemented.
-The public native execution provider adopts the separate 4.5 safe/prepared owner. The [research record](docs/bsim45-research/RESEARCH.md)
-owns original-source and Sky130 observations. Child designs own their
-respective implemented/proposed contracts; this package owns composition, ordering and completion.
-The solver's numerical algorithms remain unchanged.
-
-```mermaid
-flowchart TD
-    Source["Pinned original 4.5.0 + Sky130 inventory"] --> Schema["B45-1 portable schema"]
-    Source --> Owner["B45-2 C preparation owner"]
-    Owner --> Static["B45-3 full I/Q/Jacobians"]
-    Static --> Dynamic["B45-4 AC and transient history"]
-    Static --> Noise["B45-5 original noise"]
-    Schema --> Binding["B45-6 safe Swift and consuming binding"]
-    Dynamic --> Binding
-    Noise --> Binding
-    Binding --> Adoption["B45-7 original PDK and consumer adoption"]
+```text
+Official model -> external compiler -> OSDI artifact -> swift-osdi
+    -> CoreSpice model projection -> Swift circuit equations/solvers/analyses
+    -> exact API/CLI artifacts
 ```
 
-| Unit / responsibility | Dependencies | Independent completion evidence |
-|---|---|---|
-| B45-1: [Schema](Sources/CoreSpiceMOSContracts/Schema/DESIGN.md) | Frozen research | Pure original ID/kind/unit/alias/version tests; unsupported extension refusal; one-evaluation resolver; fixed Native/WASM/Embedded runtime |
-| B45-2: [Native owner](Sources/CoreSpiceBSIM45/DESIGN.md) and [source adaptation](Sources/CoreSpiceBSIM45/Kernel/DESIGN.md) | Frozen research | Standalone C setup/defaults/temp/topology; exact owner-size accounting; allocation/fatal-check/diagnostic/work failure; ASan/UBSan cleanup |
-| B45-3: original current, charge and analytic derivatives | B45-2 | Separate unadapted-source references, n/p reverse/body bias, every enabled selector, full-node finite differences/conservation and SC correction |
-| B45-4: AC and BE/TR state machine | B45-3 | Actual frequency-dependent NQS matrix, all 29 states, accepted/rejected trials, stale/double/cross-owner commit refusal, history preserved by DC/AC |
-| B45-5: release-specific noise | B45-3 | Thirteen original sources plus total, gain-pair/partition, mode 0/1, temperature/frequency, noise-only topology and unchanged accepted history |
-| B45-6: [Safe owner](Sources/CoreSpiceCompactModels/BSIM45/DESIGN.md) and [production](Sources/CoreSpiceDevices/BSIM45/DESIGN.md) | B45-1, B45-4, B45-5 | Real C-backed Swift evaluator plus public parse->resolve->prepare->compile->consume->bind->Analysis; identity/capability/budget/cancel/cleanup and lock-order proof |
-| B45-7: original PDK and direct/transitive adoption | B45-6 | Source/corner/wrapper-specific DC/AC/transient/noise runs, 4.62 refusal, release performance/resource counters, actual CLI/API/PDK/Host/Studio consumers and dependency pins |
+The obsolete native BSIM3, BSIM4.5, BSIM4.8.3 kernels, custom Swift compact-model
+wrappers, source-specific enclosure, registration, schemas and execution records
+are removed together. Classic MOS L1/L2/L3 and other built-in elementary devices
+are separate responsibilities. A former BSIM level/version without an explicit
+OSDI binding fails with its original source location. It is never reinterpreted
+as a classic MOS device or another model release.
 
-Independence means each unit's contract can be falsified without completing the
-whole platform, not removing its real prerequisites. B45-1 and B45-2 can progress
-on separate responsibilities after source freeze. B45-4 and B45-5 have independent
-proof inputs but share native context/adapter state; serialize those implementation
-changes under the same owner. Package manifest and higher-level composition changes
-have one owner. During implementation, each sprint updates the workspace progress,
-reviews its complete change, verifies only findings after fixes, runs bounded
-focused checks, and creates a coherent local commit before dependent adoption.
+Historical verification receipts and Git history remain historical evidence;
+they do not make a removed backend available or qualify a new model. The same
+rule applies to the old Sky130 native capture and its PVT/enclosure exports.
+Required Sky130 execution must obtain an exact independently admitted OSDI model
+binding for the original PDK equations; modern BSIM-BULK cards are not a substitute.
+The [RangeExecution contract](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md)
+owns the remaining causal-model obligations.
 
-Completion is a matrix, not a single supported flag: exact-source kernel behavior,
-public numerical execution, original-PDK wrapper execution, and physical process
-accuracy are distinct evidence. A selected/inspected declaration is not a run.
-BSIM4.62 and unsupported composed wrapper elements remain explicit refusals and
-cannot inflate 4.5 numerical coverage. Full 4.5 kernel qualification includes modes
-absent from Sky130 cards; Sky130 qualification includes wrappers outside that kernel.
-
-For Native CPU integration references, record units and an absolute-plus-relative
-comparison before generating fixtures: DC current uses the child kernel threshold;
-AC complex admittance uses `1e-12 S + 2e-6 relative` per active matrix entry; reference
-waveform voltage uses `1e-6 V + 2e-4 relative` on the same requested sample grid with
-recorded integration tolerances. These are proposed numerical acceptance thresholds,
-not measured 4.5 results or physical accuracy. Step-size/convergence studies must
-explain a failure before any tolerance change; do not tune thresholds just to pass.
-
-Release measurements separate cold parsing/snapshot/preparation/binding/analysis
-from snapshot reuse, with identical input/seed/conditions, sample counts and audit
-settings. Report wall time, allocation/copy counters, retained/temporary peaks,
-expression work, candidate visits and cold setup count. Enforce zero downstream
-model search, binding re-evaluation, candidate-range intermediate copies and
-duplicate same-condition cold setup. Compare 4.8.3 only for infrastructure cost;
-different-release numerical results are not an equivalence oracle. No runtime
-speedup is claimed until measured on the complete changed path.
-
-The first original-source adoption matrix uses unchanged Volare
-`c6d73a35f524070e85faff4a6a9eef49553ebc2b` files: `nfet_01v8` TT/FF/SS,
-`pfet_01v8` TT, `rf_nfet_01v8_bM02W1p65L0p15` TT (including its dummy
-MOS), and `esd_nfet_01v8` TT. Each row retains its exact pm3/corner/mismatch
-file catalog, micron caller scale, seed 42 and supplied geometry. Original LOD
-parameters supply pFET stress defaults; original invariant parameters supply
-RF/ESD global corrections. RF/ESD corner files expand their own pm3 include,
-rather than adding a duplicate model occurrence at the root. The original
-20V nFET composed wrapper reaches its original `x1.dndrain1` diode and explicitly
-requires a diode model profile. The pFET composed wrapper reaches its exact
-level-54/version-4.62 declaration and rejects that unsupported release before
-coefficient evaluation. These are distinct, source-bound admission refusals;
-neither establishes high-voltage numerical coverage or permits reinterpreting
-the declaration as version 4.5.
-This matrix establishes these rows only, not every Sky130 family/corner or
-foundry process accuracy.
-
-`Sky130OriginalExecutionTests` owns public exact-source preparation and numerical
-execution of each accepted row. A single immutable resolution is reused across
-explicit new DC/AC/transient/noise preparation owners; each completed phase must
-refer to that resolution, correct conditions and one cold setup per MOS. Output
-KCL, source waveforms and noise-channel accumulation/integration are independent
-network checks. Recorded numerical arrays permit external simulator comparison;
-the comparator identity and any release adaptation differences remain explicit.
-The matrix requests the same explicit convergence conditions for all four analyses:
-ABSTOL=1e-12 A, RELTOL=1e-8, VNTOL=1e-10 V and solver GMIN=0.
-The earlier 1e-13 A noise-start experiment is retained as a refusal: the original
-noise topology can insert 1e3 S prime-node conductances, and the NFET TT solve
-stalls at 1.1368683772161603e-13 A, consistent with cancellation at these
-conductances (the exact matrix-product roundoff floor is not independently
-qualified here). The standard 1e-12 A admission criterion stays below independent network
-comparison tolerances; derivative criteria are unchanged. RF differential probes
-separately use ABSTOL=1e-15 A and step refinement to isolate analytic correctness.
-The original-source tests additionally require zero outstanding live/temporary
-reservations after the row owner is released. Input snapshots retain the original
-bytes and digest. Resource observations
-separate admitted logical capacity from actual allocation, and record parsing
-and reused-resolution wall times with identical observer settings.
-
-The prepared CLI uses [typed admission diagnostics](Sources/CoreSpiceCLI/DESIGN.md)
-from the owning [IO capacity boundary](Sources/CoreSpiceIO/SimulationPreparation/DESIGN.md).
-Its finite developer policy may refuse an original row that an explicitly
-admitted API policy executes; refusal is not numerical coverage.
-
-R01-R20 remain owned by Parser/Lowering/MOSResolution and the release schema;
-B45-1 revalidates their changed release/scale assumptions. R21-R30 are owned by
-MOSPreparation, the new native/safe/bound owners and existing NativeExecution;
-B45-2 through B45-6 provide concrete failure/resource/lifetime counterexamples.
-R31-R35 are owned by independent target tests and B45-7 integration evidence;
-every adopted row records source/release/schema/conditions and actual completed
-analysis, never declaration counts as executed coverage. The package's existing
-requirement-to-test evidence remains valid where its premises are unchanged.
+The Pure Swift numerical boundary is a requirement, not a completion claim:
+existing Newton vDSP operations and the pole/zero LAPACK pencil path must be
+replaced and behaviorally qualified before this package meets that boundary.
+External model workers and optional Metal/photonic execution remain explicitly
+separate capabilities.
 
 ## Related Designs
 
@@ -203,15 +117,11 @@ requirement-to-test evidence remains valid where its premises are unchanged.
 | [CoreSpiceCLICore](Sources/CoreSpiceCLI/DESIGN.md) | child | Completed phase evidence and explicit case output | Direct developer execution | Baseline binding does not prove sweep or Monte Carlo execution |
 | [CoreSpiceMOSContracts](Sources/CoreSpiceMOSContracts/DESIGN.md) | child | Explicit MOS input profiles, exact release/schema and staged values | Portable semantic dependency floor | Selection is distinct from preparation and physical qualification |
 | [CoreSpiceMOSResolution](Sources/CoreSpiceMOSResolution/DESIGN.md) | child | Immutable declaration snapshot and checked one-evaluation resolution | Independent scoped MOS interpretation | No numerical device/kernel dependency |
-| [CoreSpiceBSIM4](Sources/CoreSpiceBSIM4/DESIGN.md) | child | Exact existing 4.8.3 opaque kernel | Current native release | Release-specific physics and qualification |
-| [CoreSpiceBSIM45](Sources/CoreSpiceBSIM45/DESIGN.md) | child | Exact 4.5.0 opaque preparation/static kernel and bounded outputs | Independent native C implementation | Native Devices adoption is owned by B45-6; original PDK adoption remains B45-7 |
 | [CoreSpiceLowering](Sources/CoreSpiceLowering/DESIGN.md) | child | Parsed declaration/program projection and circuit lowering | Source-preserving adapter to MOS resolution | Device preparation belongs to execution composition |
 | [CoreSpiceCompile](Sources/CoreSpiceCompile/DESIGN.md) | child | Auxiliary sparse topology | CPU solver structure | Revalidate direct consumers |
 | [CoreSpiceWaveform](Sources/CoreSpiceWaveform/DESIGN.md) | child | Opaque result-storage retention and waveform views | Export value lifetime | Numerical conversion and IO projection retain the admitted owner |
 | [CoreSpiceAnalysis](Sources/CoreSpiceAnalysis/DESIGN.md) | child | Fallible stamps and session lifetime | Numerical execution | Revalidate direct consumers |
 | [CoreSpiceDevices](Sources/CoreSpiceDevices/DESIGN.md) | child | Bound-device stamping | Native electrical models | Revalidate affected analyses when device derivatives change |
-| [CoreSpiceCompactModels](Sources/CoreSpiceCompactModels/DESIGN.md) | child | Safe compact-model evaluation | Independent native BSIM3 kernel | Production selection is separately verified by Devices BSIM3 |
-| [CoreSpiceBSIM3](Sources/CoreSpiceBSIM3/DESIGN.md) | child | Private physics ABI | Official Berkeley model equations | The safe evaluator owns exclusive lifetime |
 
 | [EvaluationContracts](Sources/CoreSpiceEvaluationContracts/DESIGN.md) | child | Frozen temperature values | Shared evaluation dependency floor | No evaluator or Devices dependency |
 | [DiodeContracts](Sources/CoreSpiceDiodeContracts/DESIGN.md) | child | Typed diode roles and preparation stages | Independent input schema | No Level3 numerical claim |
@@ -228,7 +138,7 @@ and physical qualification are distinct boundaries. The target PDK contracts are
 owned by [IO](Sources/CoreSpiceIO/DESIGN.md),
 [Lowering](Sources/CoreSpiceLowering/DESIGN.md),
 [native resistors](Sources/CoreSpiceDevices/Devices/DESIGN.md#resistor-execution-contract)
-and [exact BSIM4 release admission](Sources/CoreSpiceCompactModels/BSIM4/DESIGN.md#exact-release-admission).
+and [exact OSDI preparation](Sources/CoreSpiceOSDI/Preparation/DESIGN.md).
 These contracts record current gaps; they do not assert completed Sky130 support.
 The [CLI](Sources/CoreSpiceCLI/DESIGN.md) owns receipts generated from actual
 selected/bound models. Trust and application criteria remain with
@@ -263,16 +173,12 @@ flowchart LR
     Analysis --> Receipts[Completed execution evidence]
 ```
 
-The [MOS requirement/evidence index](docs/mos-boundary-requirements.md) links
-R01–R35 to their owners, tests and scoped cumulative verification. Workspace
-PROGRESS.md, B8.6.5.18, owns task completion, including the final commit.
 The semantic contracts and their local counterexamples are owned by MOSContracts
 and MOSResolution. Parser owns source retention, Lowering owns the
 adapter, Devices owns preparation and executable lifetime, and the native/CLI
 composition owns complete run ordering. Each owner design records its local
-requirement mapping. BSIM4.5 inspection succeeds independently of executable support. The exact
-Native CPU provider now admits 4.5 through its separate B45-6 owner; a provider
-without that capability rejects it without release substitution.
+requirement mapping. Native MOS intake is restricted to classic L1/L2/L3; compact
+models use the separate exact OSDI binding and preparation contract.
 No loaded or selected declaration is counted as executed model coverage.
 
 ## Verification and Change Impact
@@ -327,11 +233,7 @@ selector and a bounded process. CPU-only, compile and kernel-load checks do not
 prove GPU execution. Test-owned shared buffers remain alive until the awaited
 dispatch completes and are returned to the backend pool on all exit paths.
 
-## BSIM4 Kernel Composition
-
-[BSIM4 standalone kernel](Sources/CoreSpiceBSIM4/DESIGN.md) owns exact Berkeley 4.8.3 host CPU evaluation. This lower
-contract is composed by [BSIM4 Devices](Sources/CoreSpiceDevices/BSIM4/DESIGN.md)
-under explicit caller preparation policy and noise-dependent topology intent. [CLI](Sources/CoreSpiceCLI/DESIGN.md) owns execution provenance.
+## Exact Source Intake
 
 ### Exact caller-owned SPICE source intake
 
@@ -374,33 +276,6 @@ The parser rejects malformed model fields before declaration publication; native
 preparation separates its IR/MOS reservation from exact-topology compile admission.
 Their owning contracts are [parser](Sources/CoreSpiceParserSPICE/DESIGN.md#mos-declaration-intake)
 and [native execution](Sources/CoreSpice/NativeExecution/DESIGN.md#incremental-result-capacity-ownership).
-The reproducible [MOS boundary benchmark](Benchmarks/MOSBoundary/DESIGN.md) owns
-calibrated allocation/copy API measurements and their scope; it creates no new
-physical-model or portable numerical qualification.
-
-B45-1/B45-2 evidence covers portable interpretation and Native CPU C
-preparation. B45-3 implements independently verified static I/Q and analytic
-Jacobians with explicit derivative correction identities. B45-4 AC/transient and
-B45-5 noise feed the implemented B45-6 safe/prepared/bound owner on Native CPU.
-Original PDK and downstream consumer adoption remains B45-7; existing 4.8.3
-execution remains separate.
-
-B45-4 AC/frequency NQS is implemented/qualified separately from its transient
-history unit. Its ABI, exclusive ownership and verification authority are
-[CoreSpiceBSIM45](Sources/CoreSpiceBSIM45/DESIGN.md#b45-4-ac-and-frequency-nqs-contract).
-Native Devices uses the B45-6 composition for 4.5; C capability
-does not imply public simulation capability.
-
-B45-4 transient BE/TR/NQS qualification uses the Native C history contract in
-[CoreSpiceBSIM45](Sources/CoreSpiceBSIM45/DESIGN.md#b45-4-transient-contract).
-The 29-state owner and augmented deficit equation do not change Analysis methods;
-public 4.5 adoption is owned by the B45-6 prepared-owner contract.
-
-B45-5 Native C spectra and interval integration are independently qualified under
-[the noise contract](Sources/CoreSpiceBSIM45/DESIGN.md#b45-5-noise-contract).
-The C target owns bounded source evaluation; existing Analysis owns sweep
-storage, frequency policy, input referral and cumulative sums. B45-6 connects
-the exact-release sources without changing that integration policy.
 
 ## Fixed Native Dependency Lock
 

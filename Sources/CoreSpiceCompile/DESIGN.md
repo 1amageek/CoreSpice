@@ -28,11 +28,12 @@ flowchart LR
 
 All physical, owned auxiliary, and referenced node pairs receive the required local CSR entries. Auxiliary variables have ordinary MNA indices and are never collapsed into physical ports.
 
-MOS types nmos/pmos and their l1/l2/l3/l49/l54 forms require prepared stage.
+Classic MOS types nmos/pmos and their l1/l2/l3 forms require prepared stage.
+Legacy native l49/l54 forms fail with explicit OSDI preparation requirements.
 The exact receipt release and polarity must match the type, and receipt instance
-identity must match Instance.name. Four physical ports, exact private auxiliary
-count, node inventory membership, and private ownership are checked before sparse
-construction. Resolved stage and generic legacy model/parameter dictionaries do
+identity must match Instance.name. Exactly four physical ports, no classic owned nodes or branches, and node inventory
+membership are checked before sparse construction. OSDI topology has its own
+prepared instance contract and is not interpreted as a classic MOS receipt. Resolved stage and generic legacy model/parameter dictionaries do
 not admit MOS compilation. Non-MOS compilation retains its existing algorithm.
 
 ```text
@@ -50,11 +51,12 @@ Compilation returns typed CompileError for missing or resolved MOS stage, mismat
 
 ## Verification and Change Impact
 
-MOS stage admission tests exercise actual compile success and refusal for legacy/resolved stages, identity/type mismatch, and malformed topology. Existing integration tests inspect required BSIM3 local sparse entries and execute CPU SparseLU on series/NQS circuits. Revalidate device binding and analyses when topology changes.
+MOS stage admission tests exercise actual compile success and refusal for legacy/resolved stages, identity/type mismatch, and malformed topology. OSDI topology and Native integration tests inspect actual prepared internal-node entries and numerical execution. Revalidate device binding and analyses when topology changes.
 
 The portable release no longer owns execution admission. Compiler validates
 prepared receipt level, identity and topology; NativeMOSDevicePreparer owns
-supported numerical releases and explicitly rejects BSIM4 4.5.0 until adoption.
+the supported classic releases. External compact models use the distinct OSDI
+prepared-instance path; no native BSIM adoption is pending.
 
 ## D3 Change Impact
 
@@ -130,3 +132,17 @@ infer factor capacity from a symbolic no-pivot pattern. Old dense/fallback numer
 paths and DynamicSparseRow overflow storage are removed when the new implementation
 is verified. LinearSolver/ComplexLinearSolver expose configureExecution as a
 requirement, so bounded existential dispatch cannot bypass control.
+
+## Classic MOS and External Compact Models
+
+Classic MOS receipts describe exactly four physical ports and no private nodes or
+branches. The compiler checks receipt identity, L1/L2/L3 release, polarity and
+port inventory before constructing sparse topology. Removed native level-49/54
+type names require explicit OSDI preparation; they cannot pass through generic
+stamping or acquire a classic receipt. OSDI private/collapsed/flow/thermal topology
+continues to use its separate prepared receipt and alias/ownership admission.
+
+`MOSStageAdmissionTests` covers all classic releases/polarities, mismatched and
+unprepared receipts, malformed ports, private-topology refusal, removed native
+type names and retained passive compilation. Actual OSDI topology tests own private
+node, alias and branch coverage; classic fixtures do not simulate a retired BSIM.

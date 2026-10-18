@@ -18,29 +18,31 @@ import Synchronization
 @Suite("Ordinary CLI completed case evidence", .timeLimit(.minutes(1)))
 struct CaseExecutionTests {
     @Test(arguments: [MOSInputProfile.coreStrictV1, .pinnedNgspiceNormalV1])
-    func exactReleaseSpellingReachesProfileAdmissionAndNativeExecution(profile: MOSInputProfile) async throws {
-        for version in ["4.5", "4.5.0", "4.500000e+0", "4.500000E+0", "4.50", "4.5k", "4.62"] {
+    func nativeCompactModelDeclarationsRequireExplicitOSDIBinding(profile: MOSInputProfile) async throws {
+        for (level, version) in [(49, "3.3.0"), (54, "4.5"), (54, "4.8.3"), (54, "4.62")] {
             let root = try directory(); defer { cleanup(root) }
             let source = root.appendingPathComponent("deck.cir")
-            try "Exact version\n.options bsim4stressiterations=8\n.model n nmos level=54 version=\(version)\nVD d 0 1\nVG g 0 1\nM1 d g 0 0 n l=1u w=2u\n.op\n.end\n"
+            try "OSDI binding required\n.model n nmos level=\(level) version=\(version)\nVD d 0 1\nVG g 0 1\nM1 d g 0 0 n l=1u w=2u\n.op\n.end\n"
                 .write(to: source, atomically: true, encoding: .utf8)
             let output = root.appendingPathComponent("case")
             let args = ["-b", source.path, "--mos-profile", profile.rawValue,
-                "--case-output", output.path, "--case-id", "exact-version", "--json"]
-            let admitted = version == "4.5" || version == "4.5.0" ||
-                (version == "4.500000e+0" && profile == .pinnedNgspiceNormalV1)
+                "--case-output", output.path, "--case-id", "requires-osdi", "--json"]
             var session = try Session(policy: .developerV1(profile: profile))
             do {
                 _ = try await CLI(arguments: args).executeBatch(options: .init(arguments: args), session: &session)
-                #expect(admitted)
-                #expect(session.completedBSIM45Models.count == 1)
-                #expect(session.completedBSIM45Models[0].implementationIdentity.contains("BSIM45-4.5.0"))
+                Issue.record("Removed native compact model executed without OSDI binding")
             } catch let failure as MOSResolutionFailure {
-                #expect(!admitted)
-                #expect(failure == .schema(.unsupportedRelease(level: 54, version: version)))
+                guard case .osdiBindingRequired(let actualLevel, let actualVersion, let origin) = failure else {
+                    Issue.record("Missing explicit OSDI migration failure: \(failure)"); return
+                }
+                #expect(actualLevel == level && actualVersion == version)
+                #expect(origin.path == source.path && origin.line == 2)
+                let diagnostic = CoreSpiceCLIFailure(error: failure)
+                #expect(diagnostic.code == "mos.osdi-binding-required" && diagnostic.stage == "lower")
+                #expect(diagnostic.message.contains(source.path) && diagnostic.message.contains("OSDI"))
             }
-            #expect(FileManager.default.fileExists(atPath: output.appendingPathComponent("execution.json").path) == admitted)
-            #expect(FileManager.default.fileExists(atPath: output.appendingPathComponent("model-receipt-0.json").path) == admitted)
+            #expect(!FileManager.default.fileExists(atPath: output.appendingPathComponent("execution.json").path))
+            #expect(!FileManager.default.fileExists(atPath: output.appendingPathComponent("model-receipt-0.json").path))
         }
     }
 
@@ -115,8 +117,7 @@ struct CaseExecutionTests {
         #expect(record.outputArtifacts.count == receipts.count + execution.metricDefinitionArtifacts.count + 2)
         #expect(record.schemaVersion.major == (record.nativeDCResult == nil ? 3 : 5))
         let persisted = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: JSONEncoder().encode(record))
-        #expect(persisted.bsim45Models == record.bsim45Models)
-        #expect(persisted.bsim45Models.map(\.device) == session.completedBSIM45Models.map(\.device))
+        #expect(persisted == record)
         let inventory = try JSONDecoder().decode(ToolQualificationCLIArtifactAvailabilityInventory.self,
             from: Data(contentsOf: output.appendingPathComponent("availability.json")))
         for availability in inventory.availabilities {
@@ -131,38 +132,17 @@ struct CaseExecutionTests {
     }
 
 
-    @Test func exact45PreparationFailureKeepsOriginalDiagnosticAndSource() async throws {
-        let root = try directory(); defer { cleanup(root) }
-        do {
-            _ = try await batch("""
-            Invalid oxide
-            .options bsim4stressiterations=8
-            .model n nmos level=54 version=4.5.0 toxe=-1
-            VD d 0 1
-            VG g 0 1
-            M7 d g 0 0 n l=1u w=10u
-            .op
-            .end
-            """, in: root)
-            Issue.record("Failed physical preparation published execution")
-        } catch SPICENativePreparationError.mosPreparation(.kernelRejected(let diagnostic)) {
-            #expect(diagnostic.contains("m7") && diagnostic.contains("Toxe") && diagnostic.contains("deck.cir"))
-        }
-        #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("case/execution.json").path))
-    }
-
-    @Test func exact45CLICompletesDCACTransientAndNoiseWithExecutionEvidence() async throws {
+    @Test func classicMOSCLICompletesDCACTransientAndNoiseWithExecutionEvidence() async throws {
         for (analysis, command) in [("dc", ".dc VG 1 1.2 .1"), ("ac", ".ac lin 3 1k 10k"),
             ("tran", ".tran 10p 100p"), ("noise", ".noise V(d) VG lin 3 1k 10k")] {
             let root = try directory(); defer { cleanup(root) }
             let (execution, receipts, session) = try await batch("""
-            Exact 4.5 CLI phase
-            .options bsim4stressiterations=8
-            .model n nmos level=54 version=4.5 toxe=10n vth0=.7 u0=.05 tnoimod=1 fnoimod=0 kf=1e-25
+            Classic MOS CLI phase
+            .model n nmos level=1 vto=.7 kp=100u
             VD supply 0 2
             RL supply d 1k
             VG g 0 \(analysis == "tran" ? "sin(1.2 .01 10Meg)" : "1.2") ac 1
-            M1 d g 0 0 n l=1u w=10u nf=2 m=3 trnqsmod=1
+            M1 d g 0 0 n l=1u w=10u
             \(command)
             .end
             """, in: root)
@@ -186,41 +166,15 @@ struct CaseExecutionTests {
                 }
             }
             #expect(Set(execution.phaseIDs) == Set(phases.map(\.id)))
-            #expect(receipts.allSatisfy { $0.modelVersion == "4.5.0" && $0.selectedModelIdentifier == "n" })
+            #expect(receipts.allSatisfy { $0.modelVersion == nil && $0.selectedModelIdentifier == "n" })
             #expect(receipts.count == phases.count)
             #expect(Set(receipts.map(\.phaseID)) == Set(phases.map(\.id)))
-            #expect(session.completedBSIM45Models.count == phases.count)
             for phase in phases {
                 let receipt = try #require(phase.facts.mosPreparationReceipts.first)
-                #expect(receipt.identity.resolved.release == .bsim4_4_5 && receipt.coldSetupCount == 1)
+                #expect(receipt.identity.resolved.release == .level1 && receipt.coldSetupCount == 1)
                 #expect(receipt.identity.conditions.analysisCapabilities.contains(analysis == "noise" ? .noise : analysis == "ac" ? .ac : analysis == "tran" ? .transient : .dc))
             }
         }
-    }
-
-    @Test func sourceWidthFlagChangesExecutedModelReceiptAndCurrent() async throws {
-        var currents: [Double] = []
-        for flag in [0, 1] {
-            let root = try directory(); defer { cleanup(root) }
-            let source = """
-            Actual MOS width selection
-            .options bsim4stressiterations=128 wnflag=\(flag)
-            .model n.1 nmos level=54 version=4.8.3 toxe=1e-8 vth0=.4 u0=.05 lmin=.1u lmax=2u wmin=.1u wmax=1.5u
-            .model n.2 nmos level=54 version=4.8.3 toxe=1e-8 vth0=.8 u0=.05 lmin=.1u lmax=2u wmin=2u wmax=5u
-            VD d 0 1
-            VG g 0 1
-            M1 d g 0 0 n l=1u w=4u nf=4
-            .op
-            .end
-            """
-            let (execution, receipts, _) = try await batch(source, in: root)
-            let receipt = try #require(receipts.first)
-            #expect(receipts.count == 1 && receipt.selectedModelIdentifier == (flag == 1 ? "n.1" : "n.2"))
-            #expect(receipt.consumedInstances["m1"]?["w"] == 4e-6)
-            #expect(receipt.consumedInstances["m1"]?["nf"] == 4)
-            currents.append(abs(try #require(execution.observedMetrics["op:last:I(vd)"])))
-        }
-        #expect(currents[1] > currents[0] * 2)
     }
 
     @Test func nonScalarMOSCoefficientNeverReachesExecution() async throws {

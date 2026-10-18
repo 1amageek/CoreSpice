@@ -17,6 +17,13 @@ actual OP -> AC/noise matrix -> source injection -> output PSD -> input quantity
 ```
 
 ## Contracts and Invariants
+Frequency matrices use the original device Jacobians without adding DC recovery
+gmin. Recovery regularization may assist the operating-point search but cannot
+change the final operating point, AC transfer or noise network. The three-row
+FrequencyNoiseTests fixture has exact AC output -4 and noise transfer row
+[1/2, -1/4, -3/10], giving PSD 9/4 + 1 + 9/4 = 11/2 even when
+caller recovery gmin is 1/2.
+
 Output is an electrical voltage difference; thermal output nodes are refused under explicit row policy. Input quantity distinguishes voltage and current source normalization. Residual source density and output-referred channel arrays retain stable metadata. Legacy independent current sources also retain their actual supplied A²/Hz density with a per-device ordered source index and canonical node endpoints; ground is nil. Correlated output-referred channels remain separate and do not fabricate a raw independent density. All values are finite and nonnegative. Channel and source-density capacity is admitted before retention through the existing storage/accounting owner.
 
 ## State, Ownership, and Lifecycle

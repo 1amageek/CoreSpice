@@ -4,8 +4,7 @@
 
 This SwiftPM module owns native electrical device binding and stamping. Its
 parent is the [CoreSpice package](../../DESIGN.md), and its device implementation
-children are [Devices](Devices/DESIGN.md), [BSIM3](BSIM3/DESIGN.md),
-[BSIM4](BSIM4/DESIGN.md), [MOSPreparation](MOSPreparation/DESIGN.md), and
+children are [Devices](Devices/DESIGN.md), [MOSPreparation](MOSPreparation/DESIGN.md), and
 [output-referred noise](OutputReferredNoise/DESIGN.md), [Diode](Diode/DESIGN.md),
 [TransientLifecycle](TransientLifecycle/DESIGN.md), and proposed S4D [NumericalState](NumericalState/DESIGN.md).
 
@@ -24,9 +23,6 @@ typed numerical failures; devices never label an analysis successful.
 | [Devices](Devices/DESIGN.md) | child | Descriptors and bound devices | Physical models | Current and Jacobian must change together |
 | [Diode](Diode/DESIGN.md) | child | Checked exact/generic input and consuming preparation | Diode ownership boundary | Generic numerical graduation remains separate |
 | [MOSPreparation](MOSPreparation/DESIGN.md) | child | Single-owner preparation and consuming binding | Approved S3 boundary | Runtime evidence remains migration-owned |
-| [BSIM3](BSIM3/DESIGN.md) | child | Exact 3.3.0 bound owner | Electrical and history behavior | Preserve both Mutex owners |
-| [BSIM45](BSIM45/DESIGN.md) | child | Exact 4.5 prepared/bound owner | Existing Analysis composition | Original wrappers need independent qualification |
-| [BSIM4](BSIM4/DESIGN.md) | child | Exact 4.8.3 bound owner | Electrical and history behavior | Preserve stress/noise intent |
 | [Output-referred noise](OutputReferredNoise/DESIGN.md) | child | Correlated spectrum composition | Full-node gain input | Success does not imply qualification |
 | [NumericalState](NumericalState/DESIGN.md) | child | Proposed compensated SolutionState views | S4D numerical representation | Cross-owner D1 freeze precedes implementation |
 | [TransientLifecycle](TransientLifecycle/DESIGN.md) | child | Sessions and original F / alphaDeltaQ capabilities | Accepted history and independent equation contribution | Complete-circuit composition owns admission and bounded row buffers |
@@ -84,15 +80,16 @@ TransientSessionDevice begins history from an initial SolutionState and ends it
 on every analysis-scope exit. NoiseAnalysisAdmissionDevice rejects unsupported
 noise before a result can be labeled successful. NoisyDevice contributes
 fallible current PSDs through the checked noise contract owned by
-[Analysis](../CoreSpiceAnalysis/DESIGN.md). Their BSIM3 ownership, lifecycle
-and behavior are defined by the [BSIM3 component](BSIM3/DESIGN.md).
+[Analysis](../CoreSpiceAnalysis/DESIGN.md).
 
-## BSIM4 composition
+## Compact-model boundary
 
-[BSIM4](BSIM4/DESIGN.md) owns exact Level54 preparation, explicit work policy,
-full auxiliary mapping and checked DC/AC/transient sessions. Its correlated-noise
-uses the [output-referred contract](OutputReferredNoise/DESIGN.md). Registry policy is runtime configuration, not physical IR.
-
+Native BSIM3/BSIM4.5/BSIM4.8 components and registry entries are removed.
+[MOSPreparation](MOSPreparation/DESIGN.md) prepares classic L1/L2/L3 only and
+has no BSIM release or schema cases. Source admission rejects legacy BSIM
+selection before native preparation. Compact-model execution uses
+[CoreSpiceOSDI](../CoreSpiceOSDI/DESIGN.md) with exact compiled model artifacts;
+no simplified native fallback or version reinterpretation is provided.
 
 ## Atomic Private-Node Binding
 
