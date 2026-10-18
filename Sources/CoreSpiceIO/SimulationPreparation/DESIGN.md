@@ -51,8 +51,7 @@ The CLI retains the loaded owner as long as its compiled batch source is retaine
 low work/hash/storage refusal precedes content read and releases all pending leases.
 
 Host composition uses the shared compiled frontend and node-voltage contracts;
-ordinary host analysis selection remains separate from this op/DC/transient prepared
-lane. The [owned grammar entry](../../CoreSpiceParserSPICE/SPICEProfileSourceParsing.swift)
+ordinary host analysis selection remains separate from checked prepared selection. The [owned grammar entry](../../CoreSpiceParserSPICE/SPICEProfileSourceParsing.swift)
 owns captured parsing and the [resolver](../InitialConditions/SPICENodeVoltageResolving.swift)
 owns actual node binding. Host execution evidence belongs to the consuming host.
 
@@ -82,9 +81,9 @@ separate from configuration identity and availability evidence.
 SP-03: Resolve effective configuration once before execution. An explicit optional
 analysis selection identifies one parsed analysis; absence uses the current first
 supported-directive rule, recorded with its index. No directive means typed failure.
-The initial profile lane covers `.op`, `.dc` and `.tran`. Existing other analyses
-remain independently usable through ordinary domain APIs, but cannot claim profile
-consumption until their prepared settings/selection paths are implemented and tested.
+The prepared lane selects `.op`, `.dc`, `.tran`, `.ac`, `.noise`, `.tf`, `.sens`,
+`.pz` and `.four`; a source `.mc` selection executes its resolved inner directive
+through the run family contract below.
 
 The initial request has source-authoritative numeric analysis/options/IC/nodeset
 settings. Caller controls explicit analysis index, supply bindings, operating-policy
@@ -220,8 +219,7 @@ source owner and multiple grammar occurrences. Catalog entries that are not read
 remain availability and are excluded from actual input identity.
 
 The shared frontend owns hierarchical/scalar/MOS transformation work, depth and
-storage. Superseded flat-device/literal-only gates are removed; the native op/DC/tran
-analysis and explicit supply contracts remain unchanged. Inspectable resolved MOS
+storage. Superseded flat-device/literal-only gates are removed; native analysis dispatch and explicit supply contracts use the checked effective configuration. Inspectable resolved MOS
 input is retained even when later numerical preparation refuses an exact release.
 No second model/parameter evaluator or cold numerical preparation runs in IO.
 
@@ -366,7 +364,8 @@ availability. Native configuration adds prepared execution identity and policy.
 
 ## Newton Numerical Rule Identity
 
-All prepared OP, DC and transient configurations use effective-settings.v5.newton-refinement
+All prepared non-OSDI configurations use effective-settings.v8.source-reexecution
+(OSDI uses effective-settings.v9.osdi-source-reexecution)
 and bind `newton.accurate-residual.factor-reuse-refinement.v1`. This identifies the
 [Analysis-owned refinement rule](../../CoreSpiceAnalysis/DESIGN.md#bounded-linear-refinement)
 under unchanged caller tolerances. Source identity and public artifact fields are
@@ -422,3 +421,55 @@ Schedule failures are translated at their caller boundary: prepared execution
 preserves `SPICESimulationPreparationError.unsupportedCapability`, and batch CLI
 preserves `CoreSpiceCLICaseError.incompleteOutput`. Only schedule failures are
 translated; cancellation and resource-accounting failures propagate unchanged.
+
+## Fresh Source Reexecution
+
+`SPICESimulationPreparer.reprepare` reuses the retained parsed input and exact source
+owners, then creates a new exclusive frontend evaluation and numerical input. It
+does not reread the filesystem or reuse mutable model history. Root parameter
+overrides, explicit temperature policy, seed and selected analysis belong to the
+new request; their values are included in effective configuration identity. The
+source input identity remains unchanged for the same captured graph. A reexecution
+retains its own reservations while sharing immutable captured storage. Cancellation
+and work/storage charges use the original invocation accountant.
+
+```text
+Prepared owned sources -> fresh evaluation(parameters, seed, temperature)
+                      -> fresh resolved circuit + effective configuration
+                      -> fresh native preparation -> analysis
+```
+
+Parameter overrides are finite root invocation constants using the existing
+frontend contract. No flat IR mutation is treated as a resolved MOS input.
+
+`prepareRuns` captures and parses once, then returns an immutable run-selection
+owner. `prepareRun(at:)` prepares one selected temperature/Monte Carlo case at a
+time. Every case uses a fresh exclusive frontend session and actual seed. The
+winning source `.temp` vector forms the temperature axis; selected `.mc` forms
+the iteration axis. The finite product is admitted before selection allocation.
+Temperature discovery reserves only the Lowering-owned capacity for traversal and
+the actual winning literal vector. An absent family reserves no model-compilation
+envelope; a large resolution policy is an admission ceiling, not schedule storage.
+The temporary receipt remains alive until all selected coordinates have been copied.
+Iteration seeds are checked `baseSeed + zeroBasedIteration`; an explicit caller
+`monteCarloSeedOverride` owns the base, then the source `.mc` seed, then the request
+seed. The typed selection records this authority, preserving CLI explicit `--seed`
+precedence without guessing whether a general request seed was defaulted. Each prepared configuration
+retains this complete selection, while numerical result storage belongs to the
+consumer. Selection alone is no execution evidence.
+
+Prepared TF/PZ/sensitivity/Fourier use the same source scalar resolution and native
+analysis implementations as ordinary APIs. Fourier resolves its supporting `.tran`
+through the same exclusive scalar session, including IC/nodeset application.
+Sensitivity source rebinding uses a fresh source override/snapshot and native
+preparation for every changed scalar, including unchanged MOS in that circuit.
+
+### Actual IO Transform Capacity
+
+IO intake reserves text and parsed-entry storage from the captured source size and
+actual parsed counts. Sweep capacity is a separate Double-coordinate envelope, not
+4096 bytes per permitted sweep point. After fresh lowering, IO reserves configuration
+and node-map storage from actual lowered instance/node counts before building those
+collections. The source transform ceiling applies to the combined IO reservation;
+policy `maximumElements` remains an admission ceiling and is never an eager allocation
+size. Frontend compilation/evaluation retains its independently checked envelope.

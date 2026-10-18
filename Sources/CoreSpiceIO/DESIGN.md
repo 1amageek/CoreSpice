@@ -381,8 +381,8 @@ Its native evidence does not qualify WASM/Embedded or bounded grammar parsing.
 ## Capacitor Source Coverage
 
 Source coverage distinguishes preserved C declaration syntax from numerical
-capability. C model declarations and explicit model-backed C instances cannot be
-reported as native executable. Ambiguous bare C candidates require scoped source
+capability. Static C model and instance field capability follows the public
+`CapacitorDescriptor` admission profile; numerical domains remain Devices-owned. Ambiguous bare C candidates require scoped source
 resolution; coverage must not infer model-free success from a nil modelName.
 Visible parameter declarations retain their precedence over model names. Reporting
 uses lexical global/default/body parameter scope, without executing parameters or
@@ -415,10 +415,10 @@ Captured graph -> parse -> root intent admission -> LoadedSPICEDeck
 Actual options/overrides/seed -> one selected lowering -> compile/bind -> execution
 ```
 
-Q component coverage remains blocked until numerical charge support exists. The
-public source loader may retain unused Q bodies and unsupported model declarations;
-selecting them must fail in the lower/device owner. Loaders never relabel them as
-supported. Exact graph comparison, capture lifetime, source accounting and failure
+Q and runtime C source expression capability follows the distinct charge and
+differential-capacitance contracts. Coverage rejects conflicting roles, unsupported
+fields/models and malformed expressions. The public source loader can retain unused
+unsupported definitions; selecting those still fails in the lower/device owner. Exact graph comparison, capture lifetime, source accounting and failure
 propagation are unchanged.
 
 [SelectedExecutionAdmissionTests](../../Tests/CoreSpiceIOTests/SelectedExecutionAdmissionTests.swift)

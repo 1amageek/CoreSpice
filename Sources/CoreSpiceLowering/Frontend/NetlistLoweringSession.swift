@@ -21,8 +21,9 @@ public struct NetlistLoweringSession: ~Copyable {
     private let storage: FrontendStorage
     private let jobs: [FrontendExecutionJob]
     private var scalarMemo: [Int: Double] = [:]
-    private var diodeMemo: [DiodeModelMemoKey: ResolvedDiodeModel] = [:]
+    private var diodeMemo: [DiodeModelMemoKey: DiodeModelMemoEntry] = [:]
     private var modelMemo: [String: [String: ParameterValue]] = [:]
+    private var sourceScalars: [NetlistSourceScalarOverride] = []
 
     init(compiled: CompiledNetlist, plan: FrontendPlan, profile: MOSInputProfile,
          limits: MOSResolutionLimits, seed: UInt64, evaluator: consuming MOSEvaluationSession,
@@ -124,7 +125,7 @@ public struct NetlistLoweringSession: ~Copyable {
                     } else if component.template.component.type == .diode {
                         var resolver = DiodeResolver(compiled: compiled, job: component, storage: storage, limits: limits, graph: graph)
                         let resolved = try resolver.resolve(schemas: StandardDiodeModelSchemas(), profile: diodeProfile, scale: scale, seed: seed,
-                                                            session: &evaluator, memo: &diodeMemo)
+                                                            session: &evaluator, memo: &diodeMemo, sourceScalars: &sourceScalars)
                         try builder.addInstance(name: fullName(component), typeName: "diode", nodes: component.nodes,
                                                 diode: .resolved(resolved), modelConsumption: .unrecorded)
                     } else {
@@ -159,7 +160,7 @@ public struct NetlistLoweringSession: ~Copyable {
         let retained = try checkedAdd(storage.budget.bytes, evaluator.retainedBytes)
         let peak = try checkedAdd(storage.budget.peakBytes, evaluator.peakOwnedBufferBytes)
         let compiled = self.compiled, graph = self.graph, profile = self.profile
-        let provenance = NetlistEvaluationProvenance(temperatures: temperatureProvenance, profile: profile,
+        let provenance = NetlistEvaluationProvenance(temperatures: temperatureProvenance, sourceScalars: sourceScalars, profile: profile,
             evaluation: evaluator.finishProvenance(), evaluationSteps: steps,
             retainedBytes: retained, peakOwnedBufferBytes: peak)
         return LoweredCircuit(circuit: circuit, compiled: compiled, graph: graph, evaluationProvenance: provenance)
@@ -192,6 +193,21 @@ public struct NetlistLoweringSession: ~Copyable {
             throw LoweringError.invalidComponent(name: fullName(job), reason: reason)
         }
         var bindings = job.template.assignments
+        let overrides = compiled.scalarOverrides[fullName(job).lowercased()] ?? []
+        if !overrides.isEmpty {
+            try storage.retain(bindings)
+            for override in overrides where override.source.role == .instance {
+                for index in bindings.indices {
+                    try storage.spend()
+                    if bindings[index].symbol == override.binding.symbol { bindings[index] = override.binding }
+                }
+            }
+        }
+        var modelOverrides: [MOSExpressionBinding] = []
+        for override in overrides where override.source.role == .model {
+            try storage.reserve(&modelOverrides, modelOverrides.count + 1)
+            modelOverrides.append(override.binding)
+        }
         if let inherited = job.inheritedMultiplier {
             try storage.retain(bindings)
             bindings.removeAll { $0.symbol == inherited.symbol }
@@ -199,10 +215,48 @@ public struct NetlistLoweringSession: ~Copyable {
         }
         let request = try MOSResolutionRequest(source: frontendSource(component.origin, location: component.location),
             instance: fullName(job), scope: job.template.scope, scopeInstantiation: job.invocation,
-            modelReference: reference, profile: profile, bindings: bindings,
+            modelReference: reference, profile: profile, bindings: bindings, modelOverrides: modelOverrides,
             geometryScale: scale, seed: seed, globalWidthPerFinger: widthPerFinger, limits: limits)
         let resolved = try resolveMOS(request, from: compiled.snapshot,
             schemas: StandardMOSModelSchemas(), session: &evaluator)
+        let schema = try StandardMOSModelSchemas().schema(for: resolved.release)
+        for (index, override) in overrides.enumerated() where override.source.role == .instance {
+            guard job.inheritedMultiplier?.symbol != override.binding.symbol else {
+                throw LoweringError.invalidComponent(name: fullName(job), reason: "Inherited multiplicity is not an independent source scalar")
+            }
+            let definition = try schema.parameter(named: override.name, role: .instance)
+            guard definition.supportsScalarPerturbation else {
+                throw MOSResolutionFailure.schema(.invalidValue(name: override.name))
+            }
+            for prior in overrides[..<index] where prior.source.role == .instance {
+                try storage.spend()
+                let earlier = try schema.parameter(named: prior.name, role: .instance)
+                guard earlier.canonicalName != definition.canonicalName else {
+                    throw MOSResolutionFailure.duplicateParameter(override.binding.symbol)
+                }
+            }
+        }
+        if compiled.captureSourceScalars {
+            guard let raw = resolved.rawInstanceParameters else { throw MOSResolutionFailure.invalidResolvedInstance }
+            for parameter in resolved.instanceParameters {
+                let name = try compiled.snapshot.name(of: parameter.symbol)
+                let definition = try schema.parameter(named: name, role: .instance)
+                guard definition.supportsScalarPerturbation,
+                      job.template.programs[name] != nil,
+                      job.inheritedMultiplier?.symbol != parameter.symbol else { continue }
+                guard let source = raw.first(where: { $0.symbol == parameter.symbol }) else {
+                    throw MOSResolutionFailure.invalidResolvedInstance
+                }
+                try recordSourceScalar(instance: fullName(job), name: name, role: .instance, value: source.value)
+            }
+            for parameter in resolved.modelCoefficients {
+                let name = try compiled.snapshot.name(of: parameter.symbol)
+                let definition = try schema.parameter(named: name, role: .model)
+                if definition.supportsScalarPerturbation {
+                    try recordSourceScalar(instance: fullName(job), name: name, role: .model, value: parameter.value)
+                }
+            }
+        }
         if job.template.hasMOSInitialConditionVector {
             do {
                 let schema = try StandardMOSModelSchemas().schema(for: resolved.release)
@@ -258,14 +312,8 @@ public struct NetlistLoweringSession: ~Copyable {
         // FIXME(INCOMPLETE_IMPLEMENTATION): Other non-MOS devices lack an admitted parallel multiplier contract.
         // Pinned hierarchical X expansion reaches this before scalar evaluation or circuit publication.
         // Admit each family only after model/instance roles and DC/AC/transient/noise scaling are verified.
-        if job.inheritedMultiplier != nil, component.type != .resistor {
+        if job.inheritedMultiplier != nil, component.type != .resistor, component.type != .capacitor {
             throw LoweringError.unsupportedFeature(feature: "Hierarchical multiplicity for \(component.type.rawValue) is not implemented")
-        }
-        if component.type == .capacitor, component.parameters["q"] != nil {
-            // FIXME(INCOMPLETE_IMPLEMENTATION): Native charge-capacitor physics is absent.
-            // Selected frontend components reach this before numerical slot evaluation.
-            // Admit only after dQ/dt, Jacobian, AC and accepted-history proofs exist.
-            throw LoweringError.invalidComponent(name: name, reason: "Charge-based capacitor execution is not implemented")
         }
         if let reason = emitter.unsupportedComponentParameterReason(component) {
             throw LoweringError.invalidComponent(name: name, reason: reason)
@@ -299,21 +347,47 @@ public struct NetlistLoweringSession: ~Copyable {
                 throw LoweringError.invalidComponent(name: name, reason: "Resistor model level is unsupported")
             }
         }
+        if component.type == .capacitor, selected != nil {
+            if component.parameters["q"] != nil {
+                throw LoweringError.invalidComponent(name: name, reason: "Charge capacitors cannot combine a source model")
+            }
+            if case .expression(let expression) = component.parameters["c"],
+               try hasRuntime(expression, scope: job.template.scope) {
+                throw LoweringError.invalidComponent(name: name, reason: "Runtime capacitance cannot combine a source model")
+            }
+        }
         let type = try componentType(component, model: selected?.model)
         var parameters: [String: ParameterValue] = [:]
         var model: ResolvedDeviceModel?
         var consumption: ModelConsumption = .modelFree
         if let selected {
-            let values = try evaluateModel(selected, from: job.invocation)
+            var values = try evaluateModel(selected, from: job.invocation)
+            let overrides = compiled.scalarOverrides[name.lowercased()] ?? []
+            for override in overrides where override.source.role == .model {
+                guard case .real? = values[override.name] else {
+                    throw LoweringError.invalidComponent(name: name, reason: "Model override is not a supplied scalar coefficient")
+                }
+                try storage.reserve(&values, values.count)
+                values[override.name] = .real(override.source.value)
+            }
+            if compiled.captureSourceScalars {
+                for (parameter, value) in try storage.entries(values) {
+                    if case .real(let value) = value { try recordSourceScalar(instance: name, name: parameter, role: .model, value: value) }
+                }
+            }
             let resolved = ResolvedDeviceModel(name: selected.model.name, typeName: type,
                 parameters: values, declarationID: selected.model.origin?.declarationID)
             try storage.text(resolved.name); try storage.text(resolved.typeName); try storage.text(resolved.declarationID)
             consumption = .selected(resolved)
-            if component.type == .resistor { model = resolved }
+            if component.type == .resistor || component.type == .capacitor { model = resolved }
             else if expandModels || component.type == .uniformRC {
                 try storage.reserve(&parameters, values.count)
                 for (key, value) in values { parameters[key] = value }
             }
+        }
+        let overrides = compiled.scalarOverrides[name.lowercased()] ?? []
+        if selected == nil, overrides.contains(where: { $0.source.role == .model }) {
+            throw LoweringError.invalidComponent(name: name, reason: "Model scalar override requires a selected source declaration")
         }
         var readNodes: [String] = [], readBranches: [String] = []
         for (key, value) in try storage.entries(component.parameters) {
@@ -321,13 +395,19 @@ public struct NetlistLoweringSession: ~Copyable {
             if key.lowercased() == "m", job.inheritedMultiplier != nil { continue }
             if passiveUsesModel && key == (component.type == .resistor ? "r" : "c") { continue }
             try storage.reserve(&parameters, parameters.count + 1)
-            if key == "control_source" {
+            if let override = overrides.first(where: { $0.source.role == .instance && $0.name == key.lowercased() }) {
+                guard key != "ic", try retainedRuntimeExpression(value, key: key, component: component,
+                    scope: job.template.scope) == nil else {
+                    throw LoweringError.invalidComponent(name: name, reason: "Functional and initial-condition fields cannot use scalar perturbations")
+                }
+                parameters[key] = .real(override.source.value)
+            } else if key == "control_source" {
                 parameters[key] = try emitter.lowerControlSourceParameter(value, fullName: name, prefix: job.prefix)
             } else if key == "pwl", case .numericVector(let vector) = value,
                 component.type == .voltageSource || component.type == .currentSource {
                 parameters[key] = .realVector(vector)
-            } else if case .expression(let expression) = value,
-                try (component.type == .behavioral || (component.type == .resistor && (key == "r" || key == "resistance") && hasRuntime(expression, scope: job.template.scope))) {
+            } else if let expression = try retainedRuntimeExpression(value, key: key,
+                component: component, scope: job.template.scope) {
                 let values = try runtimeParameters(invocation: job.invocation)
                 guard let program = job.template.programs[key.lowercased()] else { throw MOSResolutionFailure.invalidRequest }
                 evaluator.recordExpression(binding: nil, program: program, invocation: job.invocation, scope: job.template.scope)
@@ -348,12 +428,18 @@ public struct NetlistLoweringSession: ~Copyable {
                     lexicalScope: job.template.scope, from: compiled.snapshot, session: &evaluator))
             }
         }
+        if compiled.captureSourceScalars {
+            for (parameter, value) in try storage.entries(parameters)
+                where component.parameters[parameter] != nil && parameter != "ic" {
+                if case .real(let value) = value { try recordSourceScalar(instance: name, name: parameter, role: .instance, value: value) }
+            }
+        }
         if let inherited = job.inheritedMultiplier {
             try storage.reserve(&parameters, parameters.count + 1)
             parameters["m"] = .real(try evaluateMOSProgram(inherited.program, invocation: job.invocation,
                 lexicalScope: job.template.scope, from: compiled.snapshot, session: &evaluator))
         }
-        if component.type == .resistor {
+        if component.type == .resistor || component.type == .capacitor {
             for dimension in ["l", "w"] {
                 if case .real(let value) = parameters[dimension] {
                     let normalized = value * scale
@@ -366,6 +452,30 @@ public struct NetlistLoweringSession: ~Copyable {
         }
         return .init(typeName: type, parameters: parameters, model: model, consumption: consumption,
             readNodes: readNodes, readBranches: readBranches)
+    }
+    private func retainedRuntimeExpression(_ value: ParsedParameterValue, key: String,
+        component: ParsedComponent, scope: MOSScopeID) throws -> ParsedExpression? {
+        if component.type == .capacitor, key == "q" {
+            switch value {
+            case .expression(let expression): return expression
+            case .numeric(let value): return .literal(value)
+            default: throw LoweringError.invalidComponent(name: component.name, reason: "Charge requires a numeric expression")
+            }
+        }
+        guard case .expression(let expression) = value else { return nil }
+        if component.type == .behavioral { return expression }
+        if (component.type == .resistor && (key == "r" || key == "resistance"))
+            || (component.type == .capacitor && key == "c") {
+            if try hasRuntime(expression, scope: scope) { return expression }
+        }
+        return nil
+    }
+    private mutating func recordSourceScalar(instance: String, name: String,
+        role: NetlistSourceScalarOverride.Role, value: Double) throws {
+        guard compiled.captureSourceScalars else { return }
+        try storage.text(instance); try storage.text(name)
+        try storage.reserve(&sourceScalars, sourceScalars.count + 1)
+        sourceScalars.append(try .init(instanceName: instance, parameterName: name, role: role, value: value))
     }
     private mutating func evaluateModel(_ template: FrontendModelTemplate, from invocation: UInt64) throws -> [String: ParameterValue] {
         let owner = try graph.lexicalOwner(of: template.scope, from: invocation)

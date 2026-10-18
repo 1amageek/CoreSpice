@@ -6,6 +6,11 @@ import CoreSpiceParsedIR
 /// Immutable frontend source/program owner reusable across seeded evaluation runs.
 public final class CompiledNetlist: Sendable {
     public let source: ParsedNetlist
+    public let sourceOverrides: [NetlistSourceScalarOverride]
+    public let temperatureSelection: NetlistSourceTemperature?
+    /// Opt-in evaluated scalar evidence for source perturbation inventories.
+    public let captureSourceScalars: Bool
+    let scalarOverrides: [String: [FrontendScalarOverride]]
     public let snapshot: MOSDeclarationSnapshot
     public let retainedBytes: UInt64
     let hierarchicalMultiplier: MOSExpressionBinding?
@@ -20,7 +25,11 @@ public final class CompiledNetlist: Sendable {
     init(source: ParsedNetlist, snapshot: MOSDeclarationSnapshot, retainedBytes: UInt64,
          identity: MOSIdentitySpace, scopes: [FrontendScopeTemplate], models: [FrontendModelTemplate],
          slots: [NetlistScalarAddress: NetlistScalarSlot], modelOrigins: [ParsedModelOrigin?],
-         hierarchicalMultiplier: MOSExpressionBinding?, diodeIndex: [DiodeLookupKey: Range<Int>], diodeCandidates: [Int]) {
+         hierarchicalMultiplier: MOSExpressionBinding?, diodeIndex: [DiodeLookupKey: Range<Int>], diodeCandidates: [Int],
+         sourceOverrides: [NetlistSourceScalarOverride], scalarOverrides: [String: [FrontendScalarOverride]],
+         temperatureSelection: NetlistSourceTemperature?, captureSourceScalars: Bool) {
+        self.sourceOverrides = sourceOverrides; self.scalarOverrides = scalarOverrides
+        self.temperatureSelection = temperatureSelection; self.captureSourceScalars = captureSourceScalars
         self.diodeIndex = diodeIndex; self.diodeCandidates = diodeCandidates
         self.source = source; self.snapshot = snapshot; self.retainedBytes = retainedBytes
         self.hierarchicalMultiplier = hierarchicalMultiplier

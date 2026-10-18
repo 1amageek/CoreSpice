@@ -101,9 +101,9 @@ struct HierarchicalMultiplierTests {
     }
 
     @Test func unsupportedNonMOSMultiplicityIsRefusedBeforeDiscardedExpressionsRun() async throws {
-        try await expectUnsupported("Hierarchical multiplicity for C is not implemented", body: """
+        try await expectUnsupported("Hierarchical multiplicity for L is not implemented", body: """
             .subckt leaf d
-            C1 d 0 {missing}
+            L1 d 0 {missing}
             .ends
             X1 d leaf m=3
             """)

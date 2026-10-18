@@ -30,6 +30,28 @@ struct NetlistInvocationPlanner {
         }
         try visit(scope: MOSScopeID(0), caller: nil, actuals: actuals, source: nil,
             prefix: "", ports: [:], depth: 1)
+        var matchedOverrides = 0
+        for job in jobs {
+            try storage.spend()
+            guard case .component(let job) = job else { continue }
+            let fullName = (job.prefix.isEmpty ? job.template.component.name : job.prefix + "." + job.template.component.name).lowercased()
+            guard let overrides = compiled.scalarOverrides[fullName] else { continue }
+            matchedOverrides += 1
+            if job.template.component.type == .osdi {
+                throw LoweringError.unsupportedFeature(feature: "OSDI source scalar overrides require the typed OSDI input boundary")
+            }
+            if job.template.component.type != .diode {
+                for override in overrides where override.source.role == .instance {
+                    try storage.spend()
+                    guard job.template.programs[override.name] != nil else {
+                        throw LoweringError.invalidComponent(name: fullName, reason: "Scalar override is not a supplied source parameter")
+                    }
+                }
+            }
+        }
+        guard matchedOverrides == compiled.scalarOverrides.count else {
+            throw LoweringError.unsupportedFeature(feature: "Scalar override target is not a concrete source instance")
+        }
         // Activation scratch does not belong to the published session's retained storage.
         storage.budget.release(try MOSStorageBudget.capacityBytes(multipliedScopes.capacity, of: Bool.self))
         multipliedScopes = []

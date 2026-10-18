@@ -6,6 +6,12 @@ import CoreSpiceMOSContracts
 import CoreSpiceParsedIR
 
 public struct SPICESimulationPreparationRequest: Sendable {
+    package var runSelection: SPICESimulationRunSelection? = nil
+    public let captureSourceScalars: Bool?
+    public let monteCarloSeedOverride: UInt64?
+    public let sourceOverrides: [NetlistSourceScalarOverride]
+    public let temperatureSelection: NetlistSourceTemperature?
+    public let parameterOverrides: [String: Double]
     public let osdiInstances: [String: OSDIResolvedInstance]
     public let diodeProfile: DiodeInputProfile?
     public let temperaturePolicy: NetlistTemperaturePolicy?
@@ -31,7 +37,15 @@ public struct SPICESimulationPreparationRequest: Sendable {
                 limits: SPICESimulationPreparationLimits, profile: MOSInputProfile,
                 seed: UInt64, resolutionLimits: MOSResolutionLimits,
                 temperaturePolicy: NetlistTemperaturePolicy? = nil, diodeProfile: DiodeInputProfile? = nil,
-                osdiInstances: [String: OSDIResolvedInstance] = [:]) {
+                osdiInstances: [String: OSDIResolvedInstance] = [:],
+                parameterOverrides: [String: Double] = [:],
+                sourceOverrides: [NetlistSourceScalarOverride] = [],
+                temperatureSelection: NetlistSourceTemperature? = nil, monteCarloSeedOverride: UInt64? = nil,
+                captureSourceScalars: Bool? = nil) {
+        self.captureSourceScalars = captureSourceScalars
+        self.monteCarloSeedOverride = monteCarloSeedOverride
+        self.sourceOverrides = sourceOverrides; self.temperatureSelection = temperatureSelection
+        self.parameterOverrides = parameterOverrides
         self.osdiInstances = osdiInstances
         self.diodeProfile = diodeProfile
         self.temperaturePolicy = temperaturePolicy

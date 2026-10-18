@@ -1,3 +1,4 @@
+import CoreSpiceOSDIContracts
 import CoreSpiceEvaluationContracts
 import CircuiteFoundation
 import CoreSpiceAnalysis
@@ -22,6 +23,97 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
 
     private func checkedPrepare(_ request: SPICESimulationPreparationRequest,
                                 resources: any SPICESourceResourceAccounting) async throws -> PreparedSPICESimulation {
+        let (parsed, sources, occurrences) = try await capture(request, resources: resources)
+        return try resolve(request, parsed: parsed, sources: sources, occurrences: occurrences, resources: resources)
+    }
+
+    /// Captures one exact graph and discovers a bounded family without retaining numerical owners.
+    public func prepareRuns(_ request: SPICESimulationPreparationRequest,
+                            resources: any SPICESourceResourceAccounting)
+        async throws(SPICESimulationPreparationError) -> PreparedSPICESimulationRuns {
+        do {
+            let (parsed, sources, occurrences) = try await capture(request, resources: resources)
+            let index = try selectedAnalysisIndex(request, netlist: parsed.netlist)
+            var scheduleScratch: SPICESourceStorageReservation?
+            defer { withExtendedLifetime(scheduleScratch) {} }
+            let temperatures = try NetlistLowering.temperatureSchedule(in: parsed.netlist, limits: request.resolutionLimits,
+                control: SPICEFrontendControl(resources: resources), reserveStorage: { additionalBytes in
+                    let (total, overflow) = (scheduleScratch?.byteCount ?? 0).addingReportingOverflow(additionalBytes)
+                    guard !overflow else { throw SPICESourceStorageError.arithmeticOverflow }
+                    let additional = try resources.reserveStorage(kind: .temporaryBytes, byteCount: additionalBytes)
+                    if let previous = scheduleScratch {
+                        scheduleScratch = .init(kind: .temporaryBytes, byteCount: total) {
+                            withExtendedLifetime((previous, additional)) {}
+                        }
+                    } else { scheduleScratch = additional }
+                })
+            let iterations: Int
+            let baseSeed: UInt64?
+            let seedOrigin: SPICESimulationRunSelection.SeedOrigin?
+            if case .monteCarlo(let spec) = parsed.netlist.analyses[index] {
+                iterations = spec.iterations
+                baseSeed = request.monteCarloSeedOverride ?? spec.seed.map(UInt64.init) ?? request.seed
+                seedOrigin = request.monteCarloSeedOverride != nil ? .callerOverride
+                    : (spec.seed != nil ? .sourceDirective : .requestDefault)
+            } else { iterations = 1; baseSeed = nil; seedOrigin = nil }
+            let temperatureCount = request.temperatureSelection == nil ? max(1, temperatures.count) : 1
+            let (count, overflow) = temperatureCount.multipliedReportingOverflow(by: iterations)
+            guard !overflow else { throw SPICESourceStorageError.arithmeticOverflow }
+            guard count > 0 else { throw SPICESimulationPreparationError.invalidPolicy }
+            guard count <= request.limits.maximumSweepPoints else {
+                throw SPICESimulationCapacityError.elements(boundary: .preparedRuns,
+                    limit: request.limits.maximumSweepPoints, requested: count)
+            }
+            let bytes = try checkedMultiply(UInt64(count), UInt64(MemoryLayout<SPICESimulationRunSelection>.stride))
+            let reservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: bytes)
+            var selections: [SPICESimulationRunSelection] = []; selections.reserveCapacity(count)
+            for temperatureIndex in 0..<temperatureCount {
+                let temperature = request.temperatureSelection ?? (temperatures.isEmpty ? nil : temperatures[temperatureIndex])
+                for iteration in 0..<iterations {
+                    try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+                    let seed: UInt64
+                    if let baseSeed {
+                        let (actual, overflow) = baseSeed.addingReportingOverflow(UInt64(iteration))
+                        guard !overflow else { throw SPICESimulationPreparationError.invalidPolicy }; seed = actual
+                    } else { seed = request.seed }
+                    selections.append(.init(seed: seed, temperatureSelection: temperature,
+                        monteCarloIteration: baseSeed == nil ? nil : iteration,
+                        monteCarloIterations: baseSeed == nil ? nil : iterations, monteCarloBaseSeed: baseSeed,
+                        monteCarloSeedOrigin: seedOrigin))
+                }
+            }
+            let identity = try inputIdentity(parsed: parsed, sources: sources, request: request, resources: resources)
+            return .init(request: request, parsed: parsed, sources: sources, occurrences: occurrences,
+                selections: selections, sourceInputIdentity: identity, resources: resources, reservation: reservation)
+        } catch let error as SPICESimulationPreparationError { throw error }
+        catch { throw .resource(error) }
+    }
+
+    package func prepareRun(request: SPICESimulationPreparationRequest, parsed: SPICEOwnedParseResult,
+                            sources: [SPICECheckedSource], occurrences: SPICEAccountedCollection<SPICESimulationSourceOccurrence>,
+                            selection: SPICESimulationRunSelection, resources: any SPICESourceResourceAccounting)
+        throws(SPICESimulationPreparationError) -> PreparedSPICESimulation {
+        var selected = replacing(request, seed: selection.seed, temperatureSelection: selection.temperatureSelection)
+        selected.runSelection = selection
+        do { return try resolve(selected, parsed: parsed, sources: sources, occurrences: occurrences, resources: resources) }
+        catch let error as SPICESimulationPreparationError { throw error }
+        catch { throw .resource(error) }
+    }
+
+    private func replacing(_ basis: SPICESimulationPreparationRequest, seed: UInt64,
+                           temperatureSelection: NetlistSourceTemperature?) -> SPICESimulationPreparationRequest {
+        .init(root: basis.root, environment: basis.environment, catalog: basis.catalog, routes: basis.routes,
+            provider: basis.provider, configuration: basis.configuration, analysisIndex: basis.analysisIndex,
+            supplyBindings: basis.supplyBindings, operatingPolicy: basis.operatingPolicy, limits: basis.limits,
+            profile: basis.profile, seed: seed, resolutionLimits: basis.resolutionLimits,
+            temperaturePolicy: basis.temperaturePolicy, diodeProfile: basis.diodeProfile, osdiInstances: basis.osdiInstances,
+            parameterOverrides: basis.parameterOverrides, sourceOverrides: basis.sourceOverrides,
+            temperatureSelection: temperatureSelection, monteCarloSeedOverride: basis.monteCarloSeedOverride,
+            captureSourceScalars: basis.captureSourceScalars)
+    }
+
+    private func capture(_ request: SPICESimulationPreparationRequest,
+                                resources: any SPICESourceResourceAccounting) async throws -> (SPICEOwnedParseResult, [SPICECheckedSource], SPICEAccountedCollection<SPICESimulationSourceOccurrence>) {
         let limits = request.limits
         guard limits.maximumElements > 0, limits.maximumTransformBytes > 0,
               limits.maximumSweepPoints > 0, limits.maximumPageByteCount > 0,
@@ -32,7 +124,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
               request.root.isInvocationAccounted else { throw SPICESimulationPreparationError.invalidPolicy }
         try limits.numerical.validate()
         // Catalog/route arrays belong to the caller. Admit the retained COW references and resolver table capacity.
-        let count = try checkedAdd(checkedAdd(request.catalog.count, request.routes.count), request.osdiInstances.count)
+        let count = try checkedAdd(checkedAdd(checkedAdd(checkedAdd(request.catalog.count, request.routes.count), request.osdiInstances.count), request.parameterOverrides.count), request.sourceOverrides.count)
         guard count <= limits.maximumElements else {
             throw SPICESimulationCapacityError.elements(boundary: .catalogAndRoutes,
                 limit: limits.maximumElements, requested: count)
@@ -59,9 +151,52 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         catch { throw SPICESimulationPreparationError.parser(error) }
         let sources = await resolver.capturedSources()
         let occurrences = await resolver.actualOccurrences()
+        return (parsed, sources, occurrences)
+    }
+
+    /// Creates fresh resolved inputs from retained exact sources without parsing or I/O.
+    public func reprepare(_ input: PreparedSPICESimulation, parameterOverrides: [String: Double]? = nil,
+                          seed: UInt64? = nil, temperaturePolicy: NetlistTemperaturePolicy? = nil,
+                          analysisIndex: Int? = nil, sourceOverrides: [NetlistSourceScalarOverride]? = nil,
+                          temperatureSelection: NetlistSourceTemperature? = nil, captureSourceScalars: Bool? = nil,
+                          osdiInstances: [String: OSDIResolvedInstance]? = nil) throws(SPICESimulationPreparationError) -> PreparedSPICESimulation {
+        let basis = input.request
+        var request = SPICESimulationPreparationRequest(root: basis.root, environment: basis.environment,
+            catalog: basis.catalog, routes: basis.routes, provider: basis.provider,
+            configuration: basis.configuration, analysisIndex: analysisIndex ?? basis.analysisIndex,
+            supplyBindings: basis.supplyBindings, operatingPolicy: basis.operatingPolicy, limits: basis.limits,
+            profile: basis.profile, seed: seed ?? basis.seed, resolutionLimits: basis.resolutionLimits,
+            temperaturePolicy: temperaturePolicy ?? basis.temperaturePolicy, diodeProfile: basis.diodeProfile,
+            osdiInstances: osdiInstances ?? basis.osdiInstances, parameterOverrides: parameterOverrides ?? basis.parameterOverrides,
+            sourceOverrides: sourceOverrides ?? basis.sourceOverrides,
+            temperatureSelection: temperatureSelection ?? basis.temperatureSelection, monteCarloSeedOverride: basis.monteCarloSeedOverride,
+            captureSourceScalars: captureSourceScalars ?? basis.captureSourceScalars)
+        if let selection = basis.runSelection {
+            request.runSelection = .init(seed: request.seed, temperatureSelection: request.temperatureSelection,
+                monteCarloIteration: selection.monteCarloIteration, monteCarloIterations: selection.monteCarloIterations,
+                monteCarloBaseSeed: selection.monteCarloBaseSeed, monteCarloSeedOrigin: selection.monteCarloSeedOrigin)
+        }
+        do {
+            try input.resources.checkCancellation()
+            return try resolve(request, parsed: input.parsedResult, sources: input.sources,
+                occurrences: input.sourceOccurrences, resources: input.resources)
+        } catch let error as SPICESimulationPreparationError { throw error }
+        catch let error as SPICENodeVoltageResolutionError { throw .nodeVoltage(error) }
+        catch { throw .resource(error) }
+    }
+
+    private func resolve(_ request: SPICESimulationPreparationRequest, parsed: SPICEOwnedParseResult,
+                         sources: [SPICECheckedSource], occurrences: SPICEAccountedCollection<SPICESimulationSourceOccurrence>,
+                         resources: any SPICESourceResourceAccounting) throws -> PreparedSPICESimulation {
+        let limits = request.limits
         let netlist = parsed.netlist
+        guard request.parameterOverrides.count <= limits.maximumElements,
+              request.sourceOverrides.count <= limits.maximumElements else {
+            throw SPICESimulationCapacityError.elements(boundary: .parsedTransform,
+                limit: limits.maximumElements, requested: max(request.parameterOverrides.count, request.sourceOverrides.count))
+        }
         let transformBytes = try admitTransform(netlist, sources: sources, limits: limits, resources: resources)
-        let retained = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: transformBytes)
+        let parsedRetained = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: transformBytes)
         let scratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: transformBytes)
         defer { withExtendedLifetime(scratch) {} }
         let frontendControl = SPICEFrontendControl(resources: resources)
@@ -72,12 +207,15 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             diagnosticReservation = frontendRetained
             let frontendScratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: envelope.maximumTemporaryBytes)
             defer { withExtendedLifetime(frontendScratch) {} }
-            let compiled = try NetlistLowering.compile(netlist, limits: request.resolutionLimits, control: frontendControl)
+            let index = try selectedAnalysisIndex(request, netlist: netlist)
+            let captureScalars = request.captureSourceScalars ?? needsSourceScalars(netlist.analyses[index])
+            let compiled = try NetlistLowering.compile(netlist, additionalOverrideNames: request.parameterOverrides.keys.sorted(), sourceOverrides: request.sourceOverrides,
+                temperatureSelection: request.temperatureSelection, captureSourceScalars: captureScalars, limits: request.resolutionLimits, control: frontendControl)
             let temperaturePolicy = try request.temperaturePolicy ?? NetlistTemperaturePolicy(defaults:
                 .init(ambient: TemperatureCelsius(request.configuration.defaultTemperature).kelvin,
                       nominal: TemperatureCelsius(27).kelvin))
             var session = try NetlistLowering.beginEvaluation(compiled, profile: request.profile,
-                limits: request.resolutionLimits, seed: request.seed, temperaturePolicy: temperaturePolicy, control: frontendControl)
+                limits: request.resolutionLimits, seed: request.seed, parameterOverrides: request.parameterOverrides, temperaturePolicy: temperaturePolicy, control: frontendControl)
             let options = try SPICEAnalysisOptions.resolve(from: compiled, session: &session)
             guard options.diagnostics.isEmpty else {
                 throw SPICESimulationPreparationError.unsupportedCapability("Unapplied source option")
@@ -101,28 +239,31 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 throw SPICESimulationCapacityError.elements(boundary: .loweredNodes,
                     limit: limits.maximumElements, requested: circuit.nodes.count)
             }
-            let index: Int
-            if let selected = request.analysisIndex {
-                guard netlist.analyses.indices.contains(selected) else { throw SPICESimulationPreparationError.missingAnalysis }
-                index = selected
-            } else {
-                guard let selected = netlist.analyses.firstIndex(where: supported) else {
-                    if netlist.analyses.isEmpty { throw SPICESimulationPreparationError.missingAnalysis }
-                    throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran/ac/noise")
-                }
-                index = selected
+            let derivedBytes = try checkedMultiply(UInt64(try checkedAdd(circuit.instances.count, circuit.nodes.count)), 4096)
+            let (totalTransformBytes, transformOverflow) = transformBytes.addingReportingOverflow(derivedBytes)
+            guard !transformOverflow else { throw SPICESourceStorageError.arithmeticOverflow }
+            guard totalTransformBytes <= limits.maximumTransformBytes else {
+                throw SPICESimulationCapacityError.transformBytes(limit: limits.maximumTransformBytes, requested: totalTransformBytes)
             }
-            guard supported(netlist.analyses[index]) else {
-                throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran/ac/noise")
+            let derivedRetained = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: derivedBytes)
+            let derivedScratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: derivedBytes)
+            defer { withExtendedLifetime(derivedScratch) {} }
+            let retained = SPICESourceStorageReservation(kind: .liveOwnedBytes, byteCount: totalTransformBytes) {
+                withExtendedLifetime(parsedRetained) {}; withExtendedLifetime(derivedRetained) {}
             }
-            let selectedCommand = try SPICEAnalysisCommands.resolve(netlist.analyses[index], at: index,
+            let resolvedCommand = try SPICEAnalysisCommands.resolve(netlist.analyses[index], at: index,
                 from: compiled, session: &session)
-            if circuit.instances.contains(where: { $0.osdi != nil }) {
-                switch selectedCommand {
-                case .op, .ac, .transient, .noise: break
-                default: throw SPICESimulationPreparationError.unsupportedCapability("OSDI schedule is unsupported")
+            let selectedCommand: ParsedAnalysisCommand
+            if case .monteCarlo(let spec) = resolvedCommand {
+                guard let selection = request.runSelection, let iteration = selection.monteCarloIteration,
+                      selection.monteCarloIterations == spec.iterations,
+                      (0..<spec.iterations).contains(iteration),
+                      selection.monteCarloBaseSeed == (request.monteCarloSeedOverride ?? spec.seed.map(UInt64.init) ?? selection.monteCarloBaseSeed),
+                      selection.seed == request.seed else {
+                    throw SPICESimulationPreparationError.unsupportedCapability("Monte Carlo requires prepared run selection")
                 }
-            }
+                selectedCommand = spec.analysis
+            } else { selectedCommand = resolvedCommand }
             let initial = try SPICENodeVoltageResolver().resolveBounded(.initialConditions, compiled: compiled,
                 session: &session, circuit: circuit, resources: resources)
             let nodeset = try SPICENodeVoltageResolver().resolveBounded(.nodeSets, compiled: compiled,
@@ -191,8 +332,52 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 analysis = .noise(outputNode: output, referenceNode: reference, inputSourceName: source.name,
                     sweep: try frequencySweep(scale: spec.scaleType, count: spec.numberOfPoints,
                         start: numeric(spec.startFrequency), stop: numeric(spec.stopFrequency), maximum: limits.maximumSweepPoints))
-            // FIXME(INCOMPLETE_IMPLEMENTATION): Profile-prepared analyses outside op/dc/tran/ac/noise have no admitted native settings/dispatch. Ordinary APIs remain available; prepared success requires a tested owned configuration and numerical path.
-            default: throw SPICESimulationPreparationError.unsupportedCapability("Analysis outside op/dc/tran/ac/noise")
+            case .transferFunction(let spec):
+                guard initial.bindings.isEmpty else { throw SPICESimulationPreparationError.unsupportedCapability("IC requires transient UIC") }
+                analysis = .transferFunction(outputNode: try voltageOutput(spec.output, circuit: circuit),
+                    inputSourceName: try sourceInstance(spec.input, circuit: circuit).name)
+            case .sensitivity(let spec):
+                guard initial.bindings.isEmpty else { throw SPICESimulationPreparationError.unsupportedCapability("IC requires transient UIC") }
+                let ac = try spec.acSpec.map { try frequencySweep(scale: $0.scaleType, count: $0.numberOfPoints,
+                    start: numeric($0.startFrequency), stop: numeric($0.stopFrequency), maximum: limits.maximumSweepPoints) }
+                analysis = .sensitivity(outputNode: try voltageOutput(spec.output, circuit: circuit), acSweep: ac)
+            case .poleZero(let spec):
+                guard initial.bindings.isEmpty else { throw SPICESimulationPreparationError.unsupportedCapability("IC requires transient UIC") }
+                let positive = try analysisNode(spec.inputNode, circuit: circuit)
+                let negative = try analysisNode(spec.inputReference, circuit: circuit)
+                let input: PoleZeroInput = spec.transferType == .voltage
+                    ? .voltage(positive: positive, reference: negative) : .current(positive: positive, reference: negative)
+                analysis = .poleZero(input: input, outputNode: try analysisNode(spec.outputNode, circuit: circuit),
+                    referenceNode: try analysisNode(spec.outputReference, circuit: circuit),
+                    includePoles: spec.analysisType != .zeros, includeZeros: spec.analysisType != .poles)
+            case .fourier(let spec):
+                guard let transientIndex = netlist.analyses.firstIndex(where: { if case .transient = $0 { return true }; return false }),
+                      case .transient(let transient) = try SPICEAnalysisCommands.resolve(netlist.analyses[transientIndex],
+                        at: transientIndex, from: compiled, session: &session) else {
+                    throw SPICESimulationPreparationError.unsupportedCapability("Fourier requires a source transient directive")
+                }
+                guard initial.bindings.isEmpty || transient.useInitialConditions,
+                      !transient.useInitialConditions || nodeset.bindings.isEmpty else {
+                    throw SPICESimulationPreparationError.unsupportedCapability("Fourier IC/nodeset conditions do not apply")
+                }
+                let config = try effectiveOptions.transientConfig(executionLimits: numerical,
+                    stopTime: numeric(transient.stopTime), stepTime: transient.stepTime.map(numeric),
+                    startTime: transient.startTime.map(numeric), maxStep: transient.maxStep.map(numeric),
+                    useInitialConditions: transient.useInitialConditions, initialNodeVoltages: initialDictionary,
+                    nodeVoltageGuesses: nodesetDictionary)
+                let outputs = try spec.outputs.map { name -> FourierOutput in
+                    if name.lowercased().hasPrefix("i("), name.hasSuffix(")") {
+                        let source = String(name.dropFirst(2).dropLast()).lowercased()
+                        guard let branch = circuit.branchNames.first(where: { $0.value.lowercased() == source })?.key else {
+                            throw SPICESimulationPreparationError.unsupportedCapability("Unknown Fourier current branch")
+                        }
+                        return .init(variable: .branchCurrent(branch), name: name)
+                    }
+                    return .init(variable: .nodeVoltage(try voltageOutput(name, circuit: circuit)), name: name)
+                }
+                analysis = .fourier(frequency: try numeric(spec.frequency), outputs: outputs, transient: config)
+            case .monteCarlo:
+                throw SPICESimulationPreparationError.unsupportedCapability("Nested Monte Carlo requires a distinct source selection")
             }
             let conditions = try instanceConditions(circuit: circuit, options: effectiveOptions,
                 temperatureDefaulted: options.temperatureProvenance?.ambient == .callerDefault, resources: resources)
@@ -217,7 +402,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 initial: initial, nodeset: nodeset, request: request, supplies: supplies,
                 conditions: conditions, temperatureDefaulted: options.temperatureProvenance?.ambient == .callerDefault,
                 provenance: lowered.evaluationProvenance, resources: resources)
-            let configuration = SPICEEffectiveSimulationConfiguration(analysis: analysis, analysisIndex: index,
+            let configuration = SPICEEffectiveSimulationConfiguration(runSelection: request.runSelection ?? .init(seed: request.seed, temperatureSelection: request.temperatureSelection), analysis: analysis, analysisIndex: index,
                 options: effectiveOptions, temperatureCelsius: effectiveOptions.temperatureCelsius!,
                 temperatureOrigin: options.temperatureProvenance?.ambient == .callerDefault ? "caller-default-v1" : (options.temperatureProvenance?.ambient.description ?? "source"),
                 nominalTemperatureCelsius: options.nominalTemperatureCelsius ?? 27,
@@ -229,7 +414,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             return PreparedSPICESimulation(parsedResult: parsed, sourceOccurrences: occurrences, sources: sources, lowered: lowered,
                 configuration: configuration, sourceInputIdentity: inputDigest, initialConditions: initial,
                 nodeSets: nodeset, reservation: retained, frontendReservation: frontendRetained,
-                resources: resources, maximumTransformBytes: limits.maximumTransformBytes)
+                resources: resources, maximumTransformBytes: limits.maximumTransformBytes, request: request)
         } catch let error as SPICENodeVoltageResolutionError {
             if case .evaluation(_, let cause) = error, let failure = cause as? MOSResolutionFailure {
                 throw SPICESimulationPreparationError.resolution(failure, resourceCause: frontendControl.firstFailure)
@@ -244,9 +429,38 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         }
     }
 
-    private func supported(_ analysis: ParsedAnalysisCommand) -> Bool {
-        switch analysis { case .op, .dc, .transient, .ac, .noise: true; default: false }
+    private func needsSourceScalars(_ analysis: ParsedAnalysisCommand) -> Bool {
+        switch analysis { case .sensitivity, .monteCarlo: true; default: false }
     }
+
+    private func selectedAnalysisIndex(_ request: SPICESimulationPreparationRequest, netlist: ParsedNetlist) throws -> Int {
+        if let index = request.analysisIndex {
+            guard netlist.analyses.indices.contains(index), supported(netlist.analyses[index]) else {
+                throw SPICESimulationPreparationError.missingAnalysis
+            }
+            return index
+        }
+        guard let index = netlist.analyses.firstIndex(where: supported) else {
+            throw SPICESimulationPreparationError.missingAnalysis
+        }
+        return index
+    }
+
+    private func supported(_ analysis: ParsedAnalysisCommand) -> Bool {
+        switch analysis {
+        case .op, .dc, .transient, .ac, .noise, .transferFunction, .sensitivity, .poleZero, .fourier: true
+        case .monteCarlo(let spec): supported(spec.analysis)
+        }
+    }
+    private func voltageOutput(_ name: String, circuit: CircuitIR) throws -> Node {
+        let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.lowercased().hasPrefix("v("), normalized.hasSuffix(")"),
+              !normalized.contains(",") else {
+            throw SPICESimulationPreparationError.unsupportedCapability("Expected a single-ended voltage output")
+        }
+        return try analysisNode(String(normalized.dropFirst(2).dropLast()), circuit: circuit)
+    }
+
     private func analysisNode(_ name: String, circuit: CircuitIR) throws -> Node {
         let canonical = name.lowercased()
         if canonical == "0" || canonical == "gnd" { return circuit.groundNode }
@@ -394,7 +608,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         var elements = 1
         for count in [netlist.components.count, netlist.models.count, netlist.controls.count,
                       netlist.parameters.count, netlist.initialConditions.count, netlist.nodeSets.count,
-                      netlist.analyses.count, netlist.dependencyEvents.count, sources.count, limits.maximumSweepPoints] {
+                      netlist.analyses.count, netlist.dependencyEvents.count, sources.count] {
             elements = try checkedAdd(elements, count)
         }
         guard elements <= limits.maximumElements else {
@@ -409,9 +623,11 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         // IO settings, schedules and dictionaries have a separate finite envelope.
         // Frontend compilation, hierarchy, IR and evaluator storage use resourceEnvelope.
         let text = try checkedMultiply(byteCount, 64)
-        let entries = try checkedMultiply(UInt64(limits.maximumElements), 4096)
-        let (capacity, overflow) = text.addingReportingOverflow(entries)
-        guard !overflow else { throw SPICESourceStorageError.arithmeticOverflow }
+        let entries = try checkedMultiply(UInt64(elements), 4096)
+        let schedules = try checkedMultiply(UInt64(limits.maximumSweepPoints), UInt64(2 * MemoryLayout<Double>.stride))
+        let (entryCapacity, entryOverflow) = text.addingReportingOverflow(entries)
+        let (capacity, overflow) = entryCapacity.addingReportingOverflow(schedules)
+        guard !overflow, !entryOverflow else { throw SPICESourceStorageError.arithmeticOverflow }
         guard capacity <= limits.maximumTransformBytes else {
             throw SPICESimulationCapacityError.transformBytes(limit: limits.maximumTransformBytes, requested: capacity)
         }
@@ -458,6 +674,15 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         }
     }
 
+    private func encodeTransient(_ t: TransientConfig, encoding e: inout SPICEPreparationEncoding) throws {
+        try e.field("transient.checked-be-bootstrap.v1.preferred-method.v1.voltage-lte-d3.v1.minimum-step-admission.v1.newton-minimum-retry.v1")
+        for value in [t.stopTime, t.maxTimeStep, t.initialTimeStep ?? 0, t.minTimeStep,
+                      t.lteTolerance, t.shrinkFactor, t.gminStepping.initialGmin,
+                      t.gminStepping.finalGmin, t.gminStepping.reductionFactor] { try e.number(value) }
+        try e.field(String(describing: t.preferredMethod)); try e.integer(t.useInitialConditions ? 1 : 0)
+        for value in [t.maxTimeStepReductions, t.gminSteppingThreshold, t.gminStepping.maxSteps] { try e.integer(UInt64(value)) }
+    }
+
     private func configurationIdentity(analysis: SPICEEffectiveSimulationConfiguration.Analysis, index: Int,
         options: SPICEAnalysisOptions, initial: SPICEOwnedNodeVoltages, nodeset: SPICEOwnedNodeVoltages,
         request: SPICESimulationPreparationRequest, supplies: [[Double]],
@@ -465,7 +690,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         provenance: NetlistEvaluationProvenance,
         resources: any SPICESourceResourceAccounting) throws -> ContentDigest {
         return try SPICEPreparationEncoding.digest(domain: request.osdiInstances.isEmpty
-            ? "CoreSpice.effective-settings.v5.newton-refinement" : "CoreSpice.effective-settings.v7.osdi-analysis",
+            ? "CoreSpice.effective-settings.v8.source-reexecution" : "CoreSpice.effective-settings.v9.osdi-source-reexecution",
             maximumBytes: request.limits.maximumTransformBytes, resources: resources) { e in
             try e.field("newton.accurate-residual.factor-reuse-refinement.v1")
             if !request.osdiInstances.isEmpty {
@@ -497,6 +722,28 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                     for state in value.previousState { try e.number(state) }
                 }
             }
+            try e.integer(UInt64(request.sourceOverrides.count))
+            for replacement in request.sourceOverrides {
+                try e.field(replacement.instanceName); try e.field(replacement.parameterName)
+                try e.field(replacement.role.rawValue); try e.number(replacement.value)
+            }
+            if let selection = request.temperatureSelection {
+                try e.field("source-temperature-selection")
+                try e.integer(UInt64(selection.controlIndex)); try e.integer(UInt64(selection.valueIndex))
+                try e.number(selection.celsius)
+            } else { try e.field("source-temperature-default-selection") }
+            try e.integer(UInt64(request.parameterOverrides.count))
+            for name in request.parameterOverrides.keys.sorted() {
+                try e.field(name)
+                guard let value = request.parameterOverrides[name] else { throw MOSResolutionFailure.invalidRequest }
+                try e.number(value)
+            }
+            if let selection = request.runSelection, let iteration = selection.monteCarloIteration,
+               let count = selection.monteCarloIterations, let base = selection.monteCarloBaseSeed {
+                try e.field("monte-carlo.source-fresh.checked-base-plus-index.v1")
+                try e.integer(UInt64(iteration)); try e.integer(UInt64(count)); try e.integer(base)
+                try e.field(selection.monteCarloSeedOrigin?.rawValue ?? "missing")
+            } else { try e.field("single-source-run") }
             try e.integer(UInt64(index)); try e.integer(request.seed)
             try e.field(request.profile.rawValue); try e.field(request.diodeProfile.map { $0 == .coreDiodeV1 ? "coreDiodeV1" : "genericDiodeV1" } ?? "none"); try e.field(provenance.randomGeneratorVersion)
             try e.field(provenance.evaluation.evaluatorVersion)
@@ -516,6 +763,32 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                       options.convergence.gmin, options.convergence.minDamping, options.convergence.opticalPowerTolerance] { try e.number(v) }
             try e.integer(UInt64(options.convergence.maxIterations))
             switch analysis {
+            case .transferFunction(let output, let input):
+                try e.field("tf"); try e.integer(UInt64(output.id)); try e.field(input)
+            case .sensitivity(let output, let ac):
+                try e.field("sens"); try e.integer(UInt64(output.id)); try e.integer(ac == nil ? 0 : 1)
+                if let ac { try encodeFrequencySweep(ac, encoding: &e) }
+            case .poleZero(let input, let output, let reference, let poles, let zeros):
+                try e.field("pz"); try e.integer(UInt64(output.id)); try e.integer(UInt64(reference.id))
+                try e.integer(poles ? 1 : 0); try e.integer(zeros ? 1 : 0)
+                switch input {
+                case .voltage(let positive, let negative):
+                    try e.field("voltage"); try e.integer(UInt64(positive.id)); try e.integer(UInt64(negative.id))
+                case .current(let positive, let negative):
+                    try e.field("current"); try e.integer(UInt64(positive.id)); try e.integer(UInt64(negative.id))
+                case .voltageSource(let name): try e.field("voltageSource"); try e.field(name)
+                }
+            case .fourier(let frequency, let outputs, let transient):
+                try e.field("fourier"); try e.number(frequency)
+                try e.integer(UInt64(outputs.count))
+                for output in outputs {
+                    try e.field(output.name)
+                    switch output.variable {
+                    case .nodeVoltage(let node): try e.field("voltage"); try e.integer(UInt64(node.id))
+                    case .branchCurrent(let branch): try e.field("current"); try e.integer(UInt64(branch.id))
+                    }
+                }
+                try encodeTransient(transient, encoding: &e)
             case .op: try e.field("op")
             case .dc(let source, let values, let supply):
                 try e.field("dc"); try e.field(source); try e.integer(supply ? 1 : 0); try e.integer(UInt64(values.count))
@@ -527,12 +800,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 try e.field(input); try encodeFrequencySweep(sweep, encoding: &e)
             case .transient(let t):
                 try e.field("tran")
-                try e.field("transient.checked-be-bootstrap.v1.preferred-method.v1.voltage-lte-d3.v1.minimum-step-admission.v1.newton-minimum-retry.v1")
-                for value in [t.stopTime, t.maxTimeStep, t.initialTimeStep ?? 0, t.minTimeStep,
-                              t.lteTolerance, t.shrinkFactor, t.gminStepping.initialGmin,
-                              t.gminStepping.finalGmin, t.gminStepping.reductionFactor] { try e.number(value) }
-                try e.field(String(describing: t.preferredMethod)); try e.integer(t.useInitialConditions ? 1 : 0)
-                for value in [t.maxTimeStepReductions, t.gminSteppingThreshold, t.gminStepping.maxSteps] { try e.integer(UInt64(value)) }
+                try encodeTransient(t, encoding: &e)
             }
             for owner in [initial, nodeset] {
                 let ordered = owner.bindings.sorted { $0.node.id < $1.node.id }

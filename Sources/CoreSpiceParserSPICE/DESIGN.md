@@ -682,9 +682,10 @@ and rejects unsupported trailing positional/flag tokens with a location. The D3
 public-path proof covers unknown-parameter and dropped-token refusal. Do not expand
 the MOS profile into a general SPICE/diode compatibility promise.
 
-D2 parses one scalar .temp value and refuses trailing temperature sweep values
-instead of discarding them. Expression bootstrap semantics belong to Lowering;
-Parser preserves expressions without evaluating them.
+The parser preserves one scalar `.temp` expression, or an ordered finite literal
+list as `.numericVector`. Mixed expression/literal families fail with a location.
+Lowering owns explicit family member selection and frozen condition identity;
+Parser never chooses or evaluates a member.
 
 ## D3 Change Impact
 

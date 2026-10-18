@@ -138,3 +138,18 @@ evaluation session. Plain source-free resolver values can remain unstamped;
 temperature-aware source resolution is stamped. This field participates in
 preparation semantic identity and follows the resolved value through instance
 clones and inspection. It does not change model/instance temperature coefficients.
+
+## Fresh Source Scalar Perturbations
+
+`MOSResolutionRequest.modelOverrides` owns explicit per-instance scalar model
+programs separately from the immutable declaration. It participates in request
+identity and bounded retention; duplicate symbols fail. The original declaration,
+source identity and shared model memo are not rewritten. [Selection](../../CoreSpiceMOSResolution/Selection/DESIGN.md#fresh-source-effective-model-overlay)
+owns validation, candidate selection and effective value construction.
+
+Resolver-produced `ResolvedMOSInstance.rawInstanceParameters` retains the exact
+pre-scale evaluated instance values. This optional evidence is absent only on
+manually constructed legacy values; callers requiring fresh source perturbation
+must reject absence. It avoids inverting rounded SI geometry or reevaluating
+random expressions to recover a sensitivity nominal value. Raw and normalized
+parameter arrays are independently accounted immutable evidence.

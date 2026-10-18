@@ -144,10 +144,12 @@ file catalog, micron caller scale, seed 42 and supplied geometry. Original LOD
 parameters supply pFET stress defaults; original invariant parameters supply
 RF/ESD global corrections. RF/ESD corner files expand their own pm3 include,
 rather than adding a duplicate model occurrence at the root. The original
-20V composed wrappers currently refuse undefined numeric scope bindings before
-preparation. A separate unchanged pFET model-declaration inspection rejects exact
-4.62 before coefficient evaluation. The latter is not a full-wrapper release
-refusal; neither result establishes high-voltage numerical coverage.
+20V nFET composed wrapper reaches its original `x1.dndrain1` diode and explicitly
+requires a diode model profile. The pFET composed wrapper reaches its exact
+level-54/version-4.62 declaration and rejects that unsupported release before
+coefficient evaluation. These are distinct, source-bound admission refusals;
+neither establishes high-voltage numerical coverage or permits reinterpreting
+the declaration as version 4.5.
 This matrix establishes these rows only, not every Sky130 family/corner or
 foundry process accuracy.
 
@@ -948,10 +950,10 @@ Detailed numerical and lifetime contracts remain with their linked owners.
 | PR05 | Transient, initialization, events, accepted/rejected state and integration: Analysis/Devices | Full waveform/charge/current and step-refinement checks, startup/stiff/switching cases and exact rollback; local LTE is not a global error certificate |
 | PR06 | Compensated coordinates and model-derived F/DeltaQ: Analysis/OSDI | Strict residual and independent replay for the actual worker/program, including latest SOI; G/C Newton aids cannot replace nonlinear charge difference |
 | PR07 | Thermal/flicker/correlated noise and band integration: Analysis/OSDI | Exact source PSD, transfer, temperature and integrated noise; small-signal frequency noise does not establish periodic noise |
-| PR08 | TF, poles/zeros and sensitivity: Analysis | Independent analytic/network cases and correct model applicability; prepared-source dispatch currently admits only op/dc/tran/ac/noise, generic MOS sensitivity needs fresh source resolution |
-| PR09 | Parameter, temperature, process-corner, mismatch and Monte Carlo execution: IO/Analysis | Fresh resolved owners per changed condition, deterministic seeds, complete provenance and coverage; multi-temperature .temp and generic MOS Monte Carlo are not complete |
-| PR10 | Measurement and Fourier extraction: Analysis/IO/CLI | Explicit sampling/interpolation/window/crossing semantics, analytic harmonics and failure for unfulfilled measurement; sensitivity case-publication receipts remain incomplete |
-| PR11 | PDK/passive/device capability admission: Devices/IO | Every accepted parameter has a numerical owner; charge/model-backed capacitors remain incomplete and unsupported values must fail explicitly |
+| PR08 | TF, poles/zeros and sensitivity: Analysis | Independent analytic/network cases, model applicability and exact typed port classification; source-backed TF/PZ/Fourier/DC/AC sensitivity use fresh resolved owners and require their Native/CLI qualification |
+| PR09 | Parameter, temperature, process-corner, mismatch and Monte Carlo execution: IO/Analysis | Fresh resolved owners per changed condition, deterministic seeds, complete provenance and coverage; multi-temperature/source-seed schedules are implemented, with actual-model family qualification required |
+| PR10 | Measurement and Fourier extraction: Analysis/IO/CLI | Explicit sampling/interpolation/window/crossing semantics, analytic harmonics and failure for unfulfilled measurement; source-backed sensitivity publication retains typed child identities and requires strict saved-record verification |
+| PR11 | PDK/passive/device capability admission: Devices/IO | Every accepted parameter has a numerical owner; independent BJT, static/model-backed capacitor, conservative charge and differential-capacitance tests verify their separate laws, and unsupported values fail explicitly |
 | PR12 | Sparse factorization and post-layout scale: Compile | Real/complex conditioning, pivots, residual/error checks and measured realistic PEX memory/time; true sparse CSC LU is qualified for the finite Native CPU envelope in the [measured report](docs/sparse-pex-qualification.md); actual fill, peak RSS, complete execution time and transient reference sensitivity are retained, while general sparse eigensolving and whole-platform qualification remain separate |
 | PR13 | PEX and layout handoff: CoreSpice with PEX/Timing owners | Exact parasitic R/C/coupling, node mapping, units, model/PDK/corner binding and pre/post comparison; extraction and signoff remain external domain responsibilities |
 | PR14 | API, CLI, persistence and replay: NativeExecution/CLI/Waveform | Same-candidate complete real/complex values, saved/reloaded/rerun equality, exact identities and structured failure |
@@ -1007,3 +1009,26 @@ API/CLI must save and reload the same complete result with exact source/configur
 and new solver identity. Source/model/oracle evidence and frozen executables are
 retained while obsolete build caches may be removed. No whole-platform production
 readiness follows from this sparse migration alone.
+
+
+## Production Release Integration
+
+This release task retains every PR01–PR20 gate above. The following direct child
+owners define the corrected execution contracts; their presence is not a claim
+that runtime qualification or the all-history proof is complete.
+
+| Child | Contract used | Integration evidence required |
+|---|---|---|
+| [Backend](Sources/CoreSpiceBackend/DESIGN.md) | Checked Metal owner and completion | Actual Metal execution, bounds, races and release |
+| [Photonic plugin](Sources/PluginsPhotonic/DESIGN.md) | Finite optical results and wavelength model | Independent complex reference and real GPU sweeps |
+| [Exporter](Sources/CoreSpiceExporter/DESIGN.md) | Exclusive session and publication | Concurrent writes, cancellation and destination preservation |
+| [CSV](Sources/CoreSpiceExporterCSV/DESIGN.md) | Delimited real/complex exchange | Escaped fields and complete reload |
+| [RAW](Sources/CoreSpiceExporterRAW/DESIGN.md) | RAW encoding and session | Complete reload and bounded failures |
+| [PSF](Sources/CoreSpiceExporterPSF/DESIGN.md) | PSF encoding and session | Complete reload and bounded failures |
+| [CLI](Sources/CoreSpiceCLI/DESIGN.md) | Invocation resources and phase completions | All requested analyses execute and every completion decodes |
+
+CLI batch record schema v6 owns ordered multiphase completion evidence. Each
+entry retains its own analysis, waveform summary, original DC result and OSDI
+receipt where applicable; no final phase substitutes for earlier evidence.
+Single-phase schema v3/v4/v5 contracts are preserved. This version is distinct
+from other domain record schemas with the same numeric version.

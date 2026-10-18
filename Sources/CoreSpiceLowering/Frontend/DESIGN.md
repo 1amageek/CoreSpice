@@ -476,33 +476,30 @@ or zero. Unresolved/cyclic parameters fail before this choice; functions alone d
 count as bare parameter declarations. Reserved bare `c` does not resolve to a same-named model.
 
 For an actual model reference, missing and mismatched types are typed failures.
-Matching C models are also explicitly refused before model flattening, even with
-an explicit positive instance capacitance: model-backed C numerical preparation
-is not implemented. No model reference may silently become ideal C. Unused C
-declarations remain independent of this instance gate. Subcircuit remapping keeps
-source candidates. R source roles and URC-generated ideal capacitors retain their
-existing execution and selected-source provenance.
+Matching static C models retain `ResolvedDeviceModel` separately from instance
+parameters, so [Devices](../../CoreSpiceDevices/Devices/DESIGN.md) owns model/geometry
+capacitance, temperature and multiplicity semantics. Explicit instance capacitance
+and global-scaled source geometry retain their separate roles. Numerical binding
+uses the selected model and never silently discards it. Unused C declarations are
+not evaluated. R source roles and URC-generated ideal capacitors remain separate.
 
-Focused lowering/public IO tests own forward/include/scoped resolution, parameter
-precedence, explicit-value-plus-model refusal and
-unchanged ideal/URC execution. [Devices](../../CoreSpiceDevices/Devices/DESIGN.md#capacitor-model-binding-admission)
-owns direct IR binding refusal.
+## Charge and Runtime Capacitance Source Admission
 
-## Charge Capacitor Numerical Admission
+Selected `q` is always retained as `BehavioralExpression`, including a numeric
+constant. Its numerical meaning is total charge. Runtime `c` is retained under
+its distinct key as differential capacitance; it is not converted to `C*V` charge.
+The existing behavioral lowerer retains lexical parameter values, AST structure,
+canonical referenced nodes/branches, temperature binding and resource limits.
+Unselected subcircuit bodies remain unevaluated. Mixed Q/C or Q/model inputs fail;
+runtime C plus a model fails because that combined reference semantics is not
+admitted. Static model C follows the source model contract above.
 
-The actual selected-component validation rejects a capacitor containing `q` before
-passive-role resolution, parameter evaluation, model preparation or topology
-publication. This applies with or without an explicit C value, model or expression
-evaluation, including manually constructed parsed input. Unselected subcircuit Q
-bodies are retained without numerical evaluation. Q is not C or Q/V. No source
-coverage result bypasses this owner. The independent direct IR gate is owned by
-[Devices](../../CoreSpiceDevices/Devices/DESIGN.md#charge-capacitor-binding-admission).
-
-A future numerical implementation must supply i=dQ/dt, the complete dQ/dV
-Jacobian, AC linearization and accepted charge/current history with rejected-step
-isolation, plus independent successful and failing numerical tests. Until then
-public selected Q lowering is a marked typed refusal. Focused tests pair unused
-Q definitions with selected Q failure and direct parsed C+Q refusal.
+Inherited capacitor multiplicity uses the same admitted source expansion as
+resistors. Instance L/W uses document scale before Devices preparation. Functional
+C/Q fields and initial conditions do not become scalar sensitivity targets. The
+numerical owner verifies dQ/dt versus C*dV/dt, Jacobian, AC and trial/accepted history
+in its own tests; frontend tests prove source roles, expression/dependency retention
+and exact failure paths rather than claiming numerical qualification.
 
 ## Frontend Capacity Envelope and Inspection Link
 
@@ -607,8 +604,8 @@ IO profile preparation supplies ParserConfiguration.defaultTemperature explicitl
 The last ordered global .temp/.options temp wins for ambient, and the last global
 .options tnom wins for nominal; caller overrides precede source. All condition
 syntax is checked at compile time, including dead settings. Only winning condition
-programs are evaluated. Local condition controls and multiple-temperature sweeps
-are refused. Condition provenance retains selected control indices and origin;
+programs are evaluated. Local condition controls are refused; literal temperature
+families require the explicit selection contract below. Condition provenance retains selected control indices and origin;
 CompiledNetlist retains their actual source locations.
 
 Planning remains evaluation-free. beginEvaluation bootstraps/freeze using the same
@@ -667,3 +664,68 @@ authority; this source profile has no independent catalog temperature.
 lexical selection and expanded port order, both assignment scopes, explicit state,
 clone transport, bounded failures, source diagnostics and strict X lookup. Native
 DC numerical and artifact loading evidence belongs to the native owners.
+
+## BJT Private Topology
+
+The non-MOS emitter materializes one owned intrinsic node for each finite positive
+`rc`, `rb`, `re`, in collector/base/emitter order. Physical ports remain unchanged.
+The bounded builder charges node names, node storage and owned-node storage before
+publication; compiler topology includes both ports and owned nodes. Invalid
+resistance types/domains fail before emission. Numerical meaning and atomic binding
+are owned by [native devices](../../CoreSpiceDevices/Devices/DESIGN.md#bjt-physical-parameter-ownership).
+
+## Fresh Source Reexecution and Temperature Families
+
+`NetlistLowering.compile` accepts checked `NetlistSourceScalarOverride` entries
+and an optional `NetlistSourceTemperature` selection. The immutable compiled owner
+retains the original parsed source and the explicit overlay/selection as separate
+provenance. Evaluated source scalar inventory is explicitly opt-in with
+`captureSourceScalars`; ordinary lowering leaves it off and retains no per-instance
+model inventory arrays/text. Sensitivity/Monte Carlo owners request capture once
+and share that evidence, separately from repeated numerical samples. Root parameter overrides remain invocation bindings and are not used
+to impersonate literal device assignments.
+
+| Input | Owner and effect | Failure contract |
+|---|---|---|
+| Full hierarchical instance plus scalar role/name/value | Compiler registers bounded constant programs; session replaces that instance's source binding before fresh resolution | Unknown instance, duplicate target, nonfinite value or unsupported role/kind fails |
+| Instance scalar | Target instance's original source-unit scalar before scale, selection and topology preparation | No stale resolved/prepared object mutation |
+| Model scalar | Per-instance effective model overlay; source declaration and other instances remain unchanged | [Selection admission](../../CoreSpiceMOSResolution/Selection/DESIGN.md#fresh-source-effective-model-overlay) |
+| Winning `.temp` numeric vector | `temperatureSchedule(in:)` returns ordered source control/value coordinates and checked Kelvin values | No implicit first/last selection |
+| Explicit family selection | Compiler verifies original control/value; only selected scalar enters the frozen environment | Missing/mismatched selection fails |
+
+```text
+Original ParsedNetlist + explicit overlay + exact temperature selection
+  -> fresh compiled snapshot and constant programs
+  -> fresh invocation/evaluation owner and frozen condition identity
+  -> instance bindings / effective model overlay
+  -> fresh resolved circuit -> numerical owner -> fresh topology and binding
+```
+
+The last global ambient control wins, including `.options temp`; superseded
+vectors do not create extra runs. Single scalar/expression source temperature uses
+the existing evaluation contract. Multi-temperature orchestration belongs to IO,
+which preserves each selection and its distinct frozen condition identity. The
+parser stores a literal list as `.numericVector`; expression-dependent families
+remain explicitly unsupported. All retained overlay names, arrays, programs and
+validation work use the existing bounded frontend storage ledger.
+
+Temperature discovery does not compile models or copy the parsed graph. Its
+control scan compares option names directly as ASCII case-insensitive UTF-8,
+without allocating lowercase strings. A missing or scalar winning control
+returns an empty array without reserving a dynamic buffer. For a winning vector,
+the optional synchronous `temperatureSchedule(..., reserveStorage:)` callback
+admits incremental selection-array capacity payload bytes: requested capacity
+before allocation, then any actual allocator capacity excess before appending
+or publishing selections. This follows the frontend budget's existing
+before-request/after-actual capacity contract; allocator metadata and fixed
+construction state are excluded. The caller owns reservation lifetime through
+the schedule's last use and releases reservations on failure. Callback refusal,
+frontend capacity/work refusal, cancellation or invalid temperature publishes no
+schedule. No model-compilation resource envelope applies to this operation.
+
+`SourceScalarOverrideTests` owns original-source retention, literal hierarchical
+W/L substitution, model cache isolation, invalid target rejection and exact raw
+value evidence. `SourceTemperatureFamilyTests` owns ordered selection, winning
+control policy, missing/mismatched selection and distinct frozen environments.
+Its storage cases verify zero reservation without a winning vector, exact actual
+array-capacity accounting, callback refusal and prestart cancellation.

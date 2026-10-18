@@ -130,3 +130,22 @@ rejects marked visited declarations as invalid resolved evidence. Pinned discard
 duplicate cards are skipped before this admission check; no later invalid card can
 replace or invalidate the first source card. Frontend regression tests own original
 quoted coefficient and unknown-name inputs; resolver tests own marker admission.
+
+## Fresh Source Effective Model Overlay
+
+Fresh source runs may attach explicit scalar `modelOverrides` to one concrete
+request. Each visited candidate validates override role, schema kind and canonical
+name; only real scalar physical parameters are perturbable. Initial-condition
+components and non-real selectors fail. The shared source model is evaluated and
+memoized normally; an independently admitted effective buffer applies overrides
+before candidate bounds, normalization and model preparation. Its values never
+replace a declaration or a shared model cache entry. The declaration identity and
+source provenance remain exact; Frontend separately retains the applied overlay.
+Overrides are evaluated in the target instance invocation, are finite and use
+model units. Canonical alias duplicates fail before publication. Resolver-produced
+results retain original raw instance values as defined by [Values](../../CoreSpiceMOSContracts/Values/DESIGN.md#fresh-source-scalar-perturbations).
+
+Focused tests must distinguish two instances sharing one declaration, changed
+literal hierarchical geometry, changed effective model coefficient, unchanged
+source/cache identity, rejection of unknown/non-real parameters and independent
+inspection of the fresh result. No resolved or prepared receipt is mutated.

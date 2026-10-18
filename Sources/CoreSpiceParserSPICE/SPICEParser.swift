@@ -3091,10 +3091,23 @@ private struct SPICEParserImpl {
 
     private mutating func parseTemp(location: SourceLocation?) throws {
         let value = try parseParameterValue()
-        guard isAtEnd || isNewline else {
-            throw ParserDiagnostic.error("Temperature sweeps require an explicit supported contract", at: currentLocation)
+        if isAtEnd || isNewline {
+            try controls.append(.temp(value: value, location: location))
+        } else {
+            guard case .numeric(let first) = value, first.isFinite else {
+                throw ParserDiagnostic.error("Temperature families require finite literal values", at: currentLocation)
+            }
+            var values = SPICEParserBuffer<Double>(resources: profileResources)
+            try values.append(first)
+            while !isAtEnd && !isNewline {
+                if case .comma = currentToken { try advance(); continue }
+                guard let value = try parseSignedNumericTokenIfPresent(), value.isFinite else {
+                    throw ParserDiagnostic.error("Temperature families require finite literal values", at: currentLocation)
+                }
+                try values.append(value)
+            }
+            try controls.append(.temp(value: .numericVector(try values.export(storage: &profileStorage)), location: location))
         }
-        try controls.append(.temp(value: value, location: location))
         try skipToEndOfLine()
     }
 

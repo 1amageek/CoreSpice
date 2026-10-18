@@ -97,3 +97,12 @@ or C import is required. Schema revision 2 identifies the narrowed 4.5 admission
 `resolve(level:version:profile:)` admits registered spellings under an explicit
 profile. The compiler checks receipt structure and level; only the native provider
 admits execution capabilities. This unit does not enable 4.5 numerical execution.
+
+## Scalar Perturbation Admission
+
+`MOSParameterDefinition.supportsScalarPerturbation` is the common eligibility
+contract for source sensitivity inventories and request override admission: a real
+scalar physical parameter, excluding initial-condition operands. Kind/selector
+changes require another operation; unknown names still fail exact schema lookup.
+The property does not promise differentiability or admit default/derived values
+that were not actually supplied by source.
