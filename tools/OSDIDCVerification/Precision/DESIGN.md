@@ -315,6 +315,21 @@ framing. It does not accept a saved facts digest or hash the JSON as a substitut
 This is internal record consistency, not a signature or external authentication;
 an expected complete artifact digest remains a separate caller trust boundary.
 
+The replay admits two exact algorithm/solver pairs under the unchanged facts-v1
+and final-binding-v6 framing: current `precision.v3` with
+`CoreSpice.SparseLU.SwiftCSC.v2`, and historical `precision.v3` with
+`CoreSpice.SparseLU.Accelerate.v1`. Here `precision.v3` abbreviates the complete
+`CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3` identifier. The current
+Native verifier owns the former; the latter preserves the independently qualified
+historical artifacts. The actual recorded solver bytes always enter the facts
+commitment, so switching even between these supported pairs without recomputing
+the exact configuration must fail. Unknown algorithm/solver versions refuse;
+`precision.v2` was not admitted and receives no implicit upgrade. Model, source,
+setup, row, gate, settings and both configuration identity checks are unchanged.
+`verify_binding.py` checks the actual saved current binding before any point call,
+plus explicit historical consistency and forged-version/commitment refusals. This
+is binding admission evidence, not a numerical trajectory replay.
+
 The caller bounds accepted-Iq storage by outward rounding its interval endpoints
 to 512 significant binary digits after each fully accepted step. Exact rational
 assembly and the original gate run before that update. This preserves enclosure
