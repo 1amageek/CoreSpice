@@ -9,7 +9,10 @@ import shutil
 import sys
 import time
 
-EXPECTED_VERSIONS = {'BULK': '107.2.1', 'CMG': '112.1.0', 'IMG': '103.1.0', 'SOI': '4.7.0'}
+_profile_spec = importlib.util.spec_from_file_location('osdi_family_profile', Path(__file__).with_name('family_profile.py'))
+admission = importlib.util.module_from_spec(_profile_spec)
+_profile_spec.loader.exec_module(admission)
+
 COMPILER_SHA = '386a0f9b52e083c3f15f3642ef76937def3258c16e8f270fa797a853941f913c'
 PROFILE_SHA = '18237179c11753b1d2af87e21e00a7115e1a62925f956683fcf54cb9236ffbe1'
 HEADER_SHA = '0f3eeb9ef3c9f0bea9b3c59f34c632555e2367f6e28722e219d8c3f1d655a16f'
@@ -79,12 +82,12 @@ def load_baseline(path):
     return baseline, module
 
 
-def load_fragment(path, baseline):
+def load_fragment(path, baseline, specifications, required_requests):
     fragment = read_json(path)
     if fragment['schema'] != 'corespice.osdi.model-fragment.v1':
         raise ValueError('Unsupported model fragment schema.')
     family = fragment['family']
-    if family not in EXPECTED_VERSIONS or family == 'BULK' or fragment['version'] != EXPECTED_VERSIONS[family]:
+    if family not in specifications or family == 'BULK' or fragment['version'] != specifications[family]['version']:
         raise ValueError('Model family/version does not match the approved source target.')
     if not fragment['officialSourceURL'].startswith('https://'):
         raise ValueError('Explicit official HTTPS source identity is required.')
@@ -94,16 +97,32 @@ def load_fragment(path, baseline):
                fragment['requests'], fragment['provenanceReceipt'], *fragment['sourceFiles']]
     for record in records:
         checked_file(record)
-    if (fragment['compiler']['sha256'] != COMPILER_SHA
-            or fragment['compilerProfileReceipt']['sha256'] != PROFILE_SHA):
+    specification = specifications[family]
+    if (fragment['compiler']['sha256'] != specification['compilerSHA256']
+            or fragment['compilerProfileReceipt']['sha256'] != specification['compilerProfileReceiptSHA256']):
         raise ValueError('Model artifact does not use the approved exact compiler profile.')
     library = fragment['library']
+    admission.check_library(specification, library)
+    source_hashes = {Path(record['path']).name: record['sha256'] for record in fragment['sourceFiles']}
+    if (len(source_hashes) != len(fragment['sourceFiles']) or source_hashes != specification['sourceSHA256']
+            or fragment['requests']['sha256'] != specification['requestSHA256']):
+        raise ValueError('Family source inventory or frozen request identity mismatch.')
+    provenance = read_json(fragment['provenanceReceipt']['path'])
+    if (provenance['family'] != family or provenance['version'] != specification['version']
+            or provenance['artifact']['path'] != library['path']
+            or provenance['artifact']['sha256'] != library['sha256']
+            or provenance['compiler']['sha256'] != specification['compilerSHA256']
+            or provenance['compilerProfileReceipt']['sha256'] != specification['compilerProfileReceiptSHA256']
+            or {Path(record['path']).name: record['sha256'] for record in provenance['sourceFiles']} != source_hashes):
+        raise ValueError('Source/compiler provenance does not bind the admitted generated image.')
     if (not isinstance(library['descriptorIndex'], int) or isinstance(library['descriptorIndex'], bool)
             or not 0 <= library['descriptorIndex'] < 64 or not library['descriptorName']):
         raise ValueError('Invalid descriptor admission.')
     requests = read_json(fragment['requests']['path'])
     if requests['schema'] != 'corespice.osdi.dc-inputs.v1' or not 1 <= len(requests['cases']) <= 64:
         raise ValueError('Unsupported child DC request schema or case count.')
+    if admission.unique(requests['cases'], 'request') != required_requests[family]:
+        raise ValueError('Child requests do not match the selected complete finite family profile.')
     for case in requests['cases']:
         if not case['devices'] or any(dev['library'] != library['id']
                 or dev['descriptorIndex'] != library['descriptorIndex'] for dev in case['devices']):
@@ -118,11 +137,16 @@ def capture(args):
     baseline_path = args.oracle_manifest.resolve(strict=True)
     baseline_sha = digest(baseline_path)
     baseline, tool = load_baseline(baseline_path)
+    specifications, required_requests, baseline_requests = admission.load(args.profile)
+    if ({case['id']: case['input'] for case in baseline['cases']}
+            != admission.unique(baseline_requests, 'baseline request')
+            or baseline['bsimSourceSHA256'] != specifications['BULK']['sourceSHA256']['bsimbulk.va']):
+        raise ValueError('Baseline requests/source differ from the selected authority.')
     if not 1 <= len(args.fragment) <= 3:
         raise ValueError('Capture requires one to three additional family fragments.')
     fragments, seen = [], set()
     for path in args.fragment:
-        fragment, requests, records = load_fragment(path, baseline)
+        fragment, requests, records = load_fragment(path, baseline, specifications, required_requests)
         if fragment['family'] in seen:
             raise ValueError('Duplicate model family fragment.')
         seen.add(fragment['family'])
@@ -153,11 +177,13 @@ def capture(args):
     libraries = list(baseline['libraries'])
     cases = list(baseline['cases'])
     receipts, fragment_receipts = [], []
-    family_matrix = {family: {'version': version, 'status': 'missing', 'caseIDs': []}
-                     for family, version in EXPECTED_VERSIONS.items()}
-    family_matrix['BULK'] = {'version': EXPECTED_VERSIONS['BULK'], 'status': 'captured',
-                             'caseIDs': [case['id'] for case in cases if any(
-                                 dev['library'] == 'bsim' for dev in case['input']['devices'])]}
+    family_matrix = {family: {'version': spec['version'], 'status': 'missing', 'caseIDs': []}
+                     for family, spec in specifications.items()}
+    bulk = next(library for library in libraries if library['id'] == specifications['BULK']['libraryID'])
+    admission.check_library(specifications['BULK'], bulk)
+    family_bindings = {'BULK': admission.binding(specifications['BULK'], bulk)}
+    family_matrix['BULK'] = {'version': specifications['BULK']['version'], 'status': 'captured',
+        'caseIDs': specifications['BULK']['requiredCaseIDs'], 'libraryID': bulk['id'], 'librarySHA256': bulk['sha256']}
     oracle = Path(baseline['oracle']['path'])
     for path, fragment_sha, fragment, requests, records in fragments:
         family = fragment['family']
@@ -192,7 +218,9 @@ def capture(args):
             cases.append({'id': request['id'], 'input': request, 'reference': result,
                           'validationBaseCommand': command + ['--mode', 'validate'], 'family': family})
             captured_ids.append(request['id'])
-        family_matrix[family] = {'version': fragment['version'], 'status': 'captured', 'caseIDs': captured_ids}
+        family_bindings[family] = admission.binding(specifications[family], library)
+        family_matrix[family] = {'version': fragment['version'], 'status': 'captured', 'caseIDs': captured_ids,
+                                'libraryID': library['id'], 'librarySHA256': library['sha256']}
         fragment_receipts.append({'family': family, 'path': str(path), 'sha256': fragment_sha,
                                   'snapshotPath': str(fragment_snapshot),
                                   'provenanceSnapshotPath': str(provenance_snapshot),
@@ -208,11 +236,16 @@ def capture(args):
     complete = all(row['status'] == 'captured' for row in family_matrix.values())
     merged = dict(baseline)
     merged.update({'libraries': libraries, 'cases': cases, 'familyMatrix': family_matrix,
+                   'familyBindings': family_bindings,
+                   'qualificationProfile': {'id': args.profile, 'sha256': digest(admission.AUTHORITY)},
                    'qualificationComplete': complete, 'baselineManifest': {'path': str(baseline_path),
                        'sha256': baseline_sha, 'snapshotPath': str(snapshots / 'baseline-manifest.json')},
                    'modelFragments': fragment_receipts, 'captureTool': {'path': str(here),
                        'snapshotPath': str(snapshots / here.name), 'sha256': digest(here)},
                    'additionalCommands': receipts, 'additionalCaptureSeconds': time.monotonic() - started})
+    admission.validate(merged, args.profile, complete=complete)
+    shutil.copyfile(admission.AUTHORITY, snapshots / admission.AUTHORITY.name)
+    shutil.copyfile(Path(admission.__file__), snapshots / 'family_profile.py')
     tool.save(output / 'manifest.json', merged)
     print(json.dumps({'manifest': str(output / 'manifest.json'), 'caseCount': len(cases),
                       'qualificationComplete': complete, 'familyMatrix': family_matrix,
@@ -221,6 +254,7 @@ def capture(args):
 
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
+    parser.add_argument('--profile', choices=['historical-soi47-v1', 'latest-soi101-v1'], default=admission.DEFAULT_PROFILE)
     parser.add_argument('--oracle-manifest', type=Path, required=True)
     parser.add_argument('--fragment', type=Path, action='append', required=True)
     parser.add_argument('--output', type=Path, required=True)

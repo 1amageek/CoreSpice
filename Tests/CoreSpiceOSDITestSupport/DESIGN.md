@@ -19,7 +19,25 @@ immutable independent manifest -> test-only values -> separate adapter/API/CLI w
 ```
 
 ## Contracts and Invariants
+
+`OSDIFamilyProfileAdmission` consumes the tracked family authority at
+`tools/OSDIModelQualification/profiles.json` and the manifest's explicit profile
+binding. It requires the caller-selected profile (latest by default), all exact
+family/version/source/library/request/case joins and recomputed matrix membership
+before the adapter suite runs any model. Historical execution requires explicit
+`CORESPICE_OSDI_DC_PROFILE=historical-soi47-v1`; it cannot satisfy latest admission.
+The helper owns admission only. Independent oracle and actual adapter execution
+remain separate behavioral witnesses. Negative completeness tests mutate required
+family/version/source/library/case bindings and must fail before model loading.
+Generated-image SHA-256 is pinned for every family in the tracked authority.
+Coupled changes to the manifest library, its family binding and matrix therefore
+fail admission even when those three untrusted records agree with each other.
 Unknowns are optional only for expected failed references; successful cases must explicitly require every coordinate. Parameter kind and scope are decoded without coercion. Library paths and hashes are retained for exact model input admission, not interpreted as physics evidence.
+Standalone Native/CLI DC fixtures use the same selected-profile admission before
+executing any model. Representative prepared/executable case selection belongs
+to that profile's authority and requires every selected case; a missing SOI case
+cannot silently reduce coverage. Explicit library overrides for independently
+bound dynamic/precision fixtures do not reinterpret their libraries as DC coverage.
 
 `OSDIAnalysisManifest` reuses the existing DC library and circuit input types. Its
 input additionally retains the nested circuit ID, while typed analysis values own
@@ -41,7 +59,14 @@ API and CLI tests share this one schema and require the declared environment inp
 `OSDIPrecisionCLIFixture` materializes caller-owned temporary source and schema2
 catalog files from that manifest. Family cases retain the independent source
 inputs and use DC raw-node metadata only for connected-terminal order and storage
-dimensions. A pilot explicitly selects the first requested stop; a full case
+dimensions. Historical precision fixtures require the separate
+`CORESPICE_OSDI_PRECISION_DC_MANIFEST`: its library ID, SHA-256, descriptor index
+and name must match the exact precision image before captured node names are used.
+The ordinary/latest `CORESPICE_OSDI_DC_MANIFEST` is not a fallback. Typed analysis
+inputs retain authority over terminal count, connections and analysis conditions.
+The independent capture retains the actual same-image metadata and command; a
+different compiler output cannot borrow another image's topology witness.
+A pilot explicitly selects the first requested stop; a full case
 preserves its original stop. Compound/context sources match the API witnesses.
 The helper derives precision adapter storage through its owning capacity API and
 adds worker arena/mapping admission to the existing Native/live envelopes. Five
@@ -75,3 +100,12 @@ the exact hash-bound model with the case's assignments and temperature, then
 reading its actual topology. Analytic models do not borrow a real-device DC
 catalog entry or infer terminal order from dictionary iteration. Temporary model
 preparation and its staged library close before the CLI fixture is executed.
+
+The same actual-model topology path applies to real-model ordinary CLI fixtures;
+the separately selected latest DC profile is not their metadata authority.
+Latest SOI AC/noise witnesses require the explicit
+`CORESPICE_OSDI_SOI101_ANALYSIS_MANIFEST` and its exact SOI101 library image.
+They reuse the complete Native/CLI reference comparison and persistence checks,
+while retaining the historical fifty-case schedule as a separate obligation.
+The retained six-terminal SOI101 inputs and references do not qualify another
+image, release, selector or frequency range.

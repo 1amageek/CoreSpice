@@ -5,8 +5,8 @@
 Own the common same-artifact capture boundary for the approved BSIM model-family
 matrix. Parent: [CoreSpice](../../DESIGN.md#s3-osdi-dc-integration-contract).
 Children are the independently owned [CMG](CMG/DESIGN.md), [IMG](IMG/DESIGN.md) and
-[SOI](SOI/DESIGN.md) source/request qualifications. The SOI4.7.0 source was selected after resolving
-the official source/version admission conflict. The existing unchanged BULK
+[SOI](SOI/DESIGN.md) source/request qualifications. The historical SOI4.7.0 source
+selection is retained separately from the current SOI101.0.0 profile. The existing unchanged BULK
 107.2.1 authority remains the
 [independent DC tool](../OSDIDCVerification/DESIGN.md). A successful capture
 establishes only its recorded native circuit cases; model physics, foundry
@@ -48,11 +48,50 @@ CoreSpice API/CLI full candidate -> recorded validation command -> physical equa
 
 ## Contracts and Invariants
 
-The common command is:
+### Released SDK Profile Admission
+
+The current migration uses `profiles.json` as the single authority for finite DC
+family/version, exact source inventory, library/descriptor, required request IDs
+and request-byte identity. `historical-soi47-v1` retains the previous four-family
+matrix. `latest-soi101-v1` retains unchanged BULK/CMG/IMG inputs and requires the
+separately generated SOI101 matrix. A stale historical `familyMatrix`, an appended
+point, or an aggregate case count cannot establish either profile.
+
+Every family also pins its already-qualified generated-image SHA-256. Library and
+family-binding records cannot jointly nominate a replacement image. A fresh
+compilation that changes image bytes requires a separate explicit artifact
+qualification and profile-authority decision; unchanged source/version strings
+alone cannot retain the same frozen profile. Availability paths may change while
+the admitted image bytes remain exact.
+
+`family_profile.py` checks the selected authority before capture and before publication.
+The manifest records a profile ID/digest and per-family exact source, library,
+compiler and request bindings. Every required case must bind the admitted library
+and descriptor and retain its exact frozen request; matrix rows are derived from
+these verified records. Complete-profile admission rejects missing/wrong families,
+versions, source bytes, library identities, cases and stale matrix claims. Partial
+capture remains explicitly incomplete. The Swift test-support admission reads the
+same tracked authority and checks the same semantic joins before executing a
+family circuit; it does not infer policy from a mutable manifest.
+
+The latest SOI source/selector envelope and acquisition/compilation/solve flow are
+owned by [SOI](SOI/DESIGN.md#soi101-current-finite-profile). New source/program or
+compiler qualification is never inferred from this admission policy. Historical
+compiler/image bindings remain valid only for their unchanged recorded inputs.
+
+```text
+tracked profile + exact child requests/source/compiler/artifact
+  -> checked family bindings -> independent solve and complete-vector validation
+  -> recomputed family matrix + profile binding -> Swift admission -> actual adapter
+```
+
+The historical common command is selected explicitly with
+`--profile historical-soi47-v1`; the default is `latest-soi101-v1`:
 
 ```text
 python3 tools/OSDIModelQualification/capture.py
-  --oracle-manifest <immutable baseline manifest>
+  --profile <latest-soi101-v1 or historical-soi47-v1>
+  --oracle-manifest <immutable original fifteen-case baseline manifest>
   --fragment <exact child fragment> [--fragment <another fragment>]
   --output <fresh output directory>
 ```
@@ -75,7 +114,7 @@ are checked independently. The translator is imported from its captured,
 hash-verified snapshot, not from mutable current source. New compilation of the
 oracle, a model, Rust or Swift is not part of this parent command.
 
-### SOI version authority decision
+### Historical SOI Version Authority Decision
 
 The user resolved the source-version conflict by requiring the newest actual
 official stable source. The SOI child verified that the official 4.7.0 archive dated

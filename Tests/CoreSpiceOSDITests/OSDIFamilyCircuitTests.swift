@@ -15,13 +15,85 @@ import Testing
 
 @Suite(.timeLimit(.minutes(2)))
 struct OSDIFamilyCircuitTests {
+    @Test func incompleteOrMisboundProfilesFailBeforeNativeExecution() throws {
+        guard let path = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_MANIFEST"] else {
+            throw OSDIDCManifest.Failure.invalidManifest
+        }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let profile = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_PROFILE"] ?? "latest-soi101-v1"
+        try OSDIFamilyProfileAdmission.validate(data, profile: profile)
+        let original = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var mutations: [(String, (inout [String: Any]) throws -> Void)] = [
+            ("missing SOI", { value in
+                var bindings = try #require(value["familyBindings"] as? [String: Any])
+                bindings.removeValue(forKey: "SOI"); value["familyBindings"] = bindings
+            }),
+            ("wrong version", { value in
+                var bindings = try #require(value["familyBindings"] as? [String: Any])
+                var soi = try #require(bindings["SOI"] as? [String: Any])
+                soi["version"] = "unqualified"; bindings["SOI"] = soi; value["familyBindings"] = bindings
+            }),
+            ("missing required case", { value in
+                var cases = try #require(value["cases"] as? [[String: Any]])
+                let index = try #require(cases.firstIndex { $0["family"] as? String == "SOI" })
+                cases.remove(at: index); value["cases"] = cases
+            }),
+            ("missing required CLI representative", { value in
+                let selected = try OSDIFamilyProfileAdmission.cliRepresentativeCaseIDs(profile: profile, prepared: true)
+                let representative = try #require(selected.last)
+                let cases = try #require(value["cases"] as? [[String: Any]])
+                try #require(cases.contains { $0["id"] as? String == representative })
+                value["cases"] = cases.filter { $0["id"] as? String != representative }
+            }),
+            ("wrong library binding", { value in
+                var bindings = try #require(value["familyBindings"] as? [String: Any])
+                var soi = try #require(bindings["SOI"] as? [String: Any])
+                var library = try #require(soi["library"] as? [String: Any])
+                library["sha256"] = String(repeating: "0", count: 64)
+                soi["library"] = library; bindings["SOI"] = soi; value["familyBindings"] = bindings
+            }),
+            ("wrong source", { value in
+                var bindings = try #require(value["familyBindings"] as? [String: Any])
+                var soi = try #require(bindings["SOI"] as? [String: Any])
+                soi["sourceSHA256"] = ["bsimsoi.va": String(repeating: "0", count: 64)]
+                bindings["SOI"] = soi; value["familyBindings"] = bindings
+            })]
+        for family in ["BULK", "CMG", "IMG", "SOI"] {
+            mutations.append(("coupled library and binding digest: " + family, { value in
+                var bindings = try #require(value["familyBindings"] as? [String: Any])
+                var binding = try #require(bindings[family] as? [String: Any])
+                var library = try #require(binding["library"] as? [String: Any])
+                let libraryID = try #require(library["id"] as? String)
+                var libraries = try #require(value["libraries"] as? [[String: Any]])
+                let index = try #require(libraries.firstIndex { $0["id"] as? String == libraryID })
+                let changedSHA = String(repeating: "0", count: 64)
+                libraries[index]["sha256"] = changedSHA; value["libraries"] = libraries
+                library["sha256"] = changedSHA; binding["library"] = library
+                bindings[family] = binding; value["familyBindings"] = bindings
+                var matrix = try #require(value["familyMatrix"] as? [String: Any])
+                var row = try #require(matrix[family] as? [String: Any])
+                row["librarySHA256"] = changedSHA; matrix[family] = row; value["familyMatrix"] = matrix
+            }))
+        }
+        for (label, mutation) in mutations {
+            var value = original
+            try mutation(&value)
+            let changed = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+            do {
+                try OSDIFamilyProfileAdmission.validate(changed, profile: profile)
+                Issue.record("Incomplete family profile admitted: \(label)")
+            } catch OSDIFamilyProfileAdmission.Failure.rejected(_) { }
+        }
+    }
+
     @Test func allActualCircuitsMatchIndependentSolutionsAndCValidatesEveryReturnedUnknown() async throws {
         guard let path = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_MANIFEST"] else {
             throw OSDIDCManifest.Failure.invalidManifest
         }
-        let manifest = try JSONDecoder().decode(OSDIDCManifest.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
-        #expect(manifest.cases.count >= 33)
-        #expect(Set(manifest.libraries.map(\.descriptorName)).isSuperset(of: ["bsimbulk", "bsimcmg_va", "bsimimg"]))
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let profile = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_PROFILE"] ?? "latest-soi101-v1"
+        try OSDIFamilyProfileAdmission.validate(data, profile: profile)
+        let manifest = try JSONDecoder().decode(OSDIDCManifest.self, from: data)
         for point in manifest.cases { try await run(point, manifest: manifest) }
     }
 

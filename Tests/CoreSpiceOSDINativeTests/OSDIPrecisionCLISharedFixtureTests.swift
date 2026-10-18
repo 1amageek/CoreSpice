@@ -72,6 +72,46 @@ struct OSDIPrecisionCLISharedFixtureTests {
         #expect(!FileManager.default.fileExists(atPath: unknownRoot.path))
     }
 
+    @Test func topologyWitnessRequiresExactPrecisionImageAndDescriptor() throws {
+        let precision = try precisionManifest()
+        let model = try #require(precision.models.first { $0.id == "soi" })
+        let path = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_PRECISION_DC_MANIFEST"])
+        let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+        let manifest = try JSONDecoder().decode(OSDIDCManifest.self, from: bytes)
+        let sample = try #require(manifest.cases.first { $0.input.devices.contains { $0.library == model.id } })
+        let device = try #require(sample.input.devices.first { $0.library == model.id })
+        let witness = try OSDIPrecisionCLIFixture.metadataWitness(for: model,
+            connectedTerminalCount: device.connectedTerminalCount, manifest: manifest)
+        #expect(witness.rawNodes.count >= device.connectedTerminalCount)
+
+        let original = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        let libraries = try #require(original["libraries"] as? [[String: Any]])
+        let index = try #require(libraries.firstIndex { $0["id"] as? String == model.id })
+        let replacements: [(String, Any)] = [("id", "wrong-image"), ("sha256", String(repeating: "0", count: 64)),
+            ("descriptorIndex", model.descriptorIndex + 1), ("descriptorName", "wrong-descriptor")]
+        for (field, value) in replacements {
+            var changed = original, changedLibraries = libraries
+            changedLibraries[index][field] = value
+            changed["libraries"] = changedLibraries
+            let decoded = try JSONDecoder().decode(OSDIDCManifest.self,
+                from: JSONSerialization.data(withJSONObject: changed))
+            #expect(throws: OSDIDCManifest.Failure.self) {
+                try OSDIPrecisionCLIFixture.metadataWitness(for: model,
+                    connectedTerminalCount: device.connectedTerminalCount, manifest: decoded)
+            }
+        }
+        for field in ["libraries", "cases"] {
+            var missing = original
+            missing[field] = [] as [Any]
+            let decoded = try JSONDecoder().decode(OSDIDCManifest.self,
+                from: JSONSerialization.data(withJSONObject: missing))
+            #expect(throws: OSDIDCManifest.Failure.self) {
+                try OSDIPrecisionCLIFixture.metadataWitness(for: model,
+                    connectedTerminalCount: device.connectedTerminalCount, manifest: decoded)
+            }
+        }
+    }
+
     private func precisionManifest() throws -> OSDIPrecisionManifest {
         let path = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_PRECISION_MANIFEST"])
         return try JSONDecoder().decode(OSDIPrecisionManifest.self, from: Data(contentsOf: URL(fileURLWithPath: path)))

@@ -26,7 +26,12 @@ struct OSDINativeFixture {
 
     init(libraries: [OSDIDCManifest.Library]? = nil) throws {
         guard let path = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_MANIFEST"] else { throw OSDIDCManifest.Failure.invalidManifest }
-        manifest = try JSONDecoder().decode(OSDIDCManifest.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+        if libraries == nil {
+            let profile = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_PROFILE"] ?? "latest-soi101-v1"
+            try OSDIFamilyProfileAdmission.validate(bytes, profile: profile)
+        }
+        manifest = try JSONDecoder().decode(OSDIDCManifest.self, from: bytes)
         self.libraries = libraries ?? manifest.libraries
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("corespice-native-osdi-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -37,7 +42,7 @@ struct OSDINativeFixture {
             try FileManager.default.copyItem(atPath: library.path, toPath: directory.appendingPathComponent(file).path)
             let reference = try LocalArtifactReferencer(digester: SHA256ContentDigester()).reference(
                 ArtifactLocator(location: ArtifactLocation(workspaceRelativePath: file), role: .input, kind: .model, format: .raw), relativeTo: directory)
-            #expect(reference.digest.hexadecimalValue == library.sha256)
+            try #require(reference.digest.hexadecimalValue == library.sha256)
             references[library.id] = reference
             intents.append(try ArtifactAccessIntent(expectedReference: reference,
                 availability: .local(artifactID: reference.id, rootID: rootID, relativePath: ArtifactRelativePath(segments: [file])), operation: .read,

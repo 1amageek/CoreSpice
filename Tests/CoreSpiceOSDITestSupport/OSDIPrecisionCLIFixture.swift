@@ -33,17 +33,13 @@ package struct OSDIPrecisionCLIFixture {
             }
             guard let selected = analysis.cases.first(where: { $0.id == (pointID ?? defaultID) }),
                   selected.kind == "transient", selected.input.circuit.devices.count == 1,
-                  let device = selected.input.circuit.devices.first, device.library == modelID else {
+                  let device = selected.input.circuit.devices.first, device.library == modelID,
+                  device.descriptorIndex == model.descriptorIndex else {
                 throw OSDIDCManifest.Failure.invalidManifest
             }
             point = selected
-            let dc: OSDIDCManifest = try environmentManifest("CORESPICE_OSDI_DC_MANIFEST")
-            guard let sample = dc.cases.first(where: { candidate in
-                candidate.input.devices.contains { $0.library == modelID && $0.descriptorIndex == device.descriptorIndex && $0.connectedTerminalCount == device.connectedTerminalCount }
-            }), let original = sample.input.devices.first(where: {
-                $0.library == modelID && $0.descriptorIndex == device.descriptorIndex && $0.connectedTerminalCount == device.connectedTerminalCount
-            }), let raw = sample.reference.devices.first(where: { $0.id == original.id }) else { throw OSDIDCManifest.Failure.invalidManifest }
-            topology = raw
+            let dc: OSDIDCManifest = try environmentManifest("CORESPICE_OSDI_PRECISION_DC_MANIFEST")
+            topology = try metadataWitness(for: model, connectedTerminalCount: device.connectedTerminalCount, manifest: dc)
         }
         let nodeCount = topology?.rawNodes.count ?? 1
         // Use the adapter owner's actual representation sizes, including the cold
@@ -113,6 +109,24 @@ package struct OSDIPrecisionCLIFixture {
         try JSONSerialization.data(withJSONObject: json, options: [.sortedKeys]).write(to: catalog)
         return .init(root: root, deck: deck, catalog: catalog, csv: root.appendingPathComponent("waveform.csv"),
             pairedCSV: root.appendingPathComponent("paired.csv"), catalogJSON: json, executionBudget: budget)
+    }
+
+    package static func metadataWitness(for model: OSDIPrecisionManifest.Model, connectedTerminalCount: Int,
+                                        manifest: OSDIDCManifest) throws -> OSDIDCManifest.PreparedDevice {
+        let libraries = manifest.libraries.filter { $0.id == model.id }
+        guard libraries.count == 1, let library = libraries.first,
+              library.sha256 == model.sha256, library.descriptorIndex == model.descriptorIndex,
+              library.descriptorName == model.descriptorName, connectedTerminalCount > 0,
+              let sample = manifest.cases.first(where: { candidate in
+                  candidate.input.devices.contains { $0.library == model.id && $0.descriptorIndex == model.descriptorIndex && $0.connectedTerminalCount == connectedTerminalCount }
+              }), let original = sample.input.devices.first(where: {
+                  $0.library == model.id && $0.descriptorIndex == model.descriptorIndex && $0.connectedTerminalCount == connectedTerminalCount
+              }), let raw = sample.reference.devices.first(where: { $0.id == original.id }),
+              raw.rawNodes.count >= connectedTerminalCount,
+              raw.rawNodes.enumerated().allSatisfy({ $0.offset == $0.element.index && !$0.element.name.isEmpty }) else {
+            throw OSDIDCManifest.Failure.invalidManifest
+        }
+        return raw
     }
 
     private static func familySource(_ point: OSDIAnalysisManifest.Case, topology: OSDIDCManifest.PreparedDevice, pilot: Bool) throws -> String {

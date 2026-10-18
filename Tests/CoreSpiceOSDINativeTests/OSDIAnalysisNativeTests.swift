@@ -8,6 +8,43 @@ import Testing
 
 @Suite(.timeLimit(.minutes(3)))
 struct OSDIAnalysisNativeTests {
+    @Test func latestSOI101ACAndNoiseValidateCompleteNativeCandidates() async throws {
+        let fixture = try OSDIAnalysisNativeFixture(latestSOI101: true)
+        defer { do { try fixture.base.close() } catch { Issue.record("Latest SOI fixture cleanup failed") } }
+        let points = fixture.manifest.cases.filter { $0.kind == "ac" || $0.kind == "noise" }
+        try #require(points.count == 2 && Set(points.map(\.id)) == ["soi101-ac", "soi101-noise"])
+        for point in points {
+            try #require(point.input.analysis.frequenciesHz == [1e3, 1e4, 1e5, 1e6])
+            #expect(try await replay(point, fixture: fixture) > 0)
+        }
+    }
+
+    @Test func latestSOI101AnalysisAdmissionRejectsMissingCaseWrongImageAndChangedSweep() throws {
+        let path = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_SOI101_ANALYSIS_MANIFEST"])
+        let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+        try OSDIFamilyProfileAdmission.validateLatestSOI101Analysis(bytes)
+        let original = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        for mode in ["missing noise", "wrong image"] {
+            var value = original
+            if mode == "missing noise" {
+                let cases = try #require(value["cases"] as? [[String: Any]])
+                value["cases"] = cases.filter { $0["id"] as? String != "soi101-noise" }
+            } else {
+                var libraries = try #require(value["libraries"] as? [[String: Any]])
+                libraries[0]["sha256"] = String(repeating: "0", count: 64); value["libraries"] = libraries
+            }
+            let changed = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
+            do {
+                try OSDIFamilyProfileAdmission.validateLatestSOI101Analysis(changed)
+                Issue.record("Invalid latest-SOI analysis manifest admitted: \(mode)")
+            } catch OSDIFamilyProfileAdmission.Failure.rejected(_) { }
+        }
+        do {
+            _ = try OSDIFamilyProfileAdmission.decadeSweepEndpoints([1e3, 5e3, 1e6])
+            Issue.record("An arbitrary captured frequency sequence was changed into a dec=1 sweep")
+        } catch OSDIFamilyProfileAdmission.Failure.rejected(_) { }
+    }
+
     @Test func explicitPrecisionCannotFallBackDuringOSDIReconstruction() async throws {
         let fixture = try OSDIAnalysisNativeFixture()
         defer { do { try fixture.base.close() } catch { Issue.record("Fixture cleanup failed") } }

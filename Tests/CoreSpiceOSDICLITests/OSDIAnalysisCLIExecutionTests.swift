@@ -15,6 +15,18 @@ import Testing
 @Suite("OSDI ordinary AC, noise and analytic transient CLI evidence", .timeLimit(.minutes(5)))
 struct OSDIAnalysisCLIExecutionTests {
     private let helper = OSDICLIExecutionTests()
+    @Test func latestSOI101ACAndNoiseBatchPreparedExecutableSaveReloadAndIndependentCandidate() async throws {
+        let input = try input(latestSOI101: true)
+        let executable = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_CLI_EXECUTABLE"])
+        let points = input.manifest.cases.filter { $0.kind == "ac" || $0.kind == "noise" }
+        try #require(points.count == 2 && Set(points.map(\.id)) == ["soi101-ac", "soi101-noise"])
+        for point in points {
+            try #require(point.input.analysis.frequenciesHz == [1e3, 1e4, 1e5, 1e6])
+            try await replayBatchPrepared(point, input: input)
+            try await replayExecutable(point, input: input, executable: executable)
+        }
+    }
+
     private static let realTransientPrecisionOwners = [
         "bsim-n-loaded-s4-transient": "fullBulkNLoaded",
         "bsim-p-reverse-loaded-s4-transient": "fullBulkPReverseLoaded",
@@ -37,9 +49,11 @@ struct OSDIAnalysisCLIExecutionTests {
         let raw: [String: Any]
         let dc: OSDIDCManifest
     }
-    private func input() throws -> Input {
-        let path = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_ANALYSIS_MANIFEST"])
+    private func input(latestSOI101: Bool = false) throws -> Input {
+        let key = latestSOI101 ? "CORESPICE_OSDI_SOI101_ANALYSIS_MANIFEST" : "CORESPICE_OSDI_ANALYSIS_MANIFEST"
+        let path = try #require(ProcessInfo.processInfo.environment[key])
         let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+        if latestSOI101 { try OSDIFamilyProfileAdmission.validateLatestSOI101Analysis(bytes) }
         let raw = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
         let dc = try JSONDecoder().decode(OSDIDCManifest.self, from: JSONSerialization.data(withJSONObject: ["libraries": try #require(raw["libraries"]), "cases": []]))
         return .init(manifest: try JSONDecoder().decode(OSDIAnalysisManifest.self, from: bytes), raw: raw, dc: dc)
@@ -51,19 +65,9 @@ struct OSDIAnalysisCLIExecutionTests {
         let converted: [String: Any] = ["id": point.id, "input": try #require(request["circuit"]),
             "reference": ["status": "converged", "devices": []], "validationBaseCommand": []]
         let dcCase = try JSONDecoder().decode(OSDIDCManifest.Case.self, from: JSONSerialization.data(withJSONObject: converted))
-        let terminalManifest = point.family == nil ? nil : try helper.manifest()
         var ordered: [String: [String]] = [:]
         for device in point.input.circuit.devices {
-            if let terminalManifest {
-                let template = try #require(terminalManifest.cases.first { candidate in
-                    candidate.input.devices.contains { $0.library == device.library && $0.descriptorIndex == device.descriptorIndex && $0.connectedTerminalCount == device.connectedTerminalCount }
-                })
-                let selected = try #require(template.input.devices.first { $0.library == device.library && $0.descriptorIndex == device.descriptorIndex && $0.connectedTerminalCount == device.connectedTerminalCount })
-                let raw = try #require(template.reference.devices.first { $0.id == selected.id }).rawNodes
-                ordered[device.id] = raw.prefix(device.connectedTerminalCount).map(\.name)
-            } else {
-                ordered[device.id] = try await analyticTerminalNames(device, input: input)
-            }
+            ordered[device.id] = try await preparedTerminalNames(device, input: input)
         }
         let fixture = try helper.fixture(dcCase, manifest: input.dc, terminalNames: ordered)
         do {
@@ -90,7 +94,9 @@ struct OSDIAnalysisCLIExecutionTests {
             }
             let command: String
             switch point.kind {
-            case "ac": command = ".ac dec 1 1k 1G"
+            case "ac":
+                let endpoints = try OSDIFamilyProfileAdmission.decadeSweepEndpoints(#require(analysis.frequenciesHz))
+                command = ".ac dec 1 \(endpoints.first) \(endpoints.last)"
             case "noise":
                 let output = try #require(analysis.output)
                 func net(_ id: String?) throws -> String {
@@ -101,7 +107,8 @@ struct OSDIAnalysisCLIExecutionTests {
                 let outputText: String
                 if let reference = output.negativeUnknownID, reference != "0" { outputText = positive + "," + (try net(reference)) }
                 else { outputText = positive }
-                command = ".noise V(\(outputText)) \(try #require(analysis.inputSourceID)) dec 1 1k 1G"
+                let endpoints = try OSDIFamilyProfileAdmission.decadeSweepEndpoints(#require(analysis.frequenciesHz))
+                command = ".noise V(\(outputText)) \(try #require(analysis.inputSourceID)) dec 1 \(endpoints.first) \(endpoints.last)"
             case "transient":
                 let steps = try #require(analysis.steps)
                 command = ".tran \(try #require(steps.first).timeStepSeconds) \(try #require(steps.last).timeSeconds) 0 \(try #require(steps.first).timeStepSeconds)" + (analysis.initialization == "uic" ? " uic" : "")
@@ -116,7 +123,7 @@ struct OSDIAnalysisCLIExecutionTests {
             return fixture
         } catch { helper.cleanup(fixture); throw error }
     }
-    private func analyticTerminalNames(_ device: OSDIDCManifest.Device, input: Input) async throws -> [String] {
+    private func preparedTerminalNames(_ device: OSDIDCManifest.Device, input: Input) async throws -> [String] {
         let metadata = try #require(input.manifest.libraries.first { $0.id == device.library })
         let path = URL(fileURLWithPath: metadata.path)
         let byteCount = try #require(FileManager.default.attributesOfItem(atPath: path.path)[.size] as? NSNumber).uint64Value
@@ -132,7 +139,7 @@ struct OSDIAnalysisCLIExecutionTests {
         try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: false)
         defer {
             do { try FileManager.default.removeItem(at: staging) }
-            catch { Issue.record("Analytic topology staging cleanup failed: \(error)") }
+            catch { Issue.record("Model topology staging cleanup failed: \(error)") }
         }
         let provider = try SPICEOSDILocalLibraryProvider(rootID: rootID, directoryURL: path.deletingLastPathComponent(),
             intents: [intent], stagingParentDirectory: staging, digester: SHA256ContentDigester())
@@ -142,6 +149,7 @@ struct OSDIAnalysisCLIExecutionTests {
         do {
             let descriptor = try #require(library.descriptors.first { Int($0.index) == device.descriptorIndex })
             try #require(descriptor.name == metadata.descriptorName)
+            if metadata.id == "soi101" { try #require(descriptor.terminalCount == 6) }
             let options = try OSDIPreparationOptions(parameters: device.parameters.map { try $0.assignment() },
                 simulationParameters: [], temperatureKelvin: device.temperatureKelvin,
                 connectedTerminalCount: device.connectedTerminalCount,
@@ -150,6 +158,9 @@ struct OSDIAnalysisCLIExecutionTests {
             var model = try OSDINativeModelPreparer().prepare(library: library,
                 descriptorIndex: device.descriptorIndex, options: options)
             defer { model.close() }
+            if metadata.id == "soi101" {
+                try #require(model.topology.nodes.prefix(6).map(\.name) == ["d", "g", "s", "e", "b", "t"])
+            }
             try #require(model.topology.nodes.count >= device.connectedTerminalCount)
             names = try model.topology.nodes.prefix(device.connectedTerminalCount).map { node in
                 _ = try #require(device.terminals[node.name])
@@ -274,42 +285,46 @@ struct OSDIAnalysisCLIExecutionTests {
         }
     }
 
+    private func replayBatchPrepared(_ point: OSDIAnalysisManifest.Case, input: Input) async throws {
+        let fixture = try await fixture(point, input: input); defer { helper.cleanup(fixture) }
+        let args = ["-b", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"]
+        var session = try Session(policy: .developerV1())
+        var stage = "ordinary execution"
+        do {
+            let output = try await CLI(arguments: args).executeBatch(options: .init(arguments: args), session: &session)
+            #expect(point.expectedOutcome == "passed", "\(point.id): expected completed reference")
+            stage = "ordinary JSON/CSV reload"
+            let bytes = try JSONEncoder().encode(output)
+            let saved = fixture.root.appendingPathComponent("batch.json"); try bytes.write(to: saved)
+            let reloaded = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: Data(contentsOf: saved))
+            let execution = try #require(reloaded.osdiExecution), models = try #require(reloaded.osdiModels)
+            try compareCSV(execution, path: fixture.csv.path)
+            stage = "ordinary independent candidate validation"
+            try await validate(point, input: input, fixture: fixture, execution: execution, models: models)
+            stage = "prepared execution"
+            let prepared = try await CoreSpicePreparedCommand(arguments: [fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path]).execute()
+            stage = "prepared JSON/CSV reload"
+            let record = try CoreSpiceCLIPreparedRunRecord(prepared)
+            let preparedSaved = fixture.root.appendingPathComponent("prepared.json")
+            try JSONEncoder().encode(record).write(to: preparedSaved)
+            let repeated = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(contentsOf: preparedSaved))
+            let complete = try #require(repeated.osdiExecution)
+            #expect(complete == execution && repeated.osdiModels == models)
+            try compareCSV(complete, path: fixture.csv.path)
+        } catch {
+            print("OSDI CLI S4 \(point.id) [\(stage)] failed: \(error)")
+            throw error
+        }
+    }
+
     @Test func ordinaryACNoiseAndAnalyticTransientBatchPreparedSaveReloadAndIndependentCandidate() async throws {
         let input = try input()
         #expect(input.manifest.cases.count == 50)
         try #require(input.manifest.cases.filter(usesOrdinaryWitness).allSatisfy { $0.expectedOutcome == "passed" })
         var successes = 0
         for point in input.manifest.cases where usesOrdinaryWitness(point) {
-            let fixture = try await fixture(point, input: input); defer { helper.cleanup(fixture) }
-            let args = ["-b", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"]
-            var session = try Session(policy: .developerV1())
-            var stage = "ordinary execution"
-            do {
-                let output = try await CLI(arguments: args).executeBatch(options: .init(arguments: args), session: &session)
-                #expect(point.expectedOutcome == "passed", "\(point.id): expected completed reference")
-                stage = "ordinary JSON/CSV reload"
-                let bytes = try JSONEncoder().encode(output)
-                let saved = fixture.root.appendingPathComponent("batch.json"); try bytes.write(to: saved)
-                let reloaded = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: Data(contentsOf: saved))
-                let execution = try #require(reloaded.osdiExecution), models = try #require(reloaded.osdiModels)
-                try compareCSV(execution, path: fixture.csv.path)
-                stage = "ordinary independent candidate validation"
-                try await validate(point, input: input, fixture: fixture, execution: execution, models: models)
-                stage = "prepared execution"
-                let prepared = try await CoreSpicePreparedCommand(arguments: [fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path]).execute()
-                stage = "prepared JSON/CSV reload"
-                let record = try CoreSpiceCLIPreparedRunRecord(prepared)
-                let preparedSaved = fixture.root.appendingPathComponent("prepared.json")
-                try JSONEncoder().encode(record).write(to: preparedSaved)
-                let repeated = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(contentsOf: preparedSaved))
-                let complete = try #require(repeated.osdiExecution)
-                #expect(complete == execution && repeated.osdiModels == models)
-                try compareCSV(complete, path: fixture.csv.path)
-                successes += 1
-            } catch {
-                print("OSDI CLI S4 \(point.id) [\(stage)] failed: \(error)")
-                throw error
-            }
+            try await replayBatchPrepared(point, input: input)
+            successes += 1
         }
         #expect(successes == 38)
     }
@@ -441,6 +456,25 @@ struct OSDIAnalysisCLIExecutionTests {
         }
     }
 
+    private func replayExecutable(_ point: OSDIAnalysisManifest.Case, input: Input, executable: String) async throws {
+        let fixture = try await fixture(point, input: input); defer { helper.cleanup(fixture) }
+        let args = ["-b", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"]
+        let result = try await helper.process(executable: executable, arguments: args)
+        try #require(result.status == 0, "\(result.text)")
+        let batchSaved = fixture.root.appendingPathComponent("executable-batch.json")
+        try Data(result.text.utf8).write(to: batchSaved)
+        let record = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: Data(contentsOf: batchSaved))
+        let execution = try #require(record.osdiExecution)
+        try compareCSV(execution, path: fixture.csv.path)
+        try await validate(point, input: input, fixture: fixture, execution: execution, models: #require(record.osdiModels))
+        let prepared = try await helper.process(executable: executable, arguments: ["prepared", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"])
+        try #require(prepared.status == 0, "\(prepared.text)")
+        let preparedSaved = fixture.root.appendingPathComponent("executable-prepared.json")
+        try Data(prepared.text.utf8).write(to: preparedSaved)
+        let receipt = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(contentsOf: preparedSaved))
+        #expect(receipt.osdiExecution == execution && receipt.osdiModels == record.osdiModels)
+    }
+
     @Test func realExecutableACNoiseAndAnalyticTransientsPublishCompleteJSONAndCSV() async throws {
         let input = try input()
         let executable = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_CLI_EXECUTABLE"])
@@ -449,18 +483,7 @@ struct OSDIAnalysisCLIExecutionTests {
             && ((point.family != nil && point.kind != "transient") || (point.family == nil && point.kind == "transient")) {
             let key = point.family.map { $0 + ":" + point.kind } ?? point.id
             guard visited.insert(key).inserted else { continue }
-            let fixture = try await fixture(point, input: input); defer { helper.cleanup(fixture) }
-            let args = ["-b", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"]
-            let result = try await helper.process(executable: executable, arguments: args)
-            try #require(result.status == 0, "\(result.text)")
-            let record = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: Data(result.text.utf8))
-            let execution = try #require(record.osdiExecution)
-            try compareCSV(execution, path: fixture.csv.path)
-            try await validate(point, input: input, fixture: fixture, execution: execution, models: #require(record.osdiModels))
-            let prepared = try await helper.process(executable: executable, arguments: ["prepared", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"])
-            try #require(prepared.status == 0, "\(prepared.text)")
-            let receipt = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(prepared.text.utf8))
-            #expect(receipt.osdiExecution == execution && receipt.osdiModels == record.osdiModels)
+            try await replayExecutable(point, input: input, executable: executable)
         }
         #expect(visited.count == 12)
     }

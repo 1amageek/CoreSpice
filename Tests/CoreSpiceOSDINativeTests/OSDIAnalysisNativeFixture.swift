@@ -10,11 +10,16 @@ import Testing
 struct OSDIAnalysisNativeFixture {
     let manifest: OSDIAnalysisManifest
     let base: OSDINativeFixture
+    private let latestSOI101: Bool
 
-    init(libraries: [OSDIDCManifest.Library]? = nil) throws {
-        let path = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_ANALYSIS_MANIFEST"])
-        manifest = try JSONDecoder().decode(OSDIAnalysisManifest.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+    init(libraries: [OSDIDCManifest.Library]? = nil, latestSOI101: Bool = false) throws {
+        let key = latestSOI101 ? "CORESPICE_OSDI_SOI101_ANALYSIS_MANIFEST" : "CORESPICE_OSDI_ANALYSIS_MANIFEST"
+        let path = try #require(ProcessInfo.processInfo.environment[key])
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        if latestSOI101 { try OSDIFamilyProfileAdmission.validateLatestSOI101Analysis(data) }
+        manifest = try JSONDecoder().decode(OSDIAnalysisManifest.self, from: data)
         base = try OSDINativeFixture(libraries: libraries ?? manifest.libraries)
+        self.latestSOI101 = latestSOI101
     }
 
     func catalog(_ point: OSDIAnalysisManifest.Case) throws -> [String: OSDIResolvedInstance] {
@@ -51,12 +56,19 @@ struct OSDIAnalysisNativeFixture {
                 limits: .init(maximumDescriptors: 16, maximumMetadataBytes: 4 * 1024 * 1024, maximumStorageBytes: 4 * 1024 * 1024))
             let names: [String]
             do {
+                if latestSOI101 {
+                    let descriptor = try #require(library.descriptors.first { Int($0.index) == device.descriptorIndex })
+                    try #require(descriptor.name == "bsimsoi" && descriptor.terminalCount == 6)
+                }
                 let parameters = try device.parameters.map { try $0.assignment() }
                 let options = try OSDIPreparationOptions(parameters: parameters, simulationParameters: [],
                     temperatureKelvin: device.temperatureKelvin, connectedTerminalCount: device.connectedTerminalCount,
                     limits: runtime(point).evaluationLimits)
                 var model = try OSDINativeModelPreparer().prepare(library: library, descriptorIndex: device.descriptorIndex, options: options)
                 defer { model.close() }
+                if latestSOI101 {
+                    try #require(model.topology.nodes.prefix(6).map(\.name) == ["d", "g", "s", "e", "b", "t"])
+                }
                 names = try model.topology.nodes.prefix(device.connectedTerminalCount).map { try #require(device.terminals[$0.name]) }
             } catch { try library.close(); throw error }
             try library.close()
@@ -91,9 +103,11 @@ struct OSDIAnalysisNativeFixture {
         switch point.kind {
         case "ac":
             let frequencies = try #require(analysis.frequenciesHz)
-            lines.append(".ac dec 1 \(try #require(frequencies.first)) \(try #require(frequencies.last))")
+            let endpoints = try OSDIFamilyProfileAdmission.decadeSweepEndpoints(frequencies)
+            lines.append(".ac dec 1 \(endpoints.first) \(endpoints.last)")
         case "noise":
             let frequencies = try #require(analysis.frequenciesHz), output = try #require(analysis.output)
+            let endpoints = try OSDIFamilyProfileAdmission.decadeSweepEndpoints(frequencies)
             guard output.positiveUnknownID.hasPrefix("net:") else { throw OSDIDCManifest.Failure.invalidManifest }
             let positive = String(output.positiveUnknownID.dropFirst(4))
             let node: String
@@ -101,7 +115,7 @@ struct OSDIAnalysisNativeFixture {
                 guard negative.hasPrefix("net:") else { throw OSDIDCManifest.Failure.invalidManifest }
                 node = "V(\(positive),\(negative.dropFirst(4)))"
             } else { node = "V(\(positive))" }
-            lines.append(".noise \(node) \(try #require(analysis.inputSourceID)) dec 1 \(try #require(frequencies.first)) \(try #require(frequencies.last))")
+            lines.append(".noise \(node) \(try #require(analysis.inputSourceID)) dec 1 \(endpoints.first) \(endpoints.last)")
         case "transient":
             let steps = try #require(analysis.steps)
             let first = try #require(steps.first), last = try #require(steps.last)

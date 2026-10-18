@@ -1,12 +1,13 @@
 {
-  "originHash" : "35e6943faaba5b410a5776fc666ffe977417d8f7cd1ed9589bedd5c8e6b46686",
+  "originHash" : "b5448a83b9b1f81f5e45b1e5153b5c3806f038bed20c0aed20d78f345b57d328",
   "pins" : [
     {
       "identity" : "circuitefoundation",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/CircuiteFoundation.git",
       "state" : {
-        "revision" : "c952ac5ebe3c21bf0cbd6d6ac239130efd732b3a"
+        "revision" : "5f132c58209123433e0e479e1ea61096e46061ba",
+        "version" : "26.1018.0"
       }
     },
     {
@@ -14,7 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/SignoffToolSupport.git",
       "state" : {
-        "revision" : "9cca85eb46bdec65d5c054d43a9f00a892490160"
+        "revision" : "e15ea6cd60ca1957297aafbba839e51a478d735e",
+        "version" : "26.1018.0"
       }
     },
     {
@@ -22,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/apple/swift-asn1.git",
       "state" : {
-        "revision" : "a9a5efd40eaf558a2bcd48d64b1d1646be686008",
-        "version" : "1.7.1"
+        "revision" : "3b6410f7dee09eb33cdd26260c5fd47fda19b0e2",
+        "version" : "1.7.3"
       }
     },
     {
@@ -37,10 +39,11 @@
     },
     {
       "identity" : "swift-osdi",
-      "kind" : "localSourceControl",
-      "location" : "/Users/1amageek/Desktop/LSI/swift-osdi",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/1amageek/swift-osdi.git",
       "state" : {
-        "revision" : "26e8202c9e52cc11cebb648ed5f877f2e17eadfe"
+        "revision" : "9e321b082d71528b64c7ca69d640389c0e144cbb",
+        "version" : "1.0.1"
       }
     },
     {
@@ -48,7 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/ToolQualification.git",
       "state" : {
-        "revision" : "4a2f804b9b1fe8a5f8e828c60832a9fd39668810"
+        "revision" : "601ff5933396be4ba62c77b8bb0502e2f601f159",
+        "version" : "26.1018.0"
       }
     }
   ],

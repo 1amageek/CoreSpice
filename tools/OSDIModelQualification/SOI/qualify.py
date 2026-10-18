@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Acquire unchanged Berkeley BSIM-SOI and capture bounded native DC evidence."""
+"""Capture the explicit historical Berkeley BSIM-SOI4.7.0 DC regression profile."""
 from argparse import ArgumentParser
 from hashlib import sha256
 from pathlib import Path
@@ -157,7 +157,7 @@ def main(args):
                'license': {'name': 'UC Berkeley / Analog Devices source notices',
                            'path': str(acquired / 'code' / 'bsimsoi.va'),
                            'sha256': helper.digest(acquired / 'code' / 'bsimsoi.va')},
-               'selection': 'Latest actually available official stable VA is 4.7.0 (2025-05-19). Official 100.1.1 link supplies older 100.1.0 (2023-10-16), a distinct series.',
+               'selection': 'Historical SOI4.7.0 regression profile (2025-05-19); this is not the current SOI101.0.0 qualification.',
                'notice': {'path': str(acquired / 'NOTICE.txt'), 'sha256': helper.digest(acquired / 'NOTICE.txt')},
                'compiler': {'path': str(compiler), 'sha256': COMPILER_SHA},
                'compilerProfileReceipt': {'path': str(profile), 'sha256': PROFILE_SHA},

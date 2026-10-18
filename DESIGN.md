@@ -402,15 +402,16 @@ the exact-release sources without changing that integration policy.
 
 ## Fixed Native Dependency Lock
 
-The repository tracks its root `Package.resolved`. Direct revision requirements
+The repository tracks its root `Package.resolved`. Direct exact requirements
 and transitive versions are resolved from published Git objects; normal and
 qualification builds use `--force-resolved-versions`. Local edits/overrides are
 not final execution evidence. Updating this lock requires actual target build
 and public-path regression, with no implicit release/tag or dependency downgrade.
 
-The Native compatibility adoption pins CircuiteFoundation `c952ac5` and
-ToolQualification `4a2f804` in both the manifest and root lock. The Foundation
-change is limited to Linux secure filesystem handling; Native APIs, persisted
+The earlier Native compatibility adoption pinned CircuiteFoundation `c952ac5` and
+ToolQualification `4a2f804` in its manifest and root lock. The current graph is
+owned by [released OSDI adoption](#migration-scope-and-dependency-authority).
+That earlier Foundation change was limited to Linux secure filesystem handling; Native APIs, persisted
 schemas and numerical/Metal sources are unchanged. The fixed Swift 6.4.0 build
 consumes clean normal checkouts without automatic resolution. The existing diode
 operating-point CLI exports a CSV with reloaded input/output content identities
@@ -851,9 +852,10 @@ certification. [PROGRESS.md](PROGRESS.md) is the sole task control ledger.
 The cross-package task ledger is [swift-osdi/PROGRESS.md](../swift-osdi/PROGRESS.md).
 The changed test contract is [OSDI adapter tests](Tests/CoreSpiceOSDITests/DESIGN.md).
 
-The S4 continuation adopts swift-osdi's exact committed latest-family runtime
-qualification. The existing local immutable Git exception applies; this does not
-publish dependencies or establish release eligibility. Its
+The earlier S4 continuation adopted swift-osdi's exact committed latest-family
+runtime qualification under its local immutable Git exception. That snapshot did
+not publish dependencies or establish release eligibility. The current dependency
+authority is [released OSDI adoption](#migration-scope-and-dependency-authority). Its
 [package qualification](../swift-osdi/DESIGN.md#four-family-completion-and-performance-qualification)
 owns the precise supported Native point envelope, signed fixed-bias noise
 interpretation, precision semantics and arithmetic equivalence. CoreSpice owns
@@ -864,3 +866,115 @@ qualification is separate from swift-osdi's raw-point qualification. Existing
 original full-schedule evidence remains valid where source equations, programs,
 settings and numerical outputs remain unchanged. The original causal/all-corner
 completion requirement remains unclosed by these finite fixtures.
+
+
+## Released OSDI Adoption and Semiconductor Production Gates
+
+This section owns the current migration and the package-level production admission
+matrix. It supersedes the historical S3/S4 local-dependency exception for the final
+evidence of this migration. Earlier receipts remain immutable historical evidence.
+The target consumer is public `swift-osdi` exact `1.0.1` at commit
+`9e321b082d71528b64c7ca69d640389c0e144cbb`, with public Foundation exact
+`26.1018.0` at `5f132c58209123433e0e479e1ea61096e46061ba`.
+The existing CoreSpice host floor remains macOS 27 arm64 and Swift 6.4.0.
+The SDK's macOS 26 support does not lower the consuming simulator's own floor.
+
+```text
+public exact package versions + source/model/compiler/worker identities
+  -> bounded SPICE resolution and immutable conditions
+  -> prepared native model owners and fixed MNA topology
+  -> original circuit equations, numerical solve and accepted history
+  -> independent numerical validation and exact API/CLI artifacts
+  -> saved/reloaded results, bounded failure and exactly-owned cleanup
+```
+
+### Related Designs
+
+| Design | Relationship | Contract used | Change impact |
+|---|---|---|---|
+| [OSDI adapter](Sources/CoreSpiceOSDI/DESIGN.md) | child | Prepared model-to-circuit ownership and stamps | Revalidate affected analyses and failure cleanup |
+| [Model qualification](tools/OSDIModelQualification/DESIGN.md) | child | Exact finite family/source/artifact/case authority | Profile changes require new bound capture |
+| [OSDI test support](Tests/CoreSpiceOSDITestSupport/DESIGN.md) | child | Shared manifest and pre-execution admission | Revalidate adapter/API/CLI inputs |
+| [Latest SOI precision qualification](tools/OSDIPrecisionSOIQualification/DESIGN.md) | child | Full finite same-candidate trajectory replay | New source/worker/conditions require new circuit evidence |
+| [OSDI CLI tests](Tests/CoreSpiceOSDICLITests/DESIGN.md) | child | Actual Native/batch/prepared persistence and lifecycle | Keep process cleanup and numerical paths real |
+
+### Migration Scope and Dependency Authority
+
+CoreSpice owns its model-to-circuit adapter, solver, analysis, API/CLI and result
+artifacts. The released SDK owns OSDI ABI/storage/model-local evaluation and its
+explicit precision profiles. Its model-local enclosures do not establish a
+continuous-time or whole-circuit guarantee.
+
+The user authorized MIT licensing and stable publication of the required
+ToolQualification metric-policy and SignoffToolSupport process-control APIs.
+Both dependencies use public exact `26.1018.0`: ToolQualification at
+`601ff5933396be4ba62c77b8bb0502e2f601f159` and SignoffToolSupport at
+`e15ea6cd60ca1957297aafbba839e51a478d735e`. Their published source/test bytes
+match the previously qualified compatibility candidates. License and documentation
+changes do not certify new numerical behavior. Historical candidate receipts remain
+provisional dependency evidence; their numerical results carry forward only when
+the source, models, programs, conditions and settings remain identical.
+Final verification must resolve the complete public graph with no local mirror,
+editable dependency or sibling-path availability. Existing user configuration is
+preserved; verification uses isolated configuration rather than deleting it.
+
+### Profile Completeness and New Precision Execution
+
+The qualification tools and test-support owner must distinguish the historical
+SOI 4.7 profile from SOI 101.0.0. A descriptor string, minimum aggregate case count,
+or appended SOI point cannot establish a four-family production profile. Admission
+must bind each required family/version to actual libraries and required case IDs,
+reject omissions/misbindings, and retain exact official source and compiler facts.
+Latest SOI ordinary and compensated transient evidence are separate obligations.
+Latest SOI AC/noise also requires separately selected exact-image Native/CLI
+execution; the historical SOI dynamic manifest cannot establish it. Ordinary CLI
+terminal metadata comes from preparing that actual admitted model, independently
+of whichever DC family profile was selected for another suite.
+A new worker is verified through actual evaluation; an old exact-worker receipt
+cannot certify a different executable. Earlier references may be reused only when
+their source, model, equations, parameters, conditions and tolerances are unchanged.
+
+### Semiconductor Simulation Requirements Matrix
+
+Each row is an admission obligation, not a declaration of completed support.
+Detailed numerical and lifetime contracts remain with their linked owners.
+
+| ID | Required capability and owner | Production evidence and known gap |
+|---|---|---|
+| PR01 | Exact source, include/lib hierarchy, scope, expressions, units and parameter resolution: Parser/Lowering/IO | Original PDK decks, boundary failures and retained source identities; parsed syntax alone is not numerical support |
+| PR02 | Model preparation, internal/collapsed/flow/thermal nodes and temperature: OSDI/Devices | BULK107.2.1, CMG112.1.0, IMG103.1.0 and SOI101.0.0 by exact source/selector/polarity/topology; legacy models remain separately identified |
+| PR03 | DC operating point and source/device sweeps: Analysis | Original physical KCL, operating regions, strict unit-specific residuals, singular/no-solution/multiple-solution diagnostics; recovery aids cannot alter the final problem |
+| PR04 | Complex AC and frequency-dependent model contributions: Analysis | Independent complete complex matrix/gain/phase across admitted frequencies and internal topology |
+| PR05 | Transient, initialization, events, accepted/rejected state and integration: Analysis/Devices | Full waveform/charge/current and step-refinement checks, startup/stiff/switching cases and exact rollback; local LTE is not a global error certificate |
+| PR06 | Compensated coordinates and model-derived F/DeltaQ: Analysis/OSDI | Strict residual and independent replay for the actual worker/program, including latest SOI; G/C Newton aids cannot replace nonlinear charge difference |
+| PR07 | Thermal/flicker/correlated noise and band integration: Analysis/OSDI | Exact source PSD, transfer, temperature and integrated noise; small-signal frequency noise does not establish periodic noise |
+| PR08 | TF, poles/zeros and sensitivity: Analysis | Independent analytic/network cases and correct model applicability; prepared-source dispatch currently admits only op/dc/tran/ac/noise, generic MOS sensitivity needs fresh source resolution |
+| PR09 | Parameter, temperature, process-corner, mismatch and Monte Carlo execution: IO/Analysis | Fresh resolved owners per changed condition, deterministic seeds, complete provenance and coverage; multi-temperature .temp and generic MOS Monte Carlo are not complete |
+| PR10 | Measurement and Fourier extraction: Analysis/IO/CLI | Explicit sampling/interpolation/window/crossing semantics, analytic harmonics and failure for unfulfilled measurement; sensitivity case-publication receipts remain incomplete |
+| PR11 | PDK/passive/device capability admission: Devices/IO | Every accepted parameter has a numerical owner; charge/model-backed capacitors remain incomplete and unsupported values must fail explicitly |
+| PR12 | Sparse factorization and post-layout scale: Compile | Real/complex conditioning, pivots, residual/error checks and measured realistic PEX memory/time; current n*n workspace prevents a sparse-memory claim |
+| PR13 | PEX and layout handoff: CoreSpice with PEX/Timing owners | Exact parasitic R/C/coupling, node mapping, units, model/PDK/corner binding and pre/post comparison; extraction and signoff remain external domain responsibilities |
+| PR14 | API, CLI, persistence and replay: NativeExecution/CLI/Waveform | Same-candidate complete real/complex values, saved/reloaded/rerun equality, exact identities and structured failure |
+| PR15 | Resource bounds, cancellation and lifecycle: every allocation/process owner | Cold start, overflow/admission refusal, mid-run cancellation, failed preparation/retry and owner release without partial success or orphan processes |
+| PR16 | Concurrency and isolation: device/runtime owners | Immutable model inputs, exclusive instance state, synchronized shared state, reentrancy and close/cancel races; sequential execution is not a parallel safety proof |
+| PR17 | Runtime performance: complete execution owner | Cold and reused parse/prepare/solve/save wall time, peak storage and allocation/copy counts with identical inputs/audit; local heap reduction is not end-to-end speedup |
+| PR18 | Public distribution and numerical qualification: package/qualification owners | Stable public dependency closure, licenses, fixed toolchain, independent oracle and explicit tested envelope; finite cases do not establish foundry/process accuracy |
+| PR19 | RF/periodic design profiles when required: Analysis | S-parameters/Touchstone, stability, PSS/HB/PAC/Pnoise, phase noise/jitter and oscillator/envelope contracts need separate implementation/qualification; ordinary AC/noise/Fourier does not establish them |
+| PR20 | Requested continuous-time/all-phase/all-history/corner enclosure: CoreSpice with Timing/PEX | Explicit causal-response/source-model contract, validated integration/ranges and same-candidate complete-corner evidence; ordinary OSDI points and accepted traces do not close this original goal |
+
+### Verification and Change Impact
+
+Migration completion requires a fresh public dependency solve, the adapter's
+success/failure/state/topology/precision tests, Native and actual batch/prepared
+CLI DC/AC/noise/transient with exact saved/reloaded artifacts, the original full
+precision schedules and latest-SOI compensated execution, and scoped numerical
+and lifecycle regressions. Builds are bounded under one scratch owner. Distinct
+test processes use immutable binaries and independent run owners; they do not
+mutate shared SwiftPM state. Source/model/oracle evidence and final products are retained
+when obsolete intermediates are removed. No Metal, Linux, WASM or Embedded
+execution guarantee is added by the Native CPU migration.
+
+The matrix records the full target without absorbing unrelated implementations
+into this migration. A remaining row is reported as a gap and cannot be described
+as production-ready. PDK/model qualification, simulator numerical qualification,
+all-history enclosure and foundry signoff remain distinct evidence kinds.

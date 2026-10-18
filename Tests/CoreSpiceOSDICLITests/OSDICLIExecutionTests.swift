@@ -20,7 +20,10 @@ struct OSDICLIExecutionTests {
     }
     func manifest() throws -> OSDIDCManifest {
         let path = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_MANIFEST"])
-        return try JSONDecoder().decode(OSDIDCManifest.self, from: Data(contentsOf: URL(fileURLWithPath: path)))
+        let bytes = try Data(contentsOf: URL(fileURLWithPath: path))
+        let profile = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_PROFILE"] ?? "latest-soi101-v1"
+        try OSDIFamilyProfileAdmission.validate(bytes, profile: profile)
+        return try JSONDecoder().decode(OSDIDCManifest.self, from: bytes)
     }
     func fixture(_ point: OSDIDCManifest.Case, manifest: OSDIDCManifest, terminalNames: [String: [String]] = [:]) throws -> Fixture {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("osdi-cli-\(UUID().uuidString)")
@@ -196,8 +199,10 @@ struct OSDICLIExecutionTests {
 
     @Test func preparedPathAndRetainedRerunPreserveBindingsAndThermalWaveform() async throws {
         let manifest = try manifest()
-        let selected = ["linear-current", "mixed-collapse-private", "flow-current", "bsim-p-selfheat-loaded", "cmg-n-selfheat-series-loaded", "img-n-thermal", "soi-n-series-thermal"]
-        for point in manifest.cases where selected.contains(point.id) {
+        let profile = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_PROFILE"] ?? "latest-soi101-v1"
+        let selected = try OSDIFamilyProfileAdmission.cliRepresentativeCaseIDs(profile: profile, prepared: true)
+        for id in selected {
+            let point = try #require(manifest.cases.first { $0.id == id })
             let fixture = try fixture(point, manifest: manifest); defer { cleanup(fixture) }
             var output: SPICENativeSimulationOutput? = try await CoreSpicePreparedCommand(arguments: [fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path]).execute()
             let record = try CoreSpiceCLIPreparedRunRecord(#require(output))
@@ -325,7 +330,9 @@ struct OSDICLIExecutionTests {
     @Test func actualExecutableAllAvailableFamiliesAndJSONFailureExit() async throws {
         let executable = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_CLI_EXECUTABLE"])
         let manifest = try manifest()
-        for id in ["bsim-n-loaded", "cmg-n-loaded", "img-n-loaded", "soi-n-series-thermal"] {
+        let profile = ProcessInfo.processInfo.environment["CORESPICE_OSDI_DC_PROFILE"] ?? "latest-soi101-v1"
+        let selected = try OSDIFamilyProfileAdmission.cliRepresentativeCaseIDs(profile: profile, prepared: false)
+        for id in selected {
             let point = try #require(manifest.cases.first { $0.id == id })
             let fixture = try fixture(point, manifest: manifest); defer { cleanup(fixture) }
             let arguments = ["-b", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"]
