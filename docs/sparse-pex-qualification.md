@@ -472,3 +472,11 @@ bind commands, original source/profile, binaries, dependency lock, source invent
 hardware counters, every saved artifact and prior complete numerical evidence.
 The scope remains Native CPU finite extracted interconnect, with explicit ideal
 drivers and loads; this does not qualify whole-platform or continuous-time behavior.
+
+After qualification, the task build (834,976,815 logical bytes) was removed and nine
+identical CSV paths were preserved through verified hard links, eliminating
+973,123,552 duplicate logical bytes. The [cleanup receipt](../.verification/sparse-transient-performance-20261018/cleanup.json)
+records 1,808,100,367 logical bytes eliminated (about 1.68 GiB); this is not a net
+APFS free-space claim. Source, numerical evidence and frozen executables remain.
+Task commits stay local because 38 unrelated commits were already unpushed when
+this follow-up began.
