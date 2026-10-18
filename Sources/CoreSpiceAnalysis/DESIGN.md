@@ -371,9 +371,9 @@ They are not retained by the helper. A candidate swap occurs only after checking
 improvement; no new dimension-sized working vector is requested. This is an
 ownership/allocation design, not a measured zero-copy or performance claim.
 
-Each correction charges one additional solveAttempts and a conservative
-`4*n*n + 16*n` stored-factor solve/vector envelope before dispatch. It does not
-charge a factorization or increment newtonIterations. Each accurate residual and
+Each correction charges one additional solveAttempts and vector overhead before
+dispatch. The controlled sparse solver charges traversal of its actual stored
+factors separately. It does not charge a factorization or increment newtonIterations. Each accurate residual and
 quality scan charges `40*nnz + 48*n` weighted work before calculation. These are
 operation-count envelopes for the implemented loops, not measured FLOPs.
 Checked arithmetic, original solve/work limits, cancellation between passes and

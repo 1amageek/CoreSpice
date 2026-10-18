@@ -1,3 +1,4 @@
+import CoreSpiceCompile
 import CircuiteFoundation
 import CoreSpiceAnalysis
 import CoreSpiceIO
@@ -260,7 +261,7 @@ extension NativePrecisionConfigurationFacts {
                 workerReference: precision.workerReference, numericProfile: precision.numericProfile, options: precision.options, precisionBits: precision.precisionBits)
         }
         let result = Self(sourceInputIdentity: input.sourceInputIdentity, algorithmIdentity: SPICENativeSimulationRecord.algorithmIdentity(for: common),
-            solverIdentity: "CoreSpice.SparseLU.Accelerate.v1", settings: settings, rootKey: occurrences.first?.key ?? "",
+            solverIdentity: SparseLUSolver.implementationIdentity, settings: settings, rootKey: occurrences.first?.key ?? "",
             captures: captures, occurrences: occurrences, compiledRows: rows,
             equationPolicy: try NativeOSDIPhysicalValidator.policy(record: common, config: config.options.convergence).rows,
             coldModels: models)

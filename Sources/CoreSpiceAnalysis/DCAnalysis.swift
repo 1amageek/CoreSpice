@@ -14,6 +14,7 @@ public struct DCAnalysis: Analysis, Sendable {
 
     public typealias Result = DCResult
     package var executionBudget: TransientExecutionBudget?
+    package var resultStorage: (any AnalysisResultStorageAccounting)?
 
     /// Convergence configuration for the Newton-Raphson solver.
     public let config: ConvergenceConfig
@@ -254,6 +255,7 @@ public struct DCAnalysis: Analysis, Sendable {
         var nr = NewtonRaphsonSolver(config: config, equationPolicy: precision?.policy ?? equationPolicy,
             physicalResidualEncloser: encloser)
         nr.executionBudget = executionBudget
+        nr.resultStorage = resultStorage
         var solution = [Double](repeating: 0.0, count: initialGuess.count)
         var low = precision == nil ? [] : (initialLowComponents ?? [Double](repeating: 0, count: initialGuess.count))
         let stampFunction = { (stamper: inout MatrixStamper, state: SolutionState) throws in
@@ -410,6 +412,7 @@ public struct DCAnalysis: Analysis, Sendable {
         for factor in (1...sourceStepping.steps).lazy.map({ Double($0) / Double(sourceStepping.steps) }) {
             var nr = NewtonRaphsonSolver(config: config, equationPolicy: equationPolicy)
             nr.executionBudget = executionBudget
+            nr.resultStorage = resultStorage
             let iterations = try await nr.solve(
                 initialGuess: x,
                 solution: &solution,

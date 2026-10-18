@@ -1,9 +1,13 @@
 import CircuiteFoundation
 import CoreSpiceDevices
 import CoreSpice
+import CoreSpiceCompile
 
 /// Reproducible machine-readable record for one completed batch simulation.
 public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
+  public let solverIdentity: String?
+  public let executionProfile: CoreSpiceCLIExecutionProfile?
+  public let executionProfileReference: ArtifactReference?
   public let sourceInputIdentity: String?
   public let configurationIdentity: String?
   public let schemaVersion: SchemaVersion
@@ -31,6 +35,9 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
 
   public init(
     producer: ProducerIdentity,
+    solverIdentity: String? = nil,
+    executionProfile: CoreSpiceCLIExecutionProfile? = nil,
+    executionProfileReference: ArtifactReference? = nil,
     resolutionProfile: String,
     diodeResolutionProfile: String = "genericDiodeV1",
     diodeModels: [CoreSpiceCLIDiodeRecord] = [],
@@ -51,6 +58,8 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     bsim4Models: [CoreSpiceCLIBSIM4Record] = [],
     bsim45Models: [CoreSpiceCLIBSIM45Record] = []
   ) {
+    self.solverIdentity = solverIdentity
+    self.executionProfile = executionProfile; self.executionProfileReference = executionProfileReference
     self.sourceInputIdentity = osdiExecution?.precision?.sourceInputIdentity
     self.configurationIdentity = osdiExecution?.precision?.configurationSHA256
     self.nativeDCResult = nativeDCResult
@@ -78,6 +87,14 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
   public init(from decoder: any Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     schemaVersion = try c.decode(SchemaVersion.self, forKey: .schemaVersion)
+    solverIdentity = try c.decodeIfPresent(String.self, forKey: .solverIdentity)
+    executionProfile = try c.decodeIfPresent(CoreSpiceCLIExecutionProfile.self, forKey: .executionProfile)
+    executionProfileReference = try c.decodeIfPresent(ArtifactReference.self, forKey: .executionProfileReference)
+    try CoreSpiceCLIExecutionProfile.validateSaved(executionProfile, reference: executionProfileReference,
+      hasPrecisionBudget: schemaVersion == SchemaVersion(major: 4, minor: 0, patch: 0))
+    guard solverIdentity == nil || solverIdentity == SparseLUSolver.implementationIdentity else {
+      throw DecodingError.dataCorruptedError(forKey: .solverIdentity, in: c, debugDescription: "Unsupported saved solver identity")
+    }
     sourceInputIdentity = try c.decodeIfPresent(String.self, forKey: .sourceInputIdentity)
     configurationIdentity = try c.decodeIfPresent(String.self, forKey: .configurationIdentity)
     diodeResolutionProfile = try c.decode(String.self, forKey: .diodeResolutionProfile)
@@ -89,6 +106,9 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     producer = try c.decode(ProducerIdentity.self, forKey: .producer)
     invocation = try c.decode(ExecutionInvocation.self, forKey: .invocation)
     inputArtifacts = try c.decode([ArtifactReference].self, forKey: .inputArtifacts)
+    if let executionProfileReference, !inputArtifacts.contains(executionProfileReference) {
+      throw CoreSpiceCLIExecutionProfile.Failure.invalidProfile("Saved batch omits the execution profile input artifact")
+    }
     outputArtifacts = try c.decode([ArtifactReference].self, forKey: .outputArtifacts)
     analyses = try c.decode([String].self, forKey: .analyses)
     measurements = try c.decode([CoreSpiceCLIMeasurement].self, forKey: .measurements)

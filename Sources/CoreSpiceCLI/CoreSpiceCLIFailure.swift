@@ -41,6 +41,11 @@ extension CoreSpiceCLIFailure {
   /// typed error.
   init(error: any Error) {
     switch error {
+    case let profile as CoreSpiceCLIExecutionProfile.Failure:
+      switch profile {
+      case .invalidProfile(let reason): self.init(code: "cli.execution-profile", message: reason, stage: "admission")
+      case .conflictingPrecisionBudget: self.init(code: "cli.execution-profile", message: "Execution profile conflicts with OSDI precision execution budget", stage: "admission")
+      }
     case let osdi as CoreSpiceCLIOSDIError:
       switch osdi {
       case .invalidCatalog(let reason): self.init(code: "osdi.catalog", message: reason, stage: "admission")

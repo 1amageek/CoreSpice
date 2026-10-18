@@ -986,6 +986,8 @@ and [Analysis sparse execution](Sources/CoreSpiceAnalysis/SparseExecution/DESIGN
 This task targets DC/Newton/transient and complex AC/noise normal solves, not sparse
 generalized eigenvalue or GPU execution. Stable public dependencies stay unchanged.
 
+The [qualification tooling child](tools/SparseQualification/DESIGN.md) owns
+conversion, independent comparisons and measured execution protocols.
 Qualification uses the retained public OpenSTA `examples/gcd_sky130hd.spef`,
 SHA-256 `775b511037d1b3bd3ed7fc7b85561e7496bef80ff5ee0f65c46842ce7fa9135b`,
 1,478 interconnect nodes, 1,190 resistors, 1,478 ground-cap records and 1,604 physical

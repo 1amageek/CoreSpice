@@ -24,6 +24,15 @@ struct NativePrecisionConfigurationTests {
         let binding = try #require(output.prepared.precisionConfigurationBinding)
         let expected = output.configurationIdentity
         try verify(facts, binding: binding, expected: expected)
+        #expect(facts.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v2")
+        let legacySolverFacts = NativePrecisionConfigurationFacts(sourceInputIdentity: facts.sourceInputIdentity,
+            algorithmIdentity: facts.algorithmIdentity, solverIdentity: "CoreSpice.SparseLU.Accelerate.v1",
+            settings: facts.settings, rootKey: facts.rootKey, captures: facts.captures, occurrences: facts.occurrences,
+            compiledRows: facts.compiledRows, equationPolicy: facts.equationPolicy, coldModels: facts.coldModels)
+        do {
+            try verify(legacySolverFacts, binding: binding, expected: expected)
+            Issue.record("Legacy solver identity was silently upgraded")
+        } catch NativePrecisionConfigurationVerification.Failure.invalidFacts {}
         let model = try #require(facts.coldModels.first)
         let zeroDigest = try ContentDigest(algorithm: .sha256, hexadecimalValue: String(repeating: "0", count: 64))
         let otherWorker = try ArtifactReference(digest: zeroDigest, byteCount: model.workerReference.byteCount,

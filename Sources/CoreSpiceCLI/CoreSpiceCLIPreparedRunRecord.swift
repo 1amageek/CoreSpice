@@ -1,11 +1,16 @@
 import CoreSpice
 import CoreSpiceIO
+import CoreSpiceCompile
+import CircuiteFoundation
 
 /// Inspection-only completed summary; decoding cannot authorize executable state.
 struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     let schemaVersion: Int
     let status: String
     let sourceInputIdentity: String
+    let solverIdentity: String?
+    let executionProfile: CoreSpiceCLIExecutionProfile?
+    let executionProfileReference: ArtifactReference?
     let configurationIdentity: String
     let nativeDCResult: SPICENativeStoredDCResult?
     let osdiExecution: CoreSpiceCLIOSDIExecutionRecord?
@@ -15,12 +20,16 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     let points: Int
     let newtonIterations: Int
     private enum CodingKeys: String, CodingKey {
-        case nativeDCResult, schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
+        case executionProfile, executionProfileReference, solverIdentity, nativeDCResult, schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
     }
-    init(_ output: SPICENativeSimulationOutput, budget: CoreSpiceCLIPrecisionExecutionBudget? = nil) throws {
+    init(_ output: SPICENativeSimulationOutput, budget: CoreSpiceCLIPrecisionExecutionBudget? = nil,
+         executionProfile: CoreSpiceCLIExecutionProfile? = nil, executionProfileReference: ArtifactReference? = nil) throws {
+        try CoreSpiceCLIExecutionProfile.validateSaved(executionProfile, reference: executionProfileReference, hasPrecisionBudget: budget != nil)
+        self.executionProfile = executionProfile; self.executionProfileReference = executionProfileReference
         guard (budget != nil) == (output.prepared.osdiRuntimeInputs?.transientPrecision != nil) else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Explicit completed precision budget is missing or spurious") }
         nativeDCResult = output.storedDCResult?.points.contains(where: { $0.representation == .compensated }) == true ? output.storedDCResult : nil
         schemaVersion = nativeDCResult != nil ? 5 : budget != nil ? 4 : !output.prepared.circuitPreparation.osdiPreparationRecords.isEmpty && output.waveform.metadata.analysisType != .operatingPoint ? 3 : 2; status="succeeded"
+        solverIdentity = output.prepared.solverIdentity
         sourceInputIdentity=output.sourceInputIdentity.hexadecimalValue
         configurationIdentity=output.configurationIdentity.hexadecimalValue
         points=output.waveform.pointCount; newtonIterations=output.statistics.newtonIterations
@@ -65,6 +74,13 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         schemaVersion=try c.decode(Int.self,forKey: .schemaVersion); status=try c.decode(String.self,forKey: .status)
         guard [2, 3, 4, 5].contains(schemaVersion), status=="succeeded" else {
             throw DecodingError.dataCorruptedError(forKey: .schemaVersion,in: c,debugDescription: "Unsupported prepared completion schema/status")
+        }
+        solverIdentity = try c.decodeIfPresent(String.self, forKey: .solverIdentity)
+        executionProfile = try c.decodeIfPresent(CoreSpiceCLIExecutionProfile.self, forKey: .executionProfile)
+        executionProfileReference = try c.decodeIfPresent(ArtifactReference.self, forKey: .executionProfileReference)
+        try CoreSpiceCLIExecutionProfile.validateSaved(executionProfile, reference: executionProfileReference, hasPrecisionBudget: schemaVersion == 4)
+        guard solverIdentity == nil || solverIdentity == SparseLUSolver.implementationIdentity else {
+            throw DecodingError.dataCorruptedError(forKey: .solverIdentity, in: c, debugDescription: "Unsupported saved solver identity")
         }
         sourceInputIdentity=try c.decode(String.self,forKey: .sourceInputIdentity)
         configurationIdentity=try c.decode(String.self,forKey: .configurationIdentity)

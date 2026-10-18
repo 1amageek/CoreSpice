@@ -210,6 +210,7 @@ struct TransientStartupContractTests {
                     let actual = try #require(result.executionStatistics)
                     #expect((resource == "workUnits" ? actual.workUnits : actual.newtonIterations) == exact)
                 } catch let error as TransientExecutionError {
+                    print("STARTUP_QUOTA_REFUSAL resource=\(resource) exact=\(exact) deficit=\(deficit) error=\(error)")
                     #expect(deficit == 1)
                     guard case .limitExceeded(let actual, let limit, _) = error else { Issue.record("Unexpected error: \(error)"); return }
                     #expect(actual == resource && limit == exact - 1)

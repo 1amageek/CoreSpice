@@ -78,3 +78,25 @@ Execute DC/AC/transient/noise for original device models and large PEX through
 source/API/CLI, then verify saved/reloaded values and solver identity. Solver
 identity becomes CoreSpice.SparseLU.SwiftCSC.v2; old persisted results retain their
 old identity and cannot be silently upgraded to new execution evidence.
+
+The controller is installed at each Newton solve boundary (including embedded DC,
+source/gmin recovery and transient steps) and once before each complex sweep or
+transfer-function factorization. It is present only when a cumulative budget or
+capacity owner is supplied. Raw unbounded custom solver calls retain their existing
+protocol behavior. Noise source RHS reuse and linear refinement admit only vector
+work at Analysis level; kernel checkpoints account substitutions. Pole-zero uses
+`beginDenseLinearSolve` for its existing dense gain/pencil/eigen implementation.
+
+| Logical state | Native storage / isolation / entry points | WASM / Embedded contract | Release |
+|---|---|---|---|
+| Run counters | `Mutex<State>`; `chargeWork` / admission methods / `statistics` | Same unconditional declaration and access methods | Run owner lifetime |
+| Solver bridge | Immutable budget, token and storage references; checkpoints invoke each owner outside locks | Same Sendable value and methods; no target branch | Solver/controller lifetime |
+| Cancellation | `CancellationToken` atomic and `Task.isCancelled` | Existing token/task contract; no state replacement | Token/task owner lifetime |
+| Capacity | `AnalysisResultStorageAccounting.reserveTemporaryBytes` lease | No portable backend qualification added | Final returned lease owner |
+
+Focused behavioral evidence is owned by
+[AnalysisLinearSolverControlTests](../../../Tests/CoreSpiceAnalysisTests/AnalysisLinearSolverControlTests.swift)
+and the existing
+[NewtonLinearRefinementTests](../../../Tests/CoreSpiceAnalysisTests/NewtonLinearRefinementTests.swift).
+They cover cumulative refusal, custom solver refusal, typed kernel failures, token
+and task cancellation, lease release and the unchanged original-CSR refinement gate.

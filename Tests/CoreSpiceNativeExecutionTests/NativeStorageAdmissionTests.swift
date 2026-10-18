@@ -67,20 +67,44 @@ extension PreparedNativeExecutionTests {
         let preparationLiveBytes = probeResources.used(.liveOwnedBytes)
         let factBytes = UInt64(probe.plan.ir.instances.count * MemoryLayout<Instance>.stride)
         // Each geometric point slot retains time, the full solution and one audit
-        // record. The initial DC vector is retained once; bootstrap scratch is
-        // temporary and participates only in the combined native peak ceiling.
+        // record. The initial DC vector is retained once; execution scratch and
+        // sparse factors participate in the combined native peak ceiling.
         let auditScalars = (MemoryLayout<TransientAcceptedStep>.stride + MemoryLayout<Double>.stride - 1) / MemoryLayout<Double>.stride
         let pointScalars = UInt64(dimension + 1 + auditScalars)
         let operatingPointScalars = UInt64(dimension)
-        let scratchBytes = UInt64(dimension * MemoryLayout<Double>.stride)
         let dcWorkingBytes = try NativeCircuitExecution.dcWorkingCapacity(probe.record)
         func resultBytes(points: UInt64) -> UInt64 { (points * pointScalars + operatingPointScalars) * 32 }
-        func nativePeak(points: UInt64) -> UInt64 { compileBytes + factBytes + resultBytes(points: points) + scratchBytes + dcWorkingBytes }
+        var executionTemporaryPeak: UInt64 = 0
+        var calibratedPoints = 0
+        if nativeCeiling {
+            let calibrationResources = SourceBoundaryTestResources()
+            do {
+                let owner = try storageCircuit(input, limits: limits, resources: calibrationResources)
+                calibrationResources.resetTemporaryPeak()
+                let run = try await TransientAnalysis(config: config).run(circuit: owner,
+                    solver: SparseLUSolver(), observer: nil, cancellation: .init())
+                #expect(run.result.timePoints.last == config.stopTime)
+                calibratedPoints = run.result.timePoints.count
+                executionTemporaryPeak = calibrationResources.peakTemporaryBytes
+                withExtendedLifetime(run) {}
+            }
+            #expect(calibrationResources.used(.liveOwnedBytes) == 0)
+            #expect(calibrationResources.used(.temporaryBytes) == 0)
+            #expect(calibrationResources.releaseCount == calibrationResources.reservationCount)
+        }
+        func retainedNativeBytes(points: UInt64) -> UInt64 {
+            compileBytes + factBytes + resultBytes(points: points) + dcWorkingBytes
+        }
         var admittedPoints: UInt64 = 4
-        // Preparation requires its own compilation scratch before execution.
-        // Choose a power-of-two result boundary above that conservative peak.
-        while nativeCeiling && nativePeak(points: admittedPoints) < compileBytes * 2 { admittedPoints *= 2 }
-        let bytes = nativeCeiling ? nativePeak(points: admittedPoints) : 64 * 1024 * 1024
+        // Admit every measured numerical workspace at this point boundary, while
+        // the next trace doubling alone exceeds that entire scratch allowance.
+        while nativeCeiling && (admittedPoints * pointScalars * 32 <= executionTemporaryPeak ||
+            retainedNativeBytes(points: admittedPoints) + executionTemporaryPeak < compileBytes * 2) {
+            admittedPoints *= 2
+        }
+        if nativeCeiling { try #require(Int(admittedPoints) < calibratedPoints) }
+        let bytes = nativeCeiling
+            ? retainedNativeBytes(points: admittedPoints) + executionTemporaryPeak : 64 * 1024 * 1024
         let liveBoundary = preparationLiveBytes + factBytes + resultBytes(points: admittedPoints) + dcWorkingBytes
         let resources = SourceBoundaryTestResources(liveLimit: nativeCeiling ? .max : liveBoundary)
         let accepted = Mutex(0)
@@ -96,7 +120,10 @@ extension PreparedNativeExecutionTests {
                     guard case TransientExecutionError.limitExceeded(let resource, let limit, let requested) = cause else { throw cause }
                     #expect(resource == "allocationBytes")
                     #expect(limit == Int(bytes))
-                    #expect(requested == Int(nativePeak(points: admittedPoints * 2)))
+                    #expect(requested > Int(bytes))
+                    let nextTraceBytes = retainedNativeBytes(points: admittedPoints * 2)
+                    #expect(requested >= Int(nextTraceBytes))
+                    #expect(requested <= Int(nextTraceBytes + executionTemporaryPeak))
                 } else { #expect(cause as? SourceBoundaryTestError == .limit(.liveOwnedBytes)) }
             }
         }
@@ -104,6 +131,7 @@ extension PreparedNativeExecutionTests {
         #expect(resources.peakLiveBytes == liveBoundary)
         #expect(resources.used(.liveOwnedBytes) == 0)
         #expect(resources.used(.temporaryBytes) == 0)
+        #expect(resources.releaseCount == resources.reservationCount)
     }
 
     @Test func transientAndFourierUseCompletedCapacityUnderPermissivePolicy() async throws {

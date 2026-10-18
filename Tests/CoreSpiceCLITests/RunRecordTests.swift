@@ -127,6 +127,8 @@ struct RunRecordTests {
     )
 
     #expect(record.schemaVersion == .v3)
+    #expect(record.solverIdentity == nil)
+    #expect(record.executionProfile == nil && record.executionProfileReference == nil)
     #expect(record.resolutionProfile == "pinnedNgspiceNormalV1")
     #expect(record.resolutionSeed == 1)
     #expect(record.resolutionPolicy == "corespice-cli-developer-v1")
@@ -141,6 +143,12 @@ struct RunRecordTests {
     #expect(record.producer.identifier == "CoreSpiceCLI")
     #expect(record.bsim45Models.isEmpty)
     var incomplete = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixtureURL)) as? [String: Any])
+    var legacySolver = incomplete
+    legacySolver["solverIdentity"] = "CoreSpice.SparseLU.Accelerate.v1"
+    let legacySolverData = try JSONSerialization.data(withJSONObject: legacySolver)
+    #expect(throws: DecodingError.self) {
+      try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: legacySolverData)
+    }
     incomplete.removeValue(forKey: "bsim45Models")
     let missingEvidence = try JSONSerialization.data(withJSONObject: incomplete)
     #expect(throws: DecodingError.self) {
@@ -181,6 +189,7 @@ struct RunRecordTests {
     let summary = try await cli.executeBatch(options: options, session: &session)
 
     #expect(summary.status == "succeeded")
+    #expect(summary.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v2")
     #expect(summary.invocation.mode == .externalProcess)
     #expect(summary.invocation.executable == "corespice")
     #expect(summary.invocation.arguments == arguments)

@@ -206,6 +206,27 @@ DC initial guess. Transient receives the prepared UIC and IC/nodeset dictionarie
 | Numerical iterations/output | Existing pre-operation solve/Newton/work/saved-scalar admission, including DC recovery, and complete transient limit enforcement |
 | Output | Only after exact complete schedule, finite validated numerical results and final cancellation check; retains its storage reservation |
 
+The compile envelope is computed before StandardCompiler materializes topology.
+Let `N` be actual prepared non-ground node slots, `B` branch slots, `D` device
+slots, `L_i` each device's non-ground physical/owned/referenced node slots, and
+`K_i` its owned/referenced branch slots. The triplet upper bound is
+`T = N+B + sum((L_i+K_i)^2)`, plus `N^2` only for an actual optical coupling
+and `2*N*U + U^2` for actual unassociated legacy branches `U`. Invalid/missing
+local references may overestimate this bound; they never reduce admission.
+The array extent `A` counts prepared node/branch/device slots and every local
+node/branch/optical slot. Compile/bind retained capacity and its separate scratch
+each reserve `256*T + 4096*A` bytes. An ownership scan first reserves
+`128*(ownedBranchSlots+1)` temporary bytes before constructing its branch Set;
+its lease is released before compilation scratch. Checked arithmetic and the
+combined preparation/temporary peak precede every reservation. Source resource
+work charges `T+A` retained elements, replacing the former cubic estimate.
+These are conservative managed-capacity envelopes, not measured RSS. Pole-zero
+retains its distinct dense LAPACK path: Native separately leases
+`256*(dimension+1)^2 + 4096*(dimension+1)` temporary bytes for dense matrices,
+column-major copies, augmented pencils, row arrays and eigensolver work. This
+lease coexists with the admitted compile/output and embedded sparse DC peak;
+pole-zero is not presented as sparse eigensolving.
+
 The compile envelope covers prepared local connectivity and copied topology
 structures. Controlled sparse workspaces and actual factor growth join execution
 peak capacity through [Analysis sparse execution](../../CoreSpiceAnalysis/SparseExecution/DESIGN.md).

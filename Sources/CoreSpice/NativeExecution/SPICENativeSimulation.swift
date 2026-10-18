@@ -55,7 +55,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
             maximumBytes: input.maximumTransformBytes, resources: resources) { encoding in
             try encoding.field(input.configuration.identity.hexadecimalValue)
             try encoding.field(SPICENativeSimulationRecord.algorithmIdentity(for: common))
-            try encoding.field("CoreSpice.SparseLU.Accelerate.v1")
+            try encoding.field(SparseLUSolver.implementationIdentity)
             try encoding.integer(UInt64(limits.maximumDeviceCount)); try encoding.integer(UInt64(limits.maximumMatrixDimension))
             try encoding.integer(limits.maximumAllocationBytes)
             try encodeDiodePolicy(limits, encoding: &encoding)

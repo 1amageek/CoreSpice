@@ -169,10 +169,9 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             dimension = next
         }
         guard dimension > 0, dimension <= matrixCeiling else { throw SPICENativePreparationError.capacityExceeded }
-        let square = try multiply(UInt64(dimension), UInt64(dimension))
-        // Exact prepared rows own the dense/sparse compiler and solver envelope.
-        let topologyBytes = try add(try multiply(square, 256),
-            try multiply(try add(UInt64(circuit.instances.count), UInt64(dimension)), 4096))
+        let envelope = try compilationEnvelope(preparedCircuit, dimension: dimension,
+            preparationBytes: preparationBytes, limits: limits, resources: resources)
+        let topologyBytes = envelope.bytes
         let compileBytes = try add(preparationBytes, topologyBytes)
         guard try add(compileBytes, topologyBytes) <= limits.maximumAllocationBytes else {
             throw SPICENativePreparationError.capacityExceeded
@@ -180,7 +179,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
         let compilationReservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: topologyBytes)
         let scratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: topologyBytes)
         defer { withExtendedLifetime(scratch) {} }
-        try resources.charge(.retainedElements, units: try multiply(square, UInt64(dimension)))
+        try resources.charge(.retainedElements, units: envelope.elements)
         var plan: ExecutionPlan
         do { plan = try StandardCompiler().compile(ir: preparedCircuit) }
         catch { throw SPICENativePreparationError.compile(error) }
@@ -279,6 +278,59 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             }
         }
         return devices
+    }
+    /// Bounds the compiler's actual local cliques, including explicit optical and legacy coupling.
+    private func compilationEnvelope(_ circuit: CircuitIR, dimension: Int, preparationBytes: UInt64,
+                                     limits: SPICENativeExecutionLimits,
+                                     resources: any SPICESourceResourceAccounting) throws -> (bytes: UInt64, elements: UInt64) {
+        var extent = try add(UInt64(circuit.nodes.count), UInt64(circuit.branches.count))
+        extent = try add(extent, UInt64(circuit.instances.count))
+        var ownedBranchSlots: UInt64 = 0
+        var triplets = UInt64(dimension)
+        var optical = false
+        for instance in circuit.instances {
+            try resources.checkCancellation()
+            var localNodes: UInt64 = 0
+            for nodes in [instance.nodes, instance.ownedNodes, instance.referencedNodes] {
+                extent = try add(extent, UInt64(nodes.count))
+                for node in nodes where node != circuit.groundNode { localNodes = try add(localNodes, 1) }
+            }
+            let localBranches = try add(UInt64(instance.ownedBranches.count), UInt64(instance.referencedBranches.count))
+            extent = try add(extent, try add(localBranches, UInt64(instance.opticalNodes.count)))
+            ownedBranchSlots = try add(ownedBranchSlots, UInt64(instance.ownedBranches.count))
+            let local = try add(localNodes, localBranches)
+            triplets = try add(triplets, try multiply(local, local))
+            optical = optical || !instance.opticalNodes.isEmpty
+        }
+        var nodeSlots: UInt64 = 0
+        for node in circuit.nodes where node != circuit.groundNode { nodeSlots = try add(nodeSlots, 1) }
+        if optical { triplets = try add(triplets, try multiply(nodeSlots, nodeSlots)) }
+        let scanBytes = try multiply(try add(ownedBranchSlots, 1), 128)
+        guard try add(preparationBytes, scanBytes) <= limits.maximumAllocationBytes,
+              let ownedCapacity = Int(exactly: ownedBranchSlots) else {
+            throw SPICENativePreparationError.capacityExceeded
+        }
+        let unassociated: UInt64 = try {
+            let scan = try resources.reserveStorage(kind: .temporaryBytes, byteCount: scanBytes)
+            defer { withExtendedLifetime(scan) {} }
+            var associated: Set<Branch> = []
+            associated.reserveCapacity(ownedCapacity)
+            for instance in circuit.instances {
+                try resources.checkCancellation()
+                associated.formUnion(instance.ownedBranches)
+            }
+            var count: UInt64 = 0
+            for branch in circuit.branches where !associated.contains(branch) { count = try add(count, 1) }
+            return count
+        }()
+        triplets = try add(triplets, try add(try multiply(try multiply(unassociated, nodeSlots), 2),
+            try multiply(unassociated, unassociated)))
+        let bytes = try add(try multiply(triplets, 256), try multiply(extent, 4096))
+        // Compiler triplet, CSR and array counts are Int-indexed even when byte policy uses UInt64.
+        guard Int(exactly: triplets) != nil, Int(exactly: extent) != nil else {
+            throw SPICENativePreparationError.capacityExceeded
+        }
+        return (bytes, try add(triplets, extent))
     }
     private func multiply(_ a: UInt64, _ b: UInt64) throws -> UInt64 {
         let (value, overflow) = a.multipliedReportingOverflow(by: b)

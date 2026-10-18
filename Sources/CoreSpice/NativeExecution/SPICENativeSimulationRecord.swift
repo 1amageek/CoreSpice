@@ -29,7 +29,7 @@ public struct SPICENativeSimulationRecord: Sendable {
         self.configurationIdentity = configurationIdentity
         self.precisionConfigurationBinding = precisionConfigurationBinding; self.precisionConfigurationFacts = precisionConfigurationFacts
         algorithmIdentity = Self.algorithmIdentity(for: circuitPreparation)
-        solverIdentity = "CoreSpice.SparseLU.Accelerate.v1"
+        solverIdentity = SparseLUSolver.implementationIdentity
     }
 
     internal static func algorithmIdentity(for record: NativeCircuitPreparationRecord) -> String {

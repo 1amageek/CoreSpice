@@ -57,6 +57,7 @@ public enum CoreSpiceCLIJSON {
       guard batch.diodeModels.isEmpty, batch.bsim4Models.isEmpty, batch.bsim45Models.isEmpty else {
         throw CoreSpiceCLIOSDIError.incompleteReceipt("Precision envelope contains unsupported legacy model evidence")
       }
+      try text(batch.solverIdentity)
       try text(batch.resolutionProfile); try text(batch.diodeResolutionProfile); try text(batch.resolutionPolicy); try text(batch.status)
       try text(batch.producer.kind.rawValue); try text(batch.producer.identifier); try text(batch.producer.version); try text(batch.producer.build)
       try text(batch.invocation.mode.rawValue); try text(batch.invocation.entryPoint); try text(batch.invocation.executable); try text(batch.invocation.workingDirectory)
@@ -71,8 +72,11 @@ public enum CoreSpiceCLIJSON {
         upper = try CoreSpiceCLIPrecisionExecution.add(upper, 512)
       }
       if let waveform = batch.waveform { for variable in waveform.variables { try text(variable) } }
-    } else if let prepared = value as? CoreSpiceCLIPreparedRunRecord, !prepared.diodeModels.isEmpty {
-      throw CoreSpiceCLIOSDIError.incompleteReceipt("Precision envelope contains unsupported legacy model evidence")
+    } else if let prepared = value as? CoreSpiceCLIPreparedRunRecord {
+      guard prepared.diodeModels.isEmpty else {
+        throw CoreSpiceCLIOSDIError.incompleteReceipt("Precision envelope contains unsupported legacy model evidence")
+      }
+      try text(prepared.solverIdentity)
     }
     guard upper <= precision.executionBudget.maximumEvidenceBytes else {
       throw CoreSpiceCLIOSDIError.incompleteReceipt("Complete precision envelope exceeds caller ceiling")

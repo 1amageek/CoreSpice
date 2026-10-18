@@ -22,6 +22,7 @@ import CoreSpiceLAPACK
 /// 5. **DC gain**: Solves the linearized DC system with the unit excitation.
 public struct PoleZeroAnalysis: Analysis, Sendable {
     package var executionBudget: TransientExecutionBudget?
+    package var resultStorage: (any AnalysisResultStorageAccounting)?
 
     public typealias Result = PoleZeroResult
 
@@ -85,6 +86,7 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
             // Phase 1: DC operating point
             var dcAnalysis = DCAnalysis(config: dcConfig)
             dcAnalysis.executionBudget = executionBudget
+            dcAnalysis.resultStorage = resultStorage
             try executionBudget?.admitSavedPoint(accepted: false)
             let dcResult = try await dcAnalysis.run(
                 plan: plan,
@@ -103,7 +105,7 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
             let inputVector = try makeInputVector(plan: plan, dimension: dim)
             let outputVector = try makeOutputVector(plan: plan, dimension: dim)
 
-            try executionBudget?.beginLinearSolve()
+            try executionBudget?.beginDenseLinearSolve()
 
             // Phase 2: Extract G and C dense matrices from AC stamps at ω = 1
             let (gDense, cDense) = try extractGCMatrices(
@@ -129,7 +131,7 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
             )))
 
             // Phase 4: Poles — solve G·v = λ·C·v, then s = −λ
-            try executionBudget?.beginLinearSolve()
+            try executionBudget?.beginDenseLinearSolve()
             let gColMajor = toColumnMajor(gDense, dim: dim)
             let cColMajor = toColumnMajor(cDense, dim: dim)
 
@@ -151,7 +153,7 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
             )))
 
             let augmentedDimension = try TransientExecutionBudget.add(dim, 1, "zero pencil dimension")
-            try executionBudget?.beginLinearSolve(dimension: augmentedDimension)
+            try executionBudget?.beginDenseLinearSolve(dimension: augmentedDimension)
             let zeroPencil = makeZeroPencil(
                 gDense: gDense,
                 cDense: cDense,

@@ -1,3 +1,4 @@
+import CoreSpiceCompile
 import CircuiteFoundation
 import CircuiteFoundationFoundation
 import CoreSpice
@@ -198,7 +199,7 @@ public struct CoreSpiceCLIPrecisionExecution: Codable, Sendable, Hashable {
         _ = try ContentDigest(algorithm: .sha256, hexadecimalValue: legacyBaseDigest)
         try executionBudget.validate(); try sources.validate(); try settings.validate(rowCount: execution.rows.count)
         guard schemaVersion == 1, execution.analysis == "tran", endpointLowComponent.bitPattern == 0,
-              algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3", solverIdentity == "CoreSpice.SparseLU.Accelerate.v1", displayRepresentation == "rounded-binary64",
+              algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3", solverIdentity == SparseLUSolver.implementationIdentity, displayRepresentation == "rounded-binary64",
               operatingPointRepresentation == (execution.operatingPoint == nil ? "absent-uic" : "binary64"),
               solutionLow.count == execution.real.count, highBits == execution.real.map(\.bitPattern),
               lowBits == solutionLow.map(\.bitPattern), coordinateBits == execution.coordinates.map(\.bitPattern),

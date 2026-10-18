@@ -29,11 +29,18 @@ struct CoreSpicePreparedCommand {
         var hasSeed = false
         var hasJSON = false
         var osdiCatalogPath: String?
+        var executionProfilePath: String?
         var csvPath: String?
         var pairedCSVPath: String?
         var index = 1
         while index < arguments.count {
             let flag = arguments[index]; index += 1
+            if flag == "--execution-profile" {
+                guard executionProfilePath == nil, index < arguments.count, !arguments[index].hasPrefix("--") else {
+                    throw CLIError.invalidArguments("--execution-profile requires one profile path")
+                }
+                executionProfilePath = arguments[index]; index += 1; continue
+            }
             if flag == "--osdi-catalog" || flag == "--csv" || flag == "--paired-csv" {
                 guard index < arguments.count, !arguments[index].hasPrefix("--") else {
                     throw CLIError.invalidArguments("Missing value after \(flag)")
@@ -89,7 +96,12 @@ struct CoreSpicePreparedCommand {
             index += count
         }
         let osdiCatalog = try osdiCatalogPath.map { try CoreSpiceCLIOSDICatalog.load(path: $0) }
-        let policy = try CoreSpiceCLIExecutionPolicy.developerV1(profile: profile, seed: seed, diodeProfile: diodeProfile).applying(osdiCatalog?.executionBudget)
+        var policy = try CoreSpiceCLIExecutionPolicy.developerV1(profile: profile, seed: seed, diodeProfile: diodeProfile)
+        if let executionProfilePath {
+            let selected = try CoreSpiceCLIExecutionProfile.load(path: executionProfilePath)
+            policy = try policy.applying(selected.profile, reference: selected.reference)
+        }
+        policy = try policy.applying(osdiCatalog?.executionBudget)
         if pairedCSVPath != nil && osdiCatalog?.executionBudget == nil {
             throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires explicit precision transient input")
         }
@@ -100,11 +112,19 @@ struct CoreSpicePreparedCommand {
         // CLI finite developer policy v1; source-declared complete numerical policy remains authoritative.
         let resources = try policy.resources()
         var sources: [SPICECheckedSource] = []
+        var totalSourceBytes: UInt64 = 0
         for (key,path) in paths {
             try resources.checkCancellation()
             if cancellation.isCancelled { throw CancellationError() }
-            let readReservation = try resources.reserveStorage(kind:.temporaryBytes,byteCount:1024*1024)
-            let bytes = try LocalSPICESourceReader().read(at:path,maximumByteCount:1024*1024,maximumPageByteCount:4096)
+            let readReservation = try resources.reserveStorage(kind:.temporaryBytes,byteCount:policy.maximumSourceBytes)
+            let bytes = try LocalSPICESourceReader().read(at:path,maximumByteCount:policy.maximumSourceBytes,maximumPageByteCount:min(4096, policy.maximumSourceBytes))
+            let (nextSourceBytes, sourceOverflow) = totalSourceBytes.addingReportingOverflow(UInt64(bytes.count))
+            if policy.executionProfile != nil {
+                guard !sourceOverflow, nextSourceBytes <= policy.maximumSourceBytes else {
+                    throw SPICESourceCaptureError.totalByteLimitExceeded(limit: policy.maximumSourceBytes, requested: nextSourceBytes)
+                }
+            }
+            totalSourceBytes = nextSourceBytes
             let arrayReservation = try resources.reserveStorage(kind:.temporaryBytes,byteCount:UInt64(bytes.count))
             try resources.charge(.projectedBytes,units:UInt64(bytes.count)); try resources.chargeHashedBytes(UInt64(bytes.count))
             let array = Array(bytes)
@@ -120,7 +140,8 @@ struct CoreSpicePreparedCommand {
         }
         let output = try await Self.execute(sources: sources, routes: routes, policy: policy,
             osdiCatalog: osdiCatalog, resources: resources, cancellation: cancellation)
-        let record = try CoreSpiceCLIPreparedRunRecord(output, budget: osdiCatalog?.executionBudget)
+        let record = try CoreSpiceCLIPreparedRunRecord(output, budget: osdiCatalog?.executionBudget,
+            executionProfile: policy.executionProfile, executionProfileReference: policy.executionProfileReference)
         // Serialize and strictly reload precision evidence before publishing files.
         let serializedPrecisionJSON = record.osdiExecution?.precision == nil ? nil : try CoreSpiceCLIJSON.encode(record)
         let serializationReservation = try serializedPrecisionJSON.map { try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: UInt64($0.utf8.count)) }

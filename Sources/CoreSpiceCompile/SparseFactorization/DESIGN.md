@@ -75,8 +75,13 @@ mutating refactor, admit a complete replacement payload while old leases remain
 alive, covering copy-on-write when a solver value was copied. No ownership or
 threading contract is weakened. Managed payload includes scalar/index buffers and
 array slots; it is distinguished from allocator overhead and measured process RSS.
-Work is charged before bounded batches of numeric/graph operations. Checkpoints
-also check cancellation. Resource refusal must not become singularity/recovery.
+Work is charged before bounded batches of numeric/graph operations. Polls remain
+bounded independently of precharged library allocation work. Fixed-count Array
+initialization is admitted as a library primitive; explicit validation, reset,
+copy, reach, renumber and substitution loops poll at most every 256 operations,
+and success has a final cancellation checkpoint. Structural cache authority is
+invalidated before a fallible rebuild, so partial workspace replacement cannot
+reuse an old shape after refusal. Checkpoints also check cancellation. Resource refusal must not become singularity/recovery.
 Statistics expose actual input/factor counts, buffer capacity, admitted managed
 bytes, work and cache/pivot activity; they do not claim measured heap allocations.
 

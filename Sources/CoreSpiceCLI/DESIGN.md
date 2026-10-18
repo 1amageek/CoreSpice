@@ -2,6 +2,9 @@
 
 ## Purpose and Scope
 
+The [ExecutionPolicy component](ExecutionPolicy/DESIGN.md) owns explicit finite
+caller admission profiles for both batch and prepared CLI entry points.
+
 This SwiftPM library module owns batch/interactive SPICE execution and reproducible
 run records. Parent: [CoreSpice](../../DESIGN.md). It has no child design units.
 
@@ -666,3 +669,15 @@ Batch DC coordinates use the [IO preparation](../CoreSpiceIO/SimulationPreparati
 shared inclusive numeric schedule. The same source therefore resolves to the
 same coordinates in batch and prepared output, including decimal endpoints;
 nongrid stops never add an overshooting point.
+
+### Sparse solver execution identity
+
+Actual batch and prepared-command completion summaries emit the real sparse
+solver's `CoreSpice.SparseLU.SwiftCSC.v2` identity. The optional additive field
+is absent on legacy records and remains nil on reload; explicit unsupported
+identities are rejected. A batch summary's solver field does not manufacture
+Native source/configuration commitments: ordinary Session batch provenance
+continues to bind captured input artifacts and invocation, while the prepared
+command retains its actual Native source/configuration identity. Precision replay
+requires the new identity in both the Native facts verifier and CLI gate. JSON
+capacity framing admits the additional field before encoding.

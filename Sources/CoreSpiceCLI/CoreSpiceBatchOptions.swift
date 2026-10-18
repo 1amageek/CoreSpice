@@ -3,6 +3,7 @@ import CoreSpiceMOSContracts
 import CoreSpiceDiodeContracts
 
 struct CoreSpiceBatchOptions {
+  let executionProfilePath: String?
   let osdiCatalogPath: String?
   let pairedCSVPath: String?
   let deckPath: String
@@ -18,6 +19,7 @@ struct CoreSpiceBatchOptions {
   init(arguments: [String]) throws {
     var cursor = CoreSpiceCLIArgumentCursor(arguments: arguments)
     var osdiCatalogPath: String?
+    var executionProfilePath: String?
     var pairedCSVPath: String?
     var deckPath: String?
     var outputs = OutputTargets()
@@ -32,6 +34,9 @@ struct CoreSpiceBatchOptions {
     while !cursor.isAtEnd {
       let argument = cursor.current
       switch argument {
+      case "--execution-profile":
+        try Self.rejectDuplicate(executionProfilePath, argument: argument)
+        executionProfilePath = try cursor.nonOptionValue(after: argument)
       case "-b", "--batch":
         try Self.rejectDuplicate(deckPath, argument: argument)
         deckPath = try cursor.nonOptionValue(after: argument)
@@ -116,6 +121,7 @@ struct CoreSpiceBatchOptions {
     self.caseOutput = caseOutput
     self.caseID = caseID
     self.osdiCatalogPath = osdiCatalogPath
+    self.executionProfilePath = executionProfilePath
     self.pairedCSVPath = pairedCSVPath
     self.deckPath = deckPath
     self.outputs = outputs

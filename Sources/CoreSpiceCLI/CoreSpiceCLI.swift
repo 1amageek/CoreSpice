@@ -175,7 +175,14 @@ struct CLI {
     if options.pairedCSVPath != nil && osdiCatalog?.executionBudget == nil {
       throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires explicit precision transient input")
     }
-    let effectivePolicy = try session.policy.applying(osdiCatalog?.executionBudget)
+    var effectivePolicy = session.policy
+    if let path = options.executionProfilePath {
+      guard !session.isLoaded else { throw CLIError.invalidArguments("An execution profile requires a fresh batch invocation") }
+      let selected = try CoreSpiceCLIExecutionProfile.load(path: path)
+      effectivePolicy = try effectivePolicy.applying(selected.profile, reference: selected.reference)
+    }
+    effectivePolicy = try effectivePolicy.applying(osdiCatalog?.executionBudget)
+    if effectivePolicy.executionProfile != nil { session = Session(policy: effectivePolicy) }
     let capturePolicy: SPICESourceCapturePolicy
     if let budget = osdiCatalog?.executionBudget {
       guard options.overrideAnalysis == nil, options.outputs.raw == nil, options.outputs.psf == nil else {
@@ -183,8 +190,18 @@ struct CLI {
       }
       capturePolicy = try .init(maximumTotalByteCount: min(budget.maximumLiveOwnedBytes, budget.maximumTemporaryBytes),
         maximumSourceCount: UInt64(effectivePolicy.maximumElements), maximumPageByteCount: min(4096, budget.maximumTemporaryBytes))
+    } else if effectivePolicy.executionProfile != nil {
+      capturePolicy = try .init(maximumTotalByteCount: effectivePolicy.maximumSourceBytes,
+        maximumSourceCount: UInt64(effectivePolicy.maximumElements),
+        maximumPageByteCount: min(4096, effectivePolicy.maximumSourceBytes))
     } else { capturePolicy = .hostDefault }
-    let loadedDeck = try await SPICEDeckLoader.loadFile(at: options.deckPath, capturePolicy: capturePolicy)
+    let loadedDeck: LoadedSPICEDeck
+    if effectivePolicy.executionProfile != nil {
+      loadedDeck = try await SPICEDeckLoader.loadFile(at: options.deckPath, capturePolicy: capturePolicy,
+        resources: effectivePolicy.resources())
+    } else {
+      loadedDeck = try await SPICEDeckLoader.loadFile(at: options.deckPath, capturePolicy: capturePolicy)
+    }
     let artifactReferencer = try CoreSpiceCLIArtifactReferencer()
     if osdiCatalog != nil, options.caseOutput != nil {
       throw CoreSpiceCLIOSDIError.unsupportedAnalysis("OSDI case qualification publication")
@@ -193,6 +210,7 @@ struct CLI {
       artifactReferencer.input(capture: capture, kind: .netlist, format: .spice)
     }
     if let osdiCatalog { inputArtifacts.append(osdiCatalog.sourceReference) }
+    if let reference = effectivePolicy.executionProfileReference { inputArtifacts.append(reference) }
     let executableCapture = try options.caseOutput.map { _ in try CoreSpiceCLICasePublisher.captureExecutable() }
     let precisionResources = try osdiCatalog?.executionBudget.map { _ in try effectivePolicy.resources() }
     var publication = try osdiCatalog?.executionBudget.map { _ in
@@ -239,6 +257,7 @@ struct CLI {
     } else {
       precisionOutput = nil
       try session.loadNetlist(loadedDeck, randomSeed: options.randomSeed, osdiCatalog: osdiCatalog)
+      session.accountedSourceDeck = effectivePolicy.executionProfile == nil ? nil : loadedDeck
     }
     if options.caseOutput != nil { session.phaseCollector = try CoreSpiceCLIPhaseCollector() }
     reportOptionDiagnostics(session.analysisOptions.diagnostics)
@@ -303,6 +322,9 @@ struct CLI {
     }
     let summary = CoreSpiceCLIBatchRunRecord(
       producer: artifactReferencer.producer,
+      solverIdentity: SparseLUSolver.implementationIdentity,
+      executionProfile: effectivePolicy.executionProfile,
+      executionProfileReference: effectivePolicy.executionProfileReference,
       resolutionProfile: session.policy.profile.rawValue,
       diodeResolutionProfile: CoreSpiceCLIDiodeRecord.identifier(session.policy.diodeProfile),
       diodeModels: session.completedDiodeModels,
@@ -490,11 +512,11 @@ struct CLI {
     print(
       """
       Usage:
-        corespice prepared <root.cir> [--json] [--osdi-catalog catalog.json] [--csv out.csv] [--paired-csv exact.csv] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
+        corespice prepared <root.cir> [--execution-profile profile.json] [--json] [--osdi-catalog catalog.json] [--csv out.csv] [--paired-csv exact.csv] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
         corespice --action-domain [--json]
         corespice metric-improvement-objective --measurement-report report.json --specification spec.json --parameter-space bounds.json [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
         corespice convergence-recovery-objective --diagnostic-report diagnostics.json --netlist deck.cir --analysis-options options.json [--retry-policy policy.json] [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
-        corespice -b <deck.cir> [--json] [--osdi-catalog catalog.json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--paired-csv exact.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
+        corespice -b <deck.cir> [--execution-profile profile.json] [--json] [--osdi-catalog catalog.json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--paired-csv exact.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
         corespice measure --waveform <path.csv> --measure "<spec>" [--measure "<spec>" ...] [--json]
         corespice            # interactive shell
 
@@ -526,6 +548,13 @@ struct CLI {
         1 MiB diagnostics and 1e9 evaluation steps. Native preparation admits 256 MNA
         dimensions and 64 MiB, with 1 MiB retained/temporary storage per MOS owner.
         Invocation resources admit 128 MiB live, 64 MiB temporary and 1e9 logical work.
+        --execution-profile reads a closed JSON object bounded to 64 KiB with required
+        schemaVersion=1, maximumElements, maximumNativeAllocationBytes,
+        maximumLiveOwnedBytes, maximumTemporaryBytes, maximumHashedBytes,
+        maximumSourceBytes, maximumPreparationWorkUnits, maximumResolutionRetainedBytes.
+        All ceilings are positive representable integers selected by the caller.
+        The complete profile and exact input identity are saved in completion JSON.
+        It conflicts with OSDI executionBudget; source numerical .options stay authoritative.
         Exceeding these selected ceilings fails; they do not guarantee wall time or qualification.
 
       Native BSIM4 preparation policy:
@@ -596,6 +625,7 @@ struct CLI {
 
 struct Session {
   let policy: CoreSpiceCLIExecutionPolicy
+  fileprivate var accountedSourceDeck: LoadedSPICEDeck?
   var phaseCollector: CoreSpiceCLIPhaseCollector?
   private(set) var plan: ExecutionPlan?
   private(set) var resolved: CoreSpiceCLIResolvedCircuit?
@@ -631,13 +661,28 @@ struct Session {
 
   mutating func loadNetlist(_ deck: LoadedSPICEDeck, randomSeed: UInt64? = nil,
                             osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded? = nil) throws {
-    let candidate = try NetlistLowering.compile(deck.netlist, limits: policy.resolutionLimits,
-      control: CoreSpiceCLIResolutionControl(resources: policy.resources(), cancellation: nil))
+    if policy.executionProfile != nil {
+      var count = 1
+      for extent in [deck.netlist.components.count, deck.netlist.models.count, deck.netlist.controls.count,
+                     deck.netlist.parameters.count, deck.netlist.initialConditions.count,
+                     deck.netlist.nodeSets.count, deck.netlist.analyses.count, deck.netlist.dependencyEvents.count] {
+        let (next, overflow) = count.addingReportingOverflow(extent)
+        guard !overflow else { throw SPICESourceStorageError.arithmeticOverflow }; count = next
+      }
+      guard count <= policy.maximumElements else {
+        throw SPICESimulationCapacityError.elements(boundary: .parsedTransform, limit: policy.maximumElements, requested: count)
+      }
+    }
+    let control = CoreSpiceCLIResolutionControl(resources: try policy.resources(), cancellation: nil)
+    let candidate: CompiledNetlist
+    do { candidate = try NetlistLowering.compile(deck.netlist, limits: policy.resolutionLimits, control: control) }
+    catch { throw control.preservingResourceCause(error) }
     let seed = randomSeed ?? policy.seed
     let values = try CoreSpiceCLIResolvedCircuit.resolve(candidate, policy: policy,
       seed: seed, selectedAnalysisIndex: nil, osdiInstances: osdiCatalog?.instances ?? [:])
     // Publish only a complete immutable source evaluation; failed replacement keeps the prior deck.
     self.osdiCatalog = osdiCatalog
+    accountedSourceDeck = nil
     precisionNetlist = nil; precisionOptions = nil; precisionPrepared = nil
     compiled = candidate; resolved = values; loadedSeed = seed; lastSource = deck.source
     plan = nil; phaseCollector = nil; lastWaveform = nil; lastParametric = nil

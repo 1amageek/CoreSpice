@@ -154,6 +154,7 @@ public struct TransientAnalysis: Analysis, Sendable {
                     precisionMode: compensated ? .automatic : .binary64
                 )
                 dcAnalysis.executionBudget = budget
+                dcAnalysis.resultStorage = resultStorage
                 let dcResult = try await dcAnalysis.run(
                     plan: plan,
                     devices: devices,
@@ -687,6 +688,7 @@ public struct TransientAnalysis: Analysis, Sendable {
         var nr = NewtonRaphsonSolver(config: convergenceConfig, equationPolicy: equationPolicy,
             physicalResidualEvaluator: residualEvaluator, physicalResidualEncloser: encloser)
         nr.executionBudget = executionBudget
+        nr.resultStorage = resultStorage
         do {
             return try await nr.solveInternal(
                 initialGuess: currentBuf, initialLowComponents: physicalResidualEncloser == nil ? nil : currentLow,
@@ -800,6 +802,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             var nr = NewtonRaphsonSolver(config: stepConfig, equationPolicy: equationPolicy,
                 physicalResidualEvaluator: residualEvaluator, physicalResidualEncloser: encloser)
             nr.executionBudget = executionBudget
+            nr.resultStorage = resultStorage
             do {
                 let iterations = try await nr.solveInternal(
                     initialGuess: guess, initialLowComponents: physicalResidualEncloser == nil ? nil : guessLow,

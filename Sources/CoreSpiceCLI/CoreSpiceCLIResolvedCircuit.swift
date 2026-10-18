@@ -25,6 +25,7 @@ struct CoreSpiceCLIResolvedCircuit: Sendable {
         let scratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: envelope.maximumTemporaryBytes)
         defer { withExtendedLifetime(scratch) {} }
         let control = CoreSpiceCLIResolutionControl(resources: resources, cancellation: cancellation)
+        do {
         var session = try NetlistLowering.beginEvaluation(compiled, profile: policy.profile,
             limits: policy.resolutionLimits, seed: seed, control: control)
         let options = try SPICEAnalysisOptions.resolve(from: compiled, session: &session)
@@ -63,6 +64,7 @@ struct CoreSpiceCLIResolvedCircuit: Sendable {
         }
         return Self(frontendReservation: retained, resources: resources, lowered: try session.finish(), options: options, analyses: analyses,
             initialNodeVoltages: initial, nodeSetVoltages: nodeset)
+        } catch { throw control.preservingResourceCause(error) }
     }
 
     private static func requiresTransient(_ analysis: ParsedAnalysisCommand) -> Bool {

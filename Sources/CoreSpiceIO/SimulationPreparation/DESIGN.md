@@ -37,6 +37,19 @@ owned root + exact contextual resolver + initial environment + explicit policy
 
 ## Contracts and Invariants
 
+`SPICEDeckLoader.loadFile(..., resources:)` is the resource-aware local-file
+adapter for caller-profile batch intake. Before each content read it checks local
+file size, charges source work and initial hashing, and reserves simultaneous
+read/array scratch. It then creates an invocation-accounted checked source,
+uses the existing contextual `parseProfile` grammar for active includes/library
+sections, and retains the owned AST and source owners in LoadedSPICEDeck. File
+size drift is refused. An accounted source registry bounds capture metadata and
+shares repeated full-source owners while allocating distinct occurrence IDs.
+Coverage materialization receives its own checked retained/work envelope before
+generation. Default legacy loading keeps its existing contract and entry point.
+The CLI retains the loaded owner as long as its compiled batch source is retained;
+low work/hash/storage refusal precedes content read and releases all pending leases.
+
 Host composition uses the shared compiled frontend and node-voltage contracts;
 ordinary host analysis selection remains separate from this op/DC/transient prepared
 lane. The [owned grammar entry](../../CoreSpiceParserSPICE/SPICEProfileSourceParsing.swift)

@@ -36,6 +36,12 @@ let package = Package(
         signoffToolSupportDependency,
     ],
     targets: [
+        .executableTarget(name: "CoreSpiceSparseQualification", dependencies: [
+            "CoreSpice", "CoreSpiceCompile", "CoreSpiceAnalysis", "CoreSpiceIO", "CoreSpiceMOSContracts", "CoreSpiceWaveform",
+            .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
+            .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation")
+        ], path: "tools/SparseQualification", exclude: ["DESIGN.md", "prepare.py", "cold_run.py", "verify.py", "test_prepare.py"],
+            sources: ["QualificationTool.swift", "SparseMatrixQualification.swift"]),
         // --- C module: Metal-compatible types ---
         .target(name: "SharedTypes", path: "Sources/SharedTypes", exclude: ["README.md"], publicHeadersPath: "include"),
 
@@ -89,8 +95,8 @@ let package = Package(
         // --- Compile ---
         .target(
             name: "CoreSpiceCompile",
-            dependencies: ["CoreSpiceIR", "CoreSpiceLAPACK", "CoreSpiceMOSContracts", "CoreSpiceDiodeContracts"],
-            exclude: ["README.md", "DESIGN.md"]
+            dependencies: ["CoreSpiceIR", "CoreSpiceMOSContracts", "CoreSpiceDiodeContracts"],
+            exclude: ["README.md", "DESIGN.md", "SparseFactorization/DESIGN.md", "SparseOrdering/DESIGN.md"]
         ),
 
         // --- Backend ---
@@ -110,7 +116,7 @@ let package = Package(
                                "CoreSpiceDiodeContracts", "CoreSpiceEvaluationContracts",
                                "CoreSpiceLAPACK",
                                "CoreSpiceBackend", "CoreSpiceEvent"],
-                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md"]),
+                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "SparseExecution/DESIGN.md"]),
 
         // --- Photonic Plugin ---
         // Note: Photonic shaders are provided by CoreSpiceBackend
@@ -234,7 +240,7 @@ let package = Package(
                 .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation")
             ],
             path: "Sources/CoreSpiceCLI",
-            exclude: ["README.md", "DESIGN.md", "DiodeEvidence/DESIGN.md", "MetricEvidence/DESIGN.md", "PrecisionEvidence/DESIGN.md"]
+            exclude: ["README.md", "DESIGN.md", "DiodeEvidence/DESIGN.md", "MetricEvidence/DESIGN.md", "PrecisionEvidence/DESIGN.md", "ExecutionPolicy/DESIGN.md"]
         ),
         .executableTarget(
             name: "CoreSpiceCLI",

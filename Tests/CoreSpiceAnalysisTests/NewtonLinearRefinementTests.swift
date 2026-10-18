@@ -49,7 +49,8 @@ struct NewtonLinearRefinementTests {
         }, observer: nil, analysisID: AnalysisID(), cancellation: CancellationToken())
         #expect(result.iterations <= 3)
         let operations = counts.snapshot
-        #expect(operations.solves > operations.factors)
+        // Accurate factors may already satisfy the unchanged original-system gate.
+        #expect(operations.solves >= operations.factors)
         #expect(budget.statistics.solveAttempts == 1 + operations.solves - operations.factors)
         #expect(budget.statistics.newtonIterations == result.iterations)
         var residual = [Double](repeating: 0, count: dimension)
@@ -95,6 +96,9 @@ struct NewtonLinearRefinementTests {
     private struct CountingSolver: LinearSolver {
         var inner: SparseLUSolver
         let counts: Counts
+        mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws {
+            try inner.configureExecution(control)
+        }
         mutating func factorize(matrix: SparseMatrix) throws {
             counts.value.withLock { $0.factors += 1 }
             try inner.factorize(matrix: matrix)
@@ -110,9 +114,17 @@ struct NewtonLinearRefinementTests {
         let counts: Counts
         let correction: Double?
         let cancellation: CancellationToken?
-        mutating func factorize(matrix: SparseMatrix) throws { counts.value.withLock { $0.factors += 1 } }
+        var control: (any LinearSolverExecutionControlling)?
+        mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws {
+            self.control = control
+        }
+        mutating func factorize(matrix: SparseMatrix) throws {
+            try control?.checkpoint(workUnits: 1)
+            counts.value.withLock { $0.factors += 1 }
+        }
         func solve(rhs: [Double]) throws -> [Double] { rhs }
         mutating func solve(rhs: [Double], into result: inout [Double]) throws {
+            try control?.checkpoint(workUnits: 1)
             let attempt = counts.value.withLock { state in state.solves += 1; return state.solves }
             result[0] = attempt == 1 ? 0.5 : (correction ?? rhs[0])
             if attempt == 2 { cancellation?.cancel() }

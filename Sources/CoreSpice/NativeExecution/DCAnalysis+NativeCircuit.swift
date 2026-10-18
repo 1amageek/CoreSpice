@@ -22,6 +22,7 @@ extension DCAnalysis {
                 }
                 let budget = try NativeCircuitExecution.budget(record)
                 analysis.executionBudget = budget
+                analysis.resultStorage = reservation
                 try budget.admitSavedPoint(accepted: false)
                 let result = try await analysis.run(plan: record.plan, devices: devices,
                     solver: solver, observer: observer, cancellation: cancellation)
@@ -48,6 +49,7 @@ extension DCAnalysis {
                 var analysis = self
                 let budget = try NativeCircuitExecution.budget(record)
                 analysis.executionBudget = budget
+                analysis.resultStorage = reservation
                 for (index, value) in values.enumerated() {
                     try NativeCircuitExecution.check(cancellation)
                     try NativeCircuitExecution.checkResources(record)

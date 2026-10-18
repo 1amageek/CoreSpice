@@ -18,6 +18,7 @@ import CoreSpiceEvent
 /// and output impedance (Zout).
 public struct TransferFunctionAnalysis: Analysis, Sendable {
     package var executionBudget: TransientExecutionBudget?
+    package var resultStorage: (any AnalysisResultStorageAccounting)?
 
     public typealias Result = TransferFunctionResult
 
@@ -65,6 +66,7 @@ public struct TransferFunctionAnalysis: Analysis, Sendable {
             // Phase 1: DC operating point
             var dcAnalysis = DCAnalysis(config: dcConfig)
             dcAnalysis.executionBudget = executionBudget
+            dcAnalysis.resultStorage = resultStorage
             try executionBudget?.admitSavedPoint(accepted: false)
             let dcResult = try await dcAnalysis.run(
                 plan: plan,
@@ -124,10 +126,15 @@ public struct TransferFunctionAnalysis: Analysis, Sendable {
 
             // Phase 3: Factor the matrix
             var mutableSolver = solver
+            if executionBudget != nil || resultStorage != nil {
+                try mutableSolver.configureExecution(AnalysisLinearSolverControl.make(budget: executionBudget,
+                    cancellation: cancellation, storage: resultStorage))
+            }
             do {
                 try mutableSolver.factorize(matrix: gMatrix)
             } catch {
-                throw AnalysisError.singularMatrix
+                if case CompileError.singularMatrix = error { throw AnalysisError.singularMatrix }
+                throw error
             }
 
             // Phase 4: Solve for gain and input impedance
@@ -139,9 +146,7 @@ public struct TransferFunctionAnalysis: Analysis, Sendable {
             do {
                 gainSolution = try mutableSolver.solve(rhs: gainRHS)
             } catch {
-                throw AnalysisError.internalError(
-                    "Failed to solve for gain: \(error)"
-                )
+                throw error
             }
 
             let gain = gainSolution[outputNodeIndex]
@@ -158,7 +163,7 @@ public struct TransferFunctionAnalysis: Analysis, Sendable {
 
             // Phase 5: Solve for output impedance
             // Inject unit current at the output node (input source is shorted: rhs[branch] = 0)
-            try executionBudget?.beginLinearSolve()
+            try executionBudget?.beginRefinementSolve()
             var zoutRHS = [Double](repeating: 0, count: dim)
             zoutRHS[outputNodeIndex] = 1.0
 
@@ -166,9 +171,7 @@ public struct TransferFunctionAnalysis: Analysis, Sendable {
             do {
                 zoutSolution = try mutableSolver.solve(rhs: zoutRHS)
             } catch {
-                throw AnalysisError.internalError(
-                    "Failed to solve for output impedance: \(error)"
-                )
+                throw error
             }
 
             let outputImpedance = zoutSolution[outputNodeIndex]

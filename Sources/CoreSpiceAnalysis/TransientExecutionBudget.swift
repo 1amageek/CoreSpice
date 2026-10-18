@@ -21,16 +21,12 @@ package final class TransientExecutionBudget: Sendable {
         guard dimension > 0, nonZeroCount >= 0, deviceCount >= 0 else {
             throw AnalysisError.invalidConfiguration("Transient matrix dimension must be positive")
         }
-        let squared = try Self.multiply(dimension, dimension, "matrix square")
-        // Existing SparseLU can retain dense LU and both sparse factors; indices and values are bounded by n*n.
-        _ = try Self.multiply(squared, 3 * (MemoryLayout<Double>.stride + MemoryLayout<Int>.stride), "factor byte envelope")
-        let cubic = try Self.multiply(squared, dimension, "matrix cubic work")
-        var work = cubic
-        work = try Self.add(work, Self.multiply(nonZeroCount, 2, "matrix stamp work"), "iteration work")
+        // Sparse kernels admit actual graph, factor and substitution work themselves.
+        var work = try Self.multiply(nonZeroCount, 2, "matrix stamp work")
         work = try Self.add(work, Self.multiply(deviceCount, 2, "device stamp work"), "iteration work")
         work = try Self.add(work, Self.multiply(dimension, 8, "vector work"), "iteration work")
         try Self.admit(work, limit: limits.maximumWorkUnits, resource: "workUnits")
-        _ = try Self.multiply(dimension + 1, MemoryLayout<Double>.stride, "output point bytes")
+        _ = try Self.multiply(Self.add(dimension, 1, "output point scalars"), MemoryLayout<Double>.stride, "output point bytes")
         self.limits = limits
         self.dimension = dimension
         self.iterationWork = work
@@ -55,34 +51,34 @@ package final class TransientExecutionBudget: Sendable {
         }
     }
 
-    /// Charges one linear solve with the same dense-work envelope used by Newton.
-    /// Complex arithmetic is bounded by four real envelopes; augmented pencils supply their dimension.
+    /// Admits stamping and vectors; controlled sparse kernels charge their actual work.
     func beginLinearSolve(dimension requestedDimension: Int? = nil, complex: Bool = false) throws {
         let size = requestedDimension ?? dimension
         guard size > 0 else { throw AnalysisError.invalidConfiguration("Linear solve dimension must be positive") }
         try Self.admit(size, limit: limits.maximumMatrixDimension, resource: "matrixDimension")
-        let square = try Self.multiply(size, size, "linear matrix square")
-        let cubic = try Self.multiply(square, size, "linear matrix cubic work")
-        let baseCubic = try Self.multiply(Self.multiply(dimension, dimension, "base matrix square"), dimension, "base matrix cubic work")
-        let overhead = iterationWork - baseCubic
         let expandedVectors = try Self.multiply(max(0, size - dimension), 8, "augmented vector work")
-        let realWork = try Self.add(Self.add(cubic, overhead, "linear work"), expandedVectors, "linear work")
-        let work = try Self.multiply(realWork, complex ? 4 : 1, "linear arithmetic work")
-        try state.withLock { state in
-            let attempts = try Self.add(state.solveAttempts, 1, "solveAttempts")
-            let totalWork = try Self.add(state.workUnits, work, "workUnits")
-            try Self.admit(attempts, limit: limits.maximumSolveAttempts, resource: "solveAttempts")
-            try Self.admit(totalWork, limit: limits.maximumWorkUnits, resource: "workUnits")
-            state.solveAttempts = attempts
-            state.workUnits = totalWork
-        }
+        let work = try Self.multiply(Self.add(iterationWork, expandedVectors, "linear work"),
+            complex ? 4 : 1, "linear arithmetic work")
+        try admitLinearAttempt(work: work)
     }
 
-    /// Charges a stored-factor correction, without another factorization or Newton iteration.
-    func beginRefinementSolve() throws {
-        let square = try Self.multiply(dimension, dimension, "refinement square")
-        let work = try Self.add(Self.multiply(square, 4, "refinement substitution work"),
-            Self.multiply(dimension, 16, "refinement vector work"), "refinement work")
+    /// Stored-factor RHS reuse charges vectors here and substitutions in the kernel.
+    func beginRefinementSolve(complex: Bool = false) throws {
+        let work = try Self.multiply(dimension, complex ? 64 : 16, "refinement vector work")
+        try admitLinearAttempt(work: work)
+    }
+
+    /// Dense pencil/eigen algorithms retain a separate explicit cubic envelope.
+    func beginDenseLinearSolve(dimension requestedDimension: Int? = nil) throws {
+        let size = requestedDimension ?? dimension
+        guard size > 0 else { throw AnalysisError.invalidConfiguration("Dense solve dimension must be positive") }
+        try Self.admit(size, limit: limits.maximumMatrixDimension, resource: "matrixDimension")
+        let square = try Self.multiply(size, size, "dense matrix square")
+        let cubic = try Self.multiply(square, size, "dense matrix cubic work")
+        try admitLinearAttempt(work: Self.add(cubic, iterationWork, "dense linear work"))
+    }
+
+    private func admitLinearAttempt(work: Int) throws {
         try state.withLock { state in
             let attempts = try Self.add(state.solveAttempts, 1, "solveAttempts")
             let total = try Self.add(state.workUnits, work, "workUnits")

@@ -71,6 +71,7 @@ public struct ACAnalysis: Analysis, Sendable {
             var dcAnalysis = DCAnalysis(config: dcConfig, nodeInitialGuess: nodeInitialGuess,
                 equationPolicy: equationPolicy, physicalResidualValidator: physicalResidualValidator)
             dcAnalysis.executionBudget = executionBudget
+            dcAnalysis.resultStorage = resultStorage
             try executionBudget?.admitSavedPoint(accepted: false)
             let dcResult = try await dcAnalysis.run(
                 plan: plan,
@@ -88,6 +89,10 @@ public struct ACAnalysis: Analysis, Sendable {
 
             // Phase 2: AC frequency sweep
             var complexSolver = ComplexSparseLUSolver()
+            if executionBudget != nil || resultStorage != nil {
+                try complexSolver.configureExecution(AnalysisLinearSolverControl.make(budget: executionBudget,
+                    cancellation: cancellation, storage: resultStorage))
+            }
             try executionBudget?.admitSavedScalars(TransientExecutionBudget.multiply(frequencies.count,
                 TransientExecutionBudget.add(TransientExecutionBudget.multiply(dim, 2, "AC complex output scalars"),
                     1, "AC frequency scalar"), "AC saved sweep scalars"))
@@ -159,18 +164,17 @@ public struct ACAnalysis: Analysis, Sendable {
                 do {
                     try complexSolver.factorize(matrix: matrix)
                 } catch {
-                    let message = "AC factorization failed at frequency \(freq) Hz: \(error)"
                     if case CompileError.singularMatrix = error {
                         throw AnalysisError.singularMatrix
                     }
-                    throw AnalysisError.internalError(message)
+                    throw error
                 }
 
                 do {
                     try complexSolver.solve(rhs: rhs, into: &solutionBuf)
                 } catch {
-                    let message = "Complex solve failed at frequency \(freq) Hz: \(error)"
-                    throw AnalysisError.internalError(message)
+                    if case CompileError.singularMatrix = error { throw AnalysisError.singularMatrix }
+                    throw error
                 }
 
                 var nonFiniteDiagnostic: DiagnosticCode?

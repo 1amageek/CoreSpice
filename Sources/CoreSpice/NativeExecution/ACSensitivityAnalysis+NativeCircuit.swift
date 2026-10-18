@@ -23,6 +23,7 @@ extension ACSensitivityAnalysis {
                     minimumPerturbation: minimumPerturbation,
                     deviceBinding: try NativeDiodeSensitivityBinding.binding(deviceBinding, record: record, capabilities: [.dc, .ac]))
                 analysis.executionBudget = budget
+                analysis.resultStorage = reservation
                 let result = try await analysis.run(plan: record.plan, devices: devices, solver: solver,
                     observer: observer, cancellation: cancellation)
                 try NativeCircuitExecution.check(cancellation)

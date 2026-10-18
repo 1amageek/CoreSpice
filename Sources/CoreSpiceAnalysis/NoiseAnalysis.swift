@@ -97,6 +97,7 @@ public struct NoiseAnalysis: Analysis, Sendable {
             var dcAnalysis = DCAnalysis(config: dcConfig, nodeInitialGuess: nodeInitialGuess,
                 equationPolicy: equationPolicy, physicalResidualValidator: physicalResidualValidator)
             dcAnalysis.executionBudget = executionBudget
+            dcAnalysis.resultStorage = resultStorage
             try executionBudget?.admitSavedPoint(accepted: false)
             let dcResult = try await dcAnalysis.run(
                 plan: plan,
@@ -221,6 +222,10 @@ public struct NoiseAnalysis: Analysis, Sendable {
 
             // Phase 2: Frequency sweep
             var complexSolver = ComplexSparseLUSolver()
+            if executionBudget != nil || resultStorage != nil {
+                try complexSolver.configureExecution(AnalysisLinearSolverControl.make(budget: executionBudget,
+                    cancellation: cancellation, storage: resultStorage))
+            }
             var matrix = ComplexSparseMatrix(structure: plan.matrixStructure)
             var rhs = [ComplexPair](repeating: ComplexPair(), count: dim)
 
@@ -277,7 +282,8 @@ public struct NoiseAnalysis: Analysis, Sendable {
                 do {
                     try complexSolver.factorize(matrix: matrix)
                 } catch {
-                    throw AnalysisError.singularMatrix
+                    if case CompileError.singularMatrix = error { throw AnalysisError.singularMatrix }
+                    throw error
                 }
 
                 // Phase 3: For each noise source, compute transfer function
@@ -329,13 +335,11 @@ public struct NoiseAnalysis: Analysis, Sendable {
                         }
 
                         // Solve for transfer function: Y * v = i_noise
-                        try executionBudget?.beginLinearSolve(complex: true)
+                        try executionBudget?.beginRefinementSolve(complex: true)
                         do {
                             try complexSolver.solve(rhs: noiseRHS, into: &noiseSolutionBuf)
                         } catch {
-                            throw AnalysisError.internalError(
-                                "Failed to solve noise transfer function: \(error)"
-                            )
+                            throw error
                         }
 
                         // Transfer function H(f) = V_out for unit current injection
@@ -374,7 +378,7 @@ public struct NoiseAnalysis: Analysis, Sendable {
                             for row in 0..<dim { noiseRHS[row] = .zero }
                             if let positive = source.positive, let row = variableMap[positive] { noiseRHS[row].real += 1 }
                             if let negative = source.negative, let row = variableMap[negative] { noiseRHS[row].real -= 1 }
-                            try executionBudget?.beginLinearSolve(complex: true)
+                            try executionBudget?.beginRefinementSolve(complex: true)
                             try complexSolver.solve(rhs: noiseRHS, into: &noiseSolutionBuf)
                             let reference = outputReferenceIndex.map { noiseSolutionBuf[$0] } ?? .zero
                             let h = noiseSolutionBuf[outputIndex] - reference
@@ -401,7 +405,7 @@ public struct NoiseAnalysis: Analysis, Sendable {
                     guard let nodeIndex = variableMap[.nodeVoltage(node)] else { throw NoiseTransferError.unknownNode(node) }
                     for index in 0..<dim { noiseRHS[index] = ComplexPair() }
                     noiseRHS[nodeIndex].real = 1
-                    try executionBudget?.beginLinearSolve(complex: true)
+                    try executionBudget?.beginRefinementSolve(complex: true)
                     try complexSolver.solve(rhs: noiseRHS, into: &noiseSolutionBuf)
                     let reference = outputReferenceIndex.map { noiseSolutionBuf[$0] } ?? ComplexPair()
                     transferValues[node] = NoiseTransferGain(real: noiseSolutionBuf[outputIndex].real - reference.real,
@@ -450,13 +454,11 @@ public struct NoiseAnalysis: Analysis, Sendable {
                     for i in 0..<dim { inputRHS[i] = ComplexPair() }
                     inputStimulus.stamp(into: &inputRHS)
 
-                    try executionBudget?.beginLinearSolve(complex: true)
+                    try executionBudget?.beginRefinementSolve(complex: true)
                     do {
                         try complexSolver.solve(rhs: inputRHS, into: &inputSolutionBuf)
                     } catch {
-                        throw AnalysisError.internalError(
-                            "Failed to solve noise input transfer function: \(error)"
-                        )
+                        throw error
                     }
 
                     let reference = outputReferenceIndex.map {

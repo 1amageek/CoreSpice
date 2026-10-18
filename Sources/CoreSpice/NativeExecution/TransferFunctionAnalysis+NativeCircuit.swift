@@ -14,6 +14,7 @@ extension TransferFunctionAnalysis {
                 let budget = try NativeCircuitExecution.budget(record)
                 var analysis = self
                 analysis.executionBudget = budget
+                analysis.resultStorage = reservation
                 let result = try await analysis.run(plan: record.plan, devices: devices, solver: solver,
                     observer: observer, cancellation: cancellation)
                 try NativeCircuitExecution.check(cancellation)

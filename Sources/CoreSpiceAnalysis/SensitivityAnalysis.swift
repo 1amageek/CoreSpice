@@ -17,6 +17,7 @@ import CoreSpiceEvent
 /// The analysis performs N+1 DC solves: one baseline plus one per parameter.
 public struct SensitivityAnalysis: Analysis, Sendable {
     package var executionBudget: TransientExecutionBudget?
+    package var resultStorage: (any AnalysisResultStorageAccounting)?
 
     public typealias Result = SensitivityResult
 
@@ -79,6 +80,7 @@ public struct SensitivityAnalysis: Analysis, Sendable {
             // Phase 1: Baseline DC operating point
             var dcAnalysis = DCAnalysis(config: dcConfig)
             dcAnalysis.executionBudget = executionBudget
+            dcAnalysis.resultStorage = resultStorage
             try executionBudget?.admitSavedPoint(accepted: false)
             let baselineResult = try await dcAnalysis.run(
                 plan: plan,

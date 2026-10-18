@@ -23,6 +23,7 @@ public struct NewtonRaphsonSolver: Sendable {
     public let physicalResidualEvaluator: (any NonlinearPhysicalResidualEvaluating)?
     public let physicalResidualEncloser: (any NonlinearPhysicalResidualEnclosing)?
     var executionBudget: TransientExecutionBudget?
+    package var resultStorage: (any AnalysisResultStorageAccounting)?
 
     public init(config: ConvergenceConfig = ConvergenceConfig(), equationPolicy: DCEquationPolicy? = nil,
                 physicalResidualEvaluator: (any NonlinearPhysicalResidualEvaluating)? = nil,
@@ -162,6 +163,10 @@ public struct NewtonRaphsonSolver: Sendable {
                 throw AnalysisError.invalidConfiguration("Explicit DC solve requires matching matrix/vector dimensions and a finite initial guess")
             }
         }
+        if executionBudget != nil || resultStorage != nil {
+            try solver.configureExecution(AnalysisLinearSolverControl.make(budget: executionBudget,
+                cancellation: cancellation, storage: resultStorage))
+        }
         try executionBudget?.beginSolve()
         if let initialLowComponents {
             if solutionLowComponents.count != n { solutionLowComponents = [Double](repeating: 0, count: n) }
@@ -273,7 +278,8 @@ public struct NewtonRaphsonSolver: Sendable {
             } catch {
                 matrix = localMatrix
                 rhs = localRHS
-                throw AnalysisError.singularMatrix
+                if case CompileError.singularMatrix = error { throw AnalysisError.singularMatrix }
+                throw error
             }
 
             do {
@@ -281,7 +287,8 @@ public struct NewtonRaphsonSolver: Sendable {
             } catch {
                 matrix = localMatrix
                 rhs = localRHS
-                throw AnalysisError.singularMatrix
+                if case CompileError.singularMatrix = error { throw AnalysisError.singularMatrix }
+                throw error
             }
             if let invalidIndex = dx.firstIndex(where: { !$0.isFinite }) {
                 throw AnalysisError.nonFiniteSolution(
@@ -605,7 +612,8 @@ public struct NewtonRaphsonSolver: Sendable {
             do {
                 try solver.solve(rhs: residual, into: &scratch)
             } catch {
-                throw AnalysisError.singularMatrix
+                if case CompileError.singularMatrix = error { throw AnalysisError.singularMatrix }
+                throw error
             }
             var changed = false
             for i in solution.indices {

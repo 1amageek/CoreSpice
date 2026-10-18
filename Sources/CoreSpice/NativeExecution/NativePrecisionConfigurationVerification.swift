@@ -1,3 +1,4 @@
+import CoreSpiceCompile
 import CircuiteFoundation
 import CoreSpiceAnalysis
 import CoreSpiceIO
@@ -46,7 +47,7 @@ public struct NativePrecisionConfigurationVerification: Sendable {
 
     private static func encode(_ facts: NativePrecisionConfigurationFacts, into e: inout SPICEPreparationEncoding) throws {
         guard facts.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3",
-              facts.solverIdentity == "CoreSpice.SparseLU.Accelerate.v1", !facts.coldModels.isEmpty,
+              facts.solverIdentity == SparseLUSolver.implementationIdentity, !facts.coldModels.isEmpty,
               !facts.captures.isEmpty, !facts.occurrences.isEmpty, !facts.equationPolicy.isEmpty,
               facts.occurrences.first?.key == facts.rootKey else { throw Failure.invalidFacts("Missing precision configuration facts") }
         try digest(facts.sourceInputIdentity, into: &e)

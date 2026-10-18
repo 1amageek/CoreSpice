@@ -6,6 +6,7 @@ import CoreSpiceIR
 /// Frequency-dependent finite-difference sensitivity analysis.
 public struct ACSensitivityAnalysis: Analysis, Sendable {
     package var executionBudget: TransientExecutionBudget?
+    package var resultStorage: (any AnalysisResultStorageAccounting)?
     public typealias Result = ACSensitivityResult
 
     public let outputPositiveNode: Node
@@ -62,6 +63,7 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
         do {
             var acAnalysis = ACAnalysis(sweep: sweep, dcConfig: dcConfig)
             acAnalysis.executionBudget = executionBudget
+            acAnalysis.resultStorage = resultStorage
             let baseline = try await acAnalysis.run(
                 plan: plan,
                 devices: devices,

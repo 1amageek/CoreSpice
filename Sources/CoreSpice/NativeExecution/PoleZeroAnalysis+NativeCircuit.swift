@@ -11,9 +11,17 @@ extension PoleZeroAnalysis {
             let points = 1
             let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc, .ac], points: points, cancellation: cancellation, observer: observer, analysis: .pz)
             return try await withTaskCancellationHandler {
+                // Dense LAPACK pencils remain a separately admitted capability.
+                let augmented = try NativeCircuitExecution.capacitySum(UInt64(record.plan.topology.dimension), 1)
+                let denseBytes = try NativeCircuitExecution.capacitySum(
+                    NativeCircuitExecution.capacityProduct(NativeCircuitExecution.capacityProduct(augmented, augmented), 256),
+                    NativeCircuitExecution.capacityProduct(augmented, 4096))
+                let denseStorage = try reservation.reserveTemporaryBytes(denseBytes)
+                defer { withExtendedLifetime(denseStorage) {} }
                 let budget = try NativeCircuitExecution.budget(record)
                 var analysis = self
                 analysis.executionBudget = budget
+                analysis.resultStorage = reservation
                 let result = try await analysis.run(plan: record.plan, devices: devices, solver: solver,
                     observer: observer, cancellation: cancellation)
                 try NativeCircuitExecution.check(cancellation)
