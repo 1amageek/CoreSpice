@@ -65,7 +65,7 @@ The independent ngspice comparison uses `1e-7 V + 1e-5*abs(reference)` for volta
 and `1e-10 A + 1e-5*abs(reference)` for currents. Every non-driver node also passes
 original-edge KCL: `abs(residual) <= 1e-10 A + 2e-6*sum(abs(edge currents))`.
 No missing predeclared repetitions or numerical comparison failures remain in the
-[static verification receipt](../.verification/true-sparse-20261018/static-verification.json).
+[static verification receipt](../.verification/true-sparse-20261018/static-verification-r3.json).
 CSV roundtrip validation checks serialization separately from these physical bounds.
 
 ## Fresh-process DC/AC measurements
@@ -172,7 +172,7 @@ Per-phase counts, residuals, timers and process stderr are retained under
 
 ## Behavioral regression evidence
 
-| Completed test product | Passing tests | Retained log |
+| Completed test product | Reported tests | Retained log |
 |---|---:|---|
 | Compile | 86 | [compile-tests-r5.stdout](../.verification/true-sparse-20261018/compile-tests-r5.stdout) |
 | Analysis | 334 | [analysis-tests-r2.stdout](../.verification/true-sparse-20261018/analysis-tests-r2.stdout) |
@@ -180,7 +180,10 @@ Per-phase counts, residuals, timers and process stderr are retained under
 | IO | 130 | [io-tests-r1.stdout](../.verification/true-sparse-20261018/io-tests-r1.stdout) |
 | CLI | 134 | [cli-tests-r2.stdout](../.verification/true-sparse-20261018/cli-tests-r2.stdout) |
 
-These products total 751 passing tests. Separately, ten actual-model/precision tests
+Swift Testing reports 751 tests across these products, with five optional original
+Sky130-source fixture skips in the Native product. Those five paths were not
+executed and are not established by that run; the independent extracted PEX above
+was actually executed. Separately, ten actual-model/precision tests
 passed: one original-source Native API DC replay, one complete AC/noise/analytic
 transient check, and eight precision tests. Their logs are
 [DC](../.verification/true-sparse-20261018/osdi-api-dc-r1.stdout), [dynamic](../.verification/true-sparse-20261018/osdi-api-dynamic-r1.stdout), and [precision](../.verification/true-sparse-20261018/osdi-api-precision-r1.stdout).
@@ -318,3 +321,31 @@ and [CLI byte-equivalence receipt](../.verification/true-sparse-20261018/transie
 bind every retained input, executable, parser, numerical profile and result.
 The [frozen qualification helpers](../.verification/true-sparse-20261018/frozen/qualification-helper-final/manifest.json)
 retain the exact scripts and thirteen-test evidence.
+
+## Committed integration and retained storage
+
+Final verification of the committed helper source repeats all 42 static cases and
+3,189,396 values with zero failures, checks the complete transient result and its
+CLI byte equivalence, matches the frozen executable/source identities, and binds
+29 evidence records. The compiled 1,138 production source files match core commit
+`21c33e9`; numerical/helper source matches qualification commit `ab7fd8e`.
+The final manifest has only public source-control dependencies. The only manifest
+change after the frozen build excludes a noncompiled Python helper; Swift source
+lists and dependency revisions remain unchanged. The
+[integration receipt](../.verification/true-sparse-20261018/integration-final.json)
+has SHA-256 `a21eb60b26a93cd3cf3a4f7c54516ff239d193c74bb2b0238c705271cacb5465`.
+
+Obsolete baseline/current/pre-task build caches were removed after preserving
+source, evidence and frozen binaries. Identical CSV files now share verified hard
+links while retaining every path. Four completed calibration oracle plots were
+losslessly compressed, decompressed and hash-checked before removing the original
+storage. The final qualified raw plot remains directly available. Overall logical
+storage eliminated is 3,814,421,912 bytes (about 3.55 GiB); this is not a claim about
+net APFS free-space change while other workstation activity continues. The
+[archive manifest](../.verification/true-sparse-20261018/cleanup-oracle-archives.json)
+records each original content hash, archive hash and restored byte count. Restore an
+archived plot with `gzip -dc waveform.raw.gz > waveform.raw` when rechecking an old
+attempt, admitting temporary space first. Original attempt receipts remain intact.
+
+Task commits remain local on `main`: `origin/main` also has 31 pre-existing unpushed
+commits outside this task, so automatic push would include unrelated history.
