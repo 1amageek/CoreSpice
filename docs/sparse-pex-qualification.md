@@ -356,6 +356,17 @@ have distinct normalized variables and all 29 retained integration evidence reco
 match their hashes. This review adds current-source DC/AC and finite coupled-RC
 regressions; it does not repeat the large transient benchmark or extend its scope.
 
+The review implementation is committed as `a9fb0cb`. All 1,665 tracked regular
+files in the isolated build snapshot match that commit. Fifteen composed integration
+tests and fresh committed-source API DC/prepared CLI AC executions passed. The
+[review verification receipt](../.verification/sparse-review-20261018/verification.json)
+has SHA-256 `c8f45a279f4f072c2efb7d4a1e1b9e984c2aeb4548cb3d44f8305737b0fc9dfc`
+and binds 143 evidence files, exact source/dependency identities and retained prior
+evidence. After preserving current executables, source and evidence, the isolated
+build cache was removed: 980,813,435 logical bytes (approximately 0.91 GiB).
+This is not a net APFS free-space claim. The review commits remain local because
+35 pre-existing commits were already unpushed at the start of this review.
+
 ## Committed integration and retained storage
 
 Final verification of the committed helper source repeats all 42 static cases and
