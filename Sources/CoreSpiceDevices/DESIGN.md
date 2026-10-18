@@ -6,7 +6,8 @@ This SwiftPM module owns native electrical device binding and stamping. Its
 parent is the [CoreSpice package](../../DESIGN.md), and its device implementation
 children are [Devices](Devices/DESIGN.md), [BSIM3](BSIM3/DESIGN.md),
 [BSIM4](BSIM4/DESIGN.md), [MOSPreparation](MOSPreparation/DESIGN.md), and
-[output-referred noise](OutputReferredNoise/DESIGN.md), [Diode](Diode/DESIGN.md), and proposed S4D [NumericalState](NumericalState/DESIGN.md).
+[output-referred noise](OutputReferredNoise/DESIGN.md), [Diode](Diode/DESIGN.md),
+[TransientLifecycle](TransientLifecycle/DESIGN.md), and proposed S4D [NumericalState](NumericalState/DESIGN.md).
 
 ## Responsibilities and Boundaries
 
@@ -28,6 +29,7 @@ typed numerical failures; devices never label an analysis successful.
 | [BSIM4](BSIM4/DESIGN.md) | child | Exact 4.8.3 bound owner | Electrical and history behavior | Preserve stress/noise intent |
 | [Output-referred noise](OutputReferredNoise/DESIGN.md) | child | Correlated spectrum composition | Full-node gain input | Success does not imply qualification |
 | [NumericalState](NumericalState/DESIGN.md) | child | Proposed compensated SolutionState views | S4D numerical representation | Cross-owner D1 freeze precedes implementation |
+| [TransientLifecycle](TransientLifecycle/DESIGN.md) | child | Sessions and original F / alphaDeltaQ capabilities | Accepted history and independent equation contribution | Complete-circuit composition owns admission and bounded row buffers |
 | [ParsedIR](../CoreSpiceParsedIR/DESIGN.md) | coordinates with | Original model and instance source roles | Resistor declaration provenance | Unused declaration acceptance is not execution admission |
 | [Lowering](../CoreSpiceLowering/DESIGN.md) | used by | Device preparation and supported parameter roles | Canonical model/instance values and runtime dependencies | Model values must not be flattened into instance overrides |
 | [Analysis](../CoreSpiceAnalysis/DESIGN.md) | used by | Fallible stamps and noise admission | Numerical execution and current PSD consumption | Unsupported requested noise cannot disappear from a successful result |
@@ -121,7 +123,27 @@ in total device count. The claimed-node set grows once for each successful claim
 Binding tests must show that a valid first node followed by an invalid/duplicate
 node leaves both unclaimed, that failed CSR/IC checks claim nothing, and that a
 later valid bind can claim the same nodes. Existing successful duplicate-ownership
-refusal remains. This proof does not change branch-claim semantics.
+refusal remains.
+
+Explicit branch proposals use the same preflight/commit transaction through
+`validateOwnedBranches(for:)` and `commitValidatedOwnedBranches(for:)`: every
+proposed branch must have a unique, in-range compiled current variable and must
+not already be claimed. OSDI binding preflights both sets, completes fallible
+mapping and construction, then commits both sets without intervening callbacks.
+Legacy `claimBranch(for:)` retains its individual fallback allocation contract.
+The context is invocation-local and is never shared across concurrent binders.
+
+### Finite Pole-Zero Applicability
+
+`BoundDevice.poleZeroStampApplicability` is a device-owned declaration that the
+entire fixed-bias matrix is exactly the affine pencil `G + s*C`. Its default is
+an explicit unsupported reason. Pole-zero analysis admits all devices before
+stamping and rejects a non-affine or unestablished realization. Delayed lines
+contain `exp(-s*delay)` and require a separate infinite-spectrum method; two
+frequency samples do not establish an affine realization. AC analysis retains
+its full frequency-dependent stamp contract. Analytic RC/TF and delayed-line
+refusal regressions are owned by
+[ReleaseNumericalRegressionTests](../../Tests/CoreSpiceAnalysisTests/ReleaseNumericalRegressionTests.swift).
 
 ## Designed Diode Preparation Composition
 

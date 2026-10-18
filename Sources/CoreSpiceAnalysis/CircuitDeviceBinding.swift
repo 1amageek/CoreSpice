@@ -2,6 +2,7 @@ import CoreSpiceCompile
 import CoreSpiceDevices
 import CoreSpiceIR
 import CoreSpiceDiodeContracts
+import CoreSpiceEvent
 
 /// Binds a complete circuit instance set without owning compilation or analysis.
 public protocol CircuitDeviceBinding: Sendable {
@@ -9,6 +10,18 @@ public protocol CircuitDeviceBinding: Sendable {
         plan: ExecutionPlan,
         instances: [Instance]
     ) throws -> PreparedCircuit
+
+    /// Prepares complete owners asynchronously when source/model acquisition requires suspension.
+    func bind(plan: ExecutionPlan, instances: [Instance], cancellation: CancellationToken) async throws -> PreparedCircuit
+}
+
+extension CircuitDeviceBinding {
+    public func bind(plan: ExecutionPlan, instances: [Instance], cancellation: CancellationToken) async throws -> PreparedCircuit {
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+        let prepared = try bind(plan: plan, instances: instances)
+        if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+        return prepared
+    }
 }
 
 /// Production device-binding service backed by an injected registry.

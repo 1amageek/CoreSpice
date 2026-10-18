@@ -274,11 +274,6 @@ public struct NoiseAnalysis: Analysis, Sendable {
                     }
                 }
 
-                // Add Gmin to diagonal
-                for i in 0..<dim where equationPolicy?.rows[i].kind.allowsGmin ?? true {
-                    matrix.addValue(row: i, col: i, value: ComplexPair(real: dcConfig.gmin, imag: 0))
-                }
-
                 do {
                     try complexSolver.factorize(matrix: matrix)
                 } catch {
@@ -478,7 +473,6 @@ public struct NoiseAnalysis: Analysis, Sendable {
                 } else {
                     inputReferredNoiseDensity.append(totalNoisePSD)
                 }
-
 
                 // Progress
                 let fraction = Double(freqIdx + 1) / Double(frequencies.count)

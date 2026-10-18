@@ -87,12 +87,11 @@ public struct BoundInductor: BoundDevice, DCPhysicalResidualContributing, Transi
         guard let branchIdx else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch", message: "Direct residual requires a bound branch") }
         let previous = try PhysicalResidualState.previous(state)
         let current = try state.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
-        let oldCurrent = try previous.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
         if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
         if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
         let voltage = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode)
         let oldVoltage = integration.method == .trapezoidal ? try previous.checkedVoltage(at: posNode) - previous.checkedVoltage(at: negNode) : 0
-        let residual = voltage - inductance * integration.coefficient * (current - oldCurrent) + oldVoltage
+        let residual = try voltage - unadjustedOrdinaryDerivative(state: state, integration: integration) + oldVoltage
         try PhysicalResidualState.validate(current, residual, integration.timeStep)
         guard integration.timeStep > 0 else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "timeStep", message: "Physical equation requires a positive timestep") }
         if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
@@ -253,5 +252,70 @@ public struct BoundInductor: BoundDevice, DCPhysicalResidualContributing, Transi
     public func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult {
         // Linear device always converges.
         .converged
+    }
+}
+
+extension BoundInductor: TransientPhysicalEquationDecomposing, TransientPhysicalEquationEnclosureDecomposing {
+    public var transientPhysicalEquationForm: TransientPhysicalEquationForm { .chargeDifference }
+    public func validateTransientPhysicalEquationDecomposition() throws {
+        guard branchIdx != nil else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch",
+                message: "Original inductor decomposition requires a bound branch")
+        }
+        try PhysicalResidualState.validate(inductance)
+    }
+    public func accumulateTransientStaticResidual(state: SolutionState, time: Double,
+        add: (Int, Double) -> Void) throws {
+        try PhysicalResidualState.validate(time)
+        try accumulatePhysicalResidual(state: state, add: add)
+    }
+    public func accumulateTransientPhysicalEquation(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, Double) -> Void) throws {
+        try validateTransientPhysicalEquationDecomposition()
+        let branchIdx = try decompositionBranchIndex()
+        let difference = try unadjustedOrdinaryDerivative(state: state, integration: integration)
+        try accumulateTransientStaticResidual(state: state, time: integration.currentTime) { add($0, .staticResidual, $1) }
+        add(branchIdx, .chargeDifference, -difference)
+    }
+    private func decompositionBranchIndex() throws -> Int {
+        guard let branchIdx else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch",
+                message: "Original inductor decomposition requires a bound branch")
+        }
+        return branchIdx
+    }
+    private func unadjustedOrdinaryDerivative(state: SolutionState, integration: IntegrationState) throws -> Double {
+        let branchIdx = try decompositionBranchIndex()
+        let previous = try PhysicalResidualState.previous(state)
+        let current = try state.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
+        let oldCurrent = try previous.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
+        let difference = inductance * integration.coefficient * (current - oldCurrent)
+        try PhysicalResidualState.validate(difference, integration.timeStep)
+        guard integration.timeStep > 0 else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "timeStep",
+                message: "Original inductor decomposition requires a positive timestep")
+        }
+        return difference
+    }
+    public func accumulateTransientStaticResidualEnclosure(state: SolutionState, time: Double,
+        add: (Int, CompensatedValue, Double) -> Void) throws {
+        try validateTransientPhysicalEquationDecomposition()
+        let branchIdx = try decompositionBranchIndex()
+        try PhysicalResidualState.validate(time)
+        let current = try PhysicalResidualState.current(state, branch: branch, index: branchIdx)
+        let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+        if let posIdx { add(posIdx, current.center, current.radius) }
+        if let negIdx { add(negIdx, current.center.negated(), current.radius) }
+        add(branchIdx, voltage.center, voltage.radius)
+    }
+    public func accumulateTransientPhysicalEquationEnclosure(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, CompensatedValue, Double) -> Void) throws {
+        let difference = try unadjustedDerivative(state: state, integration: integration)
+        try accumulateTransientStaticResidualEnclosure(state: state, time: integration.currentTime) {
+            add($0, .staticResidual, $1, $2)
+        }
+        let branchIdx = try decompositionBranchIndex()
+        add(branchIdx, .chargeDifference, difference.center.negated(), difference.radius)
     }
 }

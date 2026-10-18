@@ -8,7 +8,9 @@ Parent: [CoreSpiceAnalysis](../DESIGN.md). There are no child components.
 
 ## Responsibilities and Boundaries
 
-DCAnalysis owns recovery sequencing and accepted-state publication. Devices own
+DCAnalysis owns recovery sequencing and accepted-state publication. Both binary64
+and compensated publication require final zero-Gmin equations; the compensated
+path additionally requires the original-law enclosure certificate. Devices own
 their admitted static laws and source scaling. This component uses existing
 compensated Newton updates and enclosure arithmetic; it introduces no device
 physics, solver, or tolerance relaxation. Native execution owns byte reservations

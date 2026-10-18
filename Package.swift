@@ -101,14 +101,14 @@ let package = Package(
 
         // --- Backend ---
         .target(name: "CoreSpiceBackend", dependencies: ["CoreSpiceEvent", "SharedTypes"],
-                exclude: ["README.md", "Shaders"]),
+                exclude: ["README.md", "Shaders", "DESIGN.md", "MetalExecution/DESIGN.md"]),
 
         // --- Native OSDI model-to-circuit adapter ---
         .target(name: "CoreSpiceOSDI", dependencies: ["CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile", "CoreSpiceOSDIContracts",
             .product(name: "OSDIContracts", package: "swift-osdi"),
             .product(name: "OSDIRuntime", package: "swift-osdi"),
             .product(name: "CircuiteFoundation", package: "CircuiteFoundation")
-        ], exclude: ["DCExecution/DESIGN.md", "DESIGN.md", "Preparation/DESIGN.md", "Topology/DESIGN.md"], swiftSettings: [.enableExperimentalFeature("Lifetimes"), .enableExperimentalFeature("LifetimeDependence")]),
+        ], exclude: ["DCExecution/DESIGN.md", "DESIGN.md", "Preparation/DESIGN.md", "Topology/DESIGN.md", "RangeExecution/DESIGN.md"], swiftSettings: [.enableExperimentalFeature("Lifetimes"), .enableExperimentalFeature("LifetimeDependence")]),
 
         // --- Analysis ---
         .target(name: "CoreSpiceAnalysis",
@@ -116,14 +116,14 @@ let package = Package(
                                "CoreSpiceDiodeContracts", "CoreSpiceEvaluationContracts",
                                "CoreSpiceLAPACK",
                                "CoreSpiceBackend", "CoreSpiceEvent"],
-                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "SparseExecution/DESIGN.md"]),
+                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "SparseExecution/DESIGN.md", "ValidatedTransient/DESIGN.md"]),
 
         // --- Photonic Plugin ---
         // Note: Photonic shaders are provided by CoreSpiceBackend
         .target(name: "PluginsPhotonic",
                 dependencies: ["CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
                                "CoreSpiceBackend", "CoreSpiceEvent", "SharedTypes"],
-                exclude: ["README.md"]),
+                exclude: ["README.md", "DESIGN.md", "IR/DESIGN.md", "Compiler/DESIGN.md", "GPU/DESIGN.md", "Execution/DESIGN.md"]),
 
         // --- Optoelectronic Device Models ---
         .target(name: "CoreSpiceOptoelectronics",
@@ -182,11 +182,11 @@ let package = Package(
 
         // --- Exporter: Exporter protocols and registry ---
         .target(name: "CoreSpiceExporter",
-                dependencies: ["CoreSpiceWaveform"]),
+                dependencies: ["CoreSpiceWaveform"], exclude: ["DESIGN.md"]),
 
         // --- ExporterRAW: RAW format exporter ---
         .target(name: "CoreSpiceExporterRAW",
-                dependencies: ["CoreSpiceWaveform", "CoreSpiceExporter"]),
+                dependencies: ["CoreSpiceWaveform", "CoreSpiceExporter"], exclude: ["DESIGN.md"]),
 
         // --- ExporterCSV: CSV format exporter ---
         .target(name: "CoreSpiceExporterCSV",
@@ -194,7 +194,7 @@ let package = Package(
 
         // --- ExporterPSF: PSF format exporter (Cadence) ---
         .target(name: "CoreSpiceExporterPSF",
-                dependencies: ["CoreSpiceWaveform", "CoreSpiceExporter"]),
+                dependencies: ["CoreSpiceWaveform", "CoreSpiceExporter"], exclude: ["DESIGN.md"]),
 
         // --- I/O Umbrella: Re-exports all I/O modules ---
         .target(name: "CoreSpiceIO",
@@ -265,6 +265,7 @@ let package = Package(
         .testTarget(name: "CoreSpiceOSDICLITests", dependencies: ["CoreSpiceAnalysis", "CoreSpiceDevices", "CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceExporterCSV", "CoreSpiceCLICore", "CoreSpice", "CoreSpiceIO", "CoreSpiceWaveform", "CoreSpiceOSDI", "CoreSpiceOSDIContracts", "CoreSpiceOSDITestSupport",
             .product(name: "OSDIContracts", package: "swift-osdi"), .product(name: "OSDIRuntime", package: "swift-osdi"),
             .product(name: "SignoffToolSupport", package: "SignoffToolSupport"),
+            .product(name: "ToolQualification", package: "ToolQualification"),
             .product(name: "CircuiteFoundation", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
             .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation")], exclude: ["DESIGN.md"]),
         .testTarget(name: "CoreSpiceOSDIAnalysisTests", dependencies: ["CoreSpiceAnalysis", "CoreSpiceCompile", "CoreSpiceDevices", "CoreSpiceIR", "CoreSpiceEvent"]),
@@ -352,7 +353,7 @@ let package = Package(
         ),
         .testTarget(name: "CoreSpiceParserSPICETests", dependencies: ["CoreSpiceParserSPICE"]),
         .testTarget(name: "CoreSpiceIOTests", dependencies: ["CoreSpiceIO", "CoreSpiceCompile", "CoreSpiceEvent", "CoreSpiceCompactModels", "CoreSpiceMOSContracts", "CoreSpiceMOSResolution"]),
-        .testTarget(name: "CoreSpiceLoweringTests", dependencies: ["CoreSpiceLowering", "CoreSpiceIR", "CoreSpiceParserSPICE", "CoreSpiceDevices", "CoreSpiceMOSContracts", "CoreSpiceMOSResolution"]),
+        .testTarget(name: "CoreSpiceLoweringTests", dependencies: ["CoreSpiceDiodeContracts", "CoreSpiceLowering", "CoreSpiceIR", "CoreSpiceParserSPICE", "CoreSpiceDevices", "CoreSpiceMOSContracts", "CoreSpiceMOSResolution"]),
         .testTarget(name: "CoreSpiceExporterTests", dependencies: ["CoreSpiceExporterRAW", "CoreSpiceExporterCSV", "CoreSpiceExporterPSF", "CoreSpiceWaveform"]),
         .testTarget(
             name: "CoreSpiceCLITests",

@@ -28,6 +28,7 @@ foundry temperature/noise fidelity are not provided by this Level 3 model.
 | [IR](../../CoreSpiceIR/DESIGN.md) | depends on | ResolvedDeviceModel, Instance and BehavioralExpression | Separate model provenance and simulation dependencies | Reuse existing value boundaries; do not invent merged provenance |
 | [Lowering](../../CoreSpiceLowering/DESIGN.md) | used by | Model resolution and runtime expression lowering | Prepared numerical input and dependencies | The parser does not implement resistor physics |
 | [Analysis](../../CoreSpiceAnalysis/DESIGN.md) | used by | Checked stamping and noise execution | DC, AC, transient and noise consumers | Device binding does not declare an analysis successful |
+| [TransientLifecycle](../TransientLifecycle/DESIGN.md) | depends on | Explicit original static/reactive decomposition | Native whole-circuit balance consumes scoped contributions | Preserve independent companion validation and typed capability admission |
 
 ## Architecture
 
@@ -48,6 +49,44 @@ flowchart LR
 ```
 
 ## Contracts and Invariants
+
+### Original transient equation decomposition
+
+The [TransientLifecycle contract](../TransientLifecycle/DESIGN.md#contracts-and-invariants)
+owns the original F / unadjusted alphaDeltaQ capability. R, independent V/I,
+static C, L, BJT, and behavioral charge capacitors reuse their existing physical
+kernels. R/V/I have identically zero Q; static C has identically zero F;
+inductor static KCL carries branch current and its branch equation has F=V and
+Q=-L*I. BJT static F includes intrinsic and series currents; its signed terminal
+Q is formed from the same BE/BC charge kernel. Behavioral charge Q includes the
+retained expression, scale, explicit time, and accepted-coordinate history.
+These trial queries never modify or promote accepted derivative history.
+
+Behavioral differential C retains its original Ccandidate*D(V) operator. Its
+same synchronized accepted history additionally retains the exact accepted C
+evaluated during session initialization/commit. Decomposition emits separate
+Ccandidate*alpha*DeltaV and TR (Caccepted-Ccandidate)*Daccepted terms. Native adds
+the retained previous global F for TR and separately checks the original device
+companion. This correction preserves a changing coefficient without inventing
+Q=C*V or claiming conservative charge. The accepted coordinate, derivative,
+coefficient, time and generation are promoted atomically; rejected queries do not
+write any of them.
+
+| Target | Accepted differential state | Isolation | Read | Publication / release |
+|---|---|---|---|---|
+| Native, WASM, Embedded | `BehavioralCapacitorHistory.State` V/D/optional C/time/generation | One common `Mutex<State>` | Immutable snapshot, evaluation and callbacks outside lock | Validated generation-checked commit; session end closes admission |
+
+The extension adds one optional scalar coefficient per behavioral capacitor,
+without dimension-sized buffers, per-trial arrays, extra locks, or retained
+callback borrows. Native composition accounts for its own dimension-based
+ordinary/paired row buffers before allocation. The device owner uses identical
+stored state and synchronization in all target configurations.
+
+R/V/I/C/L separately provide the paired enclosure capability through their
+existing compensated kernels. BJT and behavioral expressions do not advertise
+paired evaluation. No query allocates dimension-sized storage or invokes an
+external callback while holding a history Mutex. Native composition owns the
+bounded row buffers and acceptance. The ordinary companion remains unchanged.
 
 - Normalized drain/gate/body voltages use polarity +1 for NMOS and -1 for PMOS,
   relative to the effective source; reverse conduction swaps source and drain.
@@ -489,29 +528,14 @@ the generic complex current-injection helper uses the opposite injection
 convention and must not be substituted for the source terminal law. Public
 nonlinear resistor AC correlation rejects a reversed stimulus sign.
 
-## Capacitor Model Binding Admission
+## Capacitor Binding Admission
 
-`CapacitorDescriptor.bind` owns the direct IR numerical-admission boundary. An
-`Instance.model` with a mismatched type fails with typed DeviceBindingError; a
-matching capacitor model also fails explicitly until model-backed C numerical
-preparation is implemented. Positive explicit `c` cannot bypass this gate or
-discard model coefficients. The refusal branch carries INCOMPLETE_IMPLEMENTATION.
-
-`Instance.model == nil` retains the existing ideal capacitor companion/stamp path.
-`ModelConsumption.selected` is provenance, not a physical model binding map:
-URC-generated ideal capacitors legitimately retain selected URC evidence while
-model is nil and must continue to bind/stamp. Tests reject same/wrong-type models
-with explicit values and exercise ideal transient stamps with selected URC
-provenance. No model-C physics qualification follows from declaration intake.
-
-## Charge Capacitor Binding Admission
-
-`CapacitorDescriptor.bind` rejects any direct IR capacitor with a `q` parameter
-before reading C or model values. A positive C cannot authorize dropping charge.
-The incomplete charge law is explicit and requires the numerical guarantees in
-[Lowering](../../CoreSpiceLowering/DESIGN.md#charge-capacitor-numerical-admission)
-before admission. Direct IR tests cover Q alone, Q plus C and Q plus a physical
-model. Existing ideal and URC-generated C stamping remains unchanged.
+[Static and Behavioral Capacitor Execution](#static-and-behavioral-capacitor-execution)
+is the numerical authority for ideal/model capacitance and charge/differential C
+expressions. Descriptor admission preserves explicit model/instance roles and
+refuses mismatched model types, mixed Q/C, behavioral-plus-model and unknown or
+mistyped parameters. `ModelConsumption.selected` remains provenance: URC-generated
+ideal capacitors retain URC source evidence without a physical capacitor model.
 
 ## Designed Diode Ownership Transfer
 
@@ -661,3 +685,174 @@ a sub-ULP terminal difference before the nearshort conductance is applied.
 `StaticResistorTests.pairedNearshortCurrentReachesFlickerNoise` compares the actual
 noise contribution with the analytic nonzero current and an ordinary-state equivalent;
 `pairedFlickerNoiseRejectsInvalidStateAndOverflow` owns invalid-pair and overflow refusal.
+
+## Ideal Capacitor Multiplicity
+
+The default ideal capacitor path admits finite `c`, `ic`, and `m` values;
+`c` and `m` are positive. Its expanded static/profile admission is owned by
+[Static and Behavioral Capacitor Execution](#static-and-behavioral-capacitor-execution). Multiplicity denotes parallel identical devices, so
+`Ctotal = c*m` must remain finite and positive, and every AC, charge/residual,
+transient companion and accepted history consumes that same prepared total.
+Initial voltage is a voltage and is not multiplied. Invalid types, unknown
+parameters and underflow/overflow fail before a bound device is published.
+The capacitor has one existing synchronized history owner on every target; this
+change adds no mutable state or target-specific synchronization.
+Focused multiplicity tests independently reconstruct AC admittance and BE/trap
+currents; public source tests verify `m` survives lowering into actual execution.
+
+## BJT Physical Parameter Ownership
+
+RL1 replaces the legacy approximate BJT transport/Early and variable-capacitance
+companion with the pinned SPICE3 low-injection Gummel–Poon subset. The authority is
+ngspice46 `ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6`, `bjtload.c` and `bjtnoise.c`.
+This is an intentional numerical behavior correction, not an assertion that the
+previous tests qualified the original physical law. No high-injection, leakage,
+substrate, excess-phase or additional model parameter is admitted by this change.
+
+| Owner | Contract |
+|---|---|
+| Descriptor | Strict finite admitted parameters; model values then explicit instance overrides; model type must match polarity |
+| Frontend | Private nodes for nonzero `rc`, `rb`, `re`, in collector/base/emitter order; storage/count budget before append |
+| Binding | Exact private-node count, complete nonmutating claim validation, complete bound construction, final nonthrowing claim commit |
+| Bound model | Intrinsic normalized junction voltages; physical terminal current, charge, full analytic derivatives; polarity maps current/charge signs |
+| Series elements | Constant positive resistance from external to intrinsic terminal; identical DC/AC/transient conductance and `4*k*T/R` thermal-current PSD |
+| History | One Mutex owner for two accepted junction currents and session admission; trials never publish accepted history |
+
+```text
+external C/B/E -> optional rc/rb/re -> intrinsic C/B/E
+    -> normalized Vbe,Vbc -> I,Q,dI/dV,dQ/dV
+    -> DC / G+jωC / BE or trapezoidal ΔQ companion
+    -> accepted-step-only current commit
+```
+
+For normalized voltages `u=Vbe`, `v=Vbc`, define junction currents `F` and `R`
+from the SPICE exponential and its continuous deep-reverse continuation below
+`-3*n*Vt`. Define `a=1-v/VAF-u/VAR`, which must be finite and positive.
+Transport is `(F-R)*a`; `Ic=(F-R)*a-R/BR`,
+`Ib=F/BF+R/BR` and `Ie=-Ic-Ib`. All matrix entries differentiate
+these exact currents. Numerical gmin is owned by analysis continuation and is
+zero in the final original physical equation and oracle fixture.
+`Qbe=Qdepl(u)+TF*F*a` for `u>0`; the original reference uses `TF*F` for
+`u<=0`. `Qbc=Qdepl(v)+TR*R`. Depletion charge is integrated analytically;
+at `FC=.5`, its quadratic continuation has capacitance slope
+`2*M*C_half/Vj`. The BE diffusion cross derivative enters the full charge matrix.
+The zero-voltage TF branch uses the reference branch's own derivative.
+
+Transient current is `coefficient*(Qnew-Qaccepted)-Iaccepted` for trapezoidal,
+and omits `Iaccepted` for BE. Previous solution width/finite state, positive
+finite timestep, finite currents/charges/derivatives and valid base-width domain
+are checked with typed failure. Accepted currents change atomically only after
+complete evaluation. A fresh session resets currents; concurrent session begin
+fails before mutation and shutdown releases that admission. Ground and voltage
+limiting use intrinsic nodes; series resistances never alter junction law.
+
+Native, WASM and Embedded share identical immutable parameters and the same
+`Mutex` history owner/read/update/session boundaries. There is no target-specific
+raw mutable storage, conditional conformance, unchecked Sendable or unsafe pointer.
+Native runtime evidence does not qualify an unexecuted target.
+
+### BJT Temperature Preparation
+
+`BJTTemperaturePreparation` implements the pinned `bjttemp.c` default `TLEV=0`,
+`TLEVC=0` law with fixed unexposed defaults `EG=1.11 eV`, `XTI=3`, `XTB=0`,
+reference temperature 300.15 K, unit area and zero temperature coefficients.
+Model nominal temperature is explicit instance `tnom/tnom_k`, then model nominal,
+then circuit nominal. Same-source aliases must agree. Saturation current uses
+`Is(T)=Is(Tnom)*exp((T/Tnom-1)*EG/Vt + XTI*log(T/Tnom))`; forward/reverse share it.
+The original silicon bandgap/potential correction and grading-dependent depletion
+capacitance correction are applied separately to BE and BC. Beta, series R,
+transit times, emission coefficients and Early voltages remain unchanged under
+those fixed reference defaults. Thermal noise uses actual temperature. Derived
+nonpositive potentials/capacitance factors, underflow/overflow, nonfinite thermal
+voltage or derived conductance fail preparation instead of substituting defaults.
+This does not admit user-supplied EG/XTI/XTB or alternative temperature levels.
+
+Pinned BJT shot PSDs use the absolute intrinsic DC collector/base terminal
+currents, with the reference's numerical gmin set to zero, at collector/emitter
+and base/emitter intrinsic connections. Thermal PSDs attach to each physical
+series resistor; no series source is silently discarded.
+
+## Static and Behavioral Capacitor Execution
+
+RL1 completes two distinct capacitor responsibilities using pinned ngspice46
+`ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6` capacitor setup/temperature/parameter
+sources and `inpcom.c`'s behavioral C/Q rewrite. Parse success is separate from
+numerical admission. Selected model maps remain separate from instance maps.
+
+| Mode | Original equation | Linearization and accepted history |
+|---|---|---|
+| Static model or ideal | `Q=Ctotal*V` | Existing linear capacitor owner, total C in every path |
+| Charge expression | `I=d(scale*Qexpression)/dt` | Full node/branch gradient; BE/TR charge difference and accepted physical current |
+| Differential C expression | `I=scale*Cexpression*D(V)` | `C*gradient(D)+D*gradient(C)`; accepted unit-voltage derivative, not accepted physical current |
+
+C(state,time) is not silently reinterpreted as `Q=C*V`. General control-node
+C expressions need not have a path-independent scalar charge. At static bias
+`D(V)=0`, so AC C mode is the terminal differential admittance `jω*scale*C(OP)`;
+Q mode is `jω*scale*gradient(Q)`. Explicit-time expressions are transient-only;
+AC and finite pole-zero analyses report typed unsupported capability.
+
+Static preparation admits instance `c/ic/m/l/w/scale/temp/dtemp/tc1/tc2`; model
+`cap/cj/cox/cjsw/capsw/defw/w/narrow/short/del/di/thick/tnom` and `tc1/tc2`.
+Aliases within a role must agree. Explicit instance c wins over model cap; model
+cap wins over geometry. Geometry uses `(W-narrow)*(L-short)*cj` plus perimeter
+`2*((W-narrow)+(L-short))*cjsw`. Width defaults to model defw/w or 10um; length
+is source instance l or zero, matching original setup. Explicit del supplies
+2*del only for absent individual narrow/short. Without supplied cj/cox, positive
+thickness gives dielectric*eps0/thick, with original SiO2 permittivity when di
+is absent. Model defl/l is not consumed by the pinned runtime and is explicitly
+outside this implemented profile; no meaningless successful admission is added.
+Geometry is validated only when it determines C. Supplied unknown fields fail.
+
+Static C is multiplied by positive finite instance scale, m and temperature
+factor `1+tc1*ΔT+tc2*ΔT²`. Model nominal temperature defaults to circuit nominal;
+instance coefficients independently override model coefficients. Explicit absolute
+instance Celsius temp wins over dtemp; otherwise actual ambient plus dtemp is
+used. Source document scale applies to supplied instance l/w in lowering, not
+model defaults or instance capacitance scale. All effective/derived values must
+remain finite and in the positive passive domain. IC is a voltage, never scaled.
+
+Behavioral modes admit expression c or q exclusively, ic, m, tc/tc1 and tc2.
+The source grammar keeps its existing Q-only form; direct typed IR supports the
+same numerical law with explicit scalar settings. The pinned behavioral rewrite
+uses `scale=m/(1+tc1*(T-300.15)+tc2*(T-300.15)^2)` independently of static model
+nominal. Behavioral expressions with a model fail explicitly instead of discarding
+it. Canonical ASTs, complete dependency remapping and bounded node/depth/dependency/
+per-stamp work are admitted before evaluator/CSR preparation. Runtime C must be
+positive; Q may be signed. Evaluation/domain/nonfinite/history failure is typed.
+
+One Mutex owner retains active-session admission, initial/accepted scalar charge
+or terminal voltage, accepted derivative, and accepted time. Session begin checks
+all inputs before acquiring admission; concurrent begin fails before mutation.
+Candidate stamping reads an immutable snapshot. Commit reevaluates the complete
+accepted candidate and publishes exactly once after successful finite validation;
+a failed/rejected trial cannot alter history. End releases admission. External
+callbacks, AST evaluation, I/O and await run outside that lock. Native/WASM/Embedded
+use this same owner and access contract, without conditional raw state/conformance.
+Initial voltage is exposed through VoltageInitialConditionDevice; explicit zero
+is preserved as an initial condition. Time/shape/step mismatch fails before commit.
+
+Focused tests must reject `d(CV)/dt` by using nonlinear differential C, compare Q
+with an independent nonlinear antiderivative and finite differences, cover extra
+control nodes, m/temp, BE/TR rejected trials, zero IC, concurrency/session reset,
+static model geometry/temperature/precedence and source solver execution.
+
+### Pinned BJT Compatibility Constants
+
+All BJT physical/temperature/noise references are from the same ngspice46 commit
+`ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6`: `bjtload.c`, `bjttemp.c`,
+`bjtsetup.c`, `bjtnoise.c` and `src/include/ngspice/const.h`. This is the
+low-injection GP subset at that revision, not bitwise SPICE3f5 qualification.
+BJT-only thermal/temperature/noise calculations use its declared
+`k=1.38064852e-23 J/K` and `q=1.6021766208e-19 C`; global constants and other
+device families are unchanged. This intentionally replaces the previous BJT SI
+constant convention to permit strict independently frozen reference comparison.
+
+CapacitorDescriptor publishes immutable static-instance, static-model and common
+behavioral-instance parameter-name sets as the single admission-profile authority.
+Both numerical preparers and IO coverage consume those same sets; coverage does
+not reproduce physical formulas, precedence or numerical validation.
+
+The selected source BJT profile is absent/level-1 GP only. Other parsed BJT
+levels fail in frontend admission before level metadata could be lost; capacitor
+models admit no level selector. Neither level selection nor numerical physics is
+inferred from declaration parsing alone.

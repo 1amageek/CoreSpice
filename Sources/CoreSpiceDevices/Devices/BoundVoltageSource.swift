@@ -78,14 +78,7 @@ public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContribu
     }
 
     public func accumulateTransientPhysicalResidual(state: SolutionState, integration: IntegrationState, add: (Int, Double) -> Void) throws {
-        guard let branchIdx else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch", message: "Direct transient residual requires a bound branch") }
-        let current = try state.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
-        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
-        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
-        let residual = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode) - waveform.value(at: integration.currentTime)
-        try PhysicalResidualState.validate(current, residual, integration.currentTime)
-        if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
-        add(branchIdx, residual)
+        try accumulateStaticSourceResidual(state: state, time: integration.currentTime, add: add)
     }
 
     public func accumulateTransientPhysicalResidualEnclosure(
@@ -188,6 +181,47 @@ public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContribu
             stamper.stampRHS(bIdx, scaledVoltage)
         } else {
             stamper.stampVoltageSource(posNode: posNode, negNode: negNode, branch: branch, voltage: scaledVoltage)
+        }
+    }
+}
+
+extension BoundVoltageSource: TransientPhysicalEquationDecomposing, TransientPhysicalEquationEnclosureDecomposing {
+    public var transientPhysicalEquationForm: TransientPhysicalEquationForm { .chargeDifference }
+    public func validateTransientPhysicalEquationDecomposition() throws {
+        guard branchIdx != nil else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch",
+                message: "Original transient source decomposition requires a bound branch")
+        }
+    }
+    private func accumulateStaticSourceResidual(state: SolutionState, time: Double,
+        add: (Int, Double) -> Void) throws {
+        guard let branchIdx else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "branch", message: "Direct transient residual requires a bound branch") }
+        let current = try state.checkedBoundValue(at: branchIdx, for: .branchCurrent(branch))
+        if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
+        if let index = negIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(negNode)) }
+        let residual = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode) - waveform.value(at: time)
+        try PhysicalResidualState.validate(current, residual, time)
+        if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
+        add(branchIdx, residual)
+    }
+    public func accumulateTransientStaticResidual(state: SolutionState, time: Double,
+        add: (Int, Double) -> Void) throws {
+        try accumulateStaticSourceResidual(state: state, time: time, add: add)
+    }
+    public func accumulateTransientPhysicalEquation(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, Double) -> Void) throws {
+        // Ideal source Q is identically zero; F uses the actual transient excitation.
+        try accumulateTransientPhysicalResidual(state: state, integration: integration) { add($0, .staticResidual, $1) }
+    }
+    public func accumulateTransientStaticResidualEnclosure(state: SolutionState, time: Double,
+        add: (Int, CompensatedValue, Double) -> Void) throws {
+        try PhysicalResidualState.validate(time)
+        try accumulateResidualEnclosure(state: state, voltage: PhysicalResidualState.scalar(waveform.value(at: time)), add: add)
+    }
+    public func accumulateTransientPhysicalEquationEnclosure(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, CompensatedValue, Double) -> Void) throws {
+        try accumulateTransientStaticResidualEnclosure(state: state, time: integration.currentTime) {
+            add($0, .staticResidual, $1, $2)
         }
     }
 }

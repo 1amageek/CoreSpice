@@ -155,11 +155,6 @@ public struct ACAnalysis: Analysis, Sendable {
                     }
                 }
 
-                // Add Gmin to diagonal for numerical grounding
-                for i in 0..<dim where equationPolicy?.rows[i].kind.allowsGmin ?? true {
-                    matrix.addValue(row: i, col: i, value: ComplexPair(real: dcConfig.gmin, imag: 0))
-                }
-
                 // Solve the complex linear system
                 do {
                     try complexSolver.factorize(matrix: matrix)

@@ -12,7 +12,7 @@ import CoreSpiceLAPACK
 /// The analysis proceeds as follows:
 ///
 /// 1. **DC operating point**: Finds the linearization point.
-/// 2. **Matrix extraction**: Stamps the AC model at `ω = 1` to obtain
+/// 2. **Matrix extraction**: For explicitly affine devices, stamps at `ω = 1` to obtain
 ///    the conductance matrix `G` (real parts) and susceptance matrix `C`
 ///    (imaginary parts) from the complex MNA equation `(G + sC)x = 0`.
 /// 3. **Pole computation**: Solves the generalized eigenvalue problem
@@ -37,28 +37,43 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
 
     /// DC convergence configuration.
     public let dcConfig: ConvergenceConfig
+    public let equationPolicy: DCEquationPolicy?
+    public let physicalResidualValidator: (any DCPhysicalResidualValidating)?
+    public let completionFinalizer: (any AnalysisCompletionFinalizing)?
 
     public init(
         outputNode: Node,
         inputSourceName: String,
-        dcConfig: ConvergenceConfig = ConvergenceConfig()
+        dcConfig: ConvergenceConfig = ConvergenceConfig(),
+        equationPolicy: DCEquationPolicy? = nil,
+        physicalResidualValidator: (any DCPhysicalResidualValidating)? = nil,
+        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil
     ) {
         self.input = .voltageSource(name: inputSourceName)
         self.outputPositiveNode = outputNode
         self.outputReferenceNode = .ground
         self.dcConfig = dcConfig
+        self.equationPolicy = equationPolicy
+        self.physicalResidualValidator = physicalResidualValidator
+        self.completionFinalizer = completionFinalizer
     }
 
     public init(
         input: PoleZeroInput,
         outputPositiveNode: Node,
         outputReferenceNode: Node = .ground,
-        dcConfig: ConvergenceConfig = ConvergenceConfig()
+        dcConfig: ConvergenceConfig = ConvergenceConfig(),
+        equationPolicy: DCEquationPolicy? = nil,
+        physicalResidualValidator: (any DCPhysicalResidualValidating)? = nil,
+        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil
     ) {
         self.input = input
         self.outputPositiveNode = outputPositiveNode
         self.outputReferenceNode = outputReferenceNode
         self.dcConfig = dcConfig
+        self.equationPolicy = equationPolicy
+        self.physicalResidualValidator = physicalResidualValidator
+        self.completionFinalizer = completionFinalizer
     }
 
     public func run(
@@ -83,8 +98,15 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
         )))
 
         do {
+            for device in devices {
+                if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+                if case .unsupported(let reason) = device.poleZeroStampApplicability {
+                    throw AnalysisError.unsupportedPoleZeroDevice(instance: device.instance.name, reason: reason)
+                }
+            }
             // Phase 1: DC operating point
-            var dcAnalysis = DCAnalysis(config: dcConfig)
+            var dcAnalysis = DCAnalysis(config: dcConfig, equationPolicy: equationPolicy,
+                physicalResidualValidator: physicalResidualValidator)
             dcAnalysis.executionBudget = executionBudget
             dcAnalysis.resultStorage = resultStorage
             try executionBudget?.admitSavedPoint(accepted: false)
@@ -101,6 +123,22 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
                 variableMap: variableMap,
                 variableLowComponents: dcResult.variableLowComponents
             )
+
+            if let equationPolicy {
+                var endpoints = [outputPositiveNode, outputReferenceNode]
+                switch input {
+                case .current(let positive, let reference), .voltage(let positive, let reference):
+                    endpoints.append(contentsOf: [positive, reference])
+                case .voltageSource(let name):
+                    if let source = plan.ir.instances.first(where: {
+                        $0.name.caseInsensitiveCompare(name) == .orderedSame && $0.typeName == "vsource"
+                    }) { endpoints.append(contentsOf: source.nodes) }
+                }
+                for node in endpoints {
+                    try equationPolicy.requireElectricalEndpoint(node, variableMap: variableMap,
+                        context: "Pole-zero electrical port")
+                }
+            }
 
             let inputVector = try makeInputVector(plan: plan, dimension: dim)
             let outputVector = try makeOutputVector(plan: plan, dimension: dim)
@@ -172,6 +210,15 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
                 ComplexPair(real: -lambda.real, imag: -lambda.imag)
             }
 
+            let result = try PoleZeroResult(
+                poles: poles,
+                zeros: zeros,
+                dcGain: dcGain,
+                variableMap: variableMap
+            )
+            if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+            try completionFinalizer?.finalizeCompletion()
+            if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             await observer?.emit(.analysisFinished(AnalysisFinishedInfo(
                 id: analysisID,
                 type: .pz,
@@ -180,12 +227,7 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
                 wallTime: Timestamp().elapsed(since: startTimestamp)
             )))
 
-            return try PoleZeroResult(
-                poles: poles,
-                zeros: zeros,
-                dcGain: dcGain,
-                variableMap: variableMap
-            )
+            return result
         } catch {
             let status: AnalysisStatus
             if let analysisError = error as? AnalysisError,
@@ -229,6 +271,9 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
             },
             stampRHS: { _, _, _ in
                 // RHS not needed for G/C extraction
+            },
+            stampValue: { index, real, imag in
+                matrix.addValueDirect(at: index, value: ComplexPair(real: real, imag: imag))
             }
         )
 
@@ -418,6 +463,16 @@ public struct PoleZeroAnalysis: Analysis, Sendable {
             throw AnalysisError.invalidConfiguration(
                 "Input voltage source '\(sourceName)' not found in circuit"
             )
+        }
+
+        if let branch = source.ownedBranches.first {
+            guard source.ownedBranches.count == 1,
+                  let index = variableMap[.branchCurrent(branch)] else {
+                throw AnalysisError.invalidConfiguration(
+                    "Owned branch for input source '\(sourceName)' is invalid"
+                )
+            }
+            return index
         }
 
         if let namedBranch = plan.ir.branchNames.first(where: {

@@ -154,3 +154,31 @@ public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing,
         .invalidParameterValue(device: instance.name, parameter: parameter, message: message)
     }
 }
+
+extension BoundResistor: TransientPhysicalEquationDecomposing, TransientPhysicalEquationEnclosureDecomposing {
+    public var transientPhysicalEquationForm: TransientPhysicalEquationForm { .chargeDifference }
+    public func validateTransientPhysicalEquationDecomposition() throws {
+        try PhysicalResidualState.validate(parameters.conductance)
+    }
+    public func accumulateTransientStaticResidual(state: SolutionState, time: Double,
+        add: (Int, Double) -> Void) throws {
+        try PhysicalResidualState.validate(time)
+        try accumulatePhysicalResidual(state: state, add: add)
+    }
+    public func accumulateTransientPhysicalEquation(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, Double) -> Void) throws {
+        // The admitted resistor has identically zero Q.
+        try accumulateTransientStaticResidual(state: state, time: integration.currentTime) { add($0, .staticResidual, $1) }
+    }
+    public func accumulateTransientStaticResidualEnclosure(state: SolutionState, time: Double,
+        add: (Int, CompensatedValue, Double) -> Void) throws {
+        try PhysicalResidualState.validate(time)
+        try accumulatePhysicalResidualEnclosure(state: state, sourceScale: 1, add: add)
+    }
+    public func accumulateTransientPhysicalEquationEnclosure(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, CompensatedValue, Double) -> Void) throws {
+        try accumulateTransientStaticResidualEnclosure(state: state, time: integration.currentTime) {
+            add($0, .staticResidual, $1, $2)
+        }
+    }
+}

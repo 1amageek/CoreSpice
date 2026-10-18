@@ -33,9 +33,8 @@ public struct BoundCapacitor: BoundDevice, DCPhysicalResidualContributing, Trans
     public let initialVoltage: Double
 
     /// Whether this capacitor has an explicit initial voltage set.
-    public var hasInitialCondition: Bool {
-        initialVoltage != 0.0
-    }
+    public var hasInitialCondition: Bool { hasExplicitInitialCondition || initialVoltage != 0.0 }
+    private let hasExplicitInitialCondition: Bool
 
     public var positiveNode: Node { posNode }
     public var negativeNode: Node { negNode }
@@ -56,6 +55,7 @@ public struct BoundCapacitor: BoundDevice, DCPhysicalResidualContributing, Trans
         negNode: Node,
         capacitance: Double,
         initialVoltage: Double,
+        hasExplicitInitialCondition: Bool = false,
         posIdx: Int?,
         negIdx: Int?,
         stampPP: Int? = nil,
@@ -68,6 +68,7 @@ public struct BoundCapacitor: BoundDevice, DCPhysicalResidualContributing, Trans
         self.negNode = negNode
         self.capacitance = capacitance
         self.initialVoltage = initialVoltage
+        self.hasExplicitInitialCondition = hasExplicitInitialCondition
         self.posIdx = posIdx
         self.negIdx = negIdx
         self.stampPP = stampPP
@@ -85,11 +86,8 @@ public struct BoundCapacitor: BoundDevice, DCPhysicalResidualContributing, Trans
 
     public func accumulateTransientPhysicalResidual(state: SolutionState, integration: IntegrationState, add: (Int, Double) -> Void) throws {
         try accumulatePhysicalResidual(state: state, add: add)
-        let previous = try PhysicalResidualState.previous(state)
-        let voltage = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode)
-        let oldVoltage = try previous.checkedVoltage(at: posNode) - previous.checkedVoltage(at: negNode)
         let history = integration.method == .trapezoidal ? committedCapCurrent.snapshot.ordinary : 0
-        let current = capacitance * integration.coefficient * (voltage - oldVoltage) - history
+        let current = try unadjustedOrdinaryDerivative(state: state, integration: integration) - history
         try PhysicalResidualState.validate(current, history, integration.timeStep)
         guard integration.timeStep > 0 else { throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "timeStep", message: "Physical equation requires a positive timestep") }
         if let index = posIdx { add(index, current) }; if let index = negIdx { add(index, -current) }
@@ -221,5 +219,50 @@ public struct BoundCapacitor: BoundDevice, DCPhysicalResidualContributing, Trans
     public func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult {
         // Linear device always converges.
         .converged
+    }
+}
+
+extension BoundCapacitor: TransientPhysicalEquationDecomposing, TransientPhysicalEquationEnclosureDecomposing {
+    public var transientPhysicalEquationForm: TransientPhysicalEquationForm { .chargeDifference }
+    public func validateTransientPhysicalEquationDecomposition() throws {
+        try PhysicalResidualState.validate(capacitance)
+    }
+    public func accumulateTransientStaticResidual(state: SolutionState, time: Double,
+        add: (Int, Double) -> Void) throws {
+        try PhysicalResidualState.validate(time)
+        // The admitted capacitor has identically zero static F.
+        try accumulatePhysicalResidual(state: state, add: add)
+    }
+    public func accumulateTransientPhysicalEquation(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, Double) -> Void) throws {
+        try accumulateTransientStaticResidual(state: state, time: integration.currentTime) { add($0, .staticResidual, $1) }
+        let difference = try unadjustedOrdinaryDerivative(state: state, integration: integration)
+        if let posIdx { add(posIdx, .chargeDifference, difference) }
+        if let negIdx { add(negIdx, .chargeDifference, -difference) }
+    }
+    private func unadjustedOrdinaryDerivative(state: SolutionState, integration: IntegrationState) throws -> Double {
+        let previous = try PhysicalResidualState.previous(state)
+        let voltage = try state.checkedVoltage(at: posNode) - state.checkedVoltage(at: negNode)
+        let oldVoltage = try previous.checkedVoltage(at: posNode) - previous.checkedVoltage(at: negNode)
+        let difference = capacitance * integration.coefficient * (voltage - oldVoltage)
+        try PhysicalResidualState.validate(difference, integration.timeStep)
+        guard integration.timeStep > 0 else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "timeStep",
+                message: "Original capacitor decomposition requires a positive timestep")
+        }
+        return difference
+    }
+    public func accumulateTransientStaticResidualEnclosure(state: SolutionState, time: Double,
+        add: (Int, CompensatedValue, Double) -> Void) throws {
+        try PhysicalResidualState.validate(time)
+        _ = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx)
+    }
+    public func accumulateTransientPhysicalEquationEnclosure(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, CompensatedValue, Double) -> Void) throws {
+        try PhysicalResidualState.validate(integration.currentTime)
+        let difference = try unadjustedDerivative(state: state, integration: integration)
+        if let posIdx { add(posIdx, .chargeDifference, difference.center, difference.radius) }
+        if let negIdx { add(negIdx, .chargeDifference, difference.center.negated(), difference.radius) }
     }
 }

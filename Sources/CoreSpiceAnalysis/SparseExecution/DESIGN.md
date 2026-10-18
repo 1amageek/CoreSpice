@@ -100,3 +100,9 @@ and the existing
 [NewtonLinearRefinementTests](../../../Tests/CoreSpiceAnalysisTests/NewtonLinearRefinementTests.swift).
 They cover cumulative refusal, custom solver refusal, typed kernel failures, token
 and task cancellation, lease release and the unchanged original-CSR refinement gate.
+
+MOSL3ConsistencyTests.nonFiniteChannelFailsAnalysis verifies the initial extreme
+finite-bias device stamp contains a nonfinite CSR coefficient and that the actual
+production DC path preserves SparseSolverError.nonFiniteMatrixValue with that
+coefficient's index. It must not wrap this failure into singularity or convergence
+recovery; an early solver diagnostic is a valid explicit numerical failure.

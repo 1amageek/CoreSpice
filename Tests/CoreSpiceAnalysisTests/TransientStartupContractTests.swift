@@ -134,7 +134,7 @@ struct TransientStartupContractTests {
     }
 
     @Test("Newton rejection tries the minimum before failing", arguments: [
-        (1.5, 2.0, 1.0), (1.0, 2.0, 0.0), (1.5, 0.75, 0.0)
+        (1.5, 3.0, 1.0), (1.0, 2.0, 0.0), (1.5, 0.75, 0.0)
     ])
     func newtonRejectionTriesMinimumBeforeFailing(initialStep: Double, stopTime: Double,
                                                 maximumConvergingStep: Double) async throws {
@@ -160,15 +160,19 @@ struct TransientStartupContractTests {
                     plan: plan, devices: wrapped, solver: SparseLUSolver(),
                     observer: EventDispatcher(observers: [observer]), cancellation: CancellationToken())
             #expect(maximumConvergingStep == 1)
-            #expect(result.timePoints == [0, 1, 2])
+            // The initial remaining interval permits the oversized trial; endpoint
+            // approach splitting must not preempt the deliberate Newton rejection.
+            #expect(stopTime - initialStep >= config.minTimeStep)
+            #expect(result.timePoints == [0, 1, 2, 3])
             #expect(result.rejectedSteps == 1)
             #expect(abs(try result.voltage(at: output, timeIndex: 1) - 0.5) < 1e-12)
             #expect(abs(try result.voltage(at: output, timeIndex: 2) - 1.25) < 1e-12)
-            #expect(probe.snapshot.commits.count == 2)
+            #expect(abs(try result.voltage(at: output, timeIndex: 3) - 2.125) < 1e-12)
+            #expect(probe.snapshot.commits.count == 3)
             let statistics = try #require(result.executionStatistics)
-            #expect(statistics.solveAttempts == 9)
-            #expect(statistics.newtonIterations == 18)
-            #expect(statistics.acceptedSteps == 2 && statistics.rejectedSteps == 1)
+            #expect(statistics.solveAttempts == 12)
+            #expect(statistics.newtonIterations == 24)
+            #expect(statistics.acceptedSteps == 3 && statistics.rejectedSteps == 1)
         } catch let error as AnalysisError {
             print("NR_MINIMUM_RETRY_REFUSAL initial=\(initialStep) stop=\(stopTime) maximumConverging=\(maximumConvergingStep) commits=\(probe.snapshot.commits.count) error=\(error)")
             #expect(maximumConvergingStep == 0)
@@ -182,6 +186,7 @@ struct TransientStartupContractTests {
         #expect(rejected.count == 1)
         #expect(try #require(rejected.first).reason == "Newton-Raphson convergence failure")
         if maximumConvergingStep == 1 {
+            #expect(try #require(rejected.first).rejectedStep == initialStep)
             #expect(try #require(rejected.first).newStep == 1)
             #expect(probe.snapshot.stamps.contains { $0.timeStep == 1 && $0.currentTime == 1 })
         }

@@ -4,7 +4,7 @@
 
 This SwiftPM module owns solver and analysis execution. Parent: [CoreSpice](../../DESIGN.md). The [EquationConvergence](EquationConvergence/DESIGN.md) child owns explicit unit-aware DC convergence policy and the final physical-validation boundary.
 
-Children: [NewtonVoltageLimiting](NewtonVoltageLimiting/DESIGN.md), [CompensatedDC](CompensatedDC/DESIGN.md), [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md), and proposed S4D [CompensatedTransient](CompensatedTransient/DESIGN.md).
+Children: [ValidatedTransient](ValidatedTransient/DESIGN.md), [NewtonVoltageLimiting](NewtonVoltageLimiting/DESIGN.md), [CompensatedDC](CompensatedDC/DESIGN.md), [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md), and proposed S4D [CompensatedTransient](CompensatedTransient/DESIGN.md).
 
 ## Responsibilities and Boundaries
 
@@ -41,13 +41,13 @@ Bound-device stamps and accepted history commits may throw; all actual callers p
 ### MOS perturbation authority
 
 IR dictionary perturbation cannot change an immutable MOS resolution or reuse its
-prepared receipt. Generic sensitivity and generic Monte Carlo refuse any circuit
-containing a MOS stage with `AnalysisError.requiresFreshMOSResolution` before
-solving or sampling. Source-level Monte Carlo belongs to the frontend caller:
-each sample opens a new evaluation session and prepares a new executable owner.
-This migration changes no solver or finite-difference algorithm. Focused tests
-must detect refusal even when the requested perturbation names a non-MOS device,
-because generic whole-circuit rebinding would otherwise reprepare the MOS.
+prepared receipt. Without an injected SourceResolvingCircuitDeviceBinding,
+sensitivity and Monte Carlo refuse any circuit containing a MOS stage with
+AnalysisError.requiresFreshMOSResolution before solving or sampling. The source
+binding owns a new evaluation session and fresh complete executable owners per
+perturbation/sample. The solver and finite-difference algorithms are unchanged.
+Focused tests retain refusal for ordinary whole-circuit rebinding even when the
+requested perturbation names a non-MOS device.
 
 ## State, Ownership, and Lifecycle
 
@@ -176,6 +176,9 @@ solve/Newton/work/saved-scalar admission across the complete `.op` or `.dc` sche
 including convergence recovery. The underlying numerical algorithm and public
 ordinary DC API are unchanged. The owner retains its common `Mutex<State>` storage;
 package visibility does not expose direct mutable counter access.
+Native physical residual gates use the package-scoped `chargeWork` admission on
+that same budget before their extra source evaluations and vector passes; they
+cannot create a second work allowance or mutate the shared limits/counters.
 
 ## Native Concrete Operation Budget Transport
 
@@ -291,6 +294,15 @@ exceed a stop/max/device bound. A proposal already below the minimum gains no
 such exception. Exact stop-time/breakpoint intervals may still be shorter.
 A rejected trial at the minimum still fails with `timestepTooSmall`; clamping a
 future proposal never accepts a failed trial.
+
+Before taking a full proposal that would leave a positive terminal remainder
+below `minTimeStep`, Analysis uses the same half-distance approach as breakpoint
+scheduling. It does so only when both halves fit the already constrained proposal
+and remain at least the minimum. This preserves the full interval and exact final
+time without increasing a max/device bound or snapping the accepted clock. A
+genuinely shorter terminal interval retains its existing solve/refusal contract.
+The endpoint clock-grid regression uses 100 successive 100 ps proposals to detect
+an avoidable rounding-sized terminal interval.
 
 A Newton rejection above `minTimeStep` clamps its shrunken retry to that minimum,
 so a shrink factor cannot skip the last admissible candidate. A failure at the
@@ -523,3 +535,207 @@ factorization work/capacity, cancellation, failure propagation and bounded custo
 solver admission. It supersedes the historical dense SparseLU envelopes in the
 bounded-run sections above. The original equation/refinement contracts remain
 with their existing owners; no tolerance or physical acceptance gate changes.
+
+## Original-equation linear response and finite pencils
+
+DC publication in both binary64 and compensated modes requires a final full-source,
+zero-Gmin Newton solve whenever a recovery/direct stage used artificial Gmin.
+The existing strict residual gate, work quotas, cancellation and failure propagation
+remain authoritative. AC, noise and TF factor only the original device matrix;
+regularization of the OP must never become a physical shunt in the reported response.
+
+TF/PZ/noise source excitation resolves explicit instance-owned branch identity before
+legacy ownership-free inference. Explicit ownership is never reconstructed from device
+order or overridden by a display name. Monte Carlo normalizes instance lookup and
+override keys consistently while retaining caller spelling in sampled provenance.
+
+PZ's finite G+sC pencil requires explicit device-owned affine applicability. Unknown
+custom devices and frequency-dependent delay stamps fail before OP or dense work.
+This API does not solve the infinite spectrum of a delay equation. Generalized
+eigenvalue classification uses LAPACK's homogeneous pair: beta equal to zero denotes
+infinity, nonzero beta denotes a finite ratio, and alpha=beta=0 is an indeterminate
+pencil that fails. A dimensional absolute beta threshold cannot classify infinity.
+
+Finite-pencil extraction supplies both coordinate and pre-resolved CSR accumulation
+against the same compiled matrix structure. Device-owned CSR slots remain valid
+through AC stamping and the subsequent dense G/C projection; an affine device is
+not required to reconstruct coordinates or use a second stamping path for PZ.
+The direct-slot capacitor regression verifies the resulting analytic RC pole.
+
+TF results classify each port as `PortImpedance.finite` or `.openCircuit`.
+Only an exactly zero solved input current establishes an open input; a nonzero
+current must have a finite reciprocal or fail numerically. Negative finite values
+remain legal for active ports. Result construction rejects nonfinite finite-case
+payloads and negative infinity. Existing numeric impedance properties project an
+open circuit to positive infinity; typed properties own the classification used
+by persistence and finite waveform projection. Tiny-current, open-port and
+overflow regressions verify these distinct outcomes.
+
+```text
+Original OP -> device matrix -> original AC/noise/TF response
+Affine capability -> original OP -> G+sC -> homogeneous finite eigenvalues
+Nonaffine/unknown capability -> typed applicability failure
+```
+
+ReleaseNumericalRegressionTests owns independent Tohm divider/noise and reordered
+branch regressions, deterministic mixed-case sampling, scaled-pencil invariance and
+delay/custom-device admission. Existing analysis suites own integration. These
+changes introduce no shared state or target-specific synchronization branch.
+
+## Resolver-backed parameter reexecution
+
+`SourceResolvingCircuitDeviceBinding` is the opt-in contract for source-backed
+sensitivity and Monte Carlo. Its source owner enumerates supported scalar
+parameters with canonical device/parameter names and finite nominal values. Binding
+consumes explicit parameter replacements, reevaluates the original captured source
+under its retained conditions, prepares fresh device owners for the entire circuit,
+and returns their newly compiled plan. Immutable MOS/OSDI receipts are never edited
+or reused as a substitute for source evaluation. Ordinary bindings retain their
+existing refusal of whole-circuit MOS perturbation.
+
+```text
+Source schema -> canonical scalar replacement -> fresh source evaluation/preparation
+ -> returned plan + owners -> actual DC/AC/inner analysis -> derivative/sample
+```
+
+Each perturbed solve executes the returned plan. Sensitivity maps an original named
+output node into the returned source topology; missing or ambiguous mappings fail
+before solving. Ground retains its canonical identity. Source errors, cancellation,
+and preparation failures propagate. The source binder owns evaluation temperature,
+model-selection provenance, preparation limits and retained native owners; Analysis
+owns the unchanged derivative/sampling algorithms and cumulative execution quotas.
+Generic IR and source-backed parameter enumeration remain separate contracts.
+
+PreparedCircuit optionally retains the source/native preparation owner for the
+lifetime of the plan/device pair. Its split-argument analyses borrow those owners
+only during execution; durable result provenance is retained by Native composition.
+A rebound execution budget is an immutable layout view with actual compiled
+dimension/nonzero/device work, sharing the original counter Mutex and unchanged
+limits. Constructing a view validates the proposed graph before returning and
+cannot replace or reset the existing owner's layout or cumulative counters.
+
+SourceReexecutionAnalysisTests verifies DC/AC analytic derivatives and fixed-seed
+sampling when a binder returns changed node IDs, extra coordinates and a new plan;
+it also verifies cumulative quota sharing, larger-graph charges, failed-layout
+admission and cancellation. The budget's CounterOwner retains one Mutex<State>
+on Native, WASM and Embedded shared source; immutable layout views share its
+read/mutation entry points and lifetime. No target-specific isolation is introduced.
+Native source tests separately own actual MOS resolution and provenance.
+
+## Explicit invocation numerical resources
+
+AnalysisExecutionResources owns immutable invocation numerical ceilings and one
+Mutex-protected cumulative solve-attempt/Newton/work/max-dimension usage. Each
+explicit budget factory call starts one case-local counter owner; rebound views
+share that same case owner and the invocation resource. NativeRun statistics
+remain case-local. Resources.usage reports the separate invocation aggregate.
+Accepted/rejected steps and saved-scalar ceilings remain case-local; globally
+retained output bytes remain owned by the source/publication resource owner.
+
+```text
+Explicit invocation resources -> cumulative attempts / Newton / work / max dimension
+    -> case A counters + output ceilings -> rebound topology views
+    -> case B counters + output ceilings -> rebound topology views
+```
+
+Admission holds the case mutex, computes and validates the entire local proposal,
+then admits its numerical delta under the invocation mutex. Only after global
+admission succeeds does a nonthrowing local commit occur. Lock order is always
+case then invocation, with no external callback or I/O under either lock. Failed
+admission leaves both owners unchanged. No end-of-case allowance subtraction,
+global singleton, or post-identity limit mutation participates in enforcement.
+The common owner/isolation contract is identical across shared target source.
+
+## Prepared analysis policy composition
+
+TF and finite-pencil PZ accept an explicit equation policy and pure physical OP
+validator, forwarding both into their actual embedded DC analysis. The completed
+response is validated before a caller completion finalizer runs; cancellation or
+finalizer failure cannot publish outer completed. OP does not finalize the outer
+operation. Native owns model-specific policy construction and resource close.
+
+Fourier admits one package-supplied prepared TransientAnalysis value. It reuses that
+analysis's original physical/DC/transient/history/error-control contracts, injecting
+the same Fourier budget and storage owner. Numerical integration remains unchanged.
+The outer Fourier completion finalizer executes after harmonic/result validation;
+Native configures the child without final resource close and closes only the full
+operation. No solver or device physics is reproduced in this composition boundary.
+
+CircuitDeviceBinding declares an asynchronous bind requirement with cancellation.
+Its default invokes the existing synchronous binding contract with pre/post cancel
+checks. Async source owners override that requirement; analyses await it through
+the protocol existential. This preserves old synchronous binders while allowing
+actual asynchronous model preparation and cleanup without extension-only dispatch.
+
+With an explicit row policy, TF voltage outputs and all PZ voltage/current port
+endpoints must select electrical-potential rows. Thermal rows remain coupled in
+the original matrix and OP validator but cannot represent voltage measurement or
+ampere injection. Policy-aware endpoint refusal is separate from affine matrix
+applicability and preserves the original row-unit contract.
+
+Fourier consumes a selected compensated transient's complete high/low trace.
+Boundary interpolation, reference subtraction, DC area and harmonic accumulation
+use CompensatedValue operations. A fixed represented reference is subtracted for
+nonzero harmonics because its exact integral over a complete period is zero; the
+reference is restored for physical DC. This is algebraically the original integral,
+not fitted detrending. Analytic segment weights retain their existing binary64
+trigonometric accuracy; this is not a certified global Fourier-error bound. Final
+coefficient fields are binary64 projections and the complete paired trace remains
+in the result. Paired extraction/integration scratch and work are admitted before
+allocation. No selected precision silently falls back to a high-only trace.
+
+## Completed sensitivity observations
+
+Generated sensitivity results retain the exact baseline selected output and each
+actual successful child's selected output, canonical returned output nodes,
+represented replacement scalar and exact compensated replacement-minus-nominal
+increment. That same effective increment is the derivative denominator; requested
+step size is not substituted after scalar rounding. AC child frequencies must
+exactly equal the retained result frequency axis before storing their selected
+complex values. Complete child MNA arrays are not retained for this evidence.
+
+Native joins these completed observations with its ordered preparation ledger by
+parameter identity, actual replacement and returned topology. A preparation record
+alone is never execution evidence, and child values cannot be reconstructed from
+a rounded derivative. Legacy manually constructed result headers may omit these
+optional observations but cannot claim the completed-child evidence contract.
+
+Sensitivity baseline guesses use the caller's original canonical nodes. Every fresh
+child maps all required guesses by source node name into its returned plan before
+execution; a missing or ambiguous name fails. Unknown guesses are never dropped
+or reused by numeric Node ID. Root parameter/temperature invocations own their own
+new baseline guesses through source preparation.
+
+SourceResolvingCircuitDeviceBinding declares DC/AC configuration requirements,
+whose default preserves the supplied analysis. The source owner may install the
+actual plan's row policy, original physical validator and completion finalizer.
+Sensitivity invokes this witness-dispatched configuration for baseline and each
+fresh child after assigning its cumulative budget/storage and remapped guesses.
+Overrides preserve those numerical/resource fields; prepared metadata alone never
+substitutes for execution through the physical gate.
+
+Paired Fourier extraction borrows arbitrary RandomAccessCollection high/low columns.
+Each column retains its existing backing owner; extraction uses its actual start
+index and O(1) offset access, including nonzero-index slices. It does not materialize
+the strided SolutionTrace columns into Array. Shape checks and paired interpolation
+remain unchanged; CompensatedFourierTests compares actual strided columns and slices
+against the analytic low-component boundary.
+
+Transient ordinary/bootstrap/full trial Newton solves start on the original
+zero-Gmin equations. Artificial Gmin remains an explicit convergence-recovery
+schedule; a recovery must finish with a zero-Gmin solve before its trial can reach
+LTE, original physical validation or history commit. Intermediate recoveries and
+the final solve retain the same cumulative budget, accepted history, optical
+rollback and cancellation path. This avoids an unconditional second solve for
+every ordinary trial and never publishes a shunt-loaded trajectory as physical.
+
+DC Newton observer events retain every recovery/polish sequence. A final
+zero-Gmin polish may converge in one iteration; nonlinear convergence-order tests
+identify the last converged sequence with at least two iterations while retaining
+and checking the final physical solve separately. A one-iteration polish does not
+erase the preceding nonlinear trace or establish a convergence-order estimate.
+
+Transient trial iteration records include failed initial Newton work followed by
+successful Gmin recovery, using the same case counter's before/after delta. Global
+resource admission still happens before every operation; this delta is reporting
+only and does not subtract or enlarge any allowance.

@@ -11,8 +11,8 @@ struct GeneralizedEigenSolver {
 
     /// The result of a generalized eigenvalue computation.
     struct EigenResult {
-        /// The finite eigenvalues (where `|β| > threshold`).
-        /// Infinite eigenvalues (`β ≈ 0`) are excluded.
+        /// The finite eigenvalues (where `β != 0`).
+        /// Infinite eigenvalues (`β == 0`, `α != 0`) are excluded.
         let eigenvalues: [ComplexPair]
     }
 
@@ -20,6 +20,8 @@ struct GeneralizedEigenSolver {
     enum EigenSolverError: Error, Equatable {
         /// LAPACK's `dggev` returned a non-zero info code.
         case lapackFailed(info: Int)
+        /// LAPACK returned an indeterminate zero/zero homogeneous eigenvalue.
+        case indeterminateEigenvalue(index: Int)
         /// The matrix dimension is zero.
         case emptyMatrix
         case dimensionTooLarge(Int)
@@ -33,8 +35,7 @@ struct GeneralizedEigenSolver {
     ///
     /// Both matrices are provided as column-major flat arrays of size `N × N`.
     /// The routine computes eigenvalues `λ_j = (αR_j + i·αI_j) / β_j`.
-    /// Eigenvalues with `|β_j|` below a threshold are considered infinite
-    /// and excluded from the result.
+    /// Exactly zero beta denotes infinity; a zero alpha/beta pair is indeterminate.
     ///
     /// - Parameters:
     ///   - matrixA: Matrix A in column-major flat array (N×N).
@@ -141,9 +142,11 @@ struct GeneralizedEigenSolver {
 
         // Extract finite eigenvalues: λ_j = (alphar[j] + i·alphai[j]) / beta[j]
         var eigenvalues: [ComplexPair] = []
-        let threshold = 1e-30
         for j in 0..<dimension {
-            if abs(beta[j]) > threshold {
+            if beta[j] == 0 && alphar[j] == 0 && alphai[j] == 0 {
+                throw EigenSolverError.indeterminateEigenvalue(index: j)
+            }
+            if beta[j] != 0 {
                 let real = alphar[j] / beta[j]
                 let imag = alphai[j] / beta[j]
                 guard real.isFinite, imag.isFinite else {

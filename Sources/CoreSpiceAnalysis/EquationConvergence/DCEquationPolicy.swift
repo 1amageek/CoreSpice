@@ -33,6 +33,16 @@ public struct DCEquationPolicy: Sendable {
         }
     }
 
+    func requireElectricalEndpoint(_ node: Node, variableMap: [MNAVariable: Int], context: String) throws {
+        if node == .ground { return }
+        guard let index = variableMap[.nodeVoltage(node)], rows.indices.contains(index) else {
+            throw AnalysisError.invalidConfiguration("\(context) endpoint is absent from the equation policy")
+        }
+        guard rows[index].kind == .electricalPotential else {
+            throw AnalysisError.invalidConfiguration("\(context) requires electrical-potential endpoints")
+        }
+    }
+
     func isConverged(previous: [Double], current: [Double], relativeTolerance: Double) throws -> Bool {
         for index in current.indices {
             let tolerance = rows[index].variableAbsoluteTolerance + relativeTolerance * abs(current[index])

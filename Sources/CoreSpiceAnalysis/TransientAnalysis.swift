@@ -311,6 +311,12 @@ public struct TransientAnalysis: Analysis, Sendable {
                 }
                 dt = min(dt, config.maxTimeStep, deviceMaximumTimeStep)
 
+                let remaining = config.stopTime - currentTime
+                if remaining > dt, remaining - dt < config.minTimeStep {
+                    let approach = BreakpointManager.constrainApproach(distance: remaining, proposedStep: dt)
+                    if approach >= config.minTimeStep, approach <= dt { dt = approach }
+                }
+
                 // Constrain by breakpoints
                 let proposedDt = dt
                 dt = breakpointMgr.constrainTimeStep(
@@ -680,17 +686,20 @@ public struct TransientAnalysis: Analysis, Sendable {
         integration: IntegrationState, allowGmin: Bool, observer: EventDispatcher?,
         analysisID: AnalysisID, cancellation: CancellationToken, executionBudget: TransientExecutionBudget
     ) async throws -> Int {
+        let startingIterations = executionBudget.statistics.newtonIterations
         opticalState = acceptedOpticalState
         let residualEvaluator = transientResidualEvaluator(currentBuf: currentBuf, previousBuf: previousBuf,
             variableMap: variableMap, integration: integration)
         let encloser = transientResidualEncloser(currentBuf: currentBuf, previousBuf: previousBuf,
             currentLow: currentLow, previousLow: previousLow, variableMap: variableMap, integration: integration)
-        var nr = NewtonRaphsonSolver(config: convergenceConfig, equationPolicy: equationPolicy,
+        var originalConfig = convergenceConfig
+        originalConfig.gmin = 0
+        var nr = NewtonRaphsonSolver(config: originalConfig, equationPolicy: equationPolicy,
             physicalResidualEvaluator: residualEvaluator, physicalResidualEncloser: encloser)
         nr.executionBudget = executionBudget
         nr.resultStorage = resultStorage
         do {
-            return try await nr.solveInternal(
+            _ = try await nr.solveInternal(
                 initialGuess: currentBuf, initialLowComponents: physicalResidualEncloser == nil ? nil : currentLow,
                 solution: &solution, solutionLowComponents: &solutionLow,
                 matrix: &matrix,
@@ -738,16 +747,18 @@ public struct TransientAnalysis: Analysis, Sendable {
                 analysisID: analysisID,
                 cancellation: cancellation
             )
+            return executionBudget.statistics.newtonIterations - startingIterations
         } catch let error as AnalysisError {
             guard case .convergenceFailure = error, allowGmin else { throw error }
             opticalState = acceptedOpticalState
-            return try await tryGminStepping(currentBuf: currentBuf, previousBuf: previousBuf,
+            _ = try await tryGminStepping(currentBuf: currentBuf, previousBuf: previousBuf,
                 solution: &solution, currentLow: currentLow, previousLow: previousLow, solutionLow: &solutionLow,
                 opticalState: &opticalState, evaluator: evaluator,
                 opticalNetwork: opticalNetwork, matrix: &matrix, rhs: &rhs, devices: devices,
                 variableMap: variableMap, solver: &solver, integration: integration,
                 observer: observer, analysisID: analysisID, cancellation: cancellation,
                 executionBudget: executionBudget)
+            return executionBudget.statistics.newtonIterations - startingIterations
         }
     }
 
@@ -791,7 +802,14 @@ public struct TransientAnalysis: Analysis, Sendable {
         var guessLow = currentLow
         var totalIterations = 0
 
-        for gmin in config.gminStepping.lazyValues() {
+        var stages = config.gminStepping.lazyValues().makeIterator()
+        var lastGmin: Double?
+        while true {
+            let gmin: Double
+            if let stage = stages.next() { gmin = stage }
+            else if lastGmin != 0 { gmin = 0 }
+            else { break }
+            lastGmin = gmin
             var stepConfig = convergenceConfig
             stepConfig.gmin = gmin
 

@@ -19,6 +19,7 @@ import Foundation
 public struct FourierAnalysis: Analysis, Sendable {
     package var executionBudget: TransientExecutionBudget?
     package var resultStorage: (any AnalysisResultStorageAccounting)?
+    package var preparedTransientAnalysis: TransientAnalysis?
 
     public typealias Result = FourierResult
 
@@ -36,13 +37,15 @@ public struct FourierAnalysis: Analysis, Sendable {
 
     /// Convergence configuration for the DC operating point and NR iterations.
     public let convergenceConfig: ConvergenceConfig
+    public let completionFinalizer: (any AnalysisCompletionFinalizing)?
 
     public init(
         fundamentalFrequency: Double,
         harmonicCount: Int = 9,
         outputNodes: [Node],
         transientConfig: TransientConfig,
-        convergenceConfig: ConvergenceConfig = ConvergenceConfig()
+        convergenceConfig: ConvergenceConfig = ConvergenceConfig(),
+        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil
     ) {
         self.fundamentalFrequency = fundamentalFrequency
         self.harmonicCount = harmonicCount
@@ -51,6 +54,7 @@ public struct FourierAnalysis: Analysis, Sendable {
         }
         self.transientConfig = transientConfig
         self.convergenceConfig = convergenceConfig
+        self.completionFinalizer = completionFinalizer
     }
 
     public init(
@@ -58,13 +62,15 @@ public struct FourierAnalysis: Analysis, Sendable {
         harmonicCount: Int = 9,
         outputs: [FourierOutput],
         transientConfig: TransientConfig,
-        convergenceConfig: ConvergenceConfig = ConvergenceConfig()
+        convergenceConfig: ConvergenceConfig = ConvergenceConfig(),
+        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil
     ) {
         self.fundamentalFrequency = fundamentalFrequency
         self.harmonicCount = harmonicCount
         self.outputs = outputs
         self.transientConfig = transientConfig
         self.convergenceConfig = convergenceConfig
+        self.completionFinalizer = completionFinalizer
     }
 
     public func run(
@@ -118,7 +124,7 @@ public struct FourierAnalysis: Analysis, Sendable {
             }
 
             // Phase 1: Run transient analysis
-            var transientAnalysis = TransientAnalysis(
+            var transientAnalysis = preparedTransientAnalysis ?? TransientAnalysis(
                 config: transientConfig,
                 convergenceConfig: convergenceConfig
             )
@@ -134,7 +140,8 @@ public struct FourierAnalysis: Analysis, Sendable {
             try Self.checkCancellation(cancellation)
 
             let scratchBytes = try TransientExecutionBudget.add(256,
-                TransientExecutionBudget.multiply(transientResult.timePoints.count, 32, "Fourier scratch capacity"),
+                TransientExecutionBudget.multiply(transientResult.timePoints.count,
+                    transientResult.solutionLowTrace == nil ? 32 : 64, "Fourier scratch capacity"),
                 "Fourier scratch capacity")
             let scratch = try resultStorage?.reserveTemporaryBytes(UInt64(scratchBytes))
             defer { withExtendedLifetime(scratch) {} }
@@ -168,23 +175,33 @@ public struct FourierAnalysis: Analysis, Sendable {
                         TransientExecutionBudget.multiply(components, 5, "Fourier component scalars"), 1, "Fourier THD scalar"))
                 }
 
-                // Extract time-value pairs for the last period
-                let waveform = try Self.extractLastPeriod(
-                    timePoints: transientResult.timePoints,
-                    values: try transientResult.solutionTrace.column(variableIndex: varIndex),
-                    period: period,
-                    checkCancellation: { try Self.checkCancellation(cancellation) }
-                )
-
-                guard waveform.count >= 2 else {
-                    throw AnalysisError.invalidConfiguration(
-                        "Insufficient data points in the final period for Fourier analysis"
-                    )
+                let components: [FourierResult.HarmonicComponent]
+                if let lowTrace = transientResult.solutionLowTrace {
+                    let pairedPassWork = try TransientExecutionBudget.add(128,
+                        TransientExecutionBudget.multiply(harmonicCount, 512, "paired Fourier harmonic work"),
+                        "paired Fourier pass work")
+                    try executionBudget?.chargeWork(TransientExecutionBudget.multiply(
+                        transientResult.timePoints.count, pairedPassWork, "paired Fourier extraction and integration work"))
+                    let waveform = try extractPairedLastPeriod(timePoints: transientResult.timePoints,
+                        high: transientResult.solutionTrace.column(variableIndex: varIndex),
+                        low: lowTrace.column(variableIndex: varIndex), period: period,
+                        checkCancellation: { try Self.checkCancellation(cancellation) })
+                    guard waveform.count >= 2 else {
+                        throw AnalysisError.invalidConfiguration("Insufficient paired data in the final Fourier period")
+                    }
+                    components = try computePairedHarmonics(waveform: waveform, period: period,
+                        checkCancellation: { try Self.checkCancellation(cancellation) })
+                } else {
+                    let waveform = try Self.extractLastPeriod(
+                        timePoints: transientResult.timePoints,
+                        values: transientResult.solutionTrace.column(variableIndex: varIndex),
+                        period: period, checkCancellation: { try Self.checkCancellation(cancellation) })
+                    guard waveform.count >= 2 else {
+                        throw AnalysisError.invalidConfiguration("Insufficient data points in the final Fourier period")
+                    }
+                    components = try computeHarmonics(waveform: waveform, period: period,
+                        checkCancellation: { try Self.checkCancellation(cancellation) })
                 }
-
-                // Compute harmonics
-                let components = try computeHarmonics(waveform: waveform, period: period,
-                    checkCancellation: { try Self.checkCancellation(cancellation) })
                 allHarmonics[varName] = components
 
                 // Compute THD
@@ -201,6 +218,19 @@ public struct FourierAnalysis: Analysis, Sendable {
                 }
             }
 
+            guard allHarmonics.values.allSatisfy({ $0.allSatisfy {
+                $0.frequency.isFinite && $0.magnitude.isFinite && $0.phase.isFinite && $0.normalizedMagnitude.isFinite
+            }}), allTHD.values.allSatisfy({ $0.isFinite }) else {
+                throw AnalysisError.invalidConfiguration("Fourier integration produced nonfinite coefficients")
+            }
+            let result = FourierResult(
+                fundamentalFrequency: fundamentalFrequency,
+                harmonics: allHarmonics,
+                thd: allTHD,
+                transientResult: transientResult
+            )
+            try Self.checkCancellation(cancellation)
+            try completionFinalizer?.finalizeCompletion()
             try Self.checkCancellation(cancellation)
             await observer?.emit(.analysisFinished(AnalysisFinishedInfo(
                 id: analysisID,
@@ -210,12 +240,7 @@ public struct FourierAnalysis: Analysis, Sendable {
                 wallTime: Timestamp().elapsed(since: startTimestamp)
             )))
 
-            return FourierResult(
-                fundamentalFrequency: fundamentalFrequency,
-                harmonics: allHarmonics,
-                thd: allTHD,
-                transientResult: transientResult
-            )
+            return result
         } catch {
             let status: AnalysisStatus
             if let analysisError = error as? AnalysisError,
@@ -361,34 +386,125 @@ public struct FourierAnalysis: Analysis, Sendable {
             if i.isMultiple(of: 256) { try checkCancellation() }
             let left = waveform[i - 1]
             let right = waveform[i]
-            let duration = right.time - left.time
-            let halfAngle = 0.5 * omega * duration
-            // Reduce the exact product in cycles before forming an angle or an unrepresentable midpoint.
-            let cycles = fundamentalFrequency * left.time
-            let cycleError = (-cycles).addingProduct(fundamentalFrequency, left.time)
-            let reducedCycles = (cycles.remainder(dividingBy: 1.0) + cycleError.remainder(dividingBy: 1.0))
-                .remainder(dividingBy: 1.0)
-            let midpointAngle = 2.0 * .pi * (Double(harmonic) * reducedCycles).remainder(dividingBy: 1.0) + halfAngle
-            let sinc: Double
-            let linearWeight: Double
-            if abs(halfAngle) < 1e-3 {
-                // Series avoid cancellation in (sin(h) - h*cos(h))/h^2 near zero.
-                let squared = halfAngle * halfAngle
-                sinc = 1.0 - squared / 6.0 + squared * squared / 120.0
-                linearWeight = halfAngle * (1.0 / 3.0 - squared / 30.0 + squared * squared / 840.0)
-            } else {
-                let sineHalfAngle = sin(halfAngle)
-                sinc = sineHalfAngle / halfAngle
-                linearWeight = (sineHalfAngle - halfAngle * cos(halfAngle)) / (halfAngle * halfAngle)
-            }
+            let weights = harmonicWeights(leftTime: left.time, rightTime: right.time, harmonic: harmonic, omega: omega)
+            let duration = weights.duration, sinc = weights.sinc, linearWeight = weights.linearWeight
+            let cosine = weights.cosine, sine = weights.sine
             let average = 0.5 * left.value + 0.5 * right.value
             let halfDifference = 0.5 * right.value - 0.5 * left.value
-            let cosine = cos(midpointAngle)
-            let sine = sin(midpointAngle)
             cosineIntegral += duration * (average * sinc * cosine - halfDifference * linearWeight * sine)
             sineIntegral += duration * (average * sinc * sine + halfDifference * linearWeight * cosine)
         }
         return (cosineIntegral, sineIntegral)
+    }
+
+    private func harmonicWeights(leftTime: Double, rightTime: Double, harmonic: Int, omega: Double)
+        -> (duration: Double, sinc: Double, linearWeight: Double, cosine: Double, sine: Double) {
+        let duration = rightTime - leftTime
+        let halfAngle = 0.5 * omega * duration
+        // Reduce the exact product in cycles before forming an angle or an unrepresentable midpoint.
+        let cycles = fundamentalFrequency * leftTime
+        let cycleError = (-cycles).addingProduct(fundamentalFrequency, leftTime)
+        let reducedCycles = (cycles.remainder(dividingBy: 1.0) + cycleError.remainder(dividingBy: 1.0))
+            .remainder(dividingBy: 1.0)
+        let midpointAngle = 2.0 * .pi * (Double(harmonic) * reducedCycles).remainder(dividingBy: 1.0) + halfAngle
+        let sinc: Double
+        let linearWeight: Double
+        if abs(halfAngle) < 1e-3 {
+            // Series avoid cancellation in (sin(h) - h*cos(h))/h^2 near zero.
+            let squared = halfAngle * halfAngle
+            sinc = 1.0 - squared / 6.0 + squared * squared / 120.0
+            linearWeight = halfAngle * (1.0 / 3.0 - squared / 30.0 + squared * squared / 840.0)
+        } else {
+            let sineHalfAngle = sin(halfAngle)
+            sinc = sineHalfAngle / halfAngle
+            linearWeight = (sineHalfAngle - halfAngle * cos(halfAngle)) / (halfAngle * halfAngle)
+        }
+        return (duration, sinc, linearWeight, cos(midpointAngle), sin(midpointAngle))
+    }
+
+    func extractPairedLastPeriod<High: RandomAccessCollection, Low: RandomAccessCollection>(
+        timePoints: [Double], high: High, low: Low, period: Double,
+        checkCancellation: () throws -> Void
+    ) throws -> [(time: Double, value: CompensatedValue)] where High.Element == Double, Low.Element == Double {
+        guard high.count == timePoints.count, low.count == timePoints.count, let end = timePoints.last else {
+            throw AnalysisError.invalidConfiguration("Paired Fourier trace shape is invalid")
+        }
+        let start = end - period
+        var result: [(time: Double, value: CompensatedValue)] = []
+        result.reserveCapacity(timePoints.count)
+        for index in timePoints.indices {
+            if index.isMultiple(of: 256) { try checkCancellation() }
+            let time = timePoints[index]
+            if time >= start {
+                let highIndex = high.index(high.startIndex, offsetBy: index)
+                let lowIndex = low.index(low.startIndex, offsetBy: index)
+                let value = try CompensatedValue(high: high[highIndex], low: low[lowIndex])
+                if result.isEmpty, time > start, index > 0 {
+                    let previous = try CompensatedValue(high: high[high.index(before: highIndex)],
+                        low: low[low.index(before: lowIndex)])
+                    let fraction = (start - timePoints[index - 1]) / (time - timePoints[index - 1])
+                    let boundary = try previous.adding(value.subtracting(previous)
+                        .multiplied(by: CompensatedValue(high: fraction)))
+                    result.append((start, boundary))
+                }
+                result.append((time, value))
+            }
+        }
+        return result
+    }
+
+    func computePairedHarmonics(waveform: [(time: Double, value: CompensatedValue)], period: Double,
+                               checkCancellation: () throws -> Void = {}) throws -> [FourierResult.HarmonicComponent] {
+        guard let reference = waveform.first?.value, waveform.count >= 2 else { return [] }
+        var centered: [(time: Double, value: CompensatedValue)] = []
+        centered.reserveCapacity(waveform.count)
+        for sample in waveform {
+            try checkCancellation()
+            centered.append((sample.time, try sample.value.subtracting(reference)))
+        }
+        let half = try CompensatedValue(high: 0.5)
+        var area = CompensatedValue.zero
+        for index in 1..<centered.count {
+            try checkCancellation()
+            let duration = try CompensatedValue(high: centered[index].time - centered[index - 1].time)
+            area = try area.adding(centered[index - 1].value.adding(centered[index].value)
+                .multiplied(by: half).multiplied(by: duration))
+        }
+        let dc = try reference.adding(area.divided(by: CompensatedValue(high: period)))
+        var components: [FourierResult.HarmonicComponent] = []
+        components.reserveCapacity(harmonicCount + 1)
+        var fundamental = 0.0
+        for harmonic in 0...harmonicCount {
+            try checkCancellation()
+            let frequency = Double(harmonic) * fundamentalFrequency
+            var ak = dc.high + dc.low, bk = 0.0
+            if harmonic > 0 {
+                var cosine = CompensatedValue.zero, sine = CompensatedValue.zero
+                for index in 1..<centered.count {
+                    if index.isMultiple(of: 256) { try checkCancellation() }
+                    let left = centered[index - 1], right = centered[index]
+                    let weights = harmonicWeights(leftTime: left.time, rightTime: right.time,
+                        harmonic: harmonic, omega: 2 * .pi * frequency)
+                    let average = try left.value.adding(right.value).multiplied(by: half)
+                    let difference = try right.value.subtracting(left.value).multiplied(by: half)
+                    let c = try average.multiplied(by: CompensatedValue(high: weights.sinc * weights.cosine))
+                        .subtracting(difference.multiplied(by: CompensatedValue(high: weights.linearWeight * weights.sine)))
+                    let s = try average.multiplied(by: CompensatedValue(high: weights.sinc * weights.sine))
+                        .adding(difference.multiplied(by: CompensatedValue(high: weights.linearWeight * weights.cosine)))
+                    cosine = try cosine.adding(c.multiplied(by: CompensatedValue(high: weights.duration)))
+                    sine = try sine.adding(s.multiplied(by: CompensatedValue(high: weights.duration)))
+                }
+                let scale = try CompensatedValue(high: 2 / period)
+                let a = try cosine.multiplied(by: scale), b = try sine.multiplied(by: scale)
+                ak = a.high + a.low; bk = b.high + b.low
+            }
+            let magnitude = harmonic == 0 ? abs(ak) : hypot(ak, bk)
+            if harmonic == 1 { fundamental = magnitude }
+            components.append(.init(harmonic: harmonic, frequency: frequency, magnitude: magnitude,
+                phase: harmonic == 0 ? 0 : atan2(-bk, ak) * 180 / .pi,
+                normalizedMagnitude: fundamental > 1e-30 ? magnitude / fundamental : 0))
+        }
+        return components
     }
 
     /// Computes the trapezoidal integral of f(t, v) over the waveform data.

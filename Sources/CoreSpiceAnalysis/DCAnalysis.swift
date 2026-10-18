@@ -158,20 +158,20 @@ public struct DCAnalysis: Analysis, Sendable {
                 }
             }
 
+            if finalStageGmin != 0 {
+                // Remove actual recovery regularization before original-circuit publication.
+                var finalConfig = config
+                finalConfig.gmin = 0
+                let polished = try await solveNR(config: finalConfig, initialGuess: result.variables,
+                    initialLowComponents: result.variableLowComponents, precision: precision,
+                    plan: plan, devices: devices, solver: &mutableSolver, variableMap: variableMap,
+                    observer: observer, analysisID: analysisID, cancellation: cancellation)
+                result = try DCResult(variables: polished.variables, variableMap: variableMap,
+                    iterations: try TransientExecutionBudget.add(result.iterations, polished.iterations,
+                        "DC polish iterations"), opticalState: polished.opticalState,
+                    variableLowComponents: polished.variableLowComponents)
+            }
             if let precision {
-                if finalStageGmin != 0 {
-                    // Remove actual recovery regularization before original-circuit publication.
-                    var finalConfig = config
-                    finalConfig.gmin = 0
-                    let polished = try await solveNR(config: finalConfig, initialGuess: result.variables,
-                        initialLowComponents: result.variableLowComponents, precision: precision,
-                        plan: plan, devices: devices, solver: &mutableSolver, variableMap: variableMap,
-                        observer: observer, analysisID: analysisID, cancellation: cancellation)
-                    result = try DCResult(variables: polished.variables, variableMap: variableMap,
-                        iterations: try TransientExecutionBudget.add(result.iterations, polished.iterations,
-                            "DC polish iterations"), opticalState: polished.opticalState,
-                        variableLowComponents: polished.variableLowComponents)
-                }
                 try certifyOriginalEquations(result: result, precision: precision, plan: plan,
                     cancellation: cancellation)
             }
