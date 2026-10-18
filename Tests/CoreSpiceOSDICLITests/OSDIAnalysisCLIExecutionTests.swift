@@ -277,7 +277,8 @@ struct OSDIAnalysisCLIExecutionTests {
     @Test func ordinaryACNoiseAndAnalyticTransientBatchPreparedSaveReloadAndIndependentCandidate() async throws {
         let input = try input()
         #expect(input.manifest.cases.count == 50)
-        var successes = 0, failures = 0
+        try #require(input.manifest.cases.filter(usesOrdinaryWitness).allSatisfy { $0.expectedOutcome == "passed" })
+        var successes = 0
         for point in input.manifest.cases where usesOrdinaryWitness(point) {
             let fixture = try await fixture(point, input: input); defer { helper.cleanup(fixture) }
             let args = ["-b", fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path, "--json"]
@@ -285,7 +286,7 @@ struct OSDIAnalysisCLIExecutionTests {
             var stage = "ordinary execution"
             do {
                 let output = try await CLI(arguments: args).executeBatch(options: .init(arguments: args), session: &session)
-                #expect(point.expectedOutcome == "passed", "Expected negative PSD completed")
+                #expect(point.expectedOutcome == "passed", "\(point.id): expected completed reference")
                 stage = "ordinary JSON/CSV reload"
                 let bytes = try JSONEncoder().encode(output)
                 let saved = fixture.root.appendingPathComponent("batch.json"); try bytes.write(to: saved)
@@ -307,15 +308,10 @@ struct OSDIAnalysisCLIExecutionTests {
                 successes += 1
             } catch {
                 print("OSDI CLI S4 \(point.id) [\(stage)] failed: \(error)")
-                guard point.expectedOutcome != "passed" else { throw error }
-                #expect(CoreSpiceCLIFailure(error: error).code.contains("noise") || String(describing: error).contains("Noise") || String(describing: error).contains("noise"))
-                #expect(session.completedOSDIModels.isEmpty && !FileManager.default.fileExists(atPath: fixture.csv.path))
-                do { _ = try await CoreSpicePreparedCommand(arguments: [fixture.deck.path, "--osdi-catalog", fixture.catalog.path, "--csv", fixture.csv.path]).execute(); Issue.record("Negative PSD prepared completed") }
-                catch { #expect(!FileManager.default.fileExists(atPath: fixture.csv.path)) }
-                failures += 1
+                throw error
             }
         }
-        #expect(successes == 34 && failures == 4)
+        #expect(successes == 38)
     }
     @Test func ordinarySelectedCSVStrictReloadCancellationBudgetAndRetainedRerun() async throws {
         let input = try input()

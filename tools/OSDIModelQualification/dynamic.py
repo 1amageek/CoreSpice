@@ -30,6 +30,9 @@ BASE = module(HERE.parent / 'OSDIDCVerification' / 'build.py', 'independent_dc')
 FAMILIES = module(HERE / 'capture.py', 'model_capture')
 VALIDATION_RECEIPT_BYTES = 8 * 1024 * 1024
 VALIDATION_RESERVE_BYTES = 32 * 1024 * 1024
+SIGNED_NOISE_CASE_IDS = frozenset((
+    'bsim-p-reverse-loaded-s4-noise', 'cmg-p-reverse-loaded-s4-noise',
+    'img-p-reverse-s4-noise', 'soi-p-reverse-s4-noise'))
 
 
 class ValidationResourceFailure(RuntimeError):
@@ -243,8 +246,7 @@ def make_requests(baseline):
         voltage = next(v for v in circuit['voltageSources'] if v['positive'] == gate_net and v['negative'] == '0')
         add(identifier + '-forward-valid-s4-noise', circuit, frequency_analysis('noise', voltage['id'], 'net:d', dev['temperatureKelvin']), family)
     for case in cases:
-        case['expectedOutcome'] = 'invalidSourcePSD' if case['id'] in (
-            'bsim-p-reverse-loaded-s4-noise', 'cmg-p-reverse-loaded-s4-noise', 'img-p-reverse-s4-noise', 'soi-p-reverse-s4-noise') else 'passed'
+        case['expectedOutcome'] = 'passed'
     return cases
 
 
@@ -372,6 +374,90 @@ def capture(args):
                       'cases': len(cases), 'analyticChecks': len(checks), 'seconds': result['seconds']}))
 
 
+def migrate_fixed_bias_noise(args):
+    guard();started = time.monotonic()
+    parent_path = args.manifest.resolve(strict=True)
+    parent = read_analysis_json(parent_path)
+    if parent.get('status') != 'passed' or len(parent['cases']) != 50:
+        raise ValueError('Migration requires the exact completed fifty-case capture.')
+    affected = [case for case in parent['cases'] if case['expectedOutcome'] != 'passed']
+    if {case['id'] for case in affected} != SIGNED_NOISE_CASE_IDS:
+        raise ValueError('Only the four known signed reverse-noise references may be migrated.')
+    for case in affected:
+        failure = case['reference'].get('failure', {})
+        raw = failure.get('rawDensity')
+        if (case['kind'] != 'noise' or case['expectedOutcome'] != 'invalidSourcePSD'
+                or case['reference']['status'] != 'expectedFailure' or raw is None
+                or not math.isfinite(raw) or raw >= 0):
+            raise ValueError('Migration refuses a failure without finite signed-noise evidence.')
+    for record in parent['libraries']:
+        FAMILIES.checked_file(record)
+    FAMILIES.checked_file(parent['oracle'])
+    output = args.output.resolve();output.mkdir(parents=True, exist_ok=False)
+    snapshots = output / 'input-snapshots';snapshots.mkdir()
+    sources = []
+    for source in [HERE.parent / 'OSDIDCVerification' / name
+                   for name in ('analysis_oracle.c', 'oracle.c', 'osdi_0_4.h')] + [Path(__file__)]:
+        snapshot = snapshots / source.name;shutil.copyfile(source, snapshot)
+        sources.append({'name': source.name, 'sourcePath': str(source.resolve()),
+                        'snapshotPath': str(snapshot), 'sha256': BASE.digest(snapshot)})
+    shutil.copyfile(parent_path, snapshots / 'parent-manifest.json')
+    if BASE.digest(snapshots / 'osdi_0_4.h') != BASE.HEADER_SHA:
+        raise ValueError('Pinned OSDI header identity mismatch.')
+    clang = Path(shutil.which(args.clang)).resolve(strict=True)
+    oracle = output / 'analysis-oracle';receipts = []
+    run([clang, '-std=c17', '-O1', '-Wall', '-Wextra', '-Werror', '-Wno-unused-function',
+         snapshots / 'analysis_oracle.c', '-o', oracle], output, 'compile-oracle', receipts)
+    result = copy.deepcopy(parent)
+    changes = []
+    for case, original in zip(result['cases'], parent['cases']):
+        if case['id'] in SIGNED_NOISE_CASE_IDS:
+            command = [str(oracle)] + original['oracleBaseCommand'][1:]
+            reference = json.loads(run(command, output, case['id'], receipts))
+            if reference.get('status') != 'passed' or reference['kind'] != 'noise':
+                raise AssertionError(case['id'] + ': fresh signed-noise capture did not pass')
+            signed_channels = []
+            for point in reference['points']:
+                for channel in point['channels']:
+                    raw = channel['rawSignedDensity']
+                    if not math.isfinite(raw) or channel['density'] != abs(raw):
+                        raise AssertionError(case['id'] + ': fixed-bias signed noise mismatch')
+                    if raw < 0:
+                        signed_channels.append({'frequencyHz': point['frequencyHz'],
+                                                'id': channel['id'], 'rawSignedDensity': raw})
+            if not signed_channels:
+                raise AssertionError(case['id'] + ': missing actual signed-noise discriminator')
+            case['reference'] = reference;case['expectedOutcome'] = 'passed'
+            case['oracleBaseCommand'] = command
+            changes.append({'caseID': case['id'], 'before': original['reference'],
+                            'signedChannels': signed_channels})
+        elif case['reference'] != original['reference']:
+            raise AssertionError('Unaffected reference changed')
+        if case['input'] != original['input']:
+            raise AssertionError('Original request changed')
+        case['validationBaseCommand'] = [sys.executable, str(Path(__file__).resolve()), 'validate',
+                                         '--manifest', str(output / 'manifest.json'), '--case-id', case['id']]
+    binding = {'path': str(oracle), 'sha256': BASE.digest(oracle)}
+    result['oracle'] = binding;result['validationOracle'] = binding
+    result['commands'] = receipts;result['seconds'] = time.monotonic() - started
+    result['derivedFrom'] = {'manifest': {'path': str(parent_path), 'sha256': BASE.digest(parent_path)},
+                             'priorDerivation': parent.get('derivedFrom'),
+                             'change': 'fixed-bias abs of finite signed native noise; raw values retained',
+                             'allInputsUnchanged': True, 'unaffectedReferencesUnchanged': True}
+    result['noiseContractMigration'] = {
+        'contract': 'fixed-bias-small-signal-abs', 'sources': sources,
+        'clang': {'path': str(clang), 'sha256': BASE.digest(clang)},
+        'oldPassedCount': sum(case['reference']['status'] == 'passed' for case in parent['cases']),
+        'newPassedCount': sum(case['reference']['status'] == 'passed' for case in result['cases']),
+        'unchangedReferenceCount': 46, 'recapturedCases': changes}
+    if result['noiseContractMigration']['newPassedCount'] != 50:
+        raise AssertionError('Migration did not preserve all fifty requested cases')
+    BASE.save(output / 'manifest.json', result)
+    print(json.dumps({'manifest': str(output / 'manifest.json'), 'sha256': BASE.digest(output / 'manifest.json'),
+                      'oldPassed': 46, 'newPassed': 50, 'recaptured': len(changes),
+                      'unchangedReferences': 46}))
+
+
 def validate(args):
     manifest = read_analysis_json(args.manifest);FAMILIES.checked_file(manifest['oracle'])
     validation_oracle = manifest.get('validationOracle', manifest['oracle'])
@@ -452,8 +538,11 @@ if __name__ == '__main__':
     build = commands.add_parser('capture');build.add_argument('--dc-manifest', type=Path, required=True)
     build.add_argument('--protocol-source', type=Path, required=True);build.add_argument('--clang', default='clang')
     build.add_argument('--output', type=Path, required=True)
+    migration = commands.add_parser('migrate-fixed-bias-noise')
+    migration.add_argument('--manifest', type=Path, required=True);migration.add_argument('--output', type=Path, required=True)
+    migration.add_argument('--clang', default='clang')
     replay = commands.add_parser('validate');replay.add_argument('--manifest', type=Path, required=True)
     replay.add_argument('--case-id', required=True);replay.add_argument('--candidate', type=Path, required=True)
     replay.add_argument('--output', type=Path, required=True)
     arguments = parser.parse_args()
-    (capture if arguments.command == 'capture' else validate)(arguments)
+    {'capture': capture, 'validate': validate, 'migrate-fixed-bias-noise': migrate_fixed_bias_noise}[arguments.command](arguments)

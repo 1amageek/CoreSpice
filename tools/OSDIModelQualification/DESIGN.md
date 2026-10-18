@@ -169,11 +169,11 @@ Analysis manifest/result JSON reads are bounded at eight MiB; request/fragment
 JSON remains bounded at one MiB. The historical flattened C candidate and driver
 are bounded at one MiB and 256 steps respectively; exceeding either fails explicitly.
 
-The frozen fifty-case capture contains forty-six successful AC/noise/transient
+The historical frozen fifty-case capture under the prior noise contract contains forty-six successful AC/noise/transient
 cases and four expected reverse-polarity negative-source-PSD failures. Every
 original real circuit remains present; each family also has a separately named
-valid p-forward noise control using the same model image. Negative densities are
-retained verbatim with source index, name and frequency, without repair.
+valid p-forward noise control using the same model image. Raw signed densities are retained verbatim with source index, name and frequency.
+The fixed-bias contract migration below supersedes those four expected failures.
 
 The final capture completed in 2.658 seconds. Eleven analytic checks cover complex
 RC, voltage/current input PSD units, AC versus noise context, evaluated nonlinear
@@ -318,3 +318,19 @@ attributed to the existing four model images or compound fixture. The bridge
 receipt's zero-analysis-input proof and exact retained program hashes authorize
 reusing the four model point evidence. No numerical recapture follows from this
 context-only compiler correction.
+
+### Fixed-bias finite signed-noise migration
+
+`dynamic.py migrate-fixed-bias-noise` consumes an explicit completed fifty-case
+`--manifest` and fresh `--output`. It admits the exact four reverse-polarity
+`invalidSourcePSD`/`expectedFailure` cases, checks that their recorded raw values
+are finite and negative, and recaptures each with the independent C executable.
+Successful capture requires finite `rawSignedDensity`, `density = abs(raw)` and
+nonnegative source/output PSD; nonfinite values still fail. No generic failure is
+promoted to success. The operation preserves every original case input, every
+unaffected reference, library identity and validation capacity profile. It updates
+only the four captured references/outcomes and command bindings needed to use the
+fresh immutable manifest. The migration receipt owns old/new counts, exact parent,
+source snapshots, compiler/executable and each bounded command. The old capture
+remains immutable; ordinary integration now expects thirty-eight completed
+AC/noise/analytic schedules and twelve separately owned precision trajectories.

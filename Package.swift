@@ -35,7 +35,7 @@ let package = Package(
         .executable(name: "corespice", targets: ["CoreSpiceCLI"]),
     ],
     dependencies: [
-        .package(url: osdiRepositoryURL, revision: "17975cb18ca61b745a8e56d7c6f3322a2452cdc6"),
+        .package(url: osdiRepositoryURL, revision: "26e8202c9e52cc11cebb648ed5f877f2e17eadfe"),
         .package(url: "https://github.com/1amageek/ToolQualification.git", revision: "4a2f804b9b1fe8a5f8e828c60832a9fd39668810"),
         circuiteFoundationDependency,
         signoffToolSupportDependency,
@@ -256,7 +256,7 @@ let package = Package(
             .product(name: "OSDIContracts", package: "swift-osdi"), .product(name: "OSDIRuntime", package: "swift-osdi"),
             .product(name: "CircuiteFoundation", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
             .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation")
-        ], exclude: ["Fixtures"], swiftSettings: [.enableExperimentalFeature("Lifetimes"), .enableExperimentalFeature("LifetimeDependence")]),
+        ], exclude: ["DESIGN.md", "Fixtures"], swiftSettings: [.enableExperimentalFeature("Lifetimes"), .enableExperimentalFeature("LifetimeDependence")]),
         .testTarget(name: "CoreSpiceOSDINativeTests", dependencies: ["CoreSpice", "CoreSpiceIO", "CoreSpiceLowering", "CoreSpiceMOSContracts", "CoreSpiceParsedIR", "CoreSpiceOSDI", "CoreSpiceOSDIContracts", "CoreSpiceOSDITestSupport", "CoreSpiceAnalysis", "CoreSpiceCompile", "CoreSpiceDevices", "CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceWaveform",
             .product(name: "OSDIContracts", package: "swift-osdi"), .product(name: "OSDIRuntime", package: "swift-osdi"),
             .product(name: "CircuiteFoundation", package: "CircuiteFoundation"), .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),

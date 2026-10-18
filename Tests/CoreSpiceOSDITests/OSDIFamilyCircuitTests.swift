@@ -30,7 +30,10 @@ struct OSDIFamilyCircuitTests {
         do {
             for device in point.input.devices where fixtures[device.library] == nil {
                 let library = try #require(manifest.libraries.first { $0.id == device.library })
-                fixtures[device.library] = try OSDIAdapterFixture(descriptor: library.descriptorName)
+                let fixture = try OSDIAdapterFixture(library: library)
+                #expect(fixture.reference.digest.hexadecimalValue == library.sha256)
+                #expect(fixture.library.id == device.library)
+                fixtures[device.library] = fixture
             }
             try await runPrepared(point, fixtures: fixtures)
         } catch {
@@ -52,6 +55,7 @@ struct OSDIFamilyCircuitTests {
         var instances: [Instance] = [], branches: [Branch] = [], sourceBranches: [String: Branch] = [:]
         for device in point.input.devices {
             let fixture = try #require(fixtures[device.library])
+            #expect(fixture.library.id == device.library)
             let raw = try #require(point.reference.devices.first { $0.id == device.id }).rawNodes
             var terminals: [Node] = []
             for index in 0..<device.connectedTerminalCount {
@@ -88,6 +92,10 @@ struct OSDIFamilyCircuitTests {
             evaluationLimits: OSDIEvaluationLimits(maximumWorkspaceBytes: 16_777_216, maximumDiagnosticCount: 256,
                 maximumDiagnosticBytes: 65_536, maximumStringBytes: 65_536), maximumInstanceCount: 16, maximumAdapterBytes: 16_777_216)
         do {
+            for (index, device) in point.input.devices.enumerated() {
+                let fixture = try #require(fixtures[device.library])
+                #expect(prepared.receipts[index].resolved.binding.artifact == fixture.reference)
+            }
             let plan = try StandardCompiler().compile(ir: prepared.circuit)
             let structure = plan.matrixStructure
             var context = BindingContext(variableMap: plan.topology.variableMap, matrixDimension: plan.topology.dimension,

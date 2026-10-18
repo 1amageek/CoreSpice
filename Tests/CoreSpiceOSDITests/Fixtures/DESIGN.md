@@ -3,7 +3,7 @@
 ## Purpose and Scope
 
 Own actual analytic Verilog-A inputs and exact circuit requests for S3 independent
-DC evidence and S4 dynamic analytic controls. Parent: [CoreSpice](../../../DESIGN.md#s3-verification-ownership).
+DC evidence and S4 dynamic analytic controls. Parent: [adapter tests](../DESIGN.md).
 No children. Tool and schema authority is the
 [independent DC verification design](../../../tools/OSDIDCVerification/DESIGN.md).
 
@@ -19,7 +19,8 @@ point evaluation alone is not circuit completion evidence.
 
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
-| [CoreSpice](../../../DESIGN.md) | parent | S3 verification ownership | Actual DC behavior | Native CPU only |
+| [Adapter tests](../DESIGN.md) | parent | Behavioral verification ownership | Actual DC behavior | Native CPU only |
+| [CoreSpice](../../../DESIGN.md) | ancestor | S3 verification ownership | Package integration | Target-local evidence |
 | [Independent tool](../../../tools/OSDIDCVerification/DESIGN.md) | used by | Exact schema and direct ABI reference | Fixture compilation/capture | No production mapping reused |
 | [OSDI adapter](../../../Sources/CoreSpiceOSDI/DESIGN.md) | verification target | Setup projection and DC stamp | Production numerical path | Every private unknown must participate |
 
@@ -53,6 +54,10 @@ hash-pinned by the tool design; no model equations are edited or recreated here.
 Source conditions include exact Kelvin and typed parameter scope. Fixture results
 retain every internal unknown and every source branch current. Ground/collapse and
 ordinary auxiliary coordinates do not erase unit, ownership or residual checks.
+Library IDs select exact artifact records, even when independent model releases
+share one descriptor name. The adapter circuit test loads the selected record
+directly and checks the prepared artifact identity; descriptor-name lookup cannot
+substitute another release.
 
 The genuinely compiled `dynamic_rc.va`, `dynamic_context.va`,
 `dynamic_flow_thermal.va` and `dynamic_latch.va` inputs implement the analytic

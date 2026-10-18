@@ -844,3 +844,23 @@ Swift 6.4.0 Debug plus an actual Release consumer compile/link/runtime, scoped
 allocation/copy measurement and instrumented ownership checks are required. These
 numerical traces do not establish interval/all-phase/all-history or foundry model
 certification. [PROGRESS.md](PROGRESS.md) is the sole task control ledger.
+
+
+## Verified OSDI Runtime Adoption
+
+The cross-package task ledger is [swift-osdi/PROGRESS.md](../swift-osdi/PROGRESS.md).
+The changed test contract is [OSDI adapter tests](Tests/CoreSpiceOSDITests/DESIGN.md).
+
+The S4 continuation adopts swift-osdi's exact committed latest-family runtime
+qualification. The existing local immutable Git exception applies; this does not
+publish dependencies or establish release eligibility. Its
+[package qualification](../swift-osdi/DESIGN.md#four-family-completion-and-performance-qualification)
+owns the precise supported Native point envelope, signed fixed-bias noise
+interpretation, precision semantics and arithmetic equivalence. CoreSpice owns
+regression of the affected circuit/API/CLI composition. SOI101's six-terminal
+artifact must be bound by exact library ID and digest; its descriptor name is
+also used by old SOI releases and cannot select a version. Parent solved-circuit
+qualification is separate from swift-osdi's raw-point qualification. Existing
+original full-schedule evidence remains valid where source equations, programs,
+settings and numerical outputs remain unchanged. The original causal/all-corner
+completion requirement remains unclosed by these finite fixtures.

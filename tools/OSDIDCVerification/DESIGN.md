@@ -221,14 +221,19 @@ absolute time, h and actual BE/TR method. Time-discretization accuracy is assess
 separately on h/h2/h4 grids with declared comparison outputs and fixed tolerances.
 
 Noise evaluates fresh generated `load_noise` PSD at each positive frequency after
-the same noise-context evaluation. The exported PSD already includes factor².
+the same noise-context evaluation. The signed exported value already includes factor².
+For fixed-bias small-signal analysis, each finite native value becomes
+`density = abs(rawSignedDensity)` before the independent source transfer solve.
+Both quantities are retained per source. This matches the consumer contract for
+signed Verilog-A noise powers without changing source physics or endpoint order.
+NaN and either infinity fail explicitly before transfer or output publication.
 Each descriptor source index retains its raw endpoint pair and A/V/W equation
 unit; collapsed endpoints cancel and ground has no row. Transfer solves use all
 internal/thermal/flow coordinates. Output PSD sums independent source-index
 contributions; correlated model effects remain in the generated auxiliary G/C
 network. External resistor thermal PSD is explicitly 4*kB*T*g with the same exact
 Kelvin and Boltzmann constant as the declared circuit. Input voltage/current
-referral preserves V²/Hz/A²/Hz respectively. Negative/nonfinite PSD, unsupported
+referral preserves V²/Hz/A²/Hz respectively. Nonfinite raw noise, unsupported
 nature/type, zero/nonfinite input transfer and integral overflow fail explicitly.
 
 ### Dynamic manifest boundary
@@ -294,3 +299,16 @@ rejection and corrupted large-candidate rejection establish the changed boundary
 
 The [Precision child](Precision/DESIGN.md) owns the independent higher-precision
 program evaluator, complete paired-trajectory replay and source-derived controls.
+
+### Fixed-bias signed-noise reference migration
+
+The prior fifty-case snapshot classified four finite signed reverse-polarity noise
+powers as expected failures. That classification belongs to the prior consumer
+contract and does not establish model failure. A fresh independent executable
+recaptures only those exact four case IDs under the fixed-bias absolute-value
+contract. Inputs, frequency/settings, all model artifacts and the other forty-six
+references remain unchanged. The derived manifest binds its immutable parent,
+source snapshots, new executable and bounded actual capture commands; raw signed
+values stay visible alongside nonnegative density and transfer contribution.
+Validation commands use the fresh executable for the same complete-candidate
+checks. This migration does not repeat unrelated DC or trajectory captures.

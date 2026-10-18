@@ -68,26 +68,20 @@ struct OSDIAnalysisNativeTests {
         let analyticTransients = ordinaryCases.filter { $0.kind == "transient" }
         try #require(analyticTransients.count == 4 && analyticTransients.allSatisfy { $0.family == nil })
         #expect(Set(analyticTransients.map(\.id)) == ["analytic-uic-rc", "analytic-nonlinear-q", "analytic-retained-state", "analytic-two-slot-state"])
-        var completed = 0, refused = 0, coordinates = 0
+        try #require(ordinaryCases.allSatisfy { $0.expectedOutcome == "passed" })
+        var completed = 0, coordinates = 0
         for point in ordinaryCases {
             do {
                 let count = try await replay(point, fixture: fixture)
                 coordinates += count; completed += 1
-            } catch SPICENativeExecutionError.osdi(.runtime(.native(let issue))) {
-                guard point.expectedOutcome == "invalidSourcePSD", point.kind == "noise",
-                      issue.code == 19, issue.field == "noise_density" else {
-                    throw SPICENativeExecutionError.osdi(.runtime(.native(issue)))
-                }
-                refused += 1
             } catch {
                 print("Native S4 \(point.id) failed: \(error)")
                 throw error
             }
         }
-        #expect(completed == 34)
-        #expect(refused == 4)
+        #expect(completed == 38)
         #expect(coordinates > 1000)
-        print("Native ordinary S4: \(completed) complete AC/noise/analytic schedules, \(refused) explicit PSD failures, \(coordinates) physical coordinates; twelve real transients assigned to the full precision witness")
+        print("Native ordinary S4: \(completed) complete AC/noise/analytic schedules with fixed-bias signed-noise PSD, \(coordinates) physical coordinates; twelve real transients assigned to the full precision witness")
     }
 
     @Test func distinctAdjacentTerminalIntervalFailsExplicitlyAndClosesModels() async throws {

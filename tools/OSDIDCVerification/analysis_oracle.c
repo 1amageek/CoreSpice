@@ -134,7 +134,8 @@ static void print_frequency(void) {
                 if(dev){if(count&&!d->load_noise)fail("noise","missing load_noise");d->load_noise(dev->instance,dev->model,frequencies[f],densities);}
                 else densities[0]=4*1.380649e-23*noise_temperature/circuit.resistors[k-circuit.device_count].value;
                 for(uint32_t j=0;j<count;j++) {
-                    double density=densities[j];if(!isfinite(density)||density<0){fprintf(stderr,"device=%s sourceIndex=%u name=%s frequency=%.17g density=%.17g\n",dev?dev->id:"resistor",j,dev?d->noise_sources[j].name:"thermal",frequencies[f],density);fail("noise","invalid source PSD");}
+                    double raw_density=densities[j];if(!isfinite(raw_density)){fprintf(stderr,"device=%s sourceIndex=%u name=%s frequency=%.17g density=%.17g\n",dev?dev->id:"resistor",j,dev?d->noise_sources[j].name:"thermal",frequencies[f],raw_density);fail("noise","nonfinite source noise");}
+                    double density=fabs(raw_density);
                     int a,b;char id[256];const char *name,*unit;
                     if(dev){OsdiNoiseSource *s=&d->noise_sources[j];if(s->nodes.node_1>=d->num_nodes||(s->nodes.node_2!=UINT32_MAX&&s->nodes.node_2>=d->num_nodes))fail("noise","invalid endpoint");
                         a=(int)dev->global[s->nodes.node_1]-1;b=s->nodes.node_2==UINT32_MAX?-1:(int)dev->global[s->nodes.node_2]-1;
@@ -146,7 +147,7 @@ static void print_frequency(void) {
                     double complex h=(out<0?0:z[out])-(ref<0?0:z[ref]);double contribution=(creal(h)*creal(h)+cimag(h)*cimag(h))*density;
                     if(!isfinite(contribution)||contribution<0)fail("noise","output PSD overflow");psd[f]+=contribution;
                     if(emitted++)putchar(',');printf("{\"id\":");json_string(id);printf(",\"index\":%u,\"name\":",j);json_string(name);printf(",\"residualUnit\":");json_string(unit);
-                    printf(",\"density\":%.17g,\"transfer\":",density);emit_complex(h);printf(",\"outputDensity\":%.17g}",contribution);
+                    printf(",\"rawSignedDensity\":%.17g,\"density\":%.17g,\"transfer\":",raw_density,density);emit_complex(h);printf(",\"outputDensity\":%.17g}",contribution);
                 }
             }
             if(!isfinite(psd[f]))fail("noise","PSD sum overflow");printf("],\"outputDensity\":%.17g,\"inputReferredDensity\":%.17g",psd[f],psd[f]/gain2);
