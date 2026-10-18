@@ -33,7 +33,7 @@ public struct SPICENativeSimulationRecord: Sendable {
     }
 
     internal static func algorithmIdentity(for record: NativeCircuitPreparationRecord) -> String {
-        if record.osdiPreparationRecords.isEmpty { return "CoreSpice.NativeCPU.op-dc-tran.v2" }
+        if record.osdiPreparationRecords.isEmpty { return "CoreSpice.NativeCPU.source-analyses.v3" }
         return record.osdiRuntimeInputs?.transientPrecision == nil
             ? "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.v2"
             : "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3"

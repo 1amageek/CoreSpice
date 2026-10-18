@@ -729,3 +729,20 @@ value evidence. `SourceTemperatureFamilyTests` owns ordered selection, winning
 control policy, missing/mismatched selection and distinct frozen environments.
 Its storage cases verify zero reservation without a winning vector, exact actual
 array-capacity accounting, callback refusal and prestart cancellation.
+
+## Immutable Evaluation Provenance Capacity
+
+`NetlistEvaluationProvenance.retainedBytes` and `peakOwnedBufferBytes` preserve their
+session-ledger/statistical meaning. A separate package-only
+`retainedPayloadByteCount()` composes Evaluation's immutable provenance payload
+with the actual-capacity source-scalar buffer and its UTF-8 instance/parameter
+names. Temperature/profile/condition IDs and value headers remain inline. Shared
+source, compiled snapshot, invocation graph, evaluator caches and diagnostic
+buffers are not retained by this provenance value and do not enter its payload
+capacity. Checked arithmetic refuses overflow; measurement does not allocate.
+
+The active frontend owner continues to admit all compilation/evaluation storage.
+A longer-lived caller admits this result's header and dynamic payload before
+publishing the independent retained value. `ImmutableProvenanceStorageTests`
+verifies exact dynamic payload, source text/array capacity, unchanged evaluation
+facts and diagnostic-budget independence through actual lowering.

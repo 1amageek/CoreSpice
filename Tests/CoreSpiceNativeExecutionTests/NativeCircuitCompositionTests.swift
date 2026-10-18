@@ -37,11 +37,9 @@ extension PreparedNativeExecutionTests {
         let original = try #require(record.plan.ir.instances.first { $0.name.lowercased() == name.lowercased() })
         let out = try #require(owner.plan.ir.nodeNames.first { $0.value == "out" }?.key)
         let conductance = 1.0 / 1000
-        let gmin = ConvergenceConfig().gmin
-        // Paired DC certifies the original network without artificial Gmin; AC retains its declared diagonal.
+        // The original resistive network has Vout = -I*R2 or Vin*R2/(R1+R2), in both DC and AC.
         let dcFactor = current ? -1.0 / conductance : 0.5
-        let factor = current ? -conductance / ((conductance + gmin) * (2 * conductance + gmin) - conductance * conductance)
-            : conductance / (2 * conductance + gmin)
+        let factor = dcFactor
         let run = try await DCAnalysis().runSweep(circuit: owner, source: name, values: [0, 0.1, 0.2],
             solver: SparseLUSolver(), observer: nil, cancellation: .init())
         #expect(run.result.results.count == 3 && run.phases.count == 3)
@@ -79,7 +77,9 @@ extension PreparedNativeExecutionTests {
         #expect(abs(try originalDC.result.voltage(at: out) - 0.1 * dcFactor) < 1e-8)
         let originalAC = try await ACAnalysis(sweep: .single(1000)).run(circuit: common(input),
             solver: SparseLUSolver(), observer: nil, cancellation: .init())
-        #expect(abs(try originalAC.result.voltage(at: out, frequencyIndex: 0).real - factor) < 1e-8)
+        let response = try originalAC.result.voltage(at: out, frequencyIndex: 0)
+        #expect(abs(response.real - factor) < 1e-8)
+        #expect(abs(response.imag) < 1e-12)
     }
 
     @Test func freshMonteCarloCurrentSourceInnerDCSweepPreservesSamples() async throws {

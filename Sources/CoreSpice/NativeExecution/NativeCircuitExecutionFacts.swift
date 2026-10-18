@@ -7,6 +7,8 @@ import CoreSpiceAnalysis
 
 /// Published only after a concrete numerical phase completes with these actual inputs.
 public struct NativeCircuitExecutionFacts: Sendable {
+    public let sourceReexecutionLedger: SPICENativeSourceReexecutionLedger?
+    public var sourceReexecutions: [SPICENativeSourceReexecutionCompletion] { sourceReexecutionLedger?.records ?? [] }
     public let instances: [Instance]
     public let conditions: OperatingConditions
     /// Baseline binding plus every changed diode binding consumed by sensitivity.
@@ -24,7 +26,9 @@ public struct NativeCircuitExecutionFacts: Sendable {
     private let reservation: NativeExecutionStorage
     internal init(record: NativeCircuitPreparationRecord, instances: [Instance], analysis: String,
                   completedPointCount: Int, reservation: NativeExecutionStorage, sourceName: String? = nil, sourceValue: Double? = nil,
-                  diodePerturbationReceipts: [DiodePreparationReceipt] = [], equationPolicy: DCEquationPolicy? = nil) {
+                  diodePerturbationReceipts: [DiodePreparationReceipt] = [], equationPolicy: DCEquationPolicy? = nil,
+                  sourceReexecutionLedger: SPICENativeSourceReexecutionLedger? = nil) {
+        self.sourceReexecutionLedger = sourceReexecutionLedger
         preparation = record; self.reservation = reservation
         self.instances = instances; conditions = record.operatingConditions
         self.diodePerturbationReceipts = diodePerturbationReceipts

@@ -19,7 +19,7 @@ internal enum NativeCircuitExecution {
                       analysis: AnalysisType, additionalRetainedBytes: UInt64 = 0, allowOSDIOperatingPoint: Bool = false) async throws -> NativeExecutionStorage {
         do {
             if !record.osdiPreparationRecords.isEmpty && !allowOSDIOperatingPoint {
-                throw SPICENativeExecutionError.unsupportedCapability("OSDI supports the operating-point schedule only")
+                throw SPICENativeExecutionError.unsupportedCapability("OSDI analysis requires a configured original-equation schedule")
             }
             return try checkedAdmission(record, capabilities: capabilities, points: points, cancellation: cancellation,
             additionalRetainedBytes: additionalRetainedBytes) }
@@ -148,7 +148,11 @@ internal enum NativeCircuitExecution {
         return failure(error)
     }
     static func budget(_ record: NativeCircuitPreparationRecord) throws -> TransientExecutionBudget {
-        try .init(limits: record.numericalLimits, dimension: record.plan.topology.dimension,
+        if let resources = record.executionResources {
+            return try resources.budget(dimension: record.plan.topology.dimension,
+                nonZeroCount: record.plan.matrixStructure.nonZeroCount, deviceCount: record.plan.ir.instances.count)
+        }
+        return try .init(limits: record.numericalLimits, dimension: record.plan.topology.dimension,
             nonZeroCount: record.plan.matrixStructure.nonZeroCount, deviceCount: record.plan.ir.instances.count)
     }
     static func replaceSource(record: NativeCircuitPreparationRecord, name: String, value: Double,

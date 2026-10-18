@@ -192,7 +192,8 @@ struct NativePrecisionConfigurationTests {
     private func replacing(_ r: NativeCircuitPreparationRecord, maximumBytes: UInt64) -> NativeCircuitPreparationRecord {
         let limits = SPICENativeExecutionLimits(maximumDeviceCount: r.limits.maximumDeviceCount,
             maximumMatrixDimension: r.limits.maximumMatrixDimension, maximumAllocationBytes: maximumBytes)
-        return .init(plan: r.plan, operatingConditions: r.operatingConditions, limits: limits, numericalLimits: r.numericalLimits,
+        return .init(executionResources: r.executionResources, plan: r.plan, operatingConditions: r.operatingConditions,
+            limits: limits, numericalLimits: r.numericalLimits,
             osdiPreparationRecords: r.osdiPreparationRecords, osdiRuntimeInputs: r.osdiRuntimeInputs, osdiVariableKinds: r.osdiVariableKinds,
             osdiLifetime: r.osdiLifetime, diodePreparationReceipts: r.diodePreparationReceipts, mosPreparationReceipts: r.mosPreparationReceipts,
             bsim45Models: r.bsim45Models, bsim4Models: r.bsim4Models, resources: r.resources, compileCapacity: r.compileCapacity, reservations: r.reservations)

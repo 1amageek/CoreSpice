@@ -21,10 +21,23 @@ internal final class NativeExecutionStorage: AnalysisResultStorageAccounting {
         var reservations: [SPICESourceStorageReservation] = []
     }
     private let preparation: NativeCircuitPreparationRecord
+    private let admittedPreparationCapacity: UInt64
     private let state = Mutex(State())
 
     init(preparation: NativeCircuitPreparationRecord, scalars: Int, retainedBytes: UInt64) throws {
-        self.preparation = preparation
+        let copiedReceipts = preparation.osdiLifetime == nil ? 0 : 3 * MemoryLayout<SPICESourceStorageReservation>.stride
+        let metadataBytes = try NativeCircuitExecution.capacitySum(UInt64(MemoryLayout<UInt64>.stride), UInt64(copiedReceipts))
+        try Self.validatePeak(preparation: preparation, floor: preparation.compileCapacity,
+            retained: metadataBytes, temporary: 0)
+        let metadataReservation: SPICESourceStorageReservation
+        do { metadataReservation = try preparation.resources.reserveStorage(kind: .liveOwnedBytes, byteCount: metadataBytes) }
+        catch { throw NativeCircuitExecution.resourceFailure(error) }
+        admittedPreparationCapacity = preparation.compileCapacity
+        self.preparation = try preparation.valueEvidence()
+        state.withLock { value in
+            value.retainedBytes = metadataBytes
+            value.reservations.append(metadataReservation)
+        }
         if retainedBytes > 0 {
             try claim(retained: retainedBytes, temporary: 0)
             try retainClaim(retainedBytes)
@@ -67,7 +80,13 @@ internal final class NativeExecutionStorage: AnalysisResultStorageAccounting {
     }
 
     private func validatePeak(retained: UInt64, temporary: UInt64) throws {
-        let peak = try NativeCircuitExecution.capacitySum(preparation.compileCapacity,
+        try Self.validatePeak(preparation: preparation, floor: admittedPreparationCapacity,
+            retained: retained, temporary: temporary)
+    }
+
+    private static func validatePeak(preparation: NativeCircuitPreparationRecord, floor: UInt64,
+                                     retained: UInt64, temporary: UInt64) throws {
+        let peak = try NativeCircuitExecution.capacitySum(floor,
             NativeCircuitExecution.capacitySum(retained, temporary))
         guard peak <= preparation.limits.maximumAllocationBytes else {
             guard let requested = Int(exactly: peak), let limit = Int(exactly: preparation.limits.maximumAllocationBytes) else {

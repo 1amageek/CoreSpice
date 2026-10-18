@@ -4,7 +4,7 @@
 
 Status: implemented Native CPU capability; see supported domain below. Parent: [CoreSpice module](../DESIGN.md).
 No children. Own compilation, actual model/device binding and numerical dispatch
-for a retained IO preparation; initial profile coverage is `.op`, `.dc`, `.tran`.
+for a retained IO preparation; prepared analysis coverage follows the source dispatch contract below.
 
 ## Responsibilities and Boundaries
 
@@ -191,8 +191,8 @@ The IO-facing lane currently supports flat two-port R/C/L/V/I, including exact
 selected resistor model provenance. The S3 native composition also admits typed
 resolved MOS stages; public IO adoption belongs to S4. Legacy MOS model dictionaries
 cannot supply numerical authority. This
-lane owns `.op`, one-source `.dc`, and `.tran`; it uses the existing numerical
-implementations without host dispatch algorithms. DC source override preserves all
+lane executes the source-derived analysis cases described in Source Reexecution and
+Prepared Analysis Dispatch, using the existing numerical implementations. DC source override preserves all
 original instance ownership/model/branch metadata. Nodeset is passed as the actual
 DC initial guess. Transient receives the prepared UIC and IC/nodeset dictionaries.
 
@@ -581,8 +581,8 @@ model ownedByteCount, result/facts entry strides and UTF-8 identity payload exte
 at invocation exit; result/facts release ends their retained claim. Twofold array/string
 growth coexistence is reserved capacity, not measured RSS or allocated bytes. Admission fails
 before perturbation when the combined allocation envelope exceeds the caller limit.
-Existing unsupported MOS fresh-source behavior and sensitivity case publication are
-not claimed completed. Tests exercise API configuration differences, execution,
+Fresh source MOS and diode sensitivity use the source-reexecution binding and
+retained ledger described below; source-free MOS dictionary rebinding remains refused. Tests exercise API configuration differences, execution,
 receipts, retained-input rerun, numerical typed perturbations and bounded failure.
 
 ## S3 OSDI Native DC Composition
@@ -960,8 +960,8 @@ four-Int-slot Set envelope per row and the Set header. These are distinct from
 instance execution-fact bytes, so device population much larger than matrix
 dimension cannot consume an unrelated fact reservation as implicit capacity.
 
-The non-OSDI automatic DC algorithm is identified as
-`CoreSpice.NativeCPU.op-dc-tran.v2`, with configuration domain
+The non-OSDI prepared analysis implementation is identified as
+`CoreSpice.NativeCPU.source-analyses.v3`, with configuration domain
 `CoreSpice.native-configuration.v3.diode`. OSDI algorithm/domain identities retain
 their existing binary64 and independently qualified transient contracts.
 
@@ -975,3 +975,271 @@ reservation copy performs exactly one refund.
 |---|---|---|---|---|
 | Native host | Existing `Mutex<State>` | Existing claim plus rollback/refund through `withLock` | Last reservation copy | Retained-copy quota/refund/retry and simultaneous materialization/release test |
 | WASM / Embedded | Same shared Mutex storage and Sendable declarations | No alternate raw-state implementation | Same reservation owner; runtime unverified | No Native result evidence generalized |
+
+## Source Reexecution and Prepared Analysis Dispatch
+
+Prepared TF/PZ/sensitivity/Fourier dispatch consumes the same source-derived
+effective configuration as OP/DC/transient/AC/noise. Typed numerical results are
+retained beside their actual waveform and execution statistics. Fourier owns its
+supporting transient path; PZ records whether poles, zeros, or both were requested.
+For source sensitivity the binding owner retains captured source and policies,
+creates a new source overlay/snapshot and native preparation for each perturbation,
+and records every completed reexecution with its source/configuration identity
+and actual MOS topology. Fresh compilation may change auxiliary topology; child
+analyses execute the returned plan and share the invocation's cumulative budget.
+
+```text
+source selection -> prepared configuration -> consuming native analysis
+                      sensitivity -> source scalar overlay -> fresh frontend
+                                  -> fresh native topology -> child solve
+                                  -> retained reexecution provenance
+```
+
+Source binding state is a bounded completed-record ledger protected by one Mutex
+on every target. Resource/cancellation callbacks and compilation run outside the
+critical section. Each returned PreparedCircuit retains its source and native
+preparation owner through the awaited solve; published native phase facts retain
+the completed source ledger after the binding owner leaves scope.
+
+| Shared state | Native / WASM / Embedded declaration | Read / mutation entry | Lifetime | Runtime evidence scope |
+|---|---|---|---|---|
+| Source reexecution count, active count, completion records, frozen state | One unconditional `Mutex<State>` | `sensitivityParameters` borrows immutable input; `bind` and `finishReexecutions` access ledger only under `withLock` | Binding owner; frozen ledger retains metadata reservation and captured input | Native macOS; WASM/Embedded are not claimed by this host execution component |
+
+Source parameter inventory and patches use the lower frontend's supplied scalar
+coordinates, including raw source geometry units and parameter role. Selector,
+derived and inherited values do not become independent numeric coordinates. The
+completed ledger reserves the retained configuration/provenance envelope separately
+from native topology storage; it does not hold every case's full frontend arena.
+The child solve retains the full fresh source owner until that solve exits.
+
+Fresh binding recognizes cancellation from the actual captured-source/native error
+cause, including resource-accountant cancellation wrapped by preparation. It emits
+Analysis cancellation before the generic analysis terminal event. A cancelled token
+alone never replaces an unrelated failure. OSDI cleanup values remain unchanged,
+including their original primary cause and complete retry authority.
+
+## OSDI Composite Analysis Schedules
+
+Native owns the OSDI composition of DC sweeps, TF, finite affine PZ and Fourier;
+the Analysis module continues to own each numerical algorithm. All these
+schedules use the same exact prepared OSDI topology, original-equation
+contributors and mixed electrical/flow/thermal row policy as the existing OP,
+AC, transient and noise lanes.
+
+```text
+exact prepared owners -> bounded schedule admission
+ -> DC child policy + original-equation acceptance
+ -> complete sweep / TF / PZ / configured transient + Fourier integration
+ -> final owner close -> completed schedule
+```
+
+DC sweep replaces only the selected independent source. Each point builds its
+physical validator from that point's actual devices, so a changed source cannot
+be validated against the previous source value. Child DC solves do not close
+owners; the entire sweep finalizes once after its last callback. TF and PZ inject
+the same row policy and validator into their internal OP, and finalize after all
+small-signal solves or pencils are complete. PZ additionally requires every
+device's explicit affine realization contract.
+
+`NativeCircuitExecution.configuredTransientAnalysis` is the sole owner of Native
+OSDI transient composition. Ordinary transient and Fourier reuse it without
+copying evaluation, integration or physical equations. Fourier supplies that
+configured analysis through `FourierAnalysis.preparedTransientAnalysis` and
+defers the OSDI close to its outer completion finalizer. The child preserves
+original-residual validation, structural LTE coordinates, the precision encloser,
+accepted high/low traces and native trial/accepted state semantics. Fourier
+postprocessing retains the complete transient result; it never substitutes a
+shortened or ordinary trace for an explicitly selected precision schedule.
+Source preparation owns binding the Fourier transient configuration to the same
+precision replay facts as a direct transient request.
+
+Each wrapper admits physical-validation storage before creating contributors or
+row policies. Failure/cancellation closes the exact prepared lifetime through the
+existing typed cleanup path. A successful outer finalizer closes native models
+before reporting schedule completion; cleanup failure remains a failed result
+with retained retry authority.
+
+Multi-circuit failure cleanup snapshots pending records before leaving the source
+binding's isolation boundary. `failure(_:closing: [NativeCircuitPreparationRecord])`
+merges their lifetimes with any incoming preparation/execution cleanup authority,
+including a failed preparation that never published a record. It deduplicates
+execution owners by identity, attempts every close outside locks, and retains the
+unchanged primary error plus every typed close failure in one retryable cleanup
+value. Reservation copies retain their existing exactly-once refund owner and
+never charge capacity a second time. Retry therefore covers the complete failed
+schedule, even when several foreign images remain busy independently.
+
+`OSDICompositeAnalysisNativeTests` and `OSDICompositeAnalysisCLITests` exercise
+the public API and source/CLI routes with exact captured BULK/CMG/IMG/SOI model
+artifacts. Existing full precision transient tests remain the owner of the
+unchanged long high/low schedules; composite tests verify their shared adapter
+selection and the additional schedule lifecycle and numerical relations.
+
+### Successful Sensitivity Children and OSDI Reexecution
+
+The source binding ledger is private preparation evidence until a successful
+SensitivityResult/ACSensitivityResult is joined in order. Every child must match
+its device/role-qualified parameter, raw nominal/replacement, exact compensated
+increment, source override or OSDI typed assignment, and fresh output-node mapping.
+Only then does a SPICENativeSourceReexecutionCompletion expose its actual op/ac
+phase and selected-output observation. Baseline op and derived sens/sens-ac are
+separate completed phases. Fresh model origins are copied from each child's own
+compiled snapshot; baseline snapshot identities cannot resolve a child model.
+
+OSDI scalar inventory uses only explicitly supplied real assignments whose exact
+prepared metadata admits their role/name. Async source binding rebuilds the typed
+model/instance assignment arrays, preserving artifact/descriptor/provider policies
+and initial previous-state input, then loads and prepares isolated owners. Actual
+baseline/child DC and AC receive the record-derived mixed-unit equation policy,
+original physical validator and final completion cleanup. All pending owners are
+closed on failure, preserving aggregate retry authority when cleanup fails.
+
+Prepared Fourier selects its supporting transient configuration for precision
+binding and final physical validation; no binary64 fallback substitutes for a
+requested paired model-precision path.
+
+Closed OSDI child evidence retains the IR/setup, compiler and immutable OSDI
+metadata value admissions, not the foreign runtime workspace ceiling. A separate active preparation retains
+executable foreign owners until the actual numerical completion finalizer closes
+them; that resource finalizer releases the active owner outside the ledger lock.
+This resource lifecycle notification does not publish child execution evidence.
+Only the final successful result/ledger join publishes completed observations.
+The common baseline remains retained once; subsequent child setup does not retain
+all earlier foreign workspace ceilings.
+
+The composite Native regression suite also runs ordinary DC and AC source sensitivity
+for all four pinned model families. It checks each supplied real assignment against
+the fresh typed child receipt, recomputes derivatives from physical observations,
+and independently repeats one exact child patch per family and physical analysis.
+Every tracked baseline/child image must close after the schedule.
+
+## Dual Original Transient Gates
+
+OSDI schedules retain the existing companion gate and additionally enforce the
+canonical accepted-step equation on all electrical/flow/thermal rows. The global
+static F buffer includes every admitted native primitive and source. Trial static
+F and unadjusted constitutive increments come from explicit device decomposition
+capabilities; no matrix/RHS reconstruction or missing-provider fallback is allowed.
+For differential capacitance the device supplies its distinct constitutive increment
+and explicit differential-history correction; neither is relabeled conservative Q.
+
+A Mutex checkout owner retains fixed accepted-F, trial-F and increment buffers.
+The first final candidate lazily captures initial static F from the exact Analysis
+previousVariables/paired-history view at the explicit lifecycle initial time zero.
+OSDI returns F cached by actual TRAN|IC|STATIC begin; native sources use their
+time-zero waveform at that same initial vector. TR cannot use an uninitialized
+baseline. No previously accepted F is recomputed. Current trial terms and all row
+bounds validate before device commit. The existing onStepAccepted hook promotes
+trial F only after every device commit succeeds, then invokes the caller callback
+outside the lock. Rejection, cancellation and failed commit do not promote F.
+A completion check rejects a missing/mismatched promotion before closing owners.
+
+The ordinary lane sums binary64 model terms with checked compensated accumulation;
+it does not obtain a precise model by conversion. The paired lane propagates model
+and arithmetic enclosures throughout both gates. The unchanged original absolute
+row tolerance gates each canonical bound. Fixed workspace and provider arrays are
+admitted by dimension/device count; every extra evaluation/vector pass charges the
+same cumulative numerical budget and preserves cancellation/library ownership.
+Verification compares signed canonical and companion rows against the unchanged
+independent oracle, including a candidate that passes one gate but fails the other,
+rollback, exact prior source context, and full precision profiles.
+
+| Canonical history target | Storage/isolation | Read/mutation | Release |
+|---|---|---|---|
+| Native | One `Mutex<Buffers?>` checkout owner | `validate`, `promote`, `validateCompletion`; external device/user callbacks unlocked | Analysis closure/finalizer scope |
+| Ordinary WASM | Same declaration and synchronization; native OSDI acquisition unavailable | No alternate raw history branch | No native capability claim |
+| Embedded WASM | Same declaration and synchronization; native OSDI acquisition unavailable | No alternate raw history branch | No native capability claim |
+
+The added current/initial evaluation and vector passes charge the exact shared
+`TransientExecutionBudget` used by the analysis, including Fourier's prepared child.
+Capacity includes three dimension-sized enclosure payloads, one selected decomposition
+existential array, and the history owner's explicit logical state/header footprint.
+No observation, byte budget, tolerance or worker precision ceiling is raised.
+
+
+The two original transient gates share only complete same-trial source facts through
+[the OSDI execution owner](../../CoreSpiceOSDI/DCExecution/DESIGN.md#same-trial-source-facts-for-both-original-gates).
+Native charges the owner's fixed source-record initialization once and its
+comparison/copy/arithmetic work bound before each companion and canonical contribution through the existing cumulative transient
+budget, including Newton companion queries. These charges remain on mismatches and
+failures; no independent allowance is created. Owner records do not replace either
+gate, change tolerance, or eliminate candidate-bound/accepted-commit evaluations.
+
+
+### Numerical Result Storage and Closed Foreign Owners
+
+`NativeExecutionStorage` retains the preparation's value evidence (IR/setup,
+compiler and immutable OSDI metadata leases), rather than its foreign execution
+lifetime/workspace reservation.
+The actual consuming analysis record, devices and completion finalizer retain the
+full foreign owner throughout execution. A cleanup failure retains the complete
+lifetime and reservations until the caller closes/releases its retry authority.
+Stored DC bits and subsequent JSON/CSV materialization therefore preserve numerical
+capacity without retaining one closed foreign workspace per completed family case.
+
+The original full preparation `compileCapacity` remains an immutable allocation
+floor for every result and scratch admission; releasing an executable owner never
+weakens the native allocation ceiling. The floor scalar and the value-receipt
+backing coexistence (three receipts for OSDI) are admitted before copying value evidence. Result accounting
+uses the same unconditional `Mutex<State>` on every supported target; no callback
+or external resource admission runs under its lock.
+
+`NativeResultStorageLifetimeTests` owns direct stored-sweep retention/materialization,
+next-case admission, unchanged original-floor refusal, active cancellation cleanup,
+and busy foreign cleanup/retry authority. The source condition family tests verify
+that these local lifetime guarantees compose with four actual OSDI model families.
+
+### Completed Source Provenance Storage
+
+A source child ledger retains the exact effective configuration and immutable
+[frontend provenance](../../CoreSpiceLowering/Frontend/DESIGN.md#immutable-evaluation-provenance-capacity),
+not the consumed evaluator's full `retainedBytes` statistic. Its existing record
+array admission owns inline headers; the per-record lease admits configuration
+capacity plus the provenance's checked actual buffer/text payload before publishing
+the value. Measurement work and cancellation use the same source accountant.
+
+Active baseline/child prepared inputs continue to retain their original frontend
+and transformation leases. Actual foreign lifetimes remain with the consuming
+prepared circuit/devices/finalizer and cleanup failure; completed value evidence
+retains the existing IR/compiler leases. This separation removes no live owner's
+reservation and changes no resource ceiling or model/source facts.
+`ImmutableProvenanceStorageTests` verifies the exact payload independently of
+session diagnostic policy. Existing result-storage lifetime tests retain their
+ownership/refusal/cancellation/release coverage. The four-family ordinary
+source-sensitivity CLI test verifies this correction under unchanged default
+invocation limits, including the previously refused ledger/compiler admissions.
+
+### Immutable OSDI Value Evidence Admission
+
+A prepared OSDI receipt keeps resolved-parameter arrays and each parameter's names,
+description, units and possible string value independently of the foreign model.
+Topology text/arrays, raw-row maps, resolved source assignments/previous state and
+optional cold precision program/setup bytes also remain in `valueEvidence()`.
+Circuit-row/instance IR and compiler envelopes alone do not bound this payload.
+
+`NativeOSDIValueEvidence` checks actual array capacities and UTF-8 payload from the
+prepared records, including inline record headers and the fixed reservation-array
+construction/coexistence envelope. It uses the original source accountant before
+each header/array/fact/text admission and checks cancellation between records and
+facts. It materializes no payload. Shared parameter-name/topology backing may be
+conservatively counted more than once; no allocation identity introspection or
+metadata-policy ceiling substitutes for the actual field accounting.
+
+The preparer creates one metadata lease before publishing the prepared record,
+while the original foreign admission still covers setup. This brief conservative
+double admission copies no metadata and keeps the original allocation floor plus
+the new metadata capacity within the same immutable native limit. OSDI reservation
+order is IR/setup, compiler, immutable metadata, foreign runtime, later validation.
+Value evidence retains the first three leases; subsequent conversions reuse the
+same metadata release owner without a new reservation. Non-OSDI order and its
+existing execution-header boundary remain unchanged. NativeStorage and source
+ledger callers separately admit their three-receipt value-array backing before
+copying. Cleanup failure retains all original reservations; successful close
+releases the foreign runtime ceiling when its full record/device owners expire.
+
+`NativeResultStorageLifetimeTests` verifies actual CMG parameter metadata exceeds
+the former IR/compiler-only capacity, survives foreign close under its exact shared
+lease, repeated evidence conversion does not reserve again, subsequent preparation
+fits the unchanged tight ceiling, and all leases refund at final release. Its
+existing cancellation, busy cleanup, JSON/CSV and original-floor refusal cases
+remain required. `NativeStorageAdmissionTests` retains exact non-OSDI boundaries.

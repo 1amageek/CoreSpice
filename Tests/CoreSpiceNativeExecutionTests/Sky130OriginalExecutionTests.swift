@@ -69,9 +69,13 @@ struct Sky130OriginalExecutionTests {
     }
     private func validate(_ facts: [NativeCircuitExecutionFacts], input: PreparedSPICESimulation,
                           analysis: String, points: Int) throws {
-        #expect(!facts.isEmpty)
+        let expectedAnalyses = analysis == "op" ? ["op"] : ["op", analysis]
+        let expectedPoints = analysis == "op" ? [1] : [1, points]
+        #expect(facts.map(\.analysis) == expectedAnalyses)
+        #expect(facts.map(\.completedPointCount) == expectedPoints)
+        let completion = try #require(facts.last)
+        #expect(completion.analysis == analysis && completion.completedPointCount == points)
         for phase in facts {
-            #expect(phase.analysis == analysis && phase.completedPointCount == points)
             for receipt in phase.mosPreparationReceipts {
                 #expect(receipt.coldSetupCount == 1 && receipt.identity.resolved.release == .bsim4_4_5)
                 #expect(input.circuit.instances.contains {

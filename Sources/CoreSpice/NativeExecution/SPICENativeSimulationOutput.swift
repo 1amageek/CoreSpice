@@ -11,6 +11,11 @@ public struct SPICENativeSimulationOutput: Sendable {
     public let storedDCResult: SPICENativeStoredDCResult?
     public let dcSweepResult: SweepResult<DCResult>?
     public let transientResult: TransientResult?
+    public let tfResult: TransferFunctionResult?
+    public let sensitivityResult: SensitivityResult?
+    public let acSensitivityResult: ACSensitivityResult?
+    public let poleZeroResult: PoleZeroResult?
+    public let fourierResult: FourierResult?
     public let noiseResult: NoiseResult?
     public let phases: [NativeCircuitExecutionFacts]
     public let statistics: TransientExecutionStatistics
@@ -21,7 +26,11 @@ public struct SPICENativeSimulationOutput: Sendable {
                   executedModels: [SPICENativeModelReceipt], statistics: TransientExecutionStatistics,
                   reservation: NativeExecutionStorage, operatingPoint: DCResult? = nil,
                   dcSweepResult: SweepResult<DCResult>? = nil, storedDCResult: SPICENativeStoredDCResult? = nil, transientResult: TransientResult? = nil, noiseResult: NoiseResult? = nil,
-                  phases: [NativeCircuitExecutionFacts] = []) {
+                  phases: [NativeCircuitExecutionFacts] = [], tfResult: TransferFunctionResult? = nil,
+                  sensitivityResult: SensitivityResult? = nil, acSensitivityResult: ACSensitivityResult? = nil,
+                  poleZeroResult: PoleZeroResult? = nil, fourierResult: FourierResult? = nil) {
+        self.tfResult = tfResult; self.sensitivityResult = sensitivityResult; self.acSensitivityResult = acSensitivityResult
+        self.poleZeroResult = poleZeroResult; self.fourierResult = fourierResult
         self.prepared = prepared; self.waveform = waveform; self.executedModels = executedModels
         self.statistics = statistics; self.reservation = reservation
         self.storedDCResult = storedDCResult

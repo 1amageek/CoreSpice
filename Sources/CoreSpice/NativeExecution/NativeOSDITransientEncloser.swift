@@ -9,9 +9,15 @@ internal struct NativeOSDITransientEncloser: TransientPhysicalResidualEnclosing 
     let rowCount: Int
     let cancellation: CancellationToken
     let prior: (any TransientPhysicalResidualValidating)?
+    var canonical: NativeOSDICanonicalTransientValidator? = nil
+    var sourceFactBudget: TransientExecutionBudget? = nil
+    var sourceFactWork: Int = 0
 
     func accumulateResidualEnclosure(state: SolutionState, integration: IntegrationState,
         add: (Int, CompensatedValue, Double) -> Void) throws {
+        var completed = false
+        defer { if !completed { canonical?.invalidateSourceFacts() } }
+        try sourceFactBudget?.chargeWork(sourceFactWork)
         guard state.variables.count == rowCount, state.variableLowComponents?.count == rowCount else {
             throw OSDIAdapterFailure.invalidMatrixMapping
         }
@@ -25,13 +31,16 @@ internal struct NativeOSDITransientEncloser: TransientPhysicalResidualEnclosing 
             guard !invalid else { throw OSDIAdapterFailure.nonfiniteEvaluation }
         }
         try NativeCircuitExecution.check(cancellation)
+        completed = true
     }
 
     func validate(state: SolutionState, integration: IntegrationState) throws {
+        defer { canonical?.invalidateSourceFacts() }
         // Analysis has just certified freshly accumulated original equations under every row tolerance.
-        // This hook applies only the caller's additional rejection constraint without another model run.
+        // Canonical decomposition consumes the same complete OSDI source facts when its exact key matches.
         try NativeCircuitExecution.check(cancellation)
         try prior?.validate(state: state, integration: integration)
+        try canonical?.validate(state: state, integration: integration)
         try NativeCircuitExecution.check(cancellation)
     }
 }

@@ -112,14 +112,15 @@ struct OSDINativeExecutionTests {
         let direct = try await NativeCircuitPreparer().prepare(ir: input.circuit, registry: .standard(),
             operatingConditions: input.configuration.options.operatingConditions(), limits: fixture.limits,
             numericalLimits: input.configuration.numericalLimits, resources: input.resources, osdi: runtime)
-        do {
-            _ = try await DCAnalysis(config: input.configuration.options.convergence).runSweep(circuit: direct,
-                source: "VREF", values: [0, 1], solver: SparseLUSolver(), observer: nil, cancellation: .init())
-            Issue.record("Direct native unsupported sweep completed")
-        } catch SPICENativeExecutionError.unsupportedCapability {}
+        let directSweep = try await DCAnalysis(config: input.configuration.options.convergence).runSweep(circuit: direct,
+            source: "VREF", values: [0, 1], solver: SparseLUSolver(), observer: nil, cancellation: .init())
+        #expect(directSweep.result.results.count == 2)
         try tracked.expectClosed()
-        do { _ = try await fixture.input(point, analysis: ".dc VREF 0 1 0.1"); Issue.record("Unsupported source sweep admitted") }
-        catch SPICESimulationPreparationError.unsupportedCapability {}
+        let sweepInput = try await fixture.input(point, analysis: ".dc VREF 0 1 0.1")
+        guard case .dc(_, let values, _) = sweepInput.configuration.analysis else {
+            Issue.record("Source sweep configuration was lost"); throw OSDIDCManifest.Failure.invalidManifest
+        }
+        #expect(values.count == 11)
         let auxiliaryPoint = try #require(fixture.manifest.cases.first { $0.id == "mixed-collapse-private" })
         let auxiliaryInput = try await fixture.input(auxiliaryPoint)
         let baseDimension = auxiliaryInput.circuit.nodes.filter { $0 != auxiliaryInput.circuit.groundNode }.count

@@ -61,11 +61,34 @@ struct Sky130OriginalHighVoltageTests {
                 solver: SparseLUSolver(), observer: nil, cancellation: .init())
             Issue.record("Unadmitted composed high-voltage path published a numerical result: \(result.result.variables)")
         } catch let error as SPICESimulationPreparationError {
-            guard case .resolution(.undefinedParameter, resourceCause: nil) = error else {
-                Issue.record("Unexpected composed-wrapper refusal: \(error)"); return
+            if family == "nfet" {
+                guard case .diodeResolution(let failure, resourceCause: nil, reservation: let reservation) = error else {
+                    Issue.record("Unexpected nFET composed-wrapper refusal: \(error)"); return
+                }
+                #expect(failure.cause == .profileRequired)
+                #expect(failure.instance == "x1.dndrain1")
+                #expect(!failure.isTruncated && reservation != nil)
+                let wrapperName = "sky130_fd_pr__nfet_20v0"
+                let wrapper = try #require(failure.compiled.source.subcircuits.first { $0.name == wrapperName })
+                #expect(wrapper.origin?.captureID == wrapperName + "__subcircuit.pm3.spice")
+                let diode = try #require(wrapper.body.components.first { $0.name == "dndrain1" })
+                #expect(diode.type == .diode)
+                #expect(diode.modelName == "sky130_fd_pr__model__parasitic__diode_ps2dn__extended_drain")
+                #expect(diode.origin?.captureID == wrapper.origin?.captureID)
+                let declaration = try #require(failure.compiled.snapshot.declarations.first {
+                    $0.originalName == wrapperName + "__base.0"
+                })
+                #expect(declaration.level == 54 && declaration.version == "4.5")
+                #expect(declaration.source.captureID == wrapper.origin?.captureID)
+                // A missing caller diode policy refuses the composed source before numerical preparation.
+                print("original-high-voltage nfet stage=diode-profile failure=\(error)")
+            } else {
+                guard case .resolution(.schema(.unsupportedRelease(level: 54, version: "4.62")), resourceCause: nil) = error else {
+                    Issue.record("Unexpected pFET composed-wrapper refusal: \(error)"); return
+                }
+                // The unchanged declaration is also independently inspected below; no release reinterpretation is admitted.
+                print("original-high-voltage pfet stage=release-admission level=54 version=4.62")
             }
-            // This is an input-binding refusal, not 4.5 numerical coverage or a 4.62 release refusal.
-            print("original-high-voltage \(family) stage=scope-binding failure=\(error)")
         }
     }
 

@@ -40,7 +40,10 @@ extension DCAnalysis {
         async throws(SPICENativeExecutionError) -> NativeCircuitRun<SweepResult<DCResult>> {
         let (record, initialDevices) = circuit.takeState()
         do {
-            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: values.count, cancellation: cancellation, observer: observer, analysis: .dc, additionalRetainedBytes: NativeCircuitExecution.dcOutputCapacity(record, points: values.count))
+            let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc], points: values.count,
+                cancellation: cancellation, observer: observer, analysis: .dc,
+                additionalRetainedBytes: NativeCircuitExecution.capacitySum(NativeCircuitExecution.dcOutputCapacity(record, points: values.count),
+                    NativeCircuitExecution.physicalValidationCapacity(record)), allowOSDIOperatingPoint: true)
             return try await withTaskCancellationHandler {
                 var devices = initialDevices
                 var instances = record.plan.ir.instances
@@ -50,22 +53,41 @@ extension DCAnalysis {
                 let budget = try NativeCircuitExecution.budget(record)
                 analysis.executionBudget = budget
                 analysis.resultStorage = reservation
+                let sweepPolicy: DCEquationPolicy?
+                if record.osdiLifetime != nil {
+                    sweepPolicy = try NativeOSDIPhysicalValidator.policy(record: record, config: config)
+                } else { sweepPolicy = nil }
                 for (index, value) in values.enumerated() {
                     try NativeCircuitExecution.check(cancellation)
                     try NativeCircuitExecution.checkResources(record)
                     try budget.admitSavedPoint(accepted: false)
                     try NativeCircuitExecution.replaceSource(record: record, name: source, value: value,
                         devices: &devices, instances: &instances)
-                    let numericalResult = try await analysis.run(plan: record.plan, devices: devices,
+                    var pointAnalysis = analysis
+                    if let sweepPolicy {
+                        let validator = try NativeCircuitExecution.physicalValidator(record: record, devices: devices,
+                            config: config, cancellation: cancellation, prior: physicalResidualValidator, policy: sweepPolicy)
+                        pointAnalysis = DCAnalysis(config: config, gminStepping: gminStepping, sourceStepping: sourceStepping,
+                            nodeInitialGuess: nodeInitialGuess, equationPolicy: sweepPolicy,
+                            physicalResidualValidator: validator, precisionMode: precisionMode)
+                        pointAnalysis.executionBudget = budget
+                        pointAnalysis.resultStorage = reservation
+                    }
+                    let numericalResult = try await pointAnalysis.run(plan: record.plan, devices: devices,
                         solver: solver, observer: observer, cancellation: cancellation)
                     let result = numericalResult.retainingStorage(reservation)
                     try NativeCircuitExecution.check(cancellation)
                     let facts = NativeCircuitExecutionFacts(record: record, instances: instances,
-                        analysis: "dc", completedPointCount: 1, reservation: reservation, sourceName: source, sourceValue: value)
+                        analysis: "dc", completedPointCount: 1, reservation: reservation, sourceName: source, sourceValue: value,
+                        equationPolicy: pointAnalysis.equationPolicy)
                     try onPointCompleted?(index, value, facts, result)
                     results.append(result); phases.append(facts)
                 }
                 try NativeCircuitExecution.check(cancellation)
+                if record.osdiLifetime != nil {
+                    try NativeOSDICompletionFinalizer(record: record, cancellation: cancellation,
+                        prior: completionFinalizer).finalizeCompletion()
+                }
                 return NativeCircuitRun(result: SweepResult(parameterName: source, values: values, results: results),
                     phases: phases, reservation: reservation, statistics: budget.statistics)
             } onCancel: { cancellation.cancel() }

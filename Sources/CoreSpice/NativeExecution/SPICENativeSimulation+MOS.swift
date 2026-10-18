@@ -11,10 +11,11 @@ extension SPICENativeSimulation {
         let configuration = input.configuration
         var capabilities: MOSAnalysisCapabilities = [.dc]
         switch configuration.analysis {
-        case .transient: capabilities.insert(.transient)
-        case .ac: capabilities.insert(.ac)
+        case .transient, .fourier: capabilities.insert(.transient)
+        case .ac, .poleZero: capabilities.insert(.ac)
         case .noise: capabilities.formUnion([.ac, .noise])
-        case .op, .dc: break
+        case .sensitivity(_, let sweep): if sweep != nil { capabilities.insert(.ac) }
+        case .op, .dc, .transferFunction: break
         }
         if configuration.options.bsim4NoisePreparationRequested { capabilities.insert(.noise) }
         let operating = try configuration.options.operatingConditions()

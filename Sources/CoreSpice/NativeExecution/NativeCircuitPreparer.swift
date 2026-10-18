@@ -243,12 +243,28 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             }
         }
         try resources.checkCancellation()
-        return PreparedNativeCircuit(record: .init(plan: plan, operatingConditions: operatingConditions,
+        let evidenceBytes = try NativeOSDIValueEvidence.byteCount(records: osdiRecords, resources: resources)
+        let completeCapacity = try add(compileBytes, evidenceBytes)
+        guard try add(completeCapacity, topologyBytes) <= limits.maximumAllocationBytes else {
+            throw SPICENativePreparationError.capacityExceeded
+        }
+        let evidenceReservation: SPICESourceStorageReservation?
+        if evidenceBytes > 0 {
+            evidenceReservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: evidenceBytes)
+        } else { evidenceReservation = nil }
+        var reservations: [SPICESourceStorageReservation] = []
+        reservations.reserveCapacity(evidenceReservation == nil ? 2 : 4)
+        reservations.append(preparationReservation)
+        reservations.append(compilationReservation)
+        if let evidenceReservation { reservations.append(evidenceReservation) }
+        if let osdiReservation { reservations.append(osdiReservation) }
+        return PreparedNativeCircuit(record: .init(executionResources: nil, plan: plan, operatingConditions: operatingConditions,
             limits: limits, numericalLimits: numericalLimits,
             osdiPreparationRecords: osdiRecords, osdiRuntimeInputs: osdiInputs,
             osdiVariableKinds: osdiBatch?.variableKinds ?? [:], osdiLifetime: osdiBatch?.lifetime,
             diodePreparationReceipts: diodeReceipts, mosPreparationReceipts: receipts,
-            bsim45Models: bsim45, bsim4Models: bsim4, resources: resources, compileCapacity: compileBytes, reservations: [preparationReservation, compilationReservation] + (osdiReservation.map { [$0] } ?? [])), devices: devices)
+            bsim45Models: bsim45, bsim4Models: bsim4, resources: resources, compileCapacity: completeCapacity,
+            reservations: reservations), devices: devices)
     }
     private func context(plan: ExecutionPlan, operatingConditions: OperatingConditions) throws -> BindingContext {
         let structure = plan.matrixStructure

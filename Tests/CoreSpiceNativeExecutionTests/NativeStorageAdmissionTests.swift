@@ -41,11 +41,13 @@ extension PreparedNativeExecutionTests {
         do {
             let owner = try storageCircuit(input, limits: storageLimits(saved: 64), resources: resources)
             preparationBytes = resources.used(.liveOwnedBytes)
+            #expect(owner.record.reservations.count == 2)
             let scalarBytes = UInt64(owner.plan.topology.dimension + 1) * 32
+            let executionHeaderBytes = UInt64(MemoryLayout<UInt64>.stride)
             let factBytes = UInt64(owner.plan.ir.instances.count * MemoryLayout<Instance>.stride)
             let dcBytes = try NativeCircuitExecution.dcOutputCapacity(owner.record, points: 1) + NativeCircuitExecution.dcWorkingCapacity(owner.record)
             let run = try await DCAnalysis().run(circuit: owner, solver: SparseLUSolver(), observer: nil, cancellation: .init())
-            #expect(resources.used(.liveOwnedBytes) == preparationBytes + scalarBytes + factBytes + dcBytes)
+            #expect(resources.used(.liveOwnedBytes) == preparationBytes + executionHeaderBytes + scalarBytes + factBytes + dcBytes)
             result = run.result
         }
         #expect(resources.used(.liveOwnedBytes) > preparationBytes)
@@ -66,6 +68,8 @@ extension PreparedNativeExecutionTests {
         let compileBytes = probe.record.compileCapacity
         let preparationLiveBytes = probeResources.used(.liveOwnedBytes)
         let factBytes = UInt64(probe.plan.ir.instances.count * MemoryLayout<Instance>.stride)
+        // Non-OSDI execution retains one immutable original-allocation-floor scalar.
+        let executionHeaderBytes = UInt64(MemoryLayout<UInt64>.stride)
         // Each geometric point slot retains time, the full solution and one audit
         // record. The initial DC vector is retained once; execution scratch and
         // sparse factors participate in the combined native peak ceiling.
@@ -93,7 +97,7 @@ extension PreparedNativeExecutionTests {
             #expect(calibrationResources.releaseCount == calibrationResources.reservationCount)
         }
         func retainedNativeBytes(points: UInt64) -> UInt64 {
-            compileBytes + factBytes + resultBytes(points: points) + dcWorkingBytes
+            compileBytes + executionHeaderBytes + factBytes + resultBytes(points: points) + dcWorkingBytes
         }
         var admittedPoints: UInt64 = 4
         // Admit every measured numerical workspace at this point boundary, while
@@ -105,7 +109,7 @@ extension PreparedNativeExecutionTests {
         if nativeCeiling { try #require(Int(admittedPoints) < calibratedPoints) }
         let bytes = nativeCeiling
             ? retainedNativeBytes(points: admittedPoints) + executionTemporaryPeak : 64 * 1024 * 1024
-        let liveBoundary = preparationLiveBytes + factBytes + resultBytes(points: admittedPoints) + dcWorkingBytes
+        let liveBoundary = preparationLiveBytes + executionHeaderBytes + factBytes + resultBytes(points: admittedPoints) + dcWorkingBytes
         let resources = SourceBoundaryTestResources(liveLimit: nativeCeiling ? .max : liveBoundary)
         let accepted = Mutex(0)
         do {

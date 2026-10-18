@@ -5,8 +5,8 @@ import CoreSpiceParsedIR
 public struct SPICEOSDICleanupFailure: Error, Sendable {
     public let primary: any Error
     public let secondary: OSDIAdapterFailure
-    private let lifetime: OSDIExecutionLifetime
-    private let reservations: [SPICESourceStorageReservation]
+    internal let lifetime: OSDIExecutionLifetime
+    internal let reservations: [SPICESourceStorageReservation]
     internal init(primary: any Error, secondary: OSDIAdapterFailure,
                   lifetime: OSDIExecutionLifetime, reservations: [SPICESourceStorageReservation]) {
         self.primary = primary; self.secondary = secondary; self.lifetime = lifetime; self.reservations = reservations

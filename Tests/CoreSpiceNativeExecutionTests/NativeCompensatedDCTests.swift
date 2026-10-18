@@ -13,7 +13,7 @@ struct NativeCompensatedDCTests {
         let native = SPICENativeSimulation()
         let output = try await native.execute(native.prepare(input, limits: .init(maximumDeviceCount: 10,
             maximumMatrixDimension: 8, maximumAllocationBytes: 16 * 1024 * 1024)), cancellation: .init())
-        #expect(output.prepared.algorithmIdentity == "CoreSpice.NativeCPU.op-dc-tran.v2")
+        #expect(output.prepared.algorithmIdentity == "CoreSpice.NativeCPU.source-analyses.v3")
         let saved = try #require(output.storedDCResult)
         let bytes = try JSONEncoder().encode(saved)
         let reloaded = try JSONDecoder().decode(SPICENativeStoredDCResult.self, from: bytes)

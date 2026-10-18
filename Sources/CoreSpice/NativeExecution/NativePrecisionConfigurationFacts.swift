@@ -179,8 +179,10 @@ extension NativePrecisionConfigurationFacts {
         try add(input.sourceOccurrences.count, MemoryLayout<Occurrence>.stride)
         try add(common.plan.topology.dimension, MemoryLayout<DCEquationRowPolicy?>.stride, factor: 8)
         try add(common.plan.topology.dimension, MemoryLayout<CompiledRow?>.stride, factor: 8)
-        if case .transient(let transient) = input.configuration.analysis {
+        switch input.configuration.analysis {
+        case .transient(let transient), .fourier(_, _, let transient):
             try add(transient.initialNodeVoltages.count + transient.nodeVoltageGuesses.count, MemoryLayout<InitialValue>.stride, factor: 8)
+        default: break
         }
         try add(common.osdiPreparationRecords.count, MemoryLayout<ColdModel>.stride)
         for model in common.osdiPreparationRecords {
@@ -192,8 +194,10 @@ extension NativePrecisionConfigurationFacts {
 
     internal static func prepared(input: PreparedSPICESimulation, common: NativeCircuitPreparationRecord,
                                   reservation: SPICESourceStorageReservation) throws -> Self {
-        guard case .transient(let transient) = input.configuration.analysis else {
-            throw NativePrecisionConfigurationVerification.Failure.invalidFacts("Precision binding requires transient settings")
+        let transient: TransientConfig
+        switch input.configuration.analysis {
+        case .transient(let config), .fourier(_, _, let config): transient = config
+        default: throw NativePrecisionConfigurationVerification.Failure.invalidFacts("Precision binding requires transient settings")
         }
         let config = input.configuration
         let ground = common.plan.ir.groundNode
