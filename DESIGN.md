@@ -952,7 +952,7 @@ Detailed numerical and lifetime contracts remain with their linked owners.
 | PR09 | Parameter, temperature, process-corner, mismatch and Monte Carlo execution: IO/Analysis | Fresh resolved owners per changed condition, deterministic seeds, complete provenance and coverage; multi-temperature .temp and generic MOS Monte Carlo are not complete |
 | PR10 | Measurement and Fourier extraction: Analysis/IO/CLI | Explicit sampling/interpolation/window/crossing semantics, analytic harmonics and failure for unfulfilled measurement; sensitivity case-publication receipts remain incomplete |
 | PR11 | PDK/passive/device capability admission: Devices/IO | Every accepted parameter has a numerical owner; charge/model-backed capacitors remain incomplete and unsupported values must fail explicitly |
-| PR12 | Sparse factorization and post-layout scale: Compile | Real/complex conditioning, pivots, residual/error checks and measured realistic PEX memory/time; current n*n workspace prevents a sparse-memory claim |
+| PR12 | Sparse factorization and post-layout scale: Compile | Real/complex conditioning, pivots, residual/error checks and measured realistic PEX memory/time; true sparse CSC LU migration is under qualification; actual fill, peak RSS and complete execution time must be measured before a sparse-scale claim |
 | PR13 | PEX and layout handoff: CoreSpice with PEX/Timing owners | Exact parasitic R/C/coupling, node mapping, units, model/PDK/corner binding and pre/post comparison; extraction and signoff remain external domain responsibilities |
 | PR14 | API, CLI, persistence and replay: NativeExecution/CLI/Waveform | Same-candidate complete real/complex values, saved/reloaded/rerun equality, exact identities and structured failure |
 | PR15 | Resource bounds, cancellation and lifecycle: every allocation/process owner | Cold start, overflow/admission refusal, mid-run cancellation, failed preparation/retry and owner release without partial success or orphan processes |
@@ -978,3 +978,30 @@ The matrix records the full target without absorbing unrelated implementations
 into this migration. A remaining row is reported as a gap and cannot be described
 as production-ready. PDK/model qualification, simulator numerical qualification,
 all-history enclosure and foundry signoff remain distinct evidence kinds.
+
+## True Sparse PEX Qualification
+
+Numerical and capacity contracts are owned by [Compile sparse factorization](Sources/CoreSpiceCompile/SparseFactorization/DESIGN.md)
+and [Analysis sparse execution](Sources/CoreSpiceAnalysis/SparseExecution/DESIGN.md).
+This task targets DC/Newton/transient and complex AC/noise normal solves, not sparse
+generalized eigenvalue or GPU execution. Stable public dependencies stay unchanged.
+
+Qualification uses the retained public OpenSTA `examples/gcd_sky130hd.spef`,
+SHA-256 `775b511037d1b3bd3ed7fc7b85561e7496bef80ff5ee0f65c46842ce7fa9135b`,
+1,478 interconnect nodes, 1,190 resistors, 1,478 ground-cap records and 1,604 physical
+coupling capacitors. Mirrored coupling records are checked and counted once.
+Explicit source/sink terminations define a passive-interconnect test boundary;
+they do not recreate original logic-cell behavior or establish foundry signoff.
+Larger deterministic replicas and analytic chain/mesh cases are labeled as scaling
+fixtures, separately from the original extracted network. The original public
+corpus remains an external input; no model/fixture license is silently changed.
+
+Use identical retained SPICE bytes and sampling/audit/output conditions for the
+immutable d8157f1 baseline and new Native implementation. Independent ngspice and
+closed-form/edge-list KCL references qualify DC/complex AC/transient values.
+Report cold-process total time and peak RSS, warm reuse and factor/storage counts
+separately. Baseline refusals/timeouts remain refusals, not estimated measurements.
+API/CLI must save and reload the same complete result with exact source/configuration
+and new solver identity. Source/model/oracle evidence and frozen executables are
+retained while obsolete build caches may be removed. No whole-platform production
+readiness follows from this sparse migration alone.

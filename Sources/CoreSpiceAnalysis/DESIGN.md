@@ -109,15 +109,13 @@ scalars, matrix dimension, breakpoint count and weighted work units. A missing p
 ceilings. Machine integer capacity is not treated as a practical resource budget. Decoded limits are
 validated by the same run admission as constructed values. Statistics include DC
 and recovery work and retain the exact accepted time axis. Weighted work is an
-operation-count surrogate: each Newton iteration charges n^3 + 2*nnz + 2*devices
-+ 8*n; it is not measured FLOPS or a wall-time guarantee.
+operation-count surrogate; sparse stamping and actual controlled factorization/substitution
+work are separate. It is not measured FLOPS or a wall-time guarantee.
 
-Matrix dimension bounds the existing SparseLU dense n*n factor storage and sparse
-L/U fill (each at most n*n entries), in addition to O(n) work vectors and the
-input sparse structure. Checked n*n, n^3 and byte-size products are required before
-analysis allocation. This assumes the supplied LinearSolver and custom device
-implementations honor their declared size contracts; the verified concrete solver
-is the original SparseLUSolver. No new solver or Metal MNA execution is introduced.
+Sparse numerical storage and work admission are owned by the linked sparse
+execution component and actual factor capacities; no matrix-square or cubic
+estimate substitutes for that path. Custom bounded solvers must accept its control.
+No Metal MNA execution is introduced.
 Breakpoint scheduling never enlarges the proposed step and uses representable
 relative lookahead rather than a fixed absolute time tolerance. If a breakpoint
 is between one and two proposed steps away, the final approach is split into two
@@ -184,8 +182,9 @@ package visibility does not expose direct mutable counter access.
 Concrete native composition injects one package execution budget into AC, noise,
 TF, PZ, sensitivity and AC sensitivity. Embedded DC, its recovery solves and every
 sensitivity perturbation retain that same owner. Linear phases admit solve attempts
-and the existing dense cubic/stamp/vector work envelope before factorization or
-RHS/eigen solves; complex phases charge four real envelopes. Saved real/complex
+and stamping/vector work before numeric operations. Controlled sparse factorization
+and substitutions charge their own actual work; dense eigen/pencil algorithms
+retain separate explicit dense work admission. Saved real/complex
 scalars and derivative outputs are admitted before append/reserve. These checks
 preserve numerical algorithms and propagate exhaustion without convergence retry.
 Raw lower analysis entry points retain their existing optional budget contract.
@@ -516,3 +515,11 @@ non-UIC transient retains an available paired DC operating point into session
 initialization, initial saved state and accepted history. Ordinary transient
 explicitly selects its existing binary64 operating-point profile. Tests own the
 sub-ULP current sensitivity and nonzero-low OP-to-first-step counterexamples.
+
+## True Sparse Run Composition
+
+[Sparse execution](SparseExecution/DESIGN.md) is the child authority for controlled
+factorization work/capacity, cancellation, failure propagation and bounded custom
+solver admission. It supersedes the historical dense SparseLU envelopes in the
+bounded-run sections above. The original equation/refinement contracts remain
+with their existing owners; no tolerance or physical acceptance gate changes.

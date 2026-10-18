@@ -2,7 +2,7 @@
 
 ## Purpose and Scope
 
-This SwiftPM module owns sparse topology and numerical compile products. Parent: [CoreSpice](../../DESIGN.md). This module has no newly introduced child components.
+This SwiftPM module owns sparse topology and numerical compile products. Parent: [CoreSpice](../../DESIGN.md). Children: [Sparse factorization](SparseFactorization/DESIGN.md) and [sparse ordering](SparseOrdering/DESIGN.md).
 
 ## Responsibilities and Boundaries
 
@@ -119,3 +119,14 @@ compiled row, including optional trailing terminals and private flow/thermal row
 ## S4 Direct Complex CSR Stamping
 
 ComplexSparseMatrix.addValueDirect mirrors the existing real CSR contract: the binding owner supplies an index checked against the immutable structure, and repeated stamps add directly without a row/column lookup. ComplexMatrixStamper exposes this optional capability; legacy callers continue using row/column stamps. Analysis frequency tests compare direct and ordinary complex entries through the actual solver.
+
+## True Sparse Numerical Composition
+
+The [factorization component](SparseFactorization/DESIGN.md) owns numerical,
+storage, control and statistics contracts. The [ordering component](SparseOrdering/DESIGN.md)
+owns deterministic structural preparation. Public real/complex solvers are thin
+composition entries. Their child designs are the authority; Compile does not
+infer factor capacity from a symbolic no-pivot pattern. Old dense/fallback numerical
+paths and DynamicSparseRow overflow storage are removed when the new implementation
+is verified. LinearSolver/ComplexLinearSolver expose configureExecution as a
+requirement, so bounded existential dispatch cannot bypass control.

@@ -200,15 +200,17 @@ DC initial guess. Transient receives the prepared UIC and IC/nodeset dictionarie
 |---|---|
 | Preparation storage | Before cold setup, reserve the MOS retained/temporary bounds and a bounded IR/owner envelope `(devices + baseDimension + 8 * MOS) * 4096`. This byte reservation is not a logical matrix dimension. |
 | Compile dimension / devices | Check the non-ground node+branch lower bound first. Prepared receipts determine actual private nodes; reject an extension beyond either matrix ceiling before allocating its auxiliary IR. Check the exact completed topology before compilation. |
-| Compile / bind storage | After topology is fixed, reserve `dimension² * 256 + (devices + dimension) * 4096` using the actual dimension, before compiler/binder materialization. Release preparation scratch before reserving compilation scratch. |
+| Compile / bind storage | After prepared topology is fixed, reserve a checked local-connectivity/IR/compiler envelope before compiler/binder materialization. Release preparation scratch before compilation scratch. Actual sparse factor growth is admitted separately through the execution owner. |
 | Numerical topology / work | Existing TransientExecutionBudget admitted against exact compiled topology; DC uses the same shared owner across the entire point schedule |
 | Execution storage | Preparation envelope retained once; requested result capacity admitted incrementally before allocation, independently of the saved-scalar ceiling |
 | Numerical iterations/output | Existing pre-operation solve/Newton/work/saved-scalar admission, including DC recovery, and complete transient limit enforcement |
 | Output | Only after exact complete schedule, finite validated numerical results and final cancellation check; retains its storage reservation |
 
-The compile envelope covers dense LU and sparse factors, adjacency/ordering/tree
-workspaces and copied topology structures. The execution envelope additionally
-covers numerical trace, waveform materialization, descriptor slots and receipts.
+The compile envelope covers prepared local connectivity and copied topology
+structures. Controlled sparse workspaces and actual factor growth join execution
+peak capacity through [Analysis sparse execution](../../CoreSpiceAnalysis/SparseExecution/DESIGN.md).
+Execution also covers numerical trace, waveform materialization, descriptor slots
+and receipts. The exact allocation formulas remain with each implementation owner.
 Numerical limits and native ceilings enter the selected versioned native configuration domain
 alongside the IO configuration digest, algorithm/solver identity and actual ordered
 selected device/model declaration identity. Selected declaration identity is framed
