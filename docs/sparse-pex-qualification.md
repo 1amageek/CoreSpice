@@ -394,3 +394,81 @@ attempt, admitting temporary space first. Original attempt receipts remain intac
 
 Task commits remain local on `main`: `origin/main` also has 31 pre-existing unpushed
 commits outside this task, so automatic push would include unrelated history.
+
+## Transient performance follow-up
+
+Optimization commit `76e073839f59a82ebc4f86fc1ee927f301a1585a` changes only work-meter
+controller binding. The original strong owner, positive/zero checkpoint sequence,
+256-operation polling boundary, work charges, failure order and storage leases
+remain intact. Credited nonpoll operations now bypass two existential copies and
+two destructions; optimized machine code has no ownership calls on that path.
+Numerical operations, ordering, convergence tolerances and serialization are unchanged.
+
+The earlier 100.142 s versus 169.692 s API observations do not establish a code
+regression. Qualified-old and A9 helpers, numerical source, compiler flags and
+dependency lock agree; their measured work and CSV bytes agree. The relevant
+meter/reach machine instructions also agree apart from relocated calls. The same
+unmodified A9 executable subsequently took 94.967 s under sampling and 123.558 s
+without sampling, while the old executable took 214.659 s in the latter sequence.
+Instruction counts remained approximately 2.03 trillion. Shared-workstation load,
+off-CPU time and effective execution rate varied; the precise historical system
+condition was not captured. Attribute the removable cost to the observed ARC hot
+path, without assigning the historical slowdown to a particular scheduler or
+clock-frequency mechanism. The [diagnosis and code-generation evidence](../.verification/sparse-transient-performance-20261018/evidence/codegen-api-control/comparison.json)
+and [optimized fast-path evidence](../.verification/sparse-transient-performance-20261018/evidence/codegen-optimized/comparison.json)
+retain the concrete comparisons.
+
+### Matched measurements
+
+Use the unchanged original 1,766-unknown extracted PEX transient, 3,944 saved times,
+numerical profile and resource ceilings described above. Swift 6.4.0 release,
+public exact dependency pins, helper source and build flags match. A temporary
+verification-only executable/test target does not change production target settings.
+Every observation starts a fresh process; OS file caches are not reset. No task
+build, profiler or large oracle read overlaps these measured intervals. External
+workstation activity is recorded, rather than controlled.
+
+API order is A9, optimized, optimized, A9. API timing includes preparation, complete
+analysis, CSV export, every-cell CSV reload and exact JSON receipt reload. CLI is
+one A9/optimized pair; its interval includes CSV/JSON publication, with independent
+reload after timing. Compare matching entry points only.
+
+| Entry point / interval | A9 baseline seconds | Optimized seconds | Observed ratio |
+|---|---:|---:|---:|
+| API total, median of two | 97.256 | 54.383 | 1.79x |
+| API Native analysis, median of two | 82.181 | 40.408 | 2.03x |
+| CLI total, one observation each | 88.383 | 46.150 | 1.92x |
+
+API total ranges are 92.652–101.861 s and 51.346–57.419 s. Median retired
+instructions decrease from 2,027,469,417,333 to 1,139,701,223,304 (43.79%). These
+small finite samples establish the measured case; they are not confidence bounds
+or a speed guarantee for other circuits.
+
+| Process RSS | A9 baseline MiB | Optimized MiB |
+|---|---:|---:|
+| API observations | 310.750 / 339.078 | 384.500 / 333.484 |
+| CLI observation | 259.359 | 251.516 |
+
+RSS varies and no memory-reduction claim is made. Managed admission limits remain
+distinct from OS residency. Actual API refusal, eight-committed-history cancellation
+and full retry return all 660,879 reservations exactly once, with zero live and
+temporary bytes after every attempt. Peak admitted live/temporary payload remains
+1,847,276,217 / 958,198,763 bytes. Production CLI capacity refusal publishes no
+waveform; CLI Task cancellation refuses completion and the same resource owner
+readmits the full budget twice. This is cooperative cancellation, not a signal
+handler qualification.
+
+All six saved CSVs have SHA-256
+`faf87509e8d5e630971d1d7fce03a51d9cd15f41d3845991a1de6be776e09da3`.
+All 6,965,104 values are decoded again after timing. Their exact bytes preserve the
+unchanged complete independent numerical comparison, without repeating the 1.65 GB
+oracle parse or changing its audit. API steps, iterations, attempts, work and saved
+scalar counts remain identical. The 95 Compile tests, six focused CLI tests,
+actual-circuit resource checks and scoped independent review pass.
+
+The [performance and persistence verification](../.verification/sparse-transient-performance-20261018/evidence/performance-verification.json)
+and [resource verification](../.verification/sparse-transient-performance-20261018/resources/verification.json)
+bind commands, original source/profile, binaries, dependency lock, source inventory,
+hardware counters, every saved artifact and prior complete numerical evidence.
+The scope remains Native CPU finite extracted interconnect, with explicit ideal
+drivers and loads; this does not qualify whole-platform or continuous-time behavior.
