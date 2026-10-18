@@ -80,6 +80,8 @@ ngspice invocation behavior remains unchanged. A refused/timed-out run is never
 assigned fabricated timing/results.
 `verify.py` reads every CSV row and complex pair, compares every node against
 ngspice against the exact complete expected node-voltage and source-current set.
+CSV variable identity is the normalized base name; scalar and complex columns
+claiming the same variable are rejected in either order before comparison.
 OP requires one point, AC requires the complete retained sweep grid, and transient
 requires the retained start/end and maximum output gap. Comparisons use matching
 coordinates. Transient evidence requires every candidate time to be present in

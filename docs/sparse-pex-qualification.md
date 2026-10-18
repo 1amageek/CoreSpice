@@ -322,6 +322,40 @@ bind every retained input, executable, parser, numerical profile and result.
 The [frozen qualification helpers](../.verification/true-sparse-20261018/frozen/qualification-helper-final/manifest.json)
 retain the exact scripts and thirteen-test evidence.
 
+## Sparse review follow-up
+
+The follow-up review identified and corrected three concrete defects. Counterexample
+tests failed on the prior implementation before the production fixes were applied.
+
+| Severity | Defect | Correction and evidence |
+|---|---|---|
+| P1 | Interrupted workspace preparation retained new arrays with an old capacity estimate; a refused retry could release their admission | Publish the retained permutation and base estimate with the replacement arrays before another fallible operation; test real/complex growth, natural/AMD shrink, refusal, recovery and final-owner release |
+| P2 | Temperature and diode wrappers lost the original shared work refusal; an unrelated raw MOS failure could acquire a stale cause | Match the translated MOS failure to its original cause under one Mutex; preserve domain diagnostics, existing causes and diode diagnostic leases |
+| P2 | Scalar and complex CSV columns could normalize to the same variable and overwrite a value | Reject duplicate normalized variables in either column order |
+
+The affected products passed 89 Compile, 334 Analysis, 67 Native, 130 IO and
+138 CLI tests: 758 reported tests, including five skipped optional original-Sky130
+fixtures. Fourteen Python regressions also passed. The first full CLI attempt lacked
+the separately built executable in the isolated test products; after building the
+production CLI, all 138 CLI tests passed, including its actual subprocess corpus.
+Logs and bounded commands are retained under
+[the review run](../.verification/sparse-review-20261018/).
+
+The fixed Native API and production batch/prepared CLI also executed the original
+1,766-unknown extracted circuit. DC and all 13 AC frequencies passed the unchanged
+independent oracle and original-edge KCL bounds: 72,406 complete compared values
+across the five executions. The API checks every saved/reloaded CSV value and exact
+JSON receipt; batch records reload with the exact profile and CSV artifact digest.
+Prepared AC reloads its record and has byte-identical CSV to API and batch AC.
+See [persistence verification](../.verification/sparse-review-20261018/persistence-verification.json).
+
+The numeric elimination, pivot, reach, substitution and electrical tolerances are
+unchanged. The previous large-scale and complete transient measurements above
+remain evidence for their frozen executable identities. All 46 retained CSV headers
+have distinct normalized variables and all 29 retained integration evidence records
+match their hashes. This review adds current-source DC/AC and finite coupled-RC
+regressions; it does not repeat the large transient benchmark or extend its scope.
+
 ## Committed integration and retained storage
 
 Final verification of the committed helper source repeats all 42 static cases and

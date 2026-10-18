@@ -45,11 +45,13 @@ def read_csv(path):
             while index < len(header):
                 name = header[index]
                 if name.endswith("_real"):
-                    base = name[:-5]
-                    require(index + 1 < len(header) and header[index + 1] == base + "_imag", "Unpaired AC lane")
-                    sample[base] = complex(values[index], values[index + 1]); index += 2
+                    name = name[:-5]
+                    require(index + 1 < len(header) and header[index + 1] == name + "_imag", "Unpaired AC lane")
+                    value = complex(values[index], values[index + 1]); index += 2
                 else:
-                    sample[name] = complex(values[index]); index += 1
+                    value = complex(values[index]); index += 1
+                require(name not in sample, "Duplicate CSV variable")
+                sample[name] = value
             samples.append(sample)
     require(samples, "Missing CSV samples")
     require(all(b > a for a, b in zip(coordinates, coordinates[1:])), "Nonmonotonic CSV coordinates")

@@ -213,6 +213,8 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
         x = Array(repeating: Scalar.luZero, count: size)
         lp = Array(repeating: 0, count: size + 1); up = Array(repeating: 0, count: size + 1)
         diagonal = Array(repeating: 0, count: size)
+        // Keep retained storage and its admission estimate consistent if preparation is interrupted.
+        ordering = permutation; baseBytes = bytes
         allocations = try Self.add(allocations, 13)
         try control?.checkpoint(workUnits: 0)
         for col in input.columnIndices { try meter.spend(); ap[col + 1] += 1 }
@@ -225,7 +227,7 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
                 ai[destination] = row; axIndex[destination] = p; dfsNext[col] += 1
             }
         }
-        ordering = permutation; leaderCount = 0
+        leaderCount = 0
         for start in 0..<size {
             try meter.spend()
             guard marks[start] == 0 else { continue }
@@ -236,7 +238,7 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
                 marks[current] = 1; current = ordering.inverse[current]
             } while current != start
         }
-        n = size; structure = input; orderingMode = useAMDOrdering; baseBytes = bytes
+        n = size; structure = input; orderingMode = useAMDOrdering
         analyses = try Self.add(analyses, 1)
     }
 

@@ -81,7 +81,12 @@ initialization is admitted as a library primitive; explicit validation, reset,
 copy, reach, renumber and substitution loops poll at most every 256 operations,
 and success has a final cancellation checkpoint. Structural cache authority is
 invalidated before a fallible rebuild, so partial workspace replacement cannot
-reuse an old shape after refusal. Checkpoints also check cancellation. Resource refusal must not become singularity/recovery.
+reuse an old shape after refusal. Replaced workspace buffers, their permutation
+and retained base-capacity estimate agree before the next fallible operation;
+an interrupted rebuild therefore retains accurate admission through a refused
+retry, including dimension shrink and copy-on-write ownership. The structural
+cache key is published only after preparation completes. Checkpoints also check
+cancellation. Resource refusal must not become singularity/recovery.
 Statistics expose actual input/factor counts, buffer capacity, admitted managed
 bytes, work and cache/pivot activity; they do not claim measured heap allocations.
 
@@ -108,7 +113,10 @@ exclusive ownership. This task qualifies Native CPU only, not Metal/WASM/Embedde
 Tests own Schur-pivot counterexamples across old 499/500/501 crossover, nonsymmetric
 fill and multiple swaps, scale extremes, singular/nonfinite failures, stale-factor
 refusal, repeated-value/structure/ordering changes, controlled work/storage/cancel
-refusal, COW copies and lease release. Compare original-system residuals and small
+refusal, COW copies and lease release. SparseWorkspaceAdmissionTests covers
+post-allocation preparation cancellation, refused retry without premature lease
+release, real/complex workspace growth, natural/AMD shrink, recovery to either
+shape and final-owner release. Compare original-system residuals and small
 systems against an independently implemented dense partial-pivot reference.
 Large diagonal/chain/mesh and actual extracted PEX measurements report cold/warm
 work, factor counts, managed bytes, RSS and time separately. Analysis retains its

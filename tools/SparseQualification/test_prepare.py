@@ -125,6 +125,18 @@ class SPEFQualificationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Truncated"):
                 read_raw(raw)
 
+    def test_rejects_duplicate_scalar_and_complex_csv_variable_in_either_order(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            edges, candidate, oracle = self.evidence(temporary, "op")
+            cases = [
+                ("time,v(p0_n0),v(p0_n0)_real,v(p0_n0)_imag,i(v0)", "0,900000,1,0,-0.001"),
+                ("time,v(p0_n0)_real,v(p0_n0)_imag,v(p0_n0),i(v0)", "0,900000,0,1,-0.001"),
+            ]
+            for header, row in cases:
+                candidate.write_text(header + "\n" + row + "\n")
+                with self.subTest(header=header), self.assertRaisesRegex(ValueError, "Duplicate CSV variable"):
+                    verify(edges, candidate, oracle, "op", 1e-8, 1e-6, 1e-12)
+
 
     def evidence(self, directory, analysis):
         root = Path(directory)

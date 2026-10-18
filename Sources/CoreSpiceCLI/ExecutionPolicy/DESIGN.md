@@ -64,7 +64,7 @@ from the legacy parser result after unaccounted loading.
 | Logical state | Native owner and access | Other targets | Release |
 |---|---|---|---|
 | Invocation counters | Existing `SPICESimulationResources` Mutex; unified reserve/charge APIs | Host CLI is not qualified on WASM/Embedded; no alternate raw storage | Final reservation owner |
-| First frontend resource failure | `CoreSpiceCLIResolutionControl` immutable owner with `Mutex<(any Error)?>`; record/read under the same lock | Same unconditional storage and Sendable declaration | Resolution-control lifetime |
+| First frontend resource failure | `CoreSpiceCLIResolutionControl` immutable owner with one Mutex retaining the original cause and its translated MOS failure; record/read under the same lock | Same unconditional storage and Sendable declaration | Resolution-control lifetime |
 
 Resource calls and error publication execute outside the failure-record lock.
 
@@ -75,7 +75,12 @@ Typed profile validation errors distinguish malformed input and conflicting poli
 existing source/resource/native errors retain their original failure paths.
 The typed MOS callback cannot throw host resource errors. Its control retains
 the first original resource refusal behind Mutex; the host compile/evaluation
-boundary wraps a MOS failure with that cause. Cumulative capacity-byte work
+boundary wraps a matching MOS failure with that cause. Temperature bootstrap and
+diode resolution retain their domain diagnostic categories and source coordinates
+when wrapping the translated MOS failure. Diode diagnostic reservations remain
+owned by the returned error. A recorded cause is attached only when the returned
+failure contains the same translated MOS failure; unrelated domain failures and
+existing resource causes remain unchanged. Cumulative capacity-byte work
 refusal remains `invocation.work-limit`, rather than claiming the retained-byte
 ceiling was exceeded. This does not change the MOS protocol or its own limits.
 
@@ -85,3 +90,11 @@ CLI tests own closed JSON validation, default preservation, policy conflicts,
 source and element refusal, actual batch/prepared execution above the developer
 element ceiling, saved/reloaded exact values/reference, and cumulative owner
 identity. Native and Analysis tests continue to own numerical semantics.
+
+`ResolutionResourceCauseTests` selects actual temperature bootstrap and diode
+model-storage admission boundaries with a test-only MOS control. Both forward
+real evaluation charges to the existing shared invocation owner, prove original
+work-refusal preservation through the actual domain wrappers, and verify diode
+diagnostic-lease final release. Ordinary temperature/diode failures and unrelated
+raw MOS failures retain their categories with or without an earlier resource
+refusal. These focused tests do not assert a whole-process cumulative budget value.
