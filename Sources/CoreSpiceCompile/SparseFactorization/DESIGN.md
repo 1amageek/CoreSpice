@@ -90,6 +90,16 @@ cancellation. Resource refusal must not become singularity/recovery.
 Statistics expose actual input/factor counts, buffer capacity, admitted managed
 bytes, work and cache/pivot activity; they do not claim measured heap allocations.
 
+The run-local work meter retains its strong controller for its entire lifetime.
+Check credit and polling eligibility before binding the controller existential:
+ordinary credited operations must not copy/destroy that owner. This changes no
+checkpoint sequence: positive precharge still precedes work, every 256th explicit
+operation (including a zero-work spend) still polls, and failures retain their
+original propagation and state-update order. Numerical arithmetic, work charges,
+storage leases and final checkpoints remain unchanged. Inspect optimized code and
+measure the complete original PEX API/CLI path to establish the performance effect;
+unchanged output bytes alone do not prove an acceleration.
+
 ## State, Ownership, and Lifecycle
 
 Solver structs exclusively mutate their run-local Array buffers. Copies retain
@@ -121,3 +131,5 @@ systems against an independently implemented dense partial-pivot reference.
 Large diagonal/chain/mesh and actual extracted PEX measurements report cold/warm
 work, factor counts, managed bytes, RSS and time separately. Analysis retains its
 FMA-compensated original CSR residual and physical equation gate unchanged.
+SparseBatchPollingTests fixes positive/zero checkpoint boundaries, admission and
+poll failures, unbounded/overflow behavior and final-controller-owner release.

@@ -9,7 +9,7 @@ struct SparseLUWorkMeter {
     mutating func spend(_ count: Int = 1) throws {
         let (next, overflow) = work.addingReportingOverflow(count)
         guard count >= 0, !overflow else { throw SparseSolverError.workOverflow }
-        if let control, count > credit {
+        if count > credit, let control {
             let batch = max(count, 256)
             let (nextCharged, chargeOverflow) = charged.addingReportingOverflow(batch)
             guard !chargeOverflow else { throw SparseSolverError.workOverflow }
@@ -17,11 +17,12 @@ struct SparseLUWorkMeter {
             credit = batch
             charged = nextCharged
         }
-        if let control {
+        // Keep the strong owner in the meter; bind it only at an actual checkpoint.
+        if control != nil {
             credit -= count
             callsUntilPoll -= 1
             if callsUntilPoll == 0 {
-                try control.checkpoint(workUnits: 0)
+                try control?.checkpoint(workUnits: 0)
                 callsUntilPoll = 256
             }
         }
