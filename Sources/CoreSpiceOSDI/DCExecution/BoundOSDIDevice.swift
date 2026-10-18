@@ -4,7 +4,8 @@ import CoreSpiceDevices
 struct BoundOSDIDevice: BoundDevice, OSDIPhysicalResidualContributing, TransientSessionDevice,
     TransientPhysicalResidualContributing, TransientTimeStepConstraintDevice,
     TransientTrialTimeStepConstraintDevice, ResidualNoisyDevice, NoiseMatrixStampingDevice,
-    OSDIReactiveResidualProviding, OSDITransientPrecisionProviding, TransientPhysicalResidualEnclosureContributing {
+    OSDIReactiveResidualProviding, OSDITransientPrecisionProviding, TransientPhysicalResidualEnclosureContributing,
+    TransientPhysicalEquationDecomposing, TransientPhysicalEquationEnclosureDecomposing {
     let instance: Instance
     let owner: OSDIExecutionOwner
     let mapping: OSDIBoundMapping
@@ -28,6 +29,25 @@ struct BoundOSDIDevice: BoundDevice, OSDIPhysicalResidualContributing, Transient
                            _ body: (borrowing Span<Double>) throws -> Void) throws {
         try owner.withNoiseDensities(mapping: mapping, solution: state, frequency: frequency,
             expectedCount: residualNoiseSources.count, body)
+    }
+    var transientPhysicalEquationForm: TransientPhysicalEquationForm { .chargeDifference }
+    func validateTransientPhysicalEquationDecomposition() throws {
+        // Preparation already admitted complete raw F/Q outputs for this exact descriptor.
+    }
+    func accumulateTransientStaticResidual(state: SolutionState, time: Double, add: (Int, Double) -> Void) throws {
+        try owner.initialStaticResidual(mapping: mapping, solution: state, time: time) { row, value, _ in add(row, value.high + value.low) }
+    }
+    func accumulateTransientStaticResidualEnclosure(state: SolutionState, time: Double,
+        add: (Int, CompensatedValue, Double) -> Void) throws {
+        try owner.initialStaticResidual(mapping: mapping, solution: state, time: time, add: add)
+    }
+    func accumulateTransientPhysicalEquation(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, Double) -> Void) throws {
+        try owner.decomposeTransient(mapping: mapping, solution: state, integration: integration, add: add)
+    }
+    func accumulateTransientPhysicalEquationEnclosure(state: SolutionState, integration: IntegrationState,
+        add: (Int, TransientPhysicalEquationTerm, CompensatedValue, Double) -> Void) throws {
+        try owner.decomposeTransientEnclosure(mapping: mapping, solution: state, integration: integration, add: add)
     }
     func beginTransientSession(initialState: SolutionState) throws {
         try beginTransientSession(initialState: initialState, initialization: .operatingPoint)

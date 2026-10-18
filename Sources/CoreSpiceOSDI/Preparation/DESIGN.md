@@ -21,6 +21,35 @@ See the single authoritative [adapter contract](../DESIGN.md#contracts-and-invar
 Preparation bounds count and adapter bytes before allocation; runtime limits bound
 native storage/workspace. Foreign evaluation and stamping execute outside locks.
 
+### Atomic binding claims
+
+Binding uses the [Devices claim transaction](../../CoreSpiceDevices/DESIGN.md#atomic-private-node-binding)
+on the caller's invocation-local context. It never copies the complete context
+for rollback, so accumulated node/branch claim sets are not copied per device.
+
+```text
+cancel/conditions checks -> complete raw/active/global/CSR mapping
+ -> validate complete node and explicit branch proposals without mutation
+ -> construct bound owner -> nonthrowing node + branch commit -> publish device
+```
+
+The node and branch preflights share the same exclusive synchronous context access;
+no await, external callback, or fallible operation occurs between the preflights
+and final commits. A missing/duplicate/previously claimed branch, invalid private
+node, or invalid mapping leaves both claim sets unchanged. OSDI has explicit
+owned branches and does not request the legacy implicit branch allocator.
+Consuming preparation still transfers the same execution owner, projection,
+noise and precision receipts; native evaluation/close exclusivity is unchanged.
+
+`OSDIBindingAtomicityTests` injects failed node/branch proposals and CSR refusal,
+then retries the valid production bind on the same context. Its opt-in
+`bindingOnlyCPUScaling` harness records process CPU time at 256, 1024 and 4096
+devices with fixed-size private-node/flow projections. Native loading, projection
+creation and context construction occur outside the timed interval. The harness
+measures consuming bind and retained bound outputs, and can run unchanged against
+the rollback-copy implementation for comparison; it makes no allocator or
+zero-copy claim. Enable `CORESPICE_OSDI_BINDING_SCALING=1` with the fixture manifest.
+
 ## State, Ownership, and Lifecycle
 Prepared owners are noncopyable. Bound references share only an exclusive checkout
 owner; explicit close destroys evaluator buffers before unloading its image.
@@ -126,3 +155,21 @@ unsupported state/capability, byte/receipt preservation and explicit cleanup.
 Preparation cleanup failure returns `OSDIAdapterFailure.cleanupPending(cause:owner:)`. The retained `OSDIExecutionLifetime` is explicit retry authority for the entire helper → ordinary model → library sequence; a lower helper failure cannot release the ordinary owner early. The caller retains this authority across retries; ordinary explicit lifetime close keeps its existing typed error contract.
 
 Precision preparation uses one nonoptional lexical helper owner in the selected branch and consumes it directly into the execution owner. The ordinary branch constructs its owner separately. This keeps the async result ownership explicit without merging a mutable optional helper across the fallible setup scope.
+
+The execution owner's dual-gate decomposition retains accepted/trial raw static F
+and actual accepted coordinates/context in addition to Q/Iq. Base adapter capacity
+admits eight node-sized Double planes; explicit precision adds fourteen planes
+(candidate/accepted low coordinates plus accepted/trial Iq and F centers/radii).
+These are fixed retained buffers, not per-trial allocation or an RSS claim. The
+[execution contract](../DCExecution/DESIGN.md#canonical-accepted-step-equation-decomposition)
+owns the source-mode/history and nonmutation semantics.
+
+
+Same-trial original-gate source sharing is owned by
+[Equation Execution](../DCExecution/DESIGN.md#same-trial-source-facts-for-both-original-gates).
+Admission additionally covers ordinary F/Q plus candidate-coordinate planes and,
+for explicit precision, the F/delta-Q low/radius and candidate-low planes. Owner
+and record headers use their actual MemoryLayout; all planes are fixed at setup.
+The execution design owns the exact scalar-copy counts and callback-lifetime
+reason for the owned copies; this admission is a storage bound, not a zero-copy
+or allocator/RSS qualification.

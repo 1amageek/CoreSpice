@@ -64,6 +64,118 @@ struct OSDIPrecisionAdapterTests {
         }
     }
 
+    @Test func sameTrialPairedGatesShareOneWorkerEvaluationWithoutLosingSourceRadiiOrLowCoordinates() async throws {
+        try await withDevice(contextModel: true) { bound, topology, _ in
+            let device = try #require(bound as? BoundOSDIDevice)
+            let initial = SolutionState(variables: [1], variableMap: topology.variableMap, variableLowComponents: [0])
+            func candidate(_ low: Double) -> SolutionState {
+                .init(variables: [1], previousVariables: [1], variableMap: topology.variableMap,
+                    variableLowComponents: [low], previousVariableLowComponents: [0])
+            }
+            let state = candidate(1e-20)
+            let step = IntegrationState(method: .backwardEuler, timeStep: 0.125, currentTime: 0.125)
+            try device.beginTransientSession(initialState: initial, initialization: .initialConditions)
+            defer { device.endTransientSession() }
+            func count() throws -> UInt64 { try #require(device.owner.transientSourceFactEvaluationCount) }
+            func companion() throws {
+                try device.accumulateTransientPhysicalResidualEnclosure(state: state, integration: step) { _, _, _ in }
+            }
+            func terms(_ value: SolutionState, _ integration: IntegrationState) throws -> [CompensatedEnclosure] {
+                var result = [try CompensatedEnclosure(center: .zero), try CompensatedEnclosure(center: .zero)]
+                var failure: (any Error)?
+                try device.accumulateTransientPhysicalEquationEnclosure(state: value, integration: integration) { _, term, center, radius in
+                    do {
+                        let enclosed = try CompensatedEnclosure(center: center, radius: radius)
+                        switch term {
+                        case .staticResidual: result[0] = enclosed
+                        case .chargeDifference: result[1] = enclosed
+                        default: Issue.record("Unexpected nonconservative source")
+                        }
+                    } catch { failure = error }
+                }
+                if let failure { throw failure }
+                return result
+            }
+            let fresh = try terms(state, step)
+            let start = try count()
+            try companion()
+            try device.accumulateTransientStaticResidualEnclosure(state: initial, time: 0) { _, _, _ in }
+            #expect(try terms(state, step) == fresh, "Both source centers and radii must match the fresh precise path exactly")
+            #expect(try count() - start == 1, "Both gates must use one real precision worker request")
+            #expect(fresh[0].center.low != 0 && fresh[0].radius < 1e-28)
+            var before = try count()
+            try companion()
+            let changed = try terms(candidate(2e-20), step)
+            #expect(try count() - before == 2)
+            #expect(abs(changed[0].center.low - 4e-20) < 1e-35)
+            before = try count()
+            try companion()
+            _ = try terms(state, .init(method: .backwardEuler, timeStep: 0.125, currentTime: 0.125,
+                previousTimeStep: 0.125, previousTimeStepLowComponent: 0))
+            #expect(try count() - before == 2)
+            try companion()
+            before = try count()
+            #expect(throws: OSDIAdapterFailure.self) {
+                try device.accumulateTransientPhysicalResidualEnclosure(
+                    state: .init(variables: [1], variableMap: topology.variableMap, variableLowComponents: []),
+                    integration: step) { _, _, _ in }
+            }
+            #expect(try terms(state, step) == fresh)
+            #expect(try count() == before + 1, "Malformed input must invalidate the old successful record")
+            try companion()
+            before = try count()
+            device.endTransientSession()
+            try device.beginTransientSession(initialState: initial, initialization: .operatingPoint)
+            #expect(try terms(state, step) == fresh)
+            #expect(try count() == before + 1, "New generation and original IC reference context require fresh facts")
+        }
+    }
+
+    @Test func decompositionKeepsActualPairedStaticAndInitializationChargeContext() async throws {
+        try await withDevice(contextModel: true) { device, topology, _ in
+            let session = try #require(device as? any TransientSessionDevice)
+            let equations = try #require(device as? any TransientPhysicalEquationEnclosureDecomposing)
+            let initial = SolutionState(variables: [1], variableMap: topology.variableMap, variableLowComponents: [0])
+            try session.beginTransientSession(initialState: initial, initialization: .initialConditions)
+            defer { session.endTransientSession() }
+            var initialF = try CompensatedEnclosure(center: .zero)
+            var failure: (any Error)?
+            try equations.accumulateTransientStaticResidualEnclosure(state: initial, time: 0) { _, center, radius in
+                do { initialF = try CompensatedEnclosure(center: center, radius: radius) } catch { failure = error }
+            }
+            if let failure { throw failure }
+            #expect(initialF.center == (try CompensatedValue(high: 1)))
+            let trial = SolutionState(variables: [1], previousVariables: [1], variableMap: topology.variableMap,
+                variableLowComponents: [1e-20], previousVariableLowComponents: [0])
+            let step = IntegrationState(method: .backwardEuler, timeStep: 0.125, currentTime: 0.125)
+            var f = try CompensatedEnclosure(center: .zero), increment = try CompensatedEnclosure(center: .zero)
+            try equations.accumulateTransientPhysicalEquationEnclosure(state: trial, integration: step) { _, term, center, radius in
+                do {
+                    let value = try CompensatedEnclosure(center: center, radius: radius)
+                    switch term { case .staticResidual: f = value; case .chargeDifference: increment = value; default: Issue.record("Unexpected differential law") }
+                } catch { failure = error }
+            }
+            if let failure { throw failure }
+            #expect(f.center.high == 1 && abs(f.center.low - 2e-20) < 1e-35)
+            // The actual accepted IC endpoint contributes its 2e-12 charge offset.
+            #expect(abs(increment.center.high + 1.5e-11) < 1e-26)
+            #expect(f.radius < 1e-28 && increment.radius < 1e-28)
+            var cached = try CompensatedEnclosure(center: .zero)
+            try equations.accumulateTransientStaticResidualEnclosure(state: initial, time: 0) { _, center, radius in
+                do { cached = try CompensatedEnclosure(center: center, radius: radius) } catch { failure = error }
+            }
+            if let failure { throw failure }
+            #expect(cached == initialF)
+            #expect(throws: (any Error).self) {
+                try equations.accumulateTransientStaticResidualEnclosure(state: trial, time: 0) { _, _, _ in }
+            }
+            try session.commitTransientStep(state: trial, integration: step)
+            #expect(throws: (any Error).self) {
+                try equations.accumulateTransientStaticResidualEnclosure(state: initial, time: 0) { _, _, _ in }
+            }
+        }
+    }
+
     @Test func endpointContextsExactStepAndSameCallBoundRemainAuthoritative() async throws {
         try await withDevice(contextModel: true) { device, topology, _ in
             let session = try #require(device as? any TransientSessionDevice)

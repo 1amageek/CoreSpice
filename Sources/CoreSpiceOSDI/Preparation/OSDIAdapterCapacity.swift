@@ -41,8 +41,8 @@ package enum OSDIAdapterCapacity {
         try count.add(nodeCount, stride: MemoryLayout<OSDIVariableKind>.stride)
         try count.add(nodeCount, stride: MemoryLayout<OSDIVariableKind?>.stride)
         try count.add(nodeCount, stride: MemoryLayout<Bool>.stride)
-        // Active input plus accepted/trial raw Q and Iq; native slots keep independent accepted/trial storage.
-        try count.add(nodeCount, stride: MemoryLayout<Double>.stride, factor: 5)
+        // Active input/accepted/facts coordinates, accepted/trial Q/Iq/F and owned same-trial F/Q.
+        try count.add(nodeCount, stride: MemoryLayout<Double>.stride, factor: 11)
         try count.add(stateCount, stride: MemoryLayout<Double>.stride, factor: 3)
         try count.add(noiseSourceCount, stride: MemoryLayout<ResidualNoiseSource>.stride, factor: 4)
         try count.add(noiseSourceCount, stride: 32, factor: 2)
@@ -63,8 +63,8 @@ package enum OSDIAdapterCapacity {
 
     package static func precision(nodeCount: Int, options: OSDIPrecisionOptions) throws(OSDIAdapterFailure) -> UInt64 {
         var count = Counter()
-        // Candidate low + accepted high/low, and accepted/trial raw Iq high/low/radius.
-        try count.add(nodeCount, stride: MemoryLayout<Double>.stride, factor: 9)
+        // Candidate/accepted low, accepted/trial Iq/F, plus facts candidate-low and F/delta-Q low/radius.
+        try count.add(nodeCount, stride: MemoryLayout<Double>.stride, factor: 19)
         try count.add(1, stride: MemoryLayout<OSDITransientPrecisionReceipt>.stride)
         try count.addBytes(options.maximumProgramBytes)
         try count.addBytes(options.maximumMappingBytes)

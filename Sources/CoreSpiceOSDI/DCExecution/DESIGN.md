@@ -25,6 +25,20 @@ The incidence P maps active circuit values to raw descriptor coordinates. DC use
 device excitation RHS. Noise matrix uses the explicit native noise mode at the
 same operating point. No charge is approximated by C*x.
 
+`BoundOSDIDevice.poleZeroStampApplicability` admits this exact AC realization as
+affine. `OSDIExecutionOwner.stampComplex(noise: false)` supplies fixed AC mode,
+zero time, the same initial native slots and no frequency to native evaluation;
+omega enters only the subsequent multiplication of C. The lower public context
+rejects a frequency outside noise mode, and the native `OsdiSimInfo` evaluation
+inputs do not contain omega. Thus at fixed bias the complete projected topology
+has frequency-independent G and C, including explicit flow/thermal/private
+coordinates. This contract concerns the implemented finite `G+sC` realization;
+it does not qualify hidden frequency-dependent model physics or add an ACNQS
+elimination. A future frequency-aware evaluation path must revisit this admission.
+The dedicated OSDI binding tests verify the declared capability and the actual
+three-frequency matrix relation for dynamic RC, context-sensitive AC and
+flow/thermal fixtures.
+
 Transient uses raw accepted Q and its accepted derivative Iq. BE defines
 `Iq=alpha*(Q-Qaccepted)`, alpha=1/h. TR defines
 `Iq=alpha*(Q-Qaccepted)-Iqaccepted`, alpha=2/h. Both stamp
@@ -172,3 +186,95 @@ rejection isolation, exact interval refusal, bound refusal, failure cleanup and
 legacy ordinary behavior. Whole Native/API/CLI integration belongs to the parent.
 
 C8 focused behavior is owned by `Tests/CoreSpiceOSDITests/OSDIPrecisionAdapterTests.swift`: real compound source-fold/sub-ULP history, explicit time/IC charge and bound, cold receipt admission, and terminal worker exhaustion. The context fixture is `Tests/CoreSpiceOSDITests/Fixtures/precision_context.va`; generated images remain ignored verification artifacts.
+
+## Canonical Accepted-Step Equation Decomposition
+
+The existing companion residual remains an admission gate. Native composition also
+requires the independent canonical accepted-step residual on every row:
+`Fn + alpha*(Qn-Qaccepted) + Faccepted` for TR, with no previous-F term for BE.
+The device exposes actual static F and the unadjusted charge increment separately
+through the Devices decomposition contracts. It never infers F from accepted Iq.
+The ordinary lane uses the same binary64 native model; the paired lane uses actual
+model F and delta-Q centers/radii under the retained endpoint contexts.
+
+The session retains accepted/trial static F along with existing accepted/trial Q,
+Iq and native slots. Initialization caches actual TRAN|IC|STATIC F at explicit time
+zero. An initial-static query returns this cache only while the session remains at
+that exact context, validating the supplied initial coordinates against the accepted
+state. It never reevaluates the previous state in DC mode or reconstructs its clock.
+Trial decomposition uses the current TRAN context and accepted native slots; it
+publishes no history. Only the existing successful commit swaps all retained terms.
+Ordinary accepted coordinates/context and paired F centers/radii have explicit
+capacity admission. Tests cover source-mode/time-sensitive F, rejected queries,
+failed evaluation and accepted-state transport; Native owns the additional global gate.
+
+### Same-trial source facts for both original gates
+
+The companion contributor evaluates the model once and, only after all raw terms,
+callbacks and cancellation checks succeed, records owned raw source facts. The
+ordinary record contains actual F/Q; the explicit precision record contains actual
+F and model-derived delta-Q high/low/radius. Fixed candidate high/low buffers and
+an exact integration/context key identify the record. No borrowed runtime view or
+pointer survives its evaluation closure.
+
+The OSDI and precision views borrow evaluator-owned output storage and are valid
+only inside their evaluation callback. The next gate executes after that callback
+returns, so it cannot retain the view, its spans, or any address/pointer into those
+outputs. It explicitly copies scalar source facts into fixed session-owned buffers.
+Candidate coordinates are copied separately because initial-F queries reuse the
+gather scratch before the next gate. These necessary bounded copies preserve the
+same source values and exact trial identity across the callback lifetime boundary.
+This path is not zero-copy.
+
+| Profile | Retained source-record Double payload | Scalar writes when the record is copied |
+|---|---|---|
+| Ordinary | `A + 2R` | `A` candidate-high plus `R` each actual F and Q |
+| Explicit precision | `2A + 6R` | `2A` candidate-high/low plus `R` each F high/low/radius and model-derived delta-Q high/low/radius |
+
+Here `A` is the admitted active coordinate count and `R` is the raw row count.
+Since `A <= R`, the explicit precision record is bounded by eight node-sized
+Double planes; ordinary needs at most three. Record/key headers are admitted
+separately. No record buffer is allocated or resized per trial. A cancelled or
+failed attempt may perform these copies, but cannot publish its key. Native charges
+initialization once and the comparison/copy/arithmetic envelope before each use,
+including failed attempts, to the same cumulative work owner. Qualification is the
+actual per-instance foreign-request count of two gates changing from two to one
+for a matching trial, with these retained bytes and copy costs included; it does
+not assert allocation-free execution, zero-copy, or measured elapsed-time speedup.
+
+```text
+companion evaluation -> complete validated F/Q or F/delta-Q -> owned fixed record
+canonical query -> exact coordinates + integration + contexts + accepted generation
+                -> matching record consumed once / otherwise fresh same-profile evaluation
+begin / commit / end / failure / cancellation -> invalidate record
+```
+
+The key compares every represented coordinate bit, method, current time, step,
+previous step and their optional low components, actual current/reference contexts,
+and accepted generation. Initial-F cache reads can reuse input scratch without
+changing this independent key. Begin/commit/end invalidate even on failure;
+successful publication advances the accepted generation. Queries never advance
+accepted F/Q/Iq/native slots. Canonical consumption invalidates before callbacks,
+so rejected global gates cannot leave a reusable record. A mismatching query uses
+the existing fresh evaluation with unchanged arithmetic and precision capability.
+
+Existing Mutex checkout isolates both the record and its counters on Native; no
+conditional shared-state implementation exists on WASM/Embedded. Only fully
+successful companion evaluations can populate the record. The owner counts actual
+companion/decomposition foreign crossings for focused real-model regression tests.
+Preparation admits the added fixed raw and active planes before allocation.
+Native charges source-record initialization once and a conservative fixed
+comparison/copy/arithmetic work bound per companion and canonical invocation to the
+same cumulative transient budget; no second budget or numerical fallback is introduced. Candidate-bound and commit
+fresh evaluations remain unchanged.
+
+
+Focused verification: `OSDIBindingAtomicityTests` compares real dynamic-context
+source outputs and counts both gate crossings (one for an exact shared trial,
+two when coordinates/context differ), including cancelled/error retries and run
+restart. `OSDIPrecisionAdapterTests` compares complete high/low/radius outputs
+against a fresh worker evaluation and tests low-coordinate and context mismatches.
+`OSDITransientSourceFactKeyTests` checks accepted generation, every integration
+bit, optional-history presence, endpoint mode and signed-zero context bits.
+`NativeCanonicalTransientGateTests` checks that companion and canonical added
+work use one cumulative owner and stop before source callbacks at exhaustion.

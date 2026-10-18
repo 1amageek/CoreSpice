@@ -15,13 +15,14 @@ public struct OSDIPreparedDevice: ~Copyable, Sendable {
         guard !Task.isCancelled else { throw .cancelled }
         guard context.operatingConditions.temperatureKelvin == receipt.effectiveTemperatureKelvin else { throw .conditionsMismatch }
         let mapping = try OSDIBoundMapping(projection: projection, context: context)
-        var tentative = context
         do {
-            try tentative.claimOwnedNodes(for: instance)
-            for offset in instance.ownedBranches.indices { _ = try tentative.claimBranch(for: instance, ownedIndex: offset) }
+            try context.validateOwnedNodes(for: instance)
+            try context.validateOwnedBranches(for: instance)
         } catch { throw .invalidMatrixMapping }
-        context = tentative
-        return BoundOSDIDevice(instance: instance, owner: owner, mapping: mapping,
+        let bound = BoundOSDIDevice(instance: instance, owner: owner, mapping: mapping,
             residualNoiseSources: noiseSources, hasReactiveResidual: hasReactiveResidual, transientPrecisionReceipt: transientPrecisionReceipt)
+        context.commitValidatedOwnedNodes(for: instance)
+        context.commitValidatedOwnedBranches(for: instance)
+        return bound
     }
 }

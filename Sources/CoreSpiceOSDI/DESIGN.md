@@ -3,7 +3,7 @@
 ## Purpose and Scope
 Native-only OSDI equation adapter. Parent: [CoreSpice](../../DESIGN.md). Children:
 [Preparation](Preparation/DESIGN.md), [Topology](Topology/DESIGN.md),
-[DCExecution](DCExecution/DESIGN.md).
+[DCExecution](DCExecution/DESIGN.md), [RangeExecution](RangeExecution/DESIGN.md).
 
 ## Responsibilities and Boundaries
 Owns setup-to-IR projection and F/Q/G/C/noise contributions to the existing solver.
