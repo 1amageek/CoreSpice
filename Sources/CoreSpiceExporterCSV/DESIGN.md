@@ -16,6 +16,7 @@ infer thermal physics, add ambient temperature or change numerical values.
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [Package](../../DESIGN.md) | parent | Exporter composition | CSV module | No analysis qualification |
+| [Exporter](../CoreSpiceExporter/DESIGN.md) | depends on | Output lifecycle | Atomic publication and cancellation | Preserve synchronous count snapshot |
 | [Waveform](../CoreSpiceWaveform/DESIGN.md) | depends on | Descriptors, SI symbols, samples | Physical values | Preserve temperature rise and compiled column order |
 
 ## Architecture
@@ -46,9 +47,17 @@ record; CSV does not promise that metadata roundtrip.
 
 ## State, Ownership, and Lifecycle
 
-Export sessions retain the existing shared helper and Mutex-protected local state.
-The reader owns local parsing arrays only. Descriptor inference adds no mutable
-shared state, conditional platform path or new resource lifetime.
+Each CSV session is an actor. One non-suspending actor operation owns point
+validation, first-header emission, row emission and count publication. Finalize
+and cancel use that same authority. The shared output helper is owned exclusively
+by the actor. The [shared export lifecycle](../CoreSpiceExporter/DESIGN.md#state-ownership-and-lifecycle)
+is the authority for point-count snapshots, temporary output, cancellation and
+atomic publication. No waveform callback or filesystem I/O runs under a Mutex.
+
+Header fields containing the configured separator, a quote, CR or LF are always
+quoted, irrespective of `quoteFields`; embedded quotes are doubled. The optional
+flag forces quoting of other headers. The reader decodes those quoted logical
+records, including doubled quotes and newlines inside a header name.
 
 ## Verification and Change Impact
 
@@ -60,3 +69,6 @@ by the same focused regression through the existing RAW exporter.
 `DynamicWaveformExportTests` verifies complex V/A/K and transient CSV roundtrips,
 reordered projections, both noise input units, descriptor JSON coding and broken
 complex-pair units.
+[ExporterLifecycleRegressionTests](../../Tests/CoreSpiceExporterTests/ExporterLifecycleRegressionTests.swift)
+checks comma/quote/newline descriptors, forced and mandatory quoting, real and
+complex sample roundtrips, custom separators and concurrent session operations.
