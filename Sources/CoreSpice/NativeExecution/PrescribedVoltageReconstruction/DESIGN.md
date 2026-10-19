@@ -97,6 +97,13 @@ original forest and check final domain containment before publishing. No borrowe
 span crosses await. Source helper failures preserve primary and cleanup failures
 and pending cleanup owners. No partial reconstruction is returned.
 
+The shared internal spatial borrow requires an explicit query-domain choice:
+`.lifted` derives the contained Values box for this reconstruction; `.original`
+derives the full original D for the [mass consumer](../PrescribedVoltageMass/DESIGN.md).
+No default domain or caller-supplied replacement box is accepted. Both consumers
+use the same actual binding checks and close/cleanup path; only their explicitly
+selected query and synchronous raw-plane action differ.
+
 ## State, Ownership, and Lifecycle
 
 | State | Owner / isolation | Lifetime |

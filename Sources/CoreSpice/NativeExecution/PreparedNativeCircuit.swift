@@ -80,6 +80,14 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
             range: range, limits: limits, cancellation: cancellation)
     }
 
+    /// Assembles the full-original-domain mass and explicit-slab one-sided drifts.
+    package borrowing func assemblePrescribedVoltageMass(values: NativePrescribedVoltageValues,
+        range: OSDISmoothRangeCaptureInputs?, limits: NativePrescribedVoltageMassLimits,
+        cancellation: CancellationToken) async throws -> NativePrescribedVoltageMass {
+        try await NativePrescribedVoltageMass.assemble(record: record, devices: devices,
+            values: values, range: range, limits: limits, cancellation: cancellation)
+    }
+
     /// Shares invocation-wide numerical counters while preserving this circuit's fixed limits and layout.
     public consuming func usingExecutionResources(_ resources: AnalysisExecutionResources) throws -> Self {
         Self(record: try record.usingExecutionResources(resources), devices: devices)

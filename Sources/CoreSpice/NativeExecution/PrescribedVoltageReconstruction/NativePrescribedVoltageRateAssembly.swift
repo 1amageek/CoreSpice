@@ -77,8 +77,8 @@ internal enum NativePrescribedVoltageRateAssembly {
             try tick()
             guard let range, source.captures.indices.contains(foreign) else { throw NativePrescribedVoltageReconstructionFailure.missingSmoothCapture }
             let scope = try await NativePrescribedVoltageSourceRates.enclose(device: device,
-                preparation: record.osdiPreparationRecords[foreign], original: source.captures[foreign], domain: domain,
-                lower: source.lower, upper: source.upper, selectedRows: selectedRows, inputs: range, limits: limits, control: control,
+                preparation: record.osdiPreparationRecords[foreign], original: source.captures[foreign], values: source,
+                selectedRows: selectedRows, inputs: range, limits: limits, control: control,
                 stateLeftLift: stateLeftLift, stateRightLift: stateRightLift, inputLeftLift: inputLeftLift, inputRightLift: inputRightLift,
                 stateLeft: &stateLeft, stateRight: &stateRight, inputLeft: &inputLeft, inputRight: &inputRight,
                 checkpoint: { try tick() })
