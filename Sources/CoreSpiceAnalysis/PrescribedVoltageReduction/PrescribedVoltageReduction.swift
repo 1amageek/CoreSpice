@@ -126,18 +126,22 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
     }
 
     fileprivate final class Owner: Sendable {
-        let control: AnalysisLinearSolverControl
-        init(budget: TransientExecutionBudget, storage: any AnalysisResultStorageAccounting, cancellation: CancellationToken) {
-            control = .init(budget: budget, cancellation: cancellation, storage: storage)
+        let control: any LinearSolverExecutionControlling
+        init(control: any LinearSolverExecutionControlling) {
+            self.control = control
         }
     }
     let limits: Limits
     fileprivate let owner: Owner
     package init(limits: Limits, budget: TransientExecutionBudget,
         storage: any AnalysisResultStorageAccounting, cancellation: CancellationToken) throws {
+        try self.init(limits: limits, control: AnalysisLinearSolverControl(
+            budget: budget, cancellation: cancellation, storage: storage))
+    }
+    package init(limits: Limits, control: any LinearSolverExecutionControlling) throws {
         guard limits.maximumAxes > 0, limits.maximumSources >= 0,
               limits.maximumWorkspaceBytes > 0, limits.maximumResultBytes > 0 else { throw Failure.invalidInput }
-        self.limits = limits; owner = .init(budget: budget, storage: storage, cancellation: cancellation)
+        self.limits = limits; owner = .init(control: control)
         try owner.control.checkpoint(workUnits: 0)
     }
 
@@ -348,7 +352,7 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
         try TransientExecutionBudget.multiply(a, b, "prescribed voltage capacity")
     }
     private struct Work {
-        let control: AnalysisLinearSolverControl
+        let control: any LinearSolverExecutionControlling
         var remaining = 0
         mutating func tick(_ units: Int) throws {
             if remaining < units { try control.checkpoint(workUnits: 256); remaining += 256 }

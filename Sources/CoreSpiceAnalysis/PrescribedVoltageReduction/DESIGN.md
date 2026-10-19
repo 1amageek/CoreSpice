@@ -83,8 +83,13 @@ parallel with V has no remaining coordinate but still reconstructs iV=-C*u'.
 
 ## State, Ownership, and Lifecycle
 
-The kernel holds one immutable reference to the mandatory existing budget,
-storage accountant and cancellation token. Plans retain that owner and admitted
+The kernel holds one immutable reference to the mandatory existing
+`LinearSolverExecutionControlling` owner. The controlled constructor borrows the
+caller's cumulative work, cancellation and storage contract without creating or
+resetting a budget. The original constructor constructs the same
+`AnalysisLinearSolverControl` adapter from its budget, storage accountant and
+cancellation token, then delegates with unchanged limit validation and initial
+zero-work cancellation checkpoint. Plans retain that owner and admitted
 immutable arrays; copies and indexed views retain their plan. A workspace is
 non-Sendable, synchronous and operation-local, reusable by its isolated caller.
 It cannot be used with another plan or resource owner. No unsafe storage, pointer
@@ -117,3 +122,9 @@ checked capacity arithmetic, mandatory cumulative work, cancellation, failure
 refunds and copied output lifetimes. Qualification does not extend those finite
 tests into a physical-chart or source-jet theorem. A later actual-device/OSDI
 consumer must establish and test its additional assumptions independently.
+
+[PrescribedVoltageControlTests](../../../Tests/CoreSpiceAnalysisTests/PrescribedVoltageControlTests.swift)
+owns direct mandatory-control injection: pre-spent cumulative work across two
+reductions, unchanged checkpoint/storage failure propagation, and original
+control/lease retention through copied plans and applications. This additive
+constructor changes neither forest arithmetic nor admission quantities/order.
