@@ -84,6 +84,14 @@ cover leaf are consumed, then aliases and instances SUM into original global row
 ground is discarded only after checked raw mapping. No identity claim, point Q,
 Jacobian or derivative is used as a substitute for those value enclosures.
 
+The private payload also retains the original controlled reduction value and reduced
+coordinate inputs for the same-owner [reconstruction](../PrescribedVoltageReconstruction/DESIGN.md)
+consumer. This adds retained admission, not a current or derivative guarantee. The same
+internal arithmetic boundary supplies checked nonnegative capacities, outward
+represented enclosure endpoints and finite endpoint hulls to that consumer;
+existing numerical/capacity failures propagate without a replacement arithmetic
+or resource owner.
+
 `NativePrescribedVoltageValues` has a private constructor and retains actual
 preparation, original D, explicit source inputs/laws, forest, lifted scope, native
 terms, closed capture source/scope retention and admitted output buffers. Its

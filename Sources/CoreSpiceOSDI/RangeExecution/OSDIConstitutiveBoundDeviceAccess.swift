@@ -18,4 +18,9 @@ package enum OSDIConstitutiveBoundDeviceAccess {
         guard let actual = device as? BoundOSDIDevice else { throw OSDIConstitutiveCaptureFailure.invalidBinding }
         return try await actual.prepareConstitutiveCapture(inputs: inputs)
     }
+    package static func prepareSmoothRangeCapture(of device: any BoundDevice,
+        inputs: OSDISmoothRangeCaptureInputs) async throws -> OSDISmoothRangeCapture {
+        guard let actual = device as? BoundOSDIDevice else { throw OSDISmoothRangeFailure.invalidBinding }
+        return try await actual.prepareSmoothRangeCapture(inputs: inputs)
+    }
 }

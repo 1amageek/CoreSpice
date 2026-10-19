@@ -23,6 +23,13 @@ package final class NativePrescribedVoltageValues: Sendable {
             domain: originalDomain, sources: sources, reduced: reducedCoordinates, capture: capture,
             limits: limits, cancellation: cancellation))
     }
+    internal func reconstructionPayload(record: NativeCircuitPreparationRecord) throws -> Payload {
+        guard let original = payload.preparation.constitutiveBacking?.control,
+              let actual = record.constitutiveBacking?.control, original === actual else {
+            throw NativePrescribedVoltageReconstructionFailure.wrongOwner
+        }
+        return payload
+    }
     private func check(_ row: Int) throws {
         guard (0..<dimension).contains(row) else { throw NativePrescribedVoltageFailure.invalidInput }
     }
@@ -41,6 +48,8 @@ package final class NativePrescribedVoltageValues: Sendable {
         let laws: [BoundPrescribedVoltageLaw]
         let unselected: [IndependentVoltageSourceFact]
         let terms: [ContinuousEquationLinearTerm]
+        let reduction: PrescribedVoltageReduction
+        let reducedCoordinates: [CompensatedEnclosure]
         let plan: PrescribedVoltageReduction.Plan
         let lift: PrescribedVoltageReduction.Lift
         let lower: [CompensatedValue]

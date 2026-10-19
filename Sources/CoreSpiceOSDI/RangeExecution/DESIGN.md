@@ -419,3 +419,105 @@ point and identity session maximum-work allowances are charged before startup to
 the same request control. Stored byte-count inspection does not materialize the
 SDK's caller-owned public Array copies. Actual copied output data remains a
 separate preadmitted consumer boundary.
+
+## Actual-Bound Smooth Spatial Range Bridge
+
+The package `OSDISmoothRangeCaptureInputs` supplies a range-session preparer,
+worker/source, qualified numeric profile and exact runtime options. It supplies
+no evaluator. `OSDIConstitutiveBoundDeviceAccess.prepareSmoothRangeCapture` admits
+only the internal concrete bound OSDI producer and its controlled immutable
+snapshot. Preparation checks the actual receipt artifact/descriptor/topology,
+options and ordinary-owner availability. The returned session must match the
+snapshot's complete SDK ChartBinding, worker, profile and options; protocol-3/4/5
+sessions are not substitutes. The runtime worker/profile qualification assumption
+above remains unchanged: the bridge checks request/session equality, not a new
+worker attestation.
+
+```text
+actual bound device + controlled snapshot + same request control
+    -> SDK prepareRange (operation 2) + checked immutable session provenance
+    -> exclusive synchronous concrete evaluateRange on complete lifted box/time
+    -> atomic smooth F/Q/G/C + original inventory + admitted immutable scope
+    -> Native raw C directional action, both one-sided rates, all original rows
+```
+
+`OSDISmoothRangeCapture.withCheckedRange` uses only the concrete SDK native
+range evaluator on the checked exclusive session. The SDK's binding-less v2 spans
+never independently establish provenance. Only an atomic successful smooth-box
+operation, with complete finite ordered F/Q and raw-row-major G/C planes, reaches
+the caller. Demanded nonsmooth/domain/undefined/seam failures propagate without a
+point, chart or derivative fallback. `programHasTimeInput` causes the distinct
+`explicitTimeInput` refusal before publication because no explicit-time Q partial
+is available. No caller flag can assert Qt=0. Spatial C here is the SDK v2
+same-source derivative; formula-root planes from operations 3/4/5 are not promoted.
+
+The immutable `OSDISmoothRangeScope` retains the complete source ChartBinding,
+worker/profile/options, actual snapshot/inventory, all four exact twofold query
+coordinate planes, both original contexts and actual precision. Its scoped
+coordinate/inventory access supports Native's bit-exact scope join before C is
+applied. The upper owner independently admits any copied result plane/action and
+keeps this scope with it. Raw rows and columns are never dropped by the bridge:
+Native must sum every raw alias row and column, use zero ground rates and retain
+body, thermal and internal-flow equations. This is spatial derivative/value
+scope only, not a root, state dimension, continuation, physical current, or
+history certificate.
+
+Every helper charges its full scheduled SDK maximum-work allowance to the same
+original request control before startup. The existing controlled snapshot backing
+is shared under its original lease. Checked preadmission covers the mapping,
+arena, capture/Mutex/cleanup payload, copied inventory and each retained four-plane
+query. Query initialization/copy, shape/order validation and all output scans
+charge host work before the corresponding operation; zero-work checkpoints bound
+cancellation at callbacks. These are managed payload bounds, not allocator/RSS
+claims. Borrowed SDK spans cannot escape the synchronous callback or cross await;
+explicit query copies are necessary for a retained next-stage scope and never
+retain source pointers.
+
+A noncopyable capture and unconditional Mutex storage enforce exclusive checkout.
+No evaluation, callback, foreign close or waiting occurs under that Mutex. All
+success, failure, callback throw and cancellation paths restore or close the same
+session before helper-lease refund. Retryable cleanup preserves the primary cause
+and exact pending cleanup authority under the existing cleanup-only owner; the
+ordinary model's accepted history is never changed. Scope copies keep admission
+until the last copy is released, including after capture/model close.
+
+Qualified `OSDISmoothRangeCaptureTests` owns actual source linear/parabola C planes,
+full raw alias/ground inventory, retained exact query/source scope, repeated-box
+cumulative work, wrong returned source/setup/profile/options, non-OSDI owner,
+missing snapshot, actual time-input/nonsmooth atomic refusal,
+shared work/storage/cancel and cleanup/refund. Existing linear/parabola/time
+images and the public SDK 1.2 worker are reused without recompilation. The new
+test-only `Q=abs(V(p,n))` fixture was compiled once with the existing exact qualified
+compiler; its source/image/export identities remain bound to that separate receipt.
+Native owns complete directional products and original KCL/current containment
+integration; no adapter test alone closes that upper contract.
+
+The finite qualification comprises eight bridge declarations with zero skips:
+five unchanged successes in `runtime-bridge-r3` plus the three corrected test
+cases in `runtime-bridge-r4`, under `.verification/prescribed-voltage-reconstruction-20261020/`.
+The three actual-OSDI Native reconstruction tests also passed, including both
+one-sided chain-rule actions, full original KCL, raw alias/ground aggregation and
+strict reconstructed-current containment. The one comprehensive 24-file review
+closed without a concrete finding. These receipts establish only the checked
+closed-smooth, time-independent conditional spatial scope described above; they
+do not establish roots, flow, source histories or event/STA admission.
+
+The time-refusal test uses the existing analysis-input-normalized image
+`0264f0d0e35850efb1626bcf64710522e3a75686d03b1d86a9b1439266f9d56d`,
+original source `8bb36e3b7e8558a0533c369e9cb595d6bdda56a0cdaf7b697b5c03e2a370c08c`,
+compiler `0de15d26d8f328f62a61c9b5b9b3b4905dce983b74572cf7e317e5042b17e7b8`
+and program `eea8d2ce12b0bbf5395b084cd73263fabcb7d8f9c554adc4e48ab949e817df28`.
+Their existing source/compiler receipt is retained in the SDK's
+`.verification/s4-compiler-precision/analysis-bridge-artifacts/receipt.json`.
+The historical image `a9edeafa4ea91c55f8dde0e17d2bb43e088e2033df3fe952d27f154a8a3b3491`
+was correctly refused before evaluation for an invalid BOOL-to-BOOL IBCAST; its
+red receipt remains unchanged. That refusal is not Qt evidence. Identical source
+does not imply identical compiler, generated image, program or ABI validity.
+
+The resource tests distinguish the 8,552-byte immutable inventory still owned by
+a closed-but-live capture from its already-refunded helper lease. The fixture's
+mapping plus arena payload is 33,554,432 bytes (32 MiB), with capture/Mutex/cleanup
+records additionally admitted. Exact original-baseline comparisons occur after
+the capture's final scope release; retained result scopes independently keep
+their admitted source/query facts alive. No budget, lifetime or production
+behavior changed to make those test assertions pass.

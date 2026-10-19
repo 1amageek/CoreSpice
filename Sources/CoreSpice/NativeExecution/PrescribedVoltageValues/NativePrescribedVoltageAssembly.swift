@@ -94,7 +94,7 @@ internal enum NativePrescribedVoltageAssembly {
         try retained.array(NativePrescribedVoltageSource.self, m)
         try retained.array(BoundPrescribedVoltageLaw.self, m)
         try retained.array(PrescribedVoltageReduction.Source.self, m)
-        try retained.array(E.self, A.add(m, A.multiply(n, 2)))
+        try retained.array(E.self, A.add(A.add(m, A.multiply(n, 2)), reduced.count))
         try retained.array(ContinuousEquationLinearTerm.self, termCount)
         try retained.array(IndependentVoltageSourceFact.self, dcCount)
         try retained.array(OSDIConstitutiveCaptureRetention.self, foreignCount)
@@ -167,7 +167,7 @@ internal enum NativePrescribedVoltageAssembly {
         guard foreignIndex == foreignCount else { throw NativePrescribedVoltageFailure.invalidBinding }
         try tick(0)
         return .init(preparation: record, originalDomain: domain, sources: sources, laws: laws,
-            unselected: unselected, terms: terms, plan: plan, lift: lift, lower: lower, upper: upper, voltages: voltages,
+            unselected: unselected, terms: terms, reduction: reduction, reducedCoordinates: reduced, plan: plan, lift: lift, lower: lower, upper: upper, voltages: voltages,
             f: f, q: q, captures: captures, lease: lease)
     }
 }

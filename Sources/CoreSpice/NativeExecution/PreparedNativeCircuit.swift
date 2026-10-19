@@ -70,6 +70,16 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
             capture: capture, limits: limits, cancellation: cancellation)
     }
 
+    /// Reconstructs both one-sided conditional source currents on the original smooth domain.
+    package borrowing func reconstructPrescribedVoltageCurrents(values: NativePrescribedVoltageValues,
+        leftReducedRates: [CompensatedEnclosure], rightReducedRates: [CompensatedEnclosure],
+        range: OSDISmoothRangeCaptureInputs?, limits: NativePrescribedVoltageReconstructionLimits,
+        cancellation: CancellationToken) async throws -> NativePrescribedVoltageReconstruction {
+        try await NativePrescribedVoltageReconstruction.reconstruct(record: record, devices: devices,
+            values: values, leftReducedRates: leftReducedRates, rightReducedRates: rightReducedRates,
+            range: range, limits: limits, cancellation: cancellation)
+    }
+
     /// Shares invocation-wide numerical counters while preserving this circuit's fixed limits and layout.
     public consuming func usingExecutionResources(_ resources: AnalysisExecutionResources) throws -> Self {
         Self(record: try record.usingExecutionResources(resources), devices: devices)
