@@ -4,7 +4,7 @@ import CoreSpiceIR
 import CoreSpiceMOSContracts
 
 /// Lowering-owned circuit builder using the same adapter capacity ledger as every job.
-struct BoundedFrontendNetlist {
+struct BoundedFrontendNetlist: ~Copyable {
     let storage: FrontendStorage
     private var nodeMap: [String: Node] = [:]
     private var nodeNames: [Node: String] = [:]
@@ -80,13 +80,13 @@ struct BoundedFrontendNetlist {
         try storage.retain(ownedBranches); try storage.retain(referencedBranchNames)
         for name in referencedBranchNames { try storage.text(name) }
         try storage.reserve(&instanceIndices, instanceIndices.count + 1); instanceIndices[name] = instances.count
-        try storage.reserve(&instances, instances.count + 1)
+        try storage.reserveExclusiveInstances(&instances, instances.count + 1)
         instances.append(.init(name: name, typeName: typeName, nodes: ports, parameters: parameters,
             model: model, mos: mos, diode: diode, osdi: osdi, modelConsumption: modelConsumption, ownedNodes: privateNodes, ownedBranches: ownedBranches,
             referencedNodes: readNodes))
         try storage.reserve(&references, references.count + 1); references.append(referencedBranchNames)
     }
-    mutating func build(environment: EvaluationEnvironmentIdentity) throws -> CircuitIR {
+    consuming func build(environment: EvaluationEnvironmentIdentity) throws -> CircuitIR {
         for index in instances.indices {
             try storage.spend()
             var resolved: [Branch] = []

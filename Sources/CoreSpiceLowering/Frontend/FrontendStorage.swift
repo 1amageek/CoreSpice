@@ -1,3 +1,4 @@
+import CoreSpiceIR
 import CoreSpiceMOSContracts
 import CoreSpiceParsedIR
 
@@ -22,6 +23,10 @@ final class FrontendStorage {
     }
     /// Only the noncopyable planner's private backing before consuming plan publication.
     func reserveExclusiveJobs(_ values: inout [FrontendExecutionJob], _ required: Int) throws(MOSResolutionFailure) {
+        try budget.reserveExclusive(&values, required: required)
+    }
+    /// Only the noncopyable circuit builder's private backing before consuming publication.
+    func reserveExclusiveInstances(_ values: inout [Instance], _ required: Int) throws(MOSResolutionFailure) {
         try budget.reserveExclusive(&values, required: required)
     }
     func reserve<K: Hashable, V>(_ values: inout [K: V], _ required: Int) throws(MOSResolutionFailure) {

@@ -861,3 +861,41 @@ IR. It also covers both job kinds through nested invocation expansion, reuse and
 growth accounting, peak refusal, prestart/post-admission cancellation, explicit
 owned-capacity release and the unchanged general COW reservation. Central focused
 red/green and full-PEX preparation retain the original caller work/byte ceilings.
+
+### Exclusive circuit-instance construction buffer
+
+`BoundedFrontendNetlist` is a noncopyable construction owner local to
+`NetlistLoweringSession.lower`. Emitters receive only an `inout` borrow. Its private
+`instances` array is initially empty and never extracted, copied into another
+array, captured by a callback, or published while append remains possible.
+`build` consumes the builder, resolves forward branch names, replaces individual
+immutable `Instance` values, and publishes the array once in immutable `CircuitIR`.
+Copying an individual instance in that final loop shares only its immutable nested
+values, not the outer array backing. No builder survives publication.
+
+| Phase | Owner | Admission and publication |
+|---|---|---|
+| Append emitted instances | Private noncopyable builder | Narrow `reserveExclusiveInstances` uses existing `MOSStorageBudget.reserveExclusive` |
+| Resolve forward/deferred branch references | Consuming builder | Indexed replacement only; no outer array copy or append |
+| Published circuit, copied/read circuit values | Immutable `CircuitIR` | No further mutation through the builder; ordinary caller COW semantics remain |
+
+This proof applies only to the outer instance array. Node/branch/reference arrays,
+instance-index dictionaries, scalar memoization and every other generic reservation
+keep conservative COW accounting. Exclusive reuse checks cancellation without
+charging retained capacity again. Growth still preadmits old-plus-new capacity,
+charges actual allocator capacity, preserves peak accounting and consumes work;
+release never refunds cumulative work. The frontend adds no resource owner,
+quota reset or outer lease refund. Failure publishes no circuit and poisons the
+existing evaluation session under its established failure contract.
+
+`FrontendExclusiveInstanceBufferTests` owns the focused checks. N=256/512 helper
+admissions attribute geometric backing-growth work to the exact helper called by
+the production builder. The complete public `beginEvaluation -> lower -> finish`
+path separately measures whole-path work and verifies exact source, ordered
+instances, parameters, ports and immutable result sharing. It does not infer
+linear total lowering work while unrelated conservative reservations remain.
+Further checks cover reused-capacity polling, old-plus-new peak refusal, charged
+work after release, prestart/post-admission cancellation, public no-publication
+failure, unchanged generic shared-array COW, forward controlled-source references
+and source-deferred mutual-inductor references. The parent owns central red/green
+execution and actual full-circuit preparation within the unchanged caller budget.
