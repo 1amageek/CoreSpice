@@ -20,6 +20,10 @@ final class FrontendStorage {
     func reserveExclusiveComponents(_ values: inout [FrontendComponentTemplate], _ required: Int) throws(MOSResolutionFailure) {
         try budget.reserveExclusive(&values, required: required)
     }
+    /// Only the noncopyable planner's private backing before consuming plan publication.
+    func reserveExclusiveJobs(_ values: inout [FrontendExecutionJob], _ required: Int) throws(MOSResolutionFailure) {
+        try budget.reserveExclusive(&values, required: required)
+    }
     func reserve<K: Hashable, V>(_ values: inout [K: V], _ required: Int) throws(MOSResolutionFailure) {
         try budget.reserveDictionary(&values, required: required)
     }

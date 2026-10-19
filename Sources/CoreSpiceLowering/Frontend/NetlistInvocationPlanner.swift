@@ -2,7 +2,7 @@ import CoreSpiceMOSContracts
 import CoreSpiceMOSResolution
 import CoreSpiceParsedIR
 
-struct NetlistInvocationPlanner {
+struct NetlistInvocationPlanner: ~Copyable {
     let compiled: CompiledNetlist
     let limits: MOSResolutionLimits
     let control: (any MOSResolutionControlling)?
@@ -16,7 +16,7 @@ struct NetlistInvocationPlanner {
         storage = FrontendStorage(limits: limits, control: control)
         try storage.budget.add(compiled.retainedBytes)
     }
-    mutating func plan(overrides: [String: Double], profile: MOSInputProfile) throws -> FrontendPlan {
+    consuming func plan(overrides: [String: Double], profile: MOSInputProfile) throws -> FrontendPlan {
         if profile == .pinnedNgspiceNormalV1, let multiplier = compiled.hierarchicalMultiplier {
             try planMultiplicity(multiplier)
         }
@@ -76,7 +76,7 @@ struct NetlistInvocationPlanner {
         let invocation = try MOSScopeInvocation(id: id, scope: scope, callerInvocationID: caller,
             actuals: effectiveActuals, source: source, limits: limits)
         try storage.reserve(&invocations, invocations.count + 1); invocations.append(invocation)
-        try storage.reserve(&jobs, jobs.count + 1); jobs.append(.enter(id))
+        try storage.reserveExclusiveJobs(&jobs, jobs.count + 1); jobs.append(.enter(id))
         let body = compiled.scopes[Int(scope.rawValue)]
         for template in body.components {
             try storage.spend()
@@ -134,7 +134,7 @@ struct NetlistInvocationPlanner {
                     source: frontendSource(component.origin, location: component.location),
                     prefix: fullName, ports: mapping, depth: depth + 1)
             } else {
-                try storage.reserve(&jobs, jobs.count + 1)
+                try storage.reserveExclusiveJobs(&jobs, jobs.count + 1)
                 jobs.append(.component(.init(template: template, invocation: id, prefix: prefix, nodes: nodes,
                     inheritedMultiplier: inheritsMultiplier(component) ? multiplier : nil, portMapping: ports)))
             }

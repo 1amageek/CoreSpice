@@ -827,3 +827,37 @@ ledger release and general shared-array COW admission. This contract changes no
 parser, source selection, physical model or IR meaning; other private buffers are
 outside this optimization. The root owns red/green builds and actual full-PEX
 preparation under the unchanged caller quota.
+
+### Exclusive execution-job construction buffer
+
+`NetlistInvocationPlanner` is a noncopyable construction owner consumed by `plan`.
+The only caller constructs it within `NetlistLowering.beginEvaluation` and consumes
+it once. Its initially empty private `[FrontendExecutionJob]` is never extracted or
+copied during recursive `visit`: both the invocation-entry append and component
+append mutate that same private backing. Child visits mutate the same owner in
+depth-first order. After the last append, the scalar-override validation loop only
+reads jobs. The first publication is the immutable `FrontendPlan.jobs` assignment
+in the consuming return; no planner mutation follows publication. The session
+retains the published jobs read-only.
+
+| Phase | Owner | Storage contract |
+|---|---|---|
+| Entry/component append, including nested visits | Noncopyable planner within consuming plan | Narrowly named FrontendStorage.reserveExclusiveJobs delegates to existing reserveExclusive |
+| Final override scan | Same planner | Read-only; no append or reserve |
+| Plan/session publication | Immutable jobs array | No subsequent mutation of its backing |
+
+This exclusivity proof applies only to jobs. Invocation arrays, mapped nodes,
+actuals, dictionaries and all other reservations keep their existing conservative
+COW accounting. Capacity reuse still checks cancellation; growth still admits the
+old-plus-new peak and actual allocator capacity. Refusal/cancellation publishes no
+plan or session, releases construction-owned memory through normal lifetime, and
+does not reset cumulative work. The existing caller-owned outer resource lease
+continues to own source-budget refunds; this component does not add a refund or
+change any quota.
+
+`FrontendExclusiveJobBufferTests` measures the public beginEvaluation N/2N path
+separately from compile, then verifies unchanged retained source and exact ordered
+IR. It also covers both job kinds through nested invocation expansion, reuse and
+growth accounting, peak refusal, prestart/post-admission cancellation, explicit
+owned-capacity release and the unchanged general COW reservation. Central focused
+red/green and full-PEX preparation retain the original caller work/byte ceilings.
