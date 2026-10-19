@@ -70,6 +70,73 @@ grant. Package.resolved identifies revisions but does not substitute for license
 or Corresponding Source. [GPLv3 sections 4-6 and 10](https://www.gnu.org/licenses/gpl)
 define the relevant source/object conveyance and recipient-rights conditions.
 
+## Selected release: source-only Swift package
+
+This release conveys the committed post-removal CoreSpice source snapshot and
+the exact dependency source manifest below. It does not bundle compiled
+CoreSpice executables, external model libraries, an OpenVAF compiler, a precision
+worker or GMP/MPFR binaries. These remain explicitly supplied external artifacts
+under the existing execution boundary; this packaging choice does not remove
+the APIs that use them. Dependency archives can contain their own compiler
+fixture source and patches, whose notices must still be retained.
+
+The release owner must:
+
+1. Record the final CoreSpice commit and the source archive's digest. Create the
+   archive from that committed tree, retaining `Package.swift`, `Package.resolved`,
+   source, required resources/build-control files, `LICENSE`,
+   `THIRD_PARTY_NOTICES.md`, `ThirdParty/OpenVAF-Reloaded` and the complete
+   GeneralizedSchur component notice. Inspect the actual archive for retired
+   code, local preservation archives, Git history and old build products.
+2. Publish this manifest with the source release and preserve the referenced
+   exact dependency sources, licenses and notices. The URLs identify source
+   snapshots, not moving branches. An offline dependency source bundle is an
+   available packaging option; the source-only release does not represent an
+   unbuilt executable as having satisfied binary Corresponding Source duties.
+3. Retain original MIT, BSD-style, Apache and upstream GPL notices. Convey
+   GPL-covered source and any covered combination under the applicable GPLv3
+   conditions; do not label a linked combination MIT-only. These records do not
+   relicense third-party code or establish rights to undistributed models.
+
+### Exact dependency source manifest
+
+All six license URLs were retrieved anonymously with HTTP 200 on 2026-10-19.
+All six archive URLs answered anonymous HTTPS HEAD with HTTP 200. This confirms
+endpoint availability at that time, not inspection of archive contents or a
+guarantee of future hosting. Preserve source/license files in any archives conveyed.
+This is the resolved inventory; it does not assert every package is linked into
+every product (`swift-asn1`, for example, is not used by the selected `Crypto`
+product).
+
+| Package / version | Exact revision | Source archive | Primary license |
+|---|---|---|---|
+| CircuiteFoundation 26.1018.0 | `5f132c58209123433e0e479e1ea61096e46061ba` | [Archive](https://codeload.github.com/1amageek/CircuiteFoundation/tar.gz/5f132c58209123433e0e479e1ea61096e46061ba) | [MIT](https://raw.githubusercontent.com/1amageek/CircuiteFoundation/5f132c58209123433e0e479e1ea61096e46061ba/LICENSE) |
+| SignoffToolSupport 26.1018.0 | `e15ea6cd60ca1957297aafbba839e51a478d735e` | [Archive](https://codeload.github.com/1amageek/SignoffToolSupport/tar.gz/e15ea6cd60ca1957297aafbba839e51a478d735e) | [MIT](https://raw.githubusercontent.com/1amageek/SignoffToolSupport/e15ea6cd60ca1957297aafbba839e51a478d735e/LICENSE) |
+| swift-asn1 1.7.3 | `3b6410f7dee09eb33cdd26260c5fd47fda19b0e2` | [Archive](https://codeload.github.com/apple/swift-asn1/tar.gz/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2) | [Apache-2.0](https://raw.githubusercontent.com/apple/swift-asn1/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2/LICENSE.txt) |
+| swift-crypto 4.5.1 | `47d3869a7291f085c1fb9fb1e6d3b97a793f45c6` | [Archive](https://codeload.github.com/apple/swift-crypto/tar.gz/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6) | [Apache-2.0](https://raw.githubusercontent.com/apple/swift-crypto/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6/LICENSE.txt) |
+| swift-osdi 1.0.1 | `9e321b082d71528b64c7ca69d640389c0e144cbb` | [Archive](https://codeload.github.com/1amageek/swift-osdi/tar.gz/9e321b082d71528b64c7ca69d640389c0e144cbb) | [GPL-3.0-only](https://raw.githubusercontent.com/1amageek/swift-osdi/9e321b082d71528b64c7ca69d640389c0e144cbb/LICENSE), plus its retained [NOTICE](https://raw.githubusercontent.com/1amageek/swift-osdi/9e321b082d71528b64c7ca69d640389c0e144cbb/NOTICE) |
+| ToolQualification 26.1018.0 | `601ff5933396be4ba62c77b8bb0502e2f601f159` | [Archive](https://codeload.github.com/1amageek/ToolQualification/tar.gz/601ff5933396be4ba62c77b8bb0502e2f601f159) | [MIT](https://raw.githubusercontent.com/1amageek/ToolQualification/601ff5933396be4ba62c77b8bb0502e2f601f159/LICENSE) |
+
+### Future binary releases
+
+A future linked binary needs its actual matching Corresponding Source, not just
+this manifest: the CoreSpice and incorporated dependency sources, any local
+changes, interface/build/control files and scripts needed to generate, install,
+run and modify that work, subject to GPLv3's stated exclusions for System
+Libraries and applicable unmodified general-purpose tools. Inventory the actual
+platform's linked and bundled contents rather than assuming every resolved
+package is present.
+
+For an online binary release using [GPLv3 section 6(d)](https://www.gnu.org/licenses/gpl-3.0.en.html#section6),
+offer equivalent access to the matching Corresponding Source through the same
+designated place at no further charge. If source is on another server, provide
+clear directions beside the binary and maintain the required availability.
+The three-year written-offer route in section 6(b) is a different conveyance
+method, not an additional requirement automatically imposed on section 6(d).
+See the [source definition](https://www.gnu.org/licenses/gpl-3.0.en.html#section1)
+and [exact-version source guidance](https://www.gnu.org/licenses/gpl-faq.en.html#SourceInCVS).
+No binary compliance conclusion is made by this source-only release record.
+
 ## Retired code, history and the release snapshot
 
 Deletion from the working tree does not erase copyright or the terms governing
