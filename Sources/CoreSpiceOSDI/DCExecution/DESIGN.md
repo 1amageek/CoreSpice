@@ -293,3 +293,12 @@ axis of the same plan and retain the actual device/owner. It is structural input
 support, not a constitutive range/root/continuation certificate. The component
 uses the shared [structure contract](../../CoreSpiceDevices/ContinuousEquationStructure/DESIGN.md);
 OSDIContinuousEquationStructureTests owns this actual mapping/binding regression.
+
+### Actual-Bound Conditional Identity Capture
+
+The package witness on the actual bound OSDI value is owned by
+[RangeExecution](../RangeExecution/DESIGN.md#approved-actual-bound-identity-capture-sprint).
+It uses the immutable bound mapping and source snapshot; its separate identity
+session never evaluates or commits this owner's native trial/accepted state.
+The ordinary owner only validates availability through its existing exclusive
+checkout, with no foreign call or helper startup under its Mutex.

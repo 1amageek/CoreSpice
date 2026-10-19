@@ -272,8 +272,8 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             } else if let owner = diodeOwners[index].take() {
                 do { devices.append(try owner.bind(instance: instance, context: &context)) }
                 catch { throw SPICENativePreparationError.diodePreparation(error) }
-            } else if let owner = try osdiBatch?.takeDevice(at: index) {
-                devices.append(try owner.bind(context: &context))
+            } else if let bound = try takeAndBindOSDIDevice(batch: &osdiBatch, at: index, context: &context) {
+                devices.append(bound)
             } else {
                 guard instance.mos == nil, instance.diode == nil, instance.osdi == nil, let descriptor = registry.descriptor(for: instance.typeName) else {
                     throw SPICENativePreparationError.unsupportedCapability(instance.typeName)
@@ -282,6 +282,15 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing {
             }
         }
         return devices
+    }
+    // Keep noncopyable optional consumption outside the loop's nested conditional region on Swift 6.4.
+    private func takeAndBindOSDIDevice(batch: inout OSDIPreparedCircuit?, at index: Int,
+        context: inout BindingContext) throws -> (any BoundDevice)? {
+        let device: OSDIPreparedDevice? = try batch?.takeDevice(at: index)
+        switch consume device {
+        case .some(let owner): return try owner.bind(context: &context)
+        case .none: return nil
+        }
     }
     /// Bounds the compiler's actual local cliques, including explicit optical and legacy coupling.
     private func compilationEnvelope(_ circuit: CircuitIR, dimension: Int, preparationBytes: UInt64,

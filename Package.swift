@@ -30,7 +30,7 @@ let package = Package(
         .executable(name: "corespice", targets: ["CoreSpiceCLI"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/1amageek/swift-osdi.git", exact: "1.1.0"),
+        .package(url: "https://github.com/1amageek/swift-osdi.git", exact: "1.2.0"),
         .package(url: "https://github.com/1amageek/ToolQualification.git", exact: "26.1018.0"),
         circuiteFoundationDependency,
         signoffToolSupportDependency,
@@ -120,7 +120,8 @@ let package = Package(
                                .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation"),
                                .product(name: "OSDIContracts", package: "swift-osdi"),
                                .product(name: "OSDIRuntime", package: "swift-osdi")],
-                exclude: ["DESIGN.md", "NativeExecution/DESIGN.md"]),
+                exclude: ["DESIGN.md", "NativeExecution/DESIGN.md"],
+                swiftSettings: [.enableExperimentalFeature("Lifetimes"), .enableExperimentalFeature("LifetimeDependence")]),
 
         // --- Production external-process simulation backend ---
         .target(

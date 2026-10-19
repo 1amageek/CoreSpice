@@ -2,16 +2,16 @@
 
 ## Purpose and Scope
 
-This component records the unclosed constitutive admission boundary for PR20.
-Its parent is [CoreSpiceOSDI](../DESIGN.md); it has no children or callable API.
-The declared and publicly resolved SDK is `swift-osdi` 1.1.0 at
-`2c9ee1f620406e7a479ac10a4fddfaa17bc23d6d`, tree
-`d2d47ca4e13c0acdb5be160dba5add0d8e850f60`. The previous qualified CoreSpice
-pin was public 1.0.1. The manifest/lockfile and isolated public resolution establish
-the new dependency graph, while separate central consumer checks must close
-behavioral adoption. This document describes
-the published lower contracts, not an implemented CoreSpice consumer. Historical
-1.0.1 qualification keeps its original source and worker identities.
+This component owns model-local conditional identity capture and records the
+unclosed physical constitutive composition boundary for PR20. Its parent is
+[CoreSpiceOSDI](../DESIGN.md); it has no children. Controlled actual-bound capture
+is qualified by the finite Native tests below; no callable physical range/root
+consumer or all-history certificate follows.
+
+The declared public SDK dependency is `swift-osdi` 1.2.0 at
+`e17d3bcca1224c8ab9ccfaddea7a47580b29b748`. The exact public pin and ordinary
+consumer adoption are owned by the parent design. Earlier 1.0.1/1.1.0 evidence
+retains its original source, worker and finite input scope.
 
 ## Responsibilities and Boundaries
 
@@ -31,6 +31,7 @@ smooth constitutive box substitutes for these proofs.
 | [SDK conditional chart](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#conditional-chart-contract) | depends on, future consumer | Source decision tape, formula planes and guards | Published protocol 3 | Formula closure is distinct from actual equality values |
 | [SDK complete cover](../../../../swift-osdi/Sources/OSDIRuntime/DecisionCover/DESIGN.md) | depends on, future consumer | Independently checked original-box tree and all leaves | Published protocol 4 | Coverage does not prove guard feasibility or circuit roots |
 | [SDK conditional identities](../../../../swift-osdi/Sources/OSDIRuntime/ConstitutiveIdentities/DESIGN.md) | depends on, future consumer | Full raw-row exact dyadic relations bound to source and coordinate quotient | Published protocol 5 | D-intersect-E authority requires the circuit to establish E |
+| [SDK controlled snapshot](../../../../swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Controlled immutable source/setup construction | Same request work/storage owner | Public byte-array extraction is separate caller-owned storage |
 | [Timing causal authority](../../../../TimingEngine/Sources/STAEngine/NativeExecution/ConservativeCoupling/DESIGN.md#causal-operating-domain-charge-tube-and-event-admission) | used by, pending composition | Full causal proof obligations | Required admission semantics | Finite traces cannot close PR20 |
 | [ValidatedTransient](../../CoreSpiceAnalysis/ValidatedTransient/DESIGN.md) | coordinates with | Conditional scalar barrier | One lower numerical lemma | No physical certificate |
 
@@ -56,8 +57,8 @@ not support stateful programs. `programHasTimeInput` permits explicit refusal of
 time-dependent models; G/C do not provide explicit-time partials.
 
 The smooth operation remains sufficient only for an already justified smooth
-chart. Published 1.1.0 additionally exposes the following separate operations;
-none is currently called by the CoreSpice adapter.
+chart. Published SDK contracts additionally expose the following separate
+operations; protocol 5 has the qualified model-local package capture below.
 
 | Published SDK operation | Lower authority | Remaining consumer obligation |
 |---|---|---|
@@ -128,16 +129,18 @@ nonconstant prescribed input, full original KCL replay and source seam behavior.
 
 ## State, Ownership, and Lifecycle
 
-No new session/state owner is implemented here. A future consumer must retain the
-existing request's work/storage/deadline/cancellation accounting and the SDK's
-noncopyable session/close contract. Projection and circuit buffers must be admitted
+The package-only capture owner described below retains the existing request's
+work/storage/deadline/cancellation accounting and the SDK's noncopyable
+session/close contract. Snapshot-only preparation uses the SDK controlled snapshot requirement with the
+same caller execution owner. The finite qualification below covers that join. Projection and circuit buffers must be admitted
 before allocation; library/program identities outlive every range evaluation.
 
 ## Failure, Concurrency, and Constraints
 
 Missing source authority or calibration identity blocks physical admission.
-No production API, stub, fallback, success receipt, guessed root bound or independent
-budget is introduced to hide the gap. Existing `Mutex<State>` session ownership
+No physical success receipt, guessed root bound or independent budget hides the
+gap. The package snapshot-only preparation propagates SDK controlled construction
+failures, retaining the original caller error under the SDK host error. Existing `Mutex<State>` session ownership
 and platform capability refusal remain unchanged.
 
 ## Verification and Change Impact
@@ -155,11 +158,241 @@ point consumer; then exercise the existing four-family API/CLI point paths with
 their exact model/compiler/settings inputs, complete saved/cold-reloaded results,
 typed failures and lifecycle cleanup. The central owner selects affected existing
 tests rather than repeating unrelated numerical qualification. Old 1.0.1 receipts
-remain historical; new receipts must bind 1.1.0 and their actual worker identities.
+remain historical; new receipts bind the selected public dependency and their actual worker identities.
 
-A future CoreSpice range/cover/identity consumer additionally needs tests of the
-full raw-to-global inventory, ground/alias/flow/nature mapping, source-and-condition
-binding, all original leaves, exact coefficient pullback, shared cumulative
-resource admission, borrowed lifetime and atomic refusal/cancel/cleanup. Physical
-chart, source-flow, all-history and event admission still require the upper proofs
-listed above. No such consumer or completion claim is introduced by these docs.
+The qualified model-local capture tests cover full raw-to-global inventory,
+ground/alias/flow/nature mapping, source-and-condition binding, original leaves,
+shared cumulative resource admission, borrowed lifetime and refusal/cancel/cleanup.
+The upper caller still owns exact global coefficient pullback and physical chart,
+source-flow, all-history and event admission through the proofs listed above.
+No physical completion claim follows from the local capture tests.
+
+## Approved Actual-Bound Identity Capture Sprint
+
+This section owns the package-internal model-local capture contract qualified by
+the finite Native tests below. It does not claim a physical chart is complete. The public
+ordinary preparation protocol and SDK wire formats remain unchanged. The new
+leaf belongs to the prescribed-source composition work and grants only local
+conditional source-linear identities.
+
+### Preparation and Actual Binding
+
+A package `OSDIConstitutiveSnapshotInputs` selects snapshot-only preparation with
+an explicit snapshot preparer, semantic profile, precision options and mandatory
+caller execution control. `OSDIConstitutiveCircuitPreparing` declares the package
+factory requirement, implemented by `OSDICircuitPreparer`; the public ordinary
+protocol remains unchanged. The factory passes the actual prepared model and exact
+native preparation options to the SDK controlled snapshot requirement before
+transferring the native model to its ordinary owner. No point helper is opened.
+
+The snapshot input also retains explicit immutable `simulationParameters` (default
+empty). These are passed to the SAME actual native preparation options and the
+controlled snapshot, never patched only into serialized facts. Names and values
+remain source-owned; Core performs no defaulting/coercion. In particular the
+original SOI fixture explicitly supplies REAL gmin=0.0. The caller owns the input
+array/string storage before the call; snapshot input/preparation copies share
+that immutable backing rather than materializing it again. Before the host preparation constructor's simulation-name validation, Core admits
+its temporary Set table using the parent adapter's bucket/generation rule and
+charges an ASCII name walk plus the worst-case bounded pairwise String comparison
+payload. Non-ASCII names refuse this controlled profile before the constructor.
+No input name/value payload is copied. This temporary lease ends after validation;
+SDK construction accounts its own serialization/copy/hash scratch. The public nil ordinary/point
+lane keeps its existing empty simulation-parameter array.
+
+A stateless Sendable bridge converts SDK UInt64 work/byte counts to Int exactly
+and delegates to the same `LinearSolverExecutionControlling`; unrepresentable
+counts fail before forwarding. The SDK admits and meters its own actual P/U
+construction, lookup, hashing and retained backing. Core neither estimates SDK
+private layouts nor extracts public `programBytes`/`setupBytes` Arrays. Cheap
+`programByteCount` and `setupByteCount` validate the returned declared bounds.
+The program value retains its original SDK reservations through all prepared,
+bound, capture and retained-claim copies; no second program allocation is charged.
+
+If point precision and constitutive capture are requested together, semantic
+profile and precision options must match before loading. The point helper uses
+the same controlled program. The preexisting nil-capture point path retains its
+original snapshot call. Snapshot failure closes the unpublished native model
+before its library; SDK host errors preserve the exact underlying control failure.
+
+The immutable snapshot transfers through `OSDIPreparedDevice` into the actual
+`BoundOSDIDevice`. A package-only preparation witness on that concrete device
+checks the actual model artifact, descriptor, setup topology and bound mapping
+before opening an identity capture. A matching existing point snapshot may be
+shared only when its complete snapshot request matches; a point session is never
+converted into an identity session. Missing snapshot authority refuses explicitly.
+
+For each active coordinate, the condition uses the smallest active index mapped
+to the same actual global coordinate; mapped ground uses `UInt32.max`. Independent
+internal flows remain distinct. The SDK validates the quotient against the actual
+complete topology, including units, both natures and flow ownership. The capture
+retains the complete raw-to-active-to-global inventory, including ground entries,
+raw aliases and body/thermal/internal-flow axes. No sampled values, numerical rank
+or name-based reconstruction participate in this join.
+
+### Capture API and Borrow Boundary
+
+The package-only `OSDIConstitutiveCaptureInputs` supplies explicit worker intent,
+artifact source, numeric profile, runtime options, cover and identity limits, and
+the caller's mandatory `LinearSolverExecutionControlling`. CoreOSDI already
+consumes CoreSpiceCompile, so the existing control contract can be injected
+without an Analysis dependency or another budget owner.
+
+A noncopyable `OSDIConstitutiveCapture` owns one operation-5 SDK session and fixed
+source/instance/mapping/condition facts. It offers synchronous checked-identity
+borrows over caller-supplied four coordinate planes and two contexts, followed by
+explicit close. All boxes for that capture use the same session and cumulative
+SDK counters. There is no per-box session recreation or hidden worker acquisition.
+
+The borrow exposes the SDK source-and-condition binding together with the actual
+instance and full inventory. The original D, contexts and every original cover
+terminal remain unchanged. Empty D-intersect-E, wrong source/mapping and failed
+proofs publish no successful view. Callers must keep that complete scope with any
+copied claims. Source coverage and exact local row relations are not physical
+rank, root, forward-flow or history authority.
+
+The upper Core caller imports each coefficient's sign, least-significant-first
+numerator limbs and denominator power into its exact algebra during the
+synchronous borrow. Its existing request control admits retained storage before
+copying. SDK views cannot escape or cross await. CoreOSDI does not import
+CoreSpiceAnalysis or manufacture a global row basis.
+
+### Resource Admission and Cleanup
+
+All captures of all instances share the caller's existing request control. Host
+walks and copies use bounded, precharged batches and cancellation checkpoints.
+The SDK controlled snapshot admits its actual program/setup and construction
+peak before allocation through the same bridge. No heuristic snapshot multiplier or byte-only
+work estimate is implemented in CoreSpice. Before helper startup, checked
+admission covers the additional process mapping, arena, identity workspace and
+capture inventory/quotient peak. Shared program/setup backing is retained under
+its original lease and is not counted again as a separate allocation. A capture
+inventory copied for independent ownership is admitted once as distinct backing;
+it is reused across boxes rather than rematerialized per evaluation. Existing
+preparation mapping backing must not outlive its original admission owner through
+an unleased COW copy.
+
+Before each identity session is created, its full explicit
+`options.maximumWorkUnits` is charged once to the same request control as a
+conservative scheduled upper allowance. SDK cumulative work limits cover every
+box and failed attempt in that session. This allowance is not an actual-consumed
+work measurement and is not refunded on failure or close. Host traversal/copy
+work is charged separately. Multiple sessions therefore cannot reset or bypass
+the request-wide ceiling. No post-execution subtraction is used for admission.
+
+The capture owns helper cleanup separately from the ordinary point model owner;
+no foreign call, wait or callback runs under the latter's Mutex. Normal, failed
+and cancelled paths close the helper before releasing its storage leases. If
+cleanup cannot complete, a cleanup-only owner retains the exact SDK retryable
+cleanup authority and all affected leases, following the adapter's existing
+`cleanupPending` pattern. The error preserves the primary failure and cleanup
+failure. Closing or failing an identity capture does not commit or mutate native
+accepted point/transient state. The upper request closes captures before closing
+its ordinary model lifetime.
+
+### Focused Verification Ownership
+
+New RangeExecution adapter tests own snapshot-only preparation without point
+helper creation, actual D=S and ground quotients, distinct internal flows, complete
+body/thermal/raw inventories, wrong snapshot/setup/mapping refusals, unchanged
+original D/all terminals, empty-condition refusal, repeated-box cumulative limits,
+multiple-instance shared admission, cancellation, retained coefficient-copy leases
+and retryable cleanup. Fixtures use real public snapshots of their actual prepared
+models; a fabricated program or worker reference is not evidence of this join.
+The global caller separately owns signed pullback membership and every native
+R/C/V contribution. Per-instance local membership is a sound sufficient condition
+only; cross-instance source cancellation is not exposed by the SDK zero-relation
+API and no complete global-kernel claim follows.
+
+The dedicated `OSDIConstitutiveActualModelCaptureTests` gate requires the original
+four-family manifest and independent C proof pins. It prepares actual bound
+BULK/CMG/IMG/SOI instances with their original parameters, temperatures and
+simulation facts; asserts controlled program/setup digests, full raw/active/global
+inventory and identity quotient; then checks every exact coefficient against the
+independent result on the unchanged singleton coordinate/time/precision request.
+Two evaluations share each session; all four sessions share one caller control.
+The test's explicit construction/session quotas are distinct from original
+request semantics. This is not the legacy Sky130 OfficialC pipeline or a
+non-singleton physical-domain/root qualification.
+
+### Retained Copy Boundary
+
+The borrowed inventory additionally exposes an immutable
+`OSDIConstitutiveCaptureRetention`. It retains the actual snapshot and inventory
+under their original leases, including COW metadata retained by a copied SDK
+binding. A retained upper claim keeps this value alongside its independently
+admitted coefficient copy. It grants no authority without that claim's actual
+original D/context, which the caller must copy from the borrowed result under its
+own admission. The retention value alone is not a query-domain certificate.
+
+
+### Controlled Snapshot Dependency and Qualification
+
+The implementation uses public SDK 1.2.0 at
+`e17d3bcca1224c8ab9ccfaddea7a47580b29b748`, with its controlled snapshot
+requirement and immutable managed backing. Earlier 1.1 legacy construction has
+no caller admission hook and is not a fallback. Qualification uses the public
+exact dependency, without a local override.
+
+Central `build-osdi-capture-r5` compiled the unchanged implementation successfully;
+`osdi-capture-runtime-r2` passed all 19 tests in three suites with zero skips.
+The actual-model test completed all four original model cases and eight total
+same-session requests. It preserved their exact setup/program hashes,
+source/simulation facts, singleton coordinates, contexts, precision and independently
+checked coefficient results. Remaining tests exercised controlled cold preparation,
+shared quotas, caller cancellation, actual alias/ground/full inventory, borrowed
+retention, profile-request joins, external qualification falsifiers and cleanup.
+The managed-control/cleanup review is represented by the matrix below. Exact
+before/after hashes and removal-only equivalence of the qualification comments
+are retained in `comment-equivalence-r5.json` under the local qualification evidence.
+These receipts are finite Native adapter evidence, not global rank, roots, forward
+flow, all phases, all corners or all histories.
+
+### Capture State Review Matrix
+
+| Logical state | Native storage/isolation | Access and release | Portable claim |
+|---|---|---|---|
+| Capture session and helper lease | Noncopyable value plus private unconditional Mutex checkout owner; SDK handle keeps its existing Mutex | Synchronous borrow, explicit close, SDK cleanup transfer on failure | CoreOSDI is Native-only; no WASM/Embedded runtime claim |
+| Retryable cleanup and affected lease | Unconditional `Mutex<State>` in `OSDIConstitutiveCaptureCleanup` | Set closing under lock, perform SDK close outside lock, release retained fields only after completion | No conditional raw state or unchecked Sendable |
+| Snapshot, inventory and retention token | Immutable Sendable values and admitted immutable array backing | Shared leases survive copied tokens; last token releases backing | No new mutable portable state |
+| Ordinary model/history owner | Existing unconditional `OSDIExecutionOwner` Mutex checkout | Availability check only; capture evaluation never mutates native history | Existing Native-only contract unchanged |
+
+The capture helper reservation includes one retained capture record and one
+cleanup Mutex-state payload using `MemoryLayout`, in addition to the shared
+process mapping and separate worker arena. The identity workspace is allocated
+inside that arena by the SDK source algorithm and is not added a second time.
+Inventory admission includes the five owned array payloads, two temporary SDK
+quotient-validation dictionaries with the parent's declared table-generation
+bound, array/control headers and the retained-token record. Source metadata
+strings and topology backing remain shared under the snapshot's original lease.
+These are managed logical payload reservations, not allocator-header or RSS
+measurements.
+
+Capture's private storage keeps the optional SDK session and helper lease together
+in an unconditional `Mutex<State>`. Exclusive checkout moves the session out before
+evaluation, client callbacks or cleanup. Explicit close and last-owner destruction
+use the same cleanup-before-lease-release path; stored-field destruction order is
+not a resource guarantee. A failed close transfers retryable cleanup plus its lease
+to the cleanup-only owner. The noncopyable public package value still requires
+mutating access for evaluation, and its private shared state never bypasses Mutex.
+
+The caller must qualify the exact worker artifact and canonical numeric-profile
+artifact together before constructing capture inputs. The SDK
+[PrecisionExecution contract](../../../../swift-osdi/Sources/OSDIRuntime/PrecisionExecution/DESIGN.md)
+retains that declared qualified-profile assumption; it does not attest a compiled
+worker profile from the caller's digest. The Core join checks the returned
+session's explicit facts against the qualified request and is not an independent
+numeric-profile qualifier. Positive adapter fixtures hash the public profile,
+actual worker and qualification/build receipts before use; negative fixtures
+reject changed profile/worker assertions at that external qualification boundary.
+The returned-session mismatch test requests qualified profile A and makes its
+injected factory return an actual native session declaring forged profile zero.
+The existing Core join must reject and close that session without refunding its
+scheduled allowance. The earlier test incorrectly expected SDK profile attestation
+that the lower contract explicitly excludes.
+
+The retained value additionally records the actual session's worker artifact,
+numeric profile, process options and cover/identity limits. Capture startup checks
+those session facts against the explicit request before publishing its owner;
+source ChartBinding alone does not identify the numerical execution. Original
+query coordinates/contexts and used precision remain part of the borrowed result
+and the upper retained record, not inferred from the retention token.

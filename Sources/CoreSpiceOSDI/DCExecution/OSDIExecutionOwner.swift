@@ -881,6 +881,9 @@ package final class OSDIExecutionOwner: Sendable {
             state.maximumTimeStep = nil
         }
     }
+    func validateConstitutiveCaptureAvailability() throws(OSDIAdapterFailure) {
+        try withSession { _ in }
+    }
     private func withSession<Result>(_ body: (inout Session) throws(OSDIAdapterFailure) -> Result) throws(OSDIAdapterFailure) -> Result {
         var session = try checkout()
         do {

@@ -12,6 +12,15 @@ struct BoundOSDIDevice: BoundDevice, OSDIPhysicalResidualContributing, Transient
     let residualNoiseSources: [ResidualNoiseSource]
     let hasReactiveResidual: Bool
     let transientPrecisionReceipt: OSDITransientPrecisionReceipt?
+    let constitutiveSnapshot: OSDIConstitutiveSnapshot?
+
+    init(instance: Instance, owner: OSDIExecutionOwner, mapping: OSDIBoundMapping,
+        residualNoiseSources: [ResidualNoiseSource], hasReactiveResidual: Bool,
+        transientPrecisionReceipt: OSDITransientPrecisionReceipt?, constitutiveSnapshot: OSDIConstitutiveSnapshot? = nil) {
+        self.instance = instance; self.owner = owner; self.mapping = mapping
+        self.residualNoiseSources = residualNoiseSources; self.hasReactiveResidual = hasReactiveResidual
+        self.transientPrecisionReceipt = transientPrecisionReceipt; self.constitutiveSnapshot = constitutiveSnapshot
+    }
 
     func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws {
         try owner.stamp(mapping: mapping, stamper: &stamper, solution: state)

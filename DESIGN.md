@@ -768,16 +768,45 @@ completion requirement remains unclosed by these finite fixtures.
 This section owns the current migration and the package-level production admission
 matrix. It supersedes the historical S3/S4 local-dependency exception for the final
 evidence of this migration. Earlier receipts remain immutable historical evidence.
-The declared and resolved dependency is public `swift-osdi` exact `1.1.0` at commit
+The declared and resolved dependency is public `swift-osdi` exact `1.2.0` at commit
+`e17d3bcca1224c8ab9ccfaddea7a47580b29b748`, published as a
+[source-only release](https://github.com/1amageek/swift-osdi/releases/tag/1.2.0).
+This adds explicit typed REAL simulation lookup, own-scope Given facts and
+caller-controlled cold snapshot construction. The SDK's public exact-version
+consumer verifies those controlled snapshot bytes, identities, bounded work,
+shared storage lifetime and typed refusals with its analytic source fixture;
+that does not qualify a CoreSpice circuit composition. The manifest/lockfile own
+the selected dependency. A fresh immutable Core archive with the manifest and
+lockfile overlaid resolved all six public HTTPS dependencies without mirrors or
+edited overrides; only the SDK version/revision changed. The final manifest also
+enables lexical lifetime checking for the native borrowed inspection surface;
+ordinary public clients require neither experimental flags nor package/test
+privileges. The final public-resolution receipt is
+`/private/tmp/CoreSpice-public-sdk120-resolution-20261019-r2/receipt.json`.
+
+The actual central production build is frozen against Core `184b7f4` plus the
+explicitly reviewed migration, native inspection and controlled capture changes.
+Four current families complete eight original DC/AC cases through both Native API
+and independent production CLI, exact public cold persistence and unchanged
+full-row numerical criteria. Each API case exercises capacity refusal, cancellation
+and completion with exact refunds. Three existing Native and three CLI selected
+compensated tests also pass with no skips, including both artifact-tamper arguments.
+Their retained protocol-1 worker remains distinct from the operation-5 capture
+worker. The capture owner passes 19 new tests and the complete 56-test adapter
+registry with one existing optional binding-performance skip. The public lexical
+inspection consumer is recompiled and executed against the final frozen objects.
+The aggregate source/object/command binding is
+`.verification/sdk-1.2.0-adoption-20261019/consumer-adoption-aggregate-r1.json`.
+Local build availability mirrors are recorded separately from the fresh public-only
+resolution proof. These finite Native tests do not establish circuit roots,
+validated flow, all-phase/all-history/all-corner behavior or Core release readiness.
+
+Historical CoreSpice qualification used exact `1.1.0` at
 `2c9ee1f620406e7a479ac10a4fddfaa17bc23d6d` (tree
-`d2d47ca4e13c0acdb5be160dba5add0d8e850f60`), published as a
-[source-only release](https://github.com/1amageek/swift-osdi/releases/tag/1.1.0).
-The previous qualified CoreSpice graph used exact `1.0.1` at
-`9e321b082d71528b64c7ca69d640389c0e144cbb`. A fresh immutable-source archive with
-only the current manifest/lockfile overlaid resolved all six exact public HTTPS
-dependencies without mirrors or edited overrides. That establishes dependency
-availability and resolution; the manifest/lockfile remain authoritative. The
-central immutable Core snapshot498d6f8 qualifies all four current official families
+`d2d47ca4e13c0acdb5be160dba5add0d8e850f60`), after exact `1.0.1` at
+`9e321b082d71528b64c7ca69d640389c0e144cbb`. Its fresh immutable-source archive
+resolved all six public HTTPS dependencies without mirrors or edited overrides.
+The central immutable Core snapshot498d6f8 qualified all four current official families
 through eight DC/AC cases in both Native API and independent production CLI,
 complete public cold persistence, original full-row oracles and resource refusal/
 cancellation/refund. Three selected Native and three CLI existing compensated
@@ -788,7 +817,7 @@ This finite consumer compatibility grants no circuit range/root/history authorit
 Historical qualification receipts retain their original dependency and worker
 identities. Public Foundation remains
 exact `26.1018.0` at `5f132c58209123433e0e479e1ea61096e46061ba`.
-The current adapter consumes ordinary and compensated point APIs; published SDK
+The existing qualified adapter consumes ordinary and compensated point APIs; published SDK
 range/chart/cover/conditional-identity capabilities do not create a CoreSpice
 consumer. Their adoption boundary is owned by
 [RangeExecution](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md).

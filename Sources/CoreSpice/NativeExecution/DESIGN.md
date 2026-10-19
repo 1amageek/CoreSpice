@@ -397,6 +397,91 @@ solver algorithms and device history synchronization remain unchanged. Native te
 own common preparation, consuming operations, source-only sweep facts, callbacks,
 optical graph composition, cancellation and failed-owner reservation release.
 
+### Borrowed Actual Native Voltage-Source Inspection
+
+`PreparedNativeCircuit.withIndependentVoltageSources(cancellation:_:)` and the
+same operation on `PreparedNativeSPICESimulation` borrow the existing executable
+owner synchronously. They publish one `NativeVoltageSourceInspectionView` only
+after complete validation. The view contains the actual preparation record,
+complete compiled variable axis, actual native source facts, and either explicit
+circuit origin or the retained SPICE source/configuration identities. The SPICE
+operation delegates to the same private-device scan; it does not rebind or parse.
+No swappable inspection service is needed at these concrete ownership boundaries.
+
+```text
+private prepared devices + compiled axis + original resource owner
+    -> preadmit axis/fact storage -> complete source/law validation
+    -> one lexical borrowed view -> release scratch
+                     | copied immutable fact retains its admission + preparation
+                     v
+               value evidence only
+```
+
+The scan checks ordered device/IR/name association, a complete bijective variable
+axis excluding ground, and every actual `BoundVoltageSource` producer. An IR
+`vsource` bound to another implementation refuses inspection rather than vanishing
+from the inventory. Source-local positive/negative/branch coordinates must join
+that same axis and original instance. Its complete linear-law visitor must yield
+exactly the signed endpoint/branch incidences and no charge terms; its structural
+visitor must have no charge support. DC voltage and Waveform are copied from the
+private bound producer fact, never inferred from a model name or parameter default.
+The stored waveform is preserved, including finite PWL endpoint behavior and
+pulse pre-delay behavior. This operation supplies no derivative, normalized Timing
+family, physical rail, all-integer-cycle, root, continuation, or history authority.
+An actual prepared DC-zero source remains DC zero. Future dynamic family binding
+requires a separate explicit analysis identity and checked host composition.
+
+The public view is nonescapable and has no public initializer. Facts also have only
+internal construction and no decoding or executable operation. A copied fact
+retains the original preparation and the shared fact-storage reservation; raw
+values or public preparation records cannot instantiate an inspection. The owner
+is borrowed throughout validation and callback, and no bound device is exposed.
+
+The CoreSpice target enables the fixed Swift 6.4 `Lifetimes` and
+`LifetimeDependence` features, matching the existing CoreSpiceOSDI module contract.
+The nonescapable view's Span getters and lifetime-dependent internal initializer
+require that compile setting. An ordinary closure alone does not express the
+view-to-storage lifetime dependency. The feature settings are target-local;
+clients use the imported operation with an inferred closure and inspect its Span
+values without declaring a new lifetime-dependent type or initializer. A separate
+consumer compile without feature flags must verify that usage; module build
+success alone does not establish consumer compatibility.
+
+With lifetime checking enabled, fixed Swift 6.4 miscompiles consumption of the
+noncopyable optional device inside the native binding loop's nested selection.
+The actual-import loop reproduces the compiler error with both conditional and
+switch consumption. A narrow private take-and-bind helper consumes that optional
+with a switch outside the loop's conditional region and returns the copyable bound
+device existential. The same loop then compiles with the same optimization and
+lifetime settings. The batch remains exclusively borrowed in place, each selected
+device moves once into bind, and MOS/diode/OSDI/native selection order is unchanged.
+A failed OSDI take or bind propagates; only an absent device selects the native
+registry branch. The public nonescapable inspection view remains unchanged.
+
+The mandatory existing CancellationToken and the preparation's synchronized
+SPICESourceResourceAccounting govern every scan and publication boundary. Checked
+capacity arithmetic and the existing native maximumAllocationBytes admit the
+complete axis and worst-case fact array before allocation; axis scratch uses a
+temporary lease and copied facts retain their live lease. Work is charged before
+initialization and each finite scan/visitor operation, with no reset or new quota.
+Callbacks run synchronously outside resource-owner locks. Typed failures preserve
+resource and callback causes and publish no successful result; they neither close
+nor consume the prepared owner. Scratch and unretained fact leases refund on all
+paths. No new shared mutable state or target-specific concurrency branch is added.
+
+| State | Storage / isolation on Native, WASM, Embedded | Access / release |
+|---|---|---|
+| Prepared devices and records | Existing immutable Sendable storage, exclusive consuming analyses | Inspection borrows; no mutation or close |
+| Cancellation | Existing CancellationToken atomic on every target | Checked at admission, each scan and publication |
+| Resource counters / leases | Existing caller-supplied synchronized accountant | Existing charge/reserve methods; reservation release owner |
+| Axis / fact assembly | Lexical local arrays on every target | No concurrent access or escaping pointer; leases above |
+| Armed test accountant | One Mutex<State>, no conditional storage | All state accesses use withLock; delegate calls outside lock |
+
+`NativeVoltageSourceInspectionTests` in CoreSpiceNativeExecutionTests owns actual
+R/C/V preparation, signed grounded/floating incidences, exact DC/Waveform and SPICE
+identity, invalid axis/producer refusal, callback/cancellation/capacity failure,
+reservation lifetime/refunds, and subsequent use of the same borrowed owner.
+
 ## Complete Concrete Numerical Admission
 
 The native preparation record's numerical limits govern the entire consuming

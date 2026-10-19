@@ -5,7 +5,7 @@ import CoreSpiceOSDIContracts
 import OSDIContracts
 import OSDIRuntime
 
-public struct OSDICircuitPreparer: OSDICircuitPreparing {
+public struct OSDICircuitPreparer: OSDICircuitPreparing, OSDIConstitutiveCircuitPreparing {
     public init() {}
     public func prepare(ir: CircuitIR, operatingConditions: OperatingConditions,
         provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
@@ -19,6 +19,24 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
         provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
         evaluationLimits: OSDIEvaluationLimits, maximumInstanceCount: Int,
         maximumAdapterBytes: UInt64, transientPrecision: OSDITransientPrecisionInputs?) async throws(OSDIAdapterFailure) -> OSDIPreparedCircuit {
+        try await prepare(ir: ir, operatingConditions: operatingConditions, provider: provider,
+            loadLimits: loadLimits, evaluationLimits: evaluationLimits, maximumInstanceCount: maximumInstanceCount,
+            maximumAdapterBytes: maximumAdapterBytes, transientPrecision: transientPrecision, constitutiveSnapshot: nil)
+    }
+    package func prepare(ir: CircuitIR, operatingConditions: OperatingConditions,
+        provider: any OSDILibraryProviding, loadLimits: OSDILoadLimits,
+        evaluationLimits: OSDIEvaluationLimits, maximumInstanceCount: Int,
+        maximumAdapterBytes: UInt64, transientPrecision: OSDITransientPrecisionInputs?,
+        constitutiveSnapshot: OSDIConstitutiveSnapshotInputs?) async throws(OSDIAdapterFailure) -> OSDIPreparedCircuit {
+        if let snapshot = constitutiveSnapshot {
+            do { try snapshot.control.checkpoint(workUnits: 0) }
+            catch { throw .runtime(.host(operation: "controlled precision snapshot", underlying: error)) }
+            if let point = transientPrecision {
+                guard point.semanticProfile == snapshot.semanticProfile, point.options == snapshot.options else {
+                    throw .conditionsMismatch
+                }
+            }
+        }
         guard maximumInstanceCount >= 0, maximumAdapterBytes > 0 else { throw .capacityExceeded }
         let initialBytes = try OSDIAdapterCapacity.initial(ir: ir)
         guard initialBytes <= maximumAdapterBytes else { throw .capacityExceeded }
@@ -49,6 +67,7 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
                 let noiseSources: [ResidualNoiseSource]
                 let hasReactiveResidual: Bool
                 var precisionReceipt: OSDITransientPrecisionReceipt?
+                var constitutiveReceipt: OSDIConstitutiveSnapshot?
                 do {
                     guard !Task.isCancelled else { throw OSDIAdapterFailure.cancelled }
                     guard library.reference == resolved.binding.artifact,
@@ -63,9 +82,19 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
                     let (total, totalOverflow) = admittedBytes.addingReportingOverflow(bytes)
                     guard !totalOverflow, total <= maximumAdapterBytes else { throw OSDIAdapterFailure.capacityExceeded }
                     admittedBytes = total
-                    let options = try OSDIPreparationOptions(parameters: resolved.binding.modelParameters + resolved.instanceParameters,
-                        simulationParameters: [], temperatureKelvin: operatingConditions.temperatureKelvin,
-                        connectedTerminalCount: instance.nodes.count, limits: evaluationLimits)
+                    let options: OSDIPreparationOptions
+                    do {
+                        let validationLease: (any Sendable)?
+                        if let snapshot = constitutiveSnapshot, !snapshot.simulationParameters.isEmpty {
+                            validationLease = try OSDIConstitutiveCapacity.simulationValidation(
+                                snapshot.simulationParameters, control: snapshot.control)
+                        } else { validationLease = nil }
+                        defer { withExtendedLifetime(validationLease) {} }
+                        options = try OSDIPreparationOptions(parameters: resolved.binding.modelParameters + resolved.instanceParameters,
+                            simulationParameters: constitutiveSnapshot?.simulationParameters ?? [],
+                            temperatureKelvin: operatingConditions.temperatureKelvin,
+                            connectedTerminalCount: instance.nodes.count, limits: evaluationLimits)
+                    }
                     if let precision = transientPrecision {
                         guard descriptor.stateCount == 0,
                               precision.precisionBits >= precision.options.minimumPrecisionBits,
@@ -91,11 +120,33 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
                             topology: model.topology, projection: projection)
                         hasReactiveResidual = model.topology.nodes.contains { $0.hasReactiveResidual }
                     } catch { model.close(); throw error }
+                    if let snapshot = constitutiveSnapshot {
+                        do {
+                            let program = try snapshot.preparer.snapshot(library: library,
+                                descriptorIndex: resolved.binding.descriptorIndex, model: model, preparation: options,
+                                semanticProfile: snapshot.semanticProfile, options: snapshot.options,
+                                control: OSDIConstitutiveSnapshotControl(control: snapshot.control))
+                            guard program.modelReference == resolved.binding.artifact,
+                                  Int(program.descriptorIndex) == resolved.binding.descriptorIndex,
+                                  program.topology == receipt.topology,
+                                  program.semanticProfile == snapshot.semanticProfile,
+                                  UInt64(program.programByteCount) <= snapshot.options.maximumProgramBytes,
+                                  UInt64(program.setupByteCount) <= snapshot.options.maximumMappingBytes else {
+                                throw OSDIAdapterFailure.identityMismatch
+                            }
+                            constitutiveReceipt = OSDIConstitutiveSnapshot(program: program, inputs: snapshot)
+                        } catch { model.close(); throw error }
+                    }
                     if let precision = transientPrecision {
                         do {
-                            let program = try precision.preparer.snapshot(library: library,
-                                descriptorIndex: resolved.binding.descriptorIndex, model: model, preparation: options,
-                                semanticProfile: precision.semanticProfile, options: precision.options)
+                            let program: OSDIPrecisionProgram
+                            if let snapshot = constitutiveReceipt {
+                                program = snapshot.program
+                            } else {
+                                program = try precision.preparer.snapshot(library: library,
+                                    descriptorIndex: resolved.binding.descriptorIndex, model: model, preparation: options,
+                                    semanticProfile: precision.semanticProfile, options: precision.options)
+                            }
                             let precisionSession = try await precision.preparer.prepare(program: program, worker: precision.worker,
                                 source: precision.source, numericProfile: precision.numericProfile, options: precision.options)
                             precisionReceipt = OSDITransientPrecisionReceipt(program: program,
@@ -148,7 +199,8 @@ public struct OSDICircuitPreparer: OSDICircuitPreparing {
                     referencedNodes: instance.referencedNodes, opticalNodes: instance.opticalNodes)
                 instances.append(prepared); receipts.append(receipt)
                 devices.append(OSDIPreparedDevice(instance: prepared, receipt: receipt, owner: owner,
-                    projection: projection, noiseSources: noiseSources, hasReactiveResidual: hasReactiveResidual, transientPrecisionReceipt: precisionReceipt))
+                    projection: projection, noiseSources: noiseSources, hasReactiveResidual: hasReactiveResidual, transientPrecisionReceipt: precisionReceipt,
+                    constitutiveSnapshot: constitutiveReceipt))
             }
             guard !Task.isCancelled else { throw OSDIAdapterFailure.cancelled }
             let circuit = CircuitIR(nodes: nodes, branches: branches, instances: instances,

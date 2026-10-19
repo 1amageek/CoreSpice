@@ -173,3 +173,13 @@ and record headers use their actual MemoryLayout; all planes are fixed at setup.
 The execution design owns the exact scalar-copy counts and callback-lifetime
 reason for the owned copies; this admission is a storage bound, not a zero-copy
 or allocator/RSS qualification.
+
+### Conditional Identity Snapshot Preparation
+
+The package-only optional snapshot lane is owned by
+[RangeExecution](../RangeExecution/DESIGN.md#preparation-and-actual-binding).
+Its factory requirement forwards the same request control to the SDK controlled
+snapshot operation. The public ordinary/point preparation requirements and nil
+behavior remain unchanged. The source program retains its original controlled
+backing; no heuristic snapshot allocation/work bound or unadmitted byte extraction
+is used. Publication and qualification prerequisites are owned by RangeExecution.
