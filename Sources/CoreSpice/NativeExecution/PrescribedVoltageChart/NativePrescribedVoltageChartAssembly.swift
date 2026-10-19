@@ -24,6 +24,7 @@ internal enum NativePrescribedVoltageChartAssembly {
         try tick(0)
         try NativeConstitutiveInspection.validate(record: record, devices: devices, cancellation: cancellation)
         let n = values.dimension, k = source.plan.reducedCount, b = algebraicRows.count, foreign = source.captures.count
+        let m = source.sources.count
         guard k > 0, b <= k, center.count == k, chargeParameters.count == k - b,
               inverse.dimension == k, limits.maximumTriplets >= 0,
               limits.maximumRetainedBytes > 0, limits.maximumWorkspaceBytes > 0 else {
@@ -61,7 +62,10 @@ internal enum NativePrescribedVoltageChartAssembly {
                 A.add(A.multiply(2, MemoryLayout<[T]>.stride), A.multiply(5, MemoryLayout<[Int]>.stride))))
         let endpointBytes = try A.add(A.multiply(k, MemoryLayout<E>.stride), MemoryLayout<[E]>.stride)
         let containmentBytes = try A.add(endpointBytes, A.multiply(A.multiply(n, 4), MemoryLayout<E>.stride))
-        guard try A.add(workspaceBytes, max(projectionBytes, containmentBytes)) <= limits.maximumWorkspaceBytes else {
+        let inputPhase = try A.add(MemoryLayout<[E]>.stride,
+            A.multiply(A.add(A.multiply(n, 5), k), MemoryLayout<E>.stride))
+        let queryPhase = try A.add(projectionBytes, A.multiply(A.multiply(n, 2), MemoryLayout<E>.stride))
+        guard try A.add(workspaceBytes, max(containmentBytes, max(inputPhase, queryPhase))) <= limits.maximumWorkspaceBytes else {
             throw NativePrescribedVoltageChartFailure.capacityExceeded
         }
         let workspace = try control.reserveStorage(byteCount: workspaceBytes)
@@ -76,6 +80,8 @@ internal enum NativePrescribedVoltageChartAssembly {
         try retained.array(Int.self, count: A.add(inverse.rowPointers.count, inverse.columnIndices.count))
         try retained.array(NativeGlobalChargeKernel.LocalProof.self, count: foreign)
         try retained.array(OSDISmoothRangeScope.self, count: foreign)
+        try retained.array(NativePrescribedVoltageChartSourceCharge.self, count: foreign)
+        try retained.array(E.self, count: A.add(k, A.add(A.multiply(n, 5), A.multiply(m, 2))))
         try tick(A.add(A.multiply(capacity, 2), A.add(A.multiply(n, 2), A.multiply(k, 3))))
         let empty = T(row: 0, column: 0, value: zero)
         var entries = [T](repeating: empty, count: capacity), scratch = entries
@@ -102,9 +108,8 @@ internal enum NativePrescribedVoltageChartAssembly {
         for index in 0..<source.plan.sourceCount {
             try tick(); reduced[try source.plan.source(at: index).branchRow] = -2
         }
+        let checkedCoordinates: [E]
         do {
-            let endpointLease = try control.reserveStorage(byteCount: endpointBytes)
-            defer { withExtendedLifetime(endpointLease) {} }
             try tick(k)
             var expanded: [E] = []; expanded.reserveCapacity(k)
             for row in 0..<k {
@@ -127,8 +132,9 @@ internal enum NativePrescribedVoltageChartAssembly {
                     throw NativePrescribedVoltageFailure.outsideOriginalDomain(row: row)
                 }
             }
+            checkedCoordinates = expanded
         }
-        // The extra enclosure/workspace/lift leases end before any source query.
+        // The expanded coordinates persist; containment workspace/lift end before any source query.
         var count = 0
         func append(row: Int, column: Int, value: E) throws {
             try tick()
@@ -146,6 +152,55 @@ internal enum NativePrescribedVoltageChartAssembly {
         }
         let nonzeroNative = try T.canonicalize(&entries, scratch: &scratch, count: count, checkpoint: { try tick() })
         guard nonzeroNative == 0 else { throw NativePrescribedVoltageChartFailure.unprovedNullRow }
+        var fullStatic = [E](repeating: zero, count: n)
+        var inputChargeLeft = fullStatic, inputChargeRight = fullStatic
+        var inputStaticLeft = fullStatic, inputStaticRight = fullStatic
+        var leftSlopes: [E] = [], rightSlopes: [E] = []
+        leftSlopes.reserveCapacity(m); rightSlopes.reserveCapacity(m)
+        let originalDomain = source.originalDomain
+        let start = try CompensatedValue(high: originalDomain.lowerContext.timeHigh, low: originalDomain.lowerContext.timeLow)
+        let end = try CompensatedValue(high: originalDomain.upperContext.timeHigh, low: originalDomain.upperContext.timeLow)
+        for index in 0..<m {
+            try tick()
+            let input = source.sources[index]
+            let jet = try source.laws[index].enclose(normalized: input.normalized,
+                leftSlope: input.leftSlope, rightSlope: input.rightSlope,
+                over: start.bounds.lower...end.bounds.upper, checkpoint: { try tick() })
+            guard jet.voltage == source.voltages[index] else { throw NativePrescribedVoltageChartFailure.invalidBinding }
+            leftSlopes.append(jet.leftSlope); rightSlopes.append(jet.rightSlope)
+        }
+        let inputLeftLift: PrescribedVoltageReduction.Lift, inputRightLift: PrescribedVoltageReduction.Lift
+        do {
+            let zeroLease = try control.reserveStorage(byteCount: endpointBytes)
+            defer { withExtendedLifetime(zeroLease) {} }
+            try tick(k)
+            let zeroZ = [E](repeating: zero, count: k)
+            let inputWorkspace = try source.reduction.makeWorkspace(plan: source.plan)
+            inputLeftLift = try source.reduction.lift(workspace: inputWorkspace, reducedCoordinates: zeroZ, sourceValues: leftSlopes)
+            inputRightLift = try source.reduction.lift(workspace: inputWorkspace, reducedCoordinates: zeroZ, sourceValues: rightSlopes)
+        }
+        for term in source.terms {
+            try tick()
+            let coefficient = try E(center: .init(high: Double(bitPattern: term.coefficientBits)))
+            let left = try coefficient.multiplied(by: inputLeftLift.coordinate(at: term.column))
+            let right = try coefficient.multiplied(by: inputRightLift.coordinate(at: term.column))
+            try tick(4)
+            if term.plane == .charge {
+                inputChargeLeft[term.row] = try inputChargeLeft[term.row].adding(left)
+                inputChargeRight[term.row] = try inputChargeRight[term.row].adding(right)
+            } else {
+                inputStaticLeft[term.row] = try inputStaticLeft[term.row].adding(left)
+                inputStaticRight[term.row] = try inputStaticRight[term.row].adding(right)
+                let coordinate = try NativePrescribedVoltageChartSpatialData.enclosure(
+                    lower: originalDomain.lower[term.column], upper: originalDomain.upper[term.column])
+                fullStatic[term.row] = try fullStatic[term.row].adding(coefficient.multiplied(by: coordinate))
+            }
+        }
+        for fact in source.unselected {
+            try tick()
+            guard case .dc(let voltage) = fact.waveform else { throw NativePrescribedVoltageChartFailure.invalidBinding }
+            fullStatic[fact.branchRow] = try fullStatic[fact.branchRow].subtracting(E(center: .init(high: voltage)))
+        }
         var identities: [NativeGlobalChargeKernel.LocalProof] = []; identities.reserveCapacity(foreign)
         let exact = try ExactRowAlgebra(limits: limits.exact, control: control)
         var foreignIndex = 0
@@ -173,6 +228,7 @@ internal enum NativePrescribedVoltageChartAssembly {
                 coefficient: E(center: .init(high: Double(bitPattern: term.coefficientBits))), charge: term.plane == .charge)
         }
         var smooth: [OSDISmoothRangeScope] = []; smooth.reserveCapacity(foreign)
+        var sourceCharges: [NativePrescribedVoltageChartSourceCharge] = []; sourceCharges.reserveCapacity(foreign)
         foreignIndex = 0
         for device in devices where device.instance.osdi != nil {
             guard let range else { throw NativePrescribedVoltageChartFailure.missingSmoothCapture }
@@ -182,17 +238,31 @@ internal enum NativePrescribedVoltageChartAssembly {
                 precisionBits: limits.precisionBits, control: control, checkpoint: { try tick() }) { view, inventory in
                 let rawCount = inventory.rawGlobal.count, cells = try A.multiply(rawCount, rawCount)
                 guard view.gLower.count == cells, view.gUpper.count == cells else { throw NativePrescribedVoltageChartFailure.invalidBinding }
+                try retained.array(E.self, count: cells)
+                var rawCharge = [E](repeating: zero, count: cells)
                 for rawRow in 0..<rawCount {
+                    try tick()
+                    let staticValue = try A.hull(view.fLower[rawRow], view.fUpper[rawRow])
+                    if let row = inventory.rawGlobal[rawRow] { fullStatic[row] = try fullStatic[row].adding(staticValue) }
                     for rawColumn in 0..<rawCount {
                         try tick()
                         let index = rawRow * rawCount + rawColumn
                         let g = try A.hull(view.gLower[index], view.gUpper[index])
                         let c = try A.hull(view.cLower[index], view.cUpper[index])
+                        rawCharge[index] = c
                         guard let row = inventory.rawGlobal[rawRow], let column = inventory.rawGlobal[rawColumn] else { continue }
                         try emit(row: row, column: column, coefficient: c, charge: true)
                         try emit(row: row, column: column, coefficient: g, charge: false)
+                        if reduced[column] == -2 { continue } // Actual source READ exclusion; no invented current rate.
+                        let left = try inputLeftLift.coordinate(at: column), right = try inputRightLift.coordinate(at: column)
+                        try tick(8)
+                        inputChargeLeft[row] = try inputChargeLeft[row].adding(c.multiplied(by: left))
+                        inputChargeRight[row] = try inputChargeRight[row].adding(c.multiplied(by: right))
+                        inputStaticLeft[row] = try inputStaticLeft[row].adding(g.multiplied(by: left))
+                        inputStaticRight[row] = try inputStaticRight[row].adding(g.multiplied(by: right))
                     }
                 }
+                sourceCharges.append(.init(rawCount: rawCount, coefficients: rawCharge))
             }
             smooth.append(scope); foreignIndex += 1
         }
@@ -239,7 +309,11 @@ internal enum NativePrescribedVoltageChartAssembly {
             preconditioner: inverse, preconditionerValues: inverseValues.span, limits: limits.root, control: control)
         try tick(0)
         return .init(values: values, centerValues: centerValues, algebraic: algebraicRows, dynamic: dynamic,
-            chargeParameters: chargeParameters, center: center, checkedLower: lower, checkedUpper: upper, jacobian: jacobian, jacobianValues: coefficients,
+            chargeParameters: chargeParameters, center: center, control: control,
+            spatial: .init(staticResidual: fullStatic, leftSlopes: leftSlopes, rightSlopes: rightSlopes,
+                inputChargeLeft: inputChargeLeft, inputChargeRight: inputChargeRight,
+                inputStaticLeft: inputStaticLeft, inputStaticRight: inputStaticRight, sourceCharges: sourceCharges),
+            checkedCoordinates: checkedCoordinates, checkedLower: lower, checkedUpper: upper, jacobian: jacobian, jacobianValues: coefficients,
             inverse: inverse, inverseValues: inverseValues, centerResidual: residual, identities: identities,
             smooth: smooth, root: root, lease: lease)
     }

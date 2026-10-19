@@ -26,6 +26,12 @@ package final class NativePrescribedVoltageChart: Sendable {
         guard payload.dynamic.indices.contains(index) else { throw NativePrescribedVoltageChartFailure.invalidInput }
         return payload.dynamic[index]
     }
+    internal func evolutionPayload(record: NativeCircuitPreparationRecord) throws -> Payload {
+        guard let actual = record.constitutiveBacking?.control, actual === payload.control else {
+            throw NativePrescribedVoltageEvolutionFailure.wrongOwner
+        }
+        return payload
+    }
     internal static func certify(record: NativeCircuitPreparationRecord, devices: [any BoundDevice],
         values: NativePrescribedVoltageValues, algebraicRows: [Int], chargeParameters: [CompensatedEnclosure],
         center: [CompensatedValue], inverse: SparseStructure, inverseValues: [Double],
@@ -43,6 +49,9 @@ package final class NativePrescribedVoltageChart: Sendable {
         let dynamic: [Int]
         let chargeParameters: [CompensatedEnclosure]
         let center: [CompensatedValue]
+        let control: NativeConstitutivePreparationControl
+        let spatial: NativePrescribedVoltageChartSpatialData
+        let checkedCoordinates: [CompensatedEnclosure]
         let checkedLower: [CompensatedValue]
         let checkedUpper: [CompensatedValue]
         let jacobian: SparseStructure

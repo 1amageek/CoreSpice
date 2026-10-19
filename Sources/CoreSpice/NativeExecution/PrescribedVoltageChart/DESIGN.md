@@ -217,3 +217,20 @@ closed without another finding. Preserved reviewed source and actual red show
 the old erroneous publication; the fixed tight-D refusal and identical padded-D
 success passed alongside all nine new native/actual tests. These are conditional
 checked-Z chart facts only, without source-current, flow or history authority.
+
+The [Evolution](../PrescribedVoltageEvolution/DESIGN.md) consumer requires a
+mandatory fused immutable cache from this SAME full-original-D smooth query:
+full original-row F0, each source-local raw C matrix, left/right full-row CE and
+GE input actions, actual SI slopes, and the SAME already-recontained expanded-Z
+CE coordinates. Their payloads are admitted under this chart's retained ceiling;
+transient input lifts and simultaneous source projection use its workspace
+ceiling and original cumulative control. No second model query or old Values.f
+substitution is allowed. Chart qualification itself still makes no full-current
+section promise; Evolution applies the original forest and may additionally
+refuse any reconstructed-coordinate interval outside original D. The internal
+Evolution payload gate checks the original concrete preparation control identity.
+
+The fused-cache/checked-coordinate retention change is behaviorally qualified by
+the affected native-five/actual-four tests in the
+[Evolution qualification](../PrescribedVoltageEvolution/DESIGN.md#verification-and-change-impact).
+The original conditional Chart authority remains unchanged.

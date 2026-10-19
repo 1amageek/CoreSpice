@@ -52,6 +52,13 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
         return consume capture
     }
 
+    /// Uses only this owner's retained chart/source planes; it performs no model query.
+    package borrowing func reconstructPrescribedVoltageChart(chart: NativePrescribedVoltageChart,
+        limits: NativePrescribedVoltageEvolutionLimits, cancellation: CancellationToken) throws -> NativePrescribedVoltageEvolution {
+        try NativeConstitutiveInspection.validate(record: record, devices: devices, cancellation: cancellation)
+        return try NativePrescribedVoltageEvolution.reconstruct(record: record, chart: chart, limits: limits, cancellation: cancellation)
+    }
+
     /// Certifies only one source-bound coordinate charge chart on an explicit parameter slab.
     package borrowing func certifyPrescribedVoltageChart(values: NativePrescribedVoltageValues,
         algebraicRows: [Int], chargeParameters: [CompensatedEnclosure], center: [CompensatedValue],
