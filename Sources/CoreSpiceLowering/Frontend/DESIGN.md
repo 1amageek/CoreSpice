@@ -753,3 +753,41 @@ Native MOS resolution accepts classical Levels 1/2/3. Legacy BSIM declarations
 fail with the actual model source occurrence and explicit OSDI binding guidance;
 no level/version conversion or classical fallback occurs. The OSDI emitter and
 its caller-supplied exact typed catalog are unchanged by native schema removal.
+
+### Explicit external preparation of original MOS source
+
+`ExternalMOSPreparing` is an opt-in source preparation boundary for an original
+`M` statement. A canonical full-instance-name selection is checked before the
+classic MOS resolver; absent selection preserves its original typed refusal.
+Neither source text nor `.model` type is rewritten to `N` or `.osdi`.
+
+```text
+Original M + scoped declaration programs + concrete invocation
+    -> Lowering-owned lexical candidates and nonescaping scalar/work callbacks
+    -> Explicit IO bin/normalization profile
+    -> Exact OSDIResolvedInstance + source/geometry/Given facts
+    -> Checked source association -> existing OSDI CircuitIR stage
+```
+
+The request retains the original parsed component, exact declaration snapshot and
+invocation graph, effective ordered instance/model overrides, inherited multiplier,
+terminal order and evaluation environment. Candidate ownership is selected once by
+`mosOwningCandidates`; no external profile may replace lexical scope or the shared
+scalar/RNG/budget owner. Scalar addresses are checked against those candidates and
+memoized within this preparation call. Every actual value is retained separately
+from profile claims. Non-escaping callbacks cannot retain the exclusive evaluator.
+
+The explicit profile owns original bin, geometry/scale/width/NF/multiplicity,
+Given and descriptor assignment semantics. Lowering owns association checks,
+finite numeric facts, terminal order, complete selection consumption and storage
+admission. Profile temporary storage uses the caller's source resource accounting;
+its work callback charges the same frontend cancellation/work ledger before each
+candidate/metadata step. Published facts and scalar trace capacity are charged to
+the frontend before publication. Failure poisons the run and publishes no circuit.
+
+`LoweredCircuit.externalMOSPreparations` retains the checked source association,
+actual evaluated scalar trace and typed preparation result. It is preparation
+provenance, not proof of foreign setup, numerical execution, range completeness,
+all roots, flow, history or timing. Model equations and descriptor semantics remain
+external-provider responsibilities. Tests must distinguish source-hook admission
+from actual provider qualification; a test preparer does not qualify a real PDK.

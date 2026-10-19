@@ -109,7 +109,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             temperaturePolicy: basis.temperaturePolicy, diodeProfile: basis.diodeProfile, osdiInstances: basis.osdiInstances,
             parameterOverrides: basis.parameterOverrides, sourceOverrides: basis.sourceOverrides,
             temperatureSelection: temperatureSelection, monteCarloSeedOverride: basis.monteCarloSeedOverride,
-            captureSourceScalars: basis.captureSourceScalars)
+            captureSourceScalars: basis.captureSourceScalars, externalMOSPreparers: basis.externalMOSPreparers)
     }
 
     private func capture(_ request: SPICESimulationPreparationRequest,
@@ -124,7 +124,10 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
               request.root.isInvocationAccounted else { throw SPICESimulationPreparationError.invalidPolicy }
         try limits.numerical.validate()
         // Catalog/route arrays belong to the caller. Admit the retained COW references and resolver table capacity.
-        let count = try checkedAdd(checkedAdd(checkedAdd(checkedAdd(request.catalog.count, request.routes.count), request.osdiInstances.count), request.parameterOverrides.count), request.sourceOverrides.count)
+        let modelSelections = try checkedAdd(request.osdiInstances.count, request.externalMOSPreparers.count)
+        let graphEntries = try checkedAdd(request.catalog.count, request.routes.count)
+        let overrides = try checkedAdd(request.parameterOverrides.count, request.sourceOverrides.count)
+        let count = try checkedAdd(checkedAdd(graphEntries, modelSelections), overrides)
         guard count <= limits.maximumElements else {
             throw SPICESimulationCapacityError.elements(boundary: .catalogAndRoutes,
                 limit: limits.maximumElements, requested: count)
@@ -170,7 +173,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             osdiInstances: osdiInstances ?? basis.osdiInstances, parameterOverrides: parameterOverrides ?? basis.parameterOverrides,
             sourceOverrides: sourceOverrides ?? basis.sourceOverrides,
             temperatureSelection: temperatureSelection ?? basis.temperatureSelection, monteCarloSeedOverride: basis.monteCarloSeedOverride,
-            captureSourceScalars: captureSourceScalars ?? basis.captureSourceScalars)
+            captureSourceScalars: captureSourceScalars ?? basis.captureSourceScalars, externalMOSPreparers: basis.externalMOSPreparers)
         if let selection = basis.runSelection {
             request.runSelection = .init(seed: request.seed, temperatureSelection: request.temperatureSelection,
                 monteCarloIteration: selection.monteCarloIteration, monteCarloIterations: selection.monteCarloIterations,
@@ -229,7 +232,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             effectiveOptions.executionLimits = numerical
             let operating = try effectiveOptions.operatingConditions()
             try resources.checkCancellation()
-            try session.lower(geometryScale: effectiveOptions.geometryScale, diodeProfile: request.diodeProfile, osdiInstances: request.osdiInstances)
+            try session.lower(geometryScale: effectiveOptions.geometryScale, diodeProfile: request.diodeProfile, osdiInstances: request.osdiInstances, externalMOSPreparers: request.externalMOSPreparers)
             guard let circuit = session.circuit else { throw MOSResolutionFailure.invalidRequest }
             guard circuit.instances.count <= limits.maximumElements else {
                 throw SPICESimulationCapacityError.elements(boundary: .loweredInstances,
@@ -401,7 +404,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             let identity = try configurationIdentity(analysis: analysis, index: index, options: effectiveOptions,
                 initial: initial, nodeset: nodeset, request: request, supplies: supplies,
                 conditions: conditions, temperatureDefaulted: options.temperatureProvenance?.ambient == .callerDefault,
-                provenance: lowered.evaluationProvenance, resources: resources)
+                provenance: lowered.evaluationProvenance, externalMOSPreparations: lowered.externalMOSPreparations, resources: resources)
             let configuration = SPICEEffectiveSimulationConfiguration(runSelection: request.runSelection ?? .init(seed: request.seed, temperatureSelection: request.temperatureSelection), analysis: analysis, analysisIndex: index,
                 options: effectiveOptions, temperatureCelsius: effectiveOptions.temperatureCelsius!,
                 temperatureOrigin: options.temperatureProvenance?.ambient == .callerDefault ? "caller-default-v1" : (options.temperatureProvenance?.ambient.description ?? "source"),
@@ -687,12 +690,13 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         options: SPICEAnalysisOptions, initial: SPICEOwnedNodeVoltages, nodeset: SPICEOwnedNodeVoltages,
         request: SPICESimulationPreparationRequest, supplies: [[Double]],
         conditions: [SPICEInstanceOperatingConditions], temperatureDefaulted: Bool,
-        provenance: NetlistEvaluationProvenance,
+        provenance: NetlistEvaluationProvenance, externalMOSPreparations: [CheckedExternalMOSPreparation],
         resources: any SPICESourceResourceAccounting) throws -> ContentDigest {
-        return try SPICEPreparationEncoding.digest(domain: request.osdiInstances.isEmpty
+        return try SPICEPreparationEncoding.digest(domain: !externalMOSPreparations.isEmpty ? "CoreSpice.effective-settings.v1.external-mos-source-reexecution" : request.osdiInstances.isEmpty
             ? "CoreSpice.effective-settings.v8.source-reexecution" : "CoreSpice.effective-settings.v9.osdi-source-reexecution",
             maximumBytes: request.limits.maximumTransformBytes, resources: resources) { e in
             try e.field("newton.accurate-residual.factor-reuse-refinement.v1")
+            if !externalMOSPreparations.isEmpty { try e.encodeExternalMOS(externalMOSPreparations) }
             if !request.osdiInstances.isEmpty {
                 try e.integer(UInt64(request.osdiInstances.count))
                 // Full resolved inputs are framed in deterministic instance order; host paths are availability only.

@@ -158,7 +158,8 @@ let package = Package(
 
         // --- Lowering: ParsedNetlist → CircuitIR conversion ---
         .target(name: "CoreSpiceLowering",
-                dependencies: ["CoreSpiceOSDIContracts","CoreSpiceParsedIR", "CoreSpiceIR", "CoreSpiceMOSContracts", "CoreSpiceMOSResolution", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts"], exclude: ["DESIGN.md", "Frontend/DESIGN.md", "DiodeResolution/DESIGN.md"]),
+                dependencies: ["CoreSpiceOSDIContracts","CoreSpiceParsedIR", "CoreSpiceIR", "CoreSpiceMOSContracts", "CoreSpiceMOSResolution", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts",
+                               .product(name: "OSDIContracts", package: "swift-osdi")], exclude: ["DESIGN.md", "Frontend/DESIGN.md", "DiodeResolution/DESIGN.md"]),
 
         // --- Exporter: Exporter protocols and registry ---
         .target(name: "CoreSpiceExporter",
@@ -185,8 +186,9 @@ let package = Package(
                                "CoreSpiceLowering", "CoreSpiceDiodeContracts", "CoreSpiceExporter",
                                "CoreSpiceExporterRAW", "CoreSpiceExporterCSV",
                                "CoreSpiceExporterPSF",
+                               .product(name: "OSDIContracts", package: "swift-osdi"),
                                .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
-                               .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation")], exclude: ["DESIGN.md", "InitialConditions/DESIGN.md", "SimulationPreparation/DESIGN.md"]),
+                               .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation")], exclude: ["DESIGN.md", "InitialConditions/DESIGN.md", "SimulationPreparation/DESIGN.md", "ExternalModelPreparation/DESIGN.md", "ExternalModelPreparation/MOSBinPreparation/DESIGN.md"]),
 
         // CLI core and executable entry
         .target(

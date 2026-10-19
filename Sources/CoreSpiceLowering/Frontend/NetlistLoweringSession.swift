@@ -24,6 +24,7 @@ public struct NetlistLoweringSession: ~Copyable {
     private var diodeMemo: [DiodeModelMemoKey: DiodeModelMemoEntry] = [:]
     private var modelMemo: [String: [String: ParameterValue]] = [:]
     private var sourceScalars: [NetlistSourceScalarOverride] = []
+    private var externalPreparations: [CheckedExternalMOSPreparation] = []
 
     init(compiled: CompiledNetlist, plan: FrontendPlan, profile: MOSInputProfile,
          limits: MOSResolutionLimits, seed: UInt64, evaluator: consuming MOSEvaluationSession,
@@ -87,7 +88,8 @@ public struct NetlistLoweringSession: ~Copyable {
     }
     public mutating func lower(geometryScale: Double? = nil, globalWidthPerFinger: Bool? = nil,
                                expandModels: Bool = true, diodeProfile: DiodeInputProfile? = nil,
-                               osdiInstances: [String: OSDIResolvedInstance] = [:]) throws {
+                               osdiInstances: [String: OSDIResolvedInstance] = [:],
+                               externalMOSPreparers: [String: any ExternalMOSPreparing] = [:]) throws {
         do {
             try evaluator.checkHealthy()
             guard circuit == nil else { throw MOSResolutionFailure.conditionMismatch }
@@ -111,7 +113,14 @@ public struct NetlistLoweringSession: ~Copyable {
             var builder = try BoundedFrontendNetlist(storage: storage)
             // K emission is deferred, while its scalar slot evaluation retains source order.
             var deferred: [(FrontendComponentJob, [String: ParameterValue], String, ResolvedDeviceModel?, ModelConsumption)] = []
+            for key in externalMOSPreparers.keys {
+                try storage.spend()
+                guard !key.isEmpty, key == key.lowercased() else {
+                    throw ExternalMOSPreparationFailure.invalidSelection(key)
+                }
+            }
             var osdiCount = 0
+            var externalCount = 0
             for job in jobs {
                 try storage.spend()
                 switch job {
@@ -121,7 +130,13 @@ public struct NetlistLoweringSession: ~Copyable {
                         try emitOSDI(component, instances: osdiInstances, into: &builder)
                         osdiCount += 1
                     } else if component.template.component.type == .mosfet {
-                        try emitMOS(component, scale: scale, widthPerFinger: widthPerFinger, into: &builder)
+                        if let preparer = externalMOSPreparers[fullName(component).lowercased()] {
+                            try emitExternalMOS(component, scale: scale, widthPerFinger: widthPerFinger,
+                                                preparer: preparer, into: &builder)
+                            externalCount += 1
+                        } else {
+                            try emitMOS(component, scale: scale, widthPerFinger: widthPerFinger, into: &builder)
+                        }
                     } else if component.template.component.type == .diode {
                         var resolver = DiodeResolver(compiled: compiled, job: component, storage: storage, limits: limits, graph: graph)
                         let resolved = try resolver.resolve(schemas: StandardDiodeModelSchemas(), profile: diodeProfile, scale: scale, seed: seed,
@@ -150,6 +165,15 @@ public struct NetlistLoweringSession: ~Copyable {
             guard osdiCount == osdiInstances.count else {
                 throw LoweringError.invalidOSDIInput(name: "catalog", reason: "Unused OSDI instance catalog entry", location: nil)
             }
+            guard externalCount == externalMOSPreparers.count else {
+                for key in externalMOSPreparers.keys {
+                    try storage.spend()
+                    if !externalPreparations.contains(where: { $0.preparation.source.resolution.instance.lowercased() == key }) {
+                        throw ExternalMOSPreparationFailure.unusedSelection(key)
+                    }
+                }
+                throw ExternalMOSPreparationFailure.sourceMismatch
+            }
             circuit = try builder.build(environment: environment.identity)
         } catch { throw poisonAndReturn(error) }
     }
@@ -163,7 +187,8 @@ public struct NetlistLoweringSession: ~Copyable {
         let provenance = NetlistEvaluationProvenance(temperatures: temperatureProvenance, sourceScalars: sourceScalars, profile: profile,
             evaluation: evaluator.finishProvenance(), evaluationSteps: steps,
             retainedBytes: retained, peakOwnedBufferBytes: peak)
-        return LoweredCircuit(circuit: circuit, compiled: compiled, graph: graph, evaluationProvenance: provenance)
+        return LoweredCircuit(circuit: circuit, compiled: compiled, graph: graph, evaluationProvenance: provenance,
+                              externalMOSPreparations: externalPreparations)
     }
     private func checkedAdd(_ first: UInt64, _ second: UInt64) throws -> UInt64 {
         let (value, overflow) = first.addingReportingOverflow(second)
@@ -183,7 +208,8 @@ public struct NetlistLoweringSession: ~Copyable {
     private func fullName(_ job: FrontendComponentJob) -> String {
         job.prefix.isEmpty ? job.template.component.name : job.prefix + "." + job.template.component.name
     }
-    private mutating func emitMOS(_ job: FrontendComponentJob, scale: Double, widthPerFinger: Bool, into builder: inout BoundedFrontendNetlist) throws {
+    private func mosRequest(_ job: FrontendComponentJob, scale: Double, widthPerFinger: Bool) throws
+        -> (request: MOSResolutionRequest, overrides: [FrontendScalarOverride]) {
         let component = job.template.component
         guard component.nodes.count == 4, let model = component.modelName,
               let reference = compiled.snapshot.symbol(named: model.lowercased()) else {
@@ -217,6 +243,10 @@ public struct NetlistLoweringSession: ~Copyable {
             instance: fullName(job), scope: job.template.scope, scopeInstantiation: job.invocation,
             modelReference: reference, profile: profile, bindings: bindings, modelOverrides: modelOverrides,
             geometryScale: scale, seed: seed, globalWidthPerFinger: widthPerFinger, limits: limits)
+        return (request, overrides)
+    }
+    private mutating func emitMOS(_ job: FrontendComponentJob, scale: Double, widthPerFinger: Bool, into builder: inout BoundedFrontendNetlist) throws {
+        let (request, overrides) = try mosRequest(job, scale: scale, widthPerFinger: widthPerFinger)
         let resolved = try resolveMOS(request, from: compiled.snapshot,
             schemas: StandardMOSModelSchemas(), session: &evaluator)
         let schema = try StandardMOSModelSchemas().schema(for: resolved.release)
@@ -269,6 +299,133 @@ public struct NetlistLoweringSession: ~Copyable {
         let type = (resolved.polarity == .nmos ? "nmos_l" : "pmos_l") + String(resolved.release.level)
         try builder.addInstance(name: fullName(job), typeName: type, nodes: job.nodes, mos: .resolved(resolved))
     }
+    private mutating func emitExternalMOS(_ job: FrontendComponentJob, scale: Double,
+        widthPerFinger: Bool, preparer: any ExternalMOSPreparing, into builder: inout BoundedFrontendNetlist) throws {
+        let storage = self.storage
+        let (request, _) = try mosRequest(job, scale: scale, widthPerFinger: widthPerFinger)
+        let candidates = try mosOwningCandidates(request, snapshot: compiled.snapshot, session: &evaluator)
+        guard candidates.ids.count <= limits.maximumCandidates else { throw MOSResolutionFailure.limitExceeded(.candidates) }
+        let owner = try graph.lexicalOwner(of: candidates.scope, from: request.scopeInstantiation)
+        var ids: [MOSDeclarationID] = []
+        try storage.reserve(&ids, candidates.ids.count)
+        for id in candidates.ids { try storage.spend(); ids.append(id) }
+        try storage.budget.add(ExternalMOSSourceRequest.retainedInlineBytes)
+        let source = ExternalMOSSourceRequest(original: job.template.component, resolution: request,
+            compiled: compiled, graph: graph, candidateDeclarations: ids, candidateScope: candidates.scope,
+            candidateInvocation: owner, isFamily: candidates.family, terminals: job.nodes, environment: environment)
+        var trace: [ExternalMOSEvaluatedScalar] = []
+        var callbackFailure: (any Error)?
+        let identity = preparer.identity
+        let result = try preparer.prepare(source, evaluate: { address in
+            do {
+                if let callbackFailure { throw callbackFailure }
+                try storage.spend()
+                for fact in trace {
+                    try storage.spend()
+                    if fact.address == address { return fact.value }
+                }
+                let binding: MOSExpressionBinding
+                let invocation: UInt64
+                let scope: MOSScopeID
+                switch address {
+                case .instance(let index):
+                    guard request.bindings.indices.contains(index) else { throw ExternalMOSPreparationFailure.invalidScalarAddress }
+                    binding = request.bindings[index]; invocation = request.scopeInstantiation; scope = request.scope
+                case .modelOverride(let index):
+                    guard request.modelOverrides.indices.contains(index) else { throw ExternalMOSPreparationFailure.invalidScalarAddress }
+                    binding = request.modelOverrides[index]; invocation = request.scopeInstantiation; scope = request.scope
+                case .model(let id, let index):
+                    var admitted = false
+                    for candidate in ids {
+                        try storage.spend()
+                        if candidate == id { admitted = true; break }
+                    }
+                    guard admitted else { throw ExternalMOSPreparationFailure.invalidCandidate }
+                    let model = try source.snapshot.declaration(id)
+                    guard model.coefficients.indices.contains(index) else { throw ExternalMOSPreparationFailure.invalidScalarAddress }
+                    binding = model.coefficients[index]; invocation = owner; scope = model.scope
+                }
+                let value = try evaluateMOSProgram(binding.program, invocation: invocation, lexicalScope: scope,
+                                                  from: source.snapshot, session: &evaluator)
+                try storage.reserve(&trace, trace.count + 1)
+                trace.append(ExternalMOSEvaluatedScalar(address: address, value: value))
+                return value
+            } catch { callbackFailure = error; throw error }
+        }, chargeWork: {
+            do {
+                if let callbackFailure { throw callbackFailure }
+                try storage.spend()
+            } catch { callbackFailure = error; throw error }
+        })
+        if let callbackFailure { throw callbackFailure }
+        guard result.source === source, ids.contains(result.selectedDeclaration),
+              !identity.isEmpty, preparer.identity == identity, result.facts.profileIdentity == identity else {
+            throw ExternalMOSPreparationFailure.sourceMismatch
+        }
+        let declaration = try source.snapshot.declaration(result.selectedDeclaration)
+        guard result.resolved.binding.modelName.lowercased() == declaration.originalName.lowercased() else {
+            throw ExternalMOSPreparationFailure.sourceMismatch
+        }
+        try validateExternalFacts(result.facts, resolved: result.resolved, trace: trace)
+        try retainOSDI(result.resolved)
+        try storage.text(result.facts.profileIdentity)
+        try storage.retain(result.facts.parameters)
+        for fact in result.facts.parameters {
+            try storage.spend(); try storage.text(fact.name)
+            if case .string(let text) = fact.providerValue { try storage.text(text) }
+        }
+        try storage.reserve(&externalPreparations, externalPreparations.count + 1)
+        externalPreparations.append(CheckedExternalMOSPreparation(preparation: result, evaluatedScalars: trace))
+        try builder.addInstance(name: fullName(job), typeName: "osdi", nodes: job.nodes,
+                                osdi: .resolved(result.resolved), modelConsumption: .unrecorded)
+    }
+
+    private func validateExternalFacts(_ facts: ExternalMOSPreparationFacts, resolved: OSDIResolvedInstance,
+                                      trace: [ExternalMOSEvaluatedScalar]) throws {
+        let geometry = facts.geometry
+        for value in [geometry.effectiveLengthSI, geometry.totalWidthSI, geometry.selectionLengthSI,
+                      geometry.selectionWidthSI, geometry.fingerCount, geometry.parallelMultiplier] {
+            try storage.spend()
+            guard value.isFinite, value > 0 else { throw ExternalMOSPreparationFailure.invalidFacts }
+        }
+        for value in [geometry.rawLength, geometry.rawWidth] {
+            guard value?.isFinite != false else { throw ExternalMOSPreparationFailure.invalidFacts }
+        }
+        for fact in facts.parameters {
+            try storage.spend()
+            guard !fact.name.isEmpty, fact.rawValue?.isFinite != false, fact.normalizedValue?.isFinite != false else {
+                throw ExternalMOSPreparationFailure.invalidFacts
+            }
+            if let address = fact.address {
+                var matched = false
+                for evaluated in trace {
+                    try storage.spend()
+                    if evaluated.address == address, fact.rawValue?.bitPattern == evaluated.value.bitPattern { matched = true }
+                }
+                guard matched else { throw ExternalMOSPreparationFailure.parameterFactMismatch(fact.name) }
+            }
+            if let value = fact.providerValue {
+                let assignments = fact.role == .model ? resolved.binding.modelParameters : resolved.instanceParameters
+                var matched = false
+                for assignment in assignments {
+                    try storage.spend()
+                    if assignment.name == fact.name, assignment.scope == fact.role, assignment.value == value { matched = true }
+                }
+                guard fact.isGiven, matched else { throw ExternalMOSPreparationFailure.parameterFactMismatch(fact.name) }
+            }
+        }
+        for assignments in [resolved.binding.modelParameters, resolved.instanceParameters] {
+            for assignment in assignments {
+                var matches = 0
+                for fact in facts.parameters {
+                    try storage.spend()
+                    if fact.name == assignment.name, fact.role == assignment.scope, fact.providerValue == assignment.value { matches += 1 }
+                }
+                guard matches == 1 else { throw ExternalMOSPreparationFailure.parameterFactMismatch(assignment.name) }
+            }
+        }
+    }
+
     private func emitOSDI(_ job: FrontendComponentJob, instances: [String: OSDIResolvedInstance],
                           into builder: inout BoundedFrontendNetlist) throws {
         let component = job.template.component, name = fullName(job)
@@ -286,6 +443,11 @@ public struct NetlistLoweringSession: ~Copyable {
               resolved.binding.modelName.lowercased() == selected.model.name.lowercased() else {
             throw LoweringError.invalidOSDIInput(name: name, reason: "Missing or mismatched exact OSDI instance catalog binding", location: component.location)
         }
+        try retainOSDI(resolved)
+        try builder.addInstance(name: name, typeName: "osdi", nodes: job.nodes,
+                                osdi: .resolved(resolved), modelConsumption: .unrecorded)
+    }
+    private func retainOSDI(_ resolved: OSDIResolvedInstance) throws {
         try storage.text(resolved.binding.modelName)
         try storage.text(resolved.binding.expectedDescriptorName)
         try storage.text(resolved.binding.artifact.digest.hexadecimalValue)
@@ -302,8 +464,6 @@ public struct NetlistLoweringSession: ~Copyable {
                 if case .string(let value) = assignment.value { try storage.text(value) }
             }
         }
-        try builder.addInstance(name: name, typeName: "osdi", nodes: job.nodes,
-                                osdi: .resolved(resolved), modelConsumption: .unrecorded)
     }
     private mutating func resolveNonMOS(_ job: FrontendComponentJob, scale: Double, expandModels: Bool,
         into builder: inout BoundedFrontendNetlist) throws -> FrontendResolvedComponent {
