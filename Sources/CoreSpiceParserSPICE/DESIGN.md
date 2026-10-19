@@ -27,6 +27,46 @@ flowchart LR
 
 ## Contracts and Invariants
 
+### Card symbols and expression operators
+
+Component names, connection nodes, subcircuit ports, model/subcircuit declaration
+names and references, and controlling-source references are card-symbol roles.
+Within one contiguous physical field these roles preserve `#`, `-`, and `/` along
+with existing identifier characters. Expression/value roles retain the existing
+operator tokens: subtraction, division and conditional grammar are unchanged.
+No global lexer identifier expansion or name sanitization is permitted.
+
+The parser consumes the existing located token stream through a single
+role-specific symbol reader. Its original-source span is anchored by the current
+token and the existing monotonic source cursor. It joins only adjacent tokens in
+that physical field; whitespace, assignment punctuation, delimiters and comments
+terminate the field. It does not rescan a card or create another parser/token
+stream. Existing one-token numeric node/suffix interpretation and configured case
+policy are preserved. Invalid numeric tokens remain invalid. The owned path
+pre-admits retained symbol bytes and uses the existing work/cancellation ledger;
+physical locations and immutable original statement byte offsets are unchanged.
+An already validated numeric token retains its full lexical extent, including an
+exponent `+`; its next located token and the physical field boundary delimit that
+extent. This does not admit `+` into generic card names or change numeric meaning.
+`params` and `params:` are section markers only when they occupy the complete
+physical field; a split first identifier cannot turn `params-0` or
+`params/branch#` into a marker. Controlled-card lookahead saves/restores the source
+cursor once around the complete lookahead, advances monotonically between its
+fields, and retains the existing arity decision. Its lexical work is linear in
+the inspected tail; no quota or accounting unit is weakened.
+
+X headers consume every valid symbol until a genuine parameter-section boundary.
+Unexpected punctuation cannot silently terminate node collection and reinterpret
+an earlier partial node as the subcircuit reference. Invalid headers or assignment
+tails throw located diagnostics. Inline comments and continuations keep their
+existing roles. Ordinary and accounted source paths share the same reader.
+
+Verification uses exact original Sky130 dfxtp/buf X lines and physical CTS/pin
+spellings, ordinary/accounted AST and source-coordinate parity, unchanged
+subtraction/division/conditional/numeric-suffix behavior, malformed-X failures,
+case policy, and owned quota/cancellation/refund tests. Finite original-source
+parsing is distinct from later model preparation or whole-cone numerical success.
+
 ### Quoted token spans
 
 The shared lexer owns the interior span of both quote delimiters. Its immutable
