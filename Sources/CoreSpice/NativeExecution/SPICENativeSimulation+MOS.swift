@@ -12,7 +12,7 @@ extension SPICENativeSimulation {
         var capabilities: MOSAnalysisCapabilities = [.dc]
         switch configuration.analysis {
         case .transient, .fourier: capabilities.insert(.transient)
-        case .ac, .poleZero: capabilities.insert(.ac)
+        case .ac, .poleZero, .network: capabilities.insert(.ac)
         case .noise: capabilities.formUnion([.ac, .noise])
         case .sensitivity(_, let sweep): if sweep != nil { capabilities.insert(.ac) }
         case .op, .dc, .transferFunction: break

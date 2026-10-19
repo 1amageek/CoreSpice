@@ -1,8 +1,22 @@
 import Foundation
 import CoreSpice
+import CoreSpiceAnalysis
+import CoreSpiceIO
 
 /// Deterministic JSON serialization for the public CLI records.
 public enum CoreSpiceCLIJSON {
+  /// Decodes RF evidence under one caller-owned verification invocation, including all family members.
+  /// The caller separately admits encoded bytes and decoded-value retention before invoking decode.
+  /// Default JSONDecoder intentionally cannot import RF completion mathematics without this context.
+  public static func networkDecoder(numericalResources: AnalysisExecutionResources,
+                                    sourceResources: any SPICESourceResourceAccounting,
+                                    cancellation: CancellationToken = .init()) -> JSONDecoder {
+    let decoder = JSONDecoder()
+    decoder.userInfo[CoreSpiceCLINetworkVerification.key] = CoreSpiceCLINetworkVerification(
+      numerical: numericalResources, source: sourceResources, cancellation: cancellation)
+    return decoder
+  }
+
   public static func encode<T: Encodable>(_ value: T) throws -> String {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]

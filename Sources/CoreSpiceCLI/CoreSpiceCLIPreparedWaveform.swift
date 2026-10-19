@@ -29,7 +29,7 @@ struct CoreSpiceCLIPreparedWaveform: Codable, Sendable {
                 CoreSpiceCLIPrecisionExecution.add(128, UInt64(descriptor.name.utf8.count)))
         }
         let lease = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: retainedBytes)
-        options = waveform.metadata.analysisType == .transferFunction ? waveform.metadata.options : nil
+        options = [AnalysisKind.transferFunction, .networkParameters].contains(waveform.metadata.analysisType) ? waveform.metadata.options : nil
         analysis = waveform.metadata.analysisType; sweep = waveform.sweepVariable
         variables = waveform.variables; coordinates = waveform.sweepValues
         var values: [Double] = []; values.reserveCapacity(scalars)
@@ -67,7 +67,7 @@ struct CoreSpiceCLIPreparedWaveform: Codable, Sendable {
     func validate() throws {
         let (expected, overflow) = coordinates.count.multipliedReportingOverflow(by: variables.count)
         guard !overflow, !coordinates.isEmpty, !variables.isEmpty,
-              options == nil || analysis == .transferFunction,
+              options == nil || analysis == .transferFunction || analysis == .networkParameters,
               !sweep.name.isEmpty, Set(variables.map(\.name)).count == variables.count,
               variables.enumerated().allSatisfy({ !$0.element.name.isEmpty && $0.element.index == $0.offset }),
               real.count == expected, imaginary == nil || imaginary?.count == expected,

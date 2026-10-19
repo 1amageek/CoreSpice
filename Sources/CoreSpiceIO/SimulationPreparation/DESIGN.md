@@ -482,3 +482,29 @@ checks exact DC coordinates, transient timing and unchanged typed model input.
 The former S3-only rejection test is retired because dynamic source preparation is
 implemented. Actual-worker Native/CLI tests own numerical success and capability
 refusal; this frontend test grants neither model execution nor flow authority.
+
+### Explicit fixed-bias network selection
+
+An optional `SPICENetworkParameterSelection` is caller intent, not source grammar.
+It requires an explicit request `analysisIndex` and applies only to that resolved
+AC directive (including an explicitly selected family member's inner AC). Other
+AC directives are not converted. Ports name ordered existing independent voltage
+sources and carry explicit finite positive real reference resistances. The same
+captured source and effective DC configuration supply the bias; no new parser or
+matched-wave boundary is introduced. The effective analysis is distinct `network`,
+with positive strictly increasing Hz coordinates and checked caller RF limits.
+Zero/negative frequencies, duplicate/unknown ports, non-AC selection and missing
+explicit index fail before numerical execution. RF residual tolerance is an
+explicit positive caller field, never an inferred floor on convergence tolerance.
+
+Configuration identity binds the actual ordered source names, owned branches,
+terminal orientation, reference resistances, frequency coordinates, voltage-basis
+excitation convention and RF numerical limits. Existing non-RF identities retain
+their previous encoding. Family re-preparation preserves the selection and binds
+each fresh temperature/seed case without rereading source. RF frequency and port
+materializations participate in the existing invocation storage/work accounting.
+
+Network policy validation is shared by initial capture and retained-source
+resolution. `prepare`, `prepareRuns`, each `prepareRun` and `reprepare` enforce
+the same explicit-index, nonempty bounded ports and valid signed RF policy checks
+before any network-specific materialization or unsigned identity encoding.

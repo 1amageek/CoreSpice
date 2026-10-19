@@ -854,7 +854,7 @@ Detailed numerical and lifetime contracts remain with their linked owners.
 | PR16 | Concurrency and isolation: device/runtime owners | Immutable model inputs, exclusive instance state, synchronized shared state, reentrancy and close/cancel races; sequential execution is not a parallel safety proof |
 | PR17 | Runtime performance: complete execution owner | Cold and reused parse/prepare/solve/save wall time, peak storage and allocation/copy counts with identical inputs/audit; local heap reduction is not end-to-end speedup |
 | PR18 | Public distribution and numerical qualification: package/qualification owners | Stable public dependency closure, licenses, fixed toolchain, independent oracle and explicit tested envelope; finite cases do not establish foundry/process accuracy |
-| PR19 | RF/periodic design profiles when required: Analysis | S-parameters/Touchstone, stability, PSS/HB/PAC/Pnoise, phase noise/jitter and oscillator/envelope contracts need separate implementation/qualification; ordinary AC/noise/Fourier does not establish them |
+| PR19 | Adopted fixed-bias RF profile: Analysis/IO/Native/CLI | Existing AC/noise/TF/PZ plus multiport S/Y/Z, Touchstone and conditional pointwise two-port stability metrics are required for this release. The [Analysis child](Sources/CoreSpiceAnalysis/NetworkParameters/DESIGN.md) owns the mathematical profile and [IO codec](Sources/CoreSpiceIO/Touchstone/DESIGN.md) owns exchange; periodic PSS/HB/PAC/Pnoise and oscillator/envelope proposals have not been adopted by this profile. Pointwise criteria do not establish internal-pole or whole-frequency stability |
 | PR20 | Requested continuous-time/all-phase/all-history/corner enclosure: CoreSpice with Timing/PEX | Explicit causal-response/source-model contract, validated integration/ranges and same-candidate complete-corner evidence; ordinary OSDI points and accepted traces do not close this original goal |
 
 ### Verification and Change Impact
@@ -906,7 +906,7 @@ readiness follows from this sparse migration alone.
 
 ## Production Release Integration
 
-This release task retains every PR01–PR20 gate above. The following direct child
+This release task retains every PR01–PR20 gate above. The [distribution contract](docs/distribution-licensing.md) fixes source-only package publication with exact dependency identities; external model/compiler/worker artifacts are supplied separately under their own terms. The following direct child
 owners define the corrected execution contracts; their presence is not a claim
 that runtime qualification or the all-history proof is complete.
 

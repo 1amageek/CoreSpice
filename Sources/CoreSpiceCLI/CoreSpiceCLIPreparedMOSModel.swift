@@ -45,7 +45,7 @@ struct CoreSpiceCLIPreparedMOSModel: Codable, Sendable, Equatable {
 
     func validate() throws {
         let releases = Set(MOSModelRelease.allCases.map { $0.exactVersion ?? "level-\($0.level)" })
-        guard ["op", "dc", "ac", "tran", "noise", "tf", "pz", "sens", "sens-ac", "fourier"].contains(phase),
+        guard ["op", "dc", "ac", "tran", "noise", "tf", "pz", "sens", "sens-ac", "fourier", "network"].contains(phase),
               !instance.isEmpty, !selectedModel.isEmpty, releases.contains(release), MOSInputProfile(rawValue: profile) != nil,
               !implementationIdentity.isEmpty, coldSetupCount == 1, completedPoints > 0,
               ambientKelvin.isFinite, ambientKelvin > 0, nominalKelvin.isFinite, nominalKelvin > 0,

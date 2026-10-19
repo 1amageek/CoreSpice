@@ -96,7 +96,7 @@ let package = Package(
                 dependencies: ["CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
                                "CoreSpiceDiodeContracts", "CoreSpiceEvaluationContracts",
                                "CoreSpiceEvent"],
-                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "SparseExecution/DESIGN.md", "ValidatedTransient/DESIGN.md", "GeneralizedSchur/DESIGN.md", "GeneralizedSchur/THIRD_PARTY_NOTICES.txt"]),
+                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "SparseExecution/DESIGN.md", "ValidatedTransient/DESIGN.md", "NetworkParameters/DESIGN.md", "GeneralizedSchur/DESIGN.md", "GeneralizedSchur/THIRD_PARTY_NOTICES.txt"]),
 
         // --- Photonic Plugin ---
         // Note: Photonic shaders are provided by CoreSpiceBackend
@@ -179,7 +179,7 @@ let package = Package(
 
         // --- I/O Umbrella: Re-exports all I/O modules ---
         .target(name: "CoreSpiceIO",
-                dependencies: ["CoreSpiceOSDIContracts","CoreSpiceEvaluationContracts", "CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceAnalysis",
+                dependencies: ["CoreSpiceCompile", "CoreSpiceEvent", "CoreSpiceOSDIContracts","CoreSpiceEvaluationContracts", "CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceAnalysis",
                                "CoreSpiceMOSContracts", "CoreSpiceMOSResolution",
                                "CoreSpiceParsedIR", "CoreSpiceWaveform",
                                "CoreSpiceParser", "CoreSpiceParserSPICE",
@@ -188,7 +188,7 @@ let package = Package(
                                "CoreSpiceExporterPSF",
                                .product(name: "OSDIContracts", package: "swift-osdi"),
                                .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
-                               .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation")], exclude: ["DESIGN.md", "InitialConditions/DESIGN.md", "SimulationPreparation/DESIGN.md", "ExternalModelPreparation/DESIGN.md", "ExternalModelPreparation/MOSBinPreparation/DESIGN.md"]),
+                               .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation")], exclude: ["DESIGN.md", "InitialConditions/DESIGN.md", "SimulationPreparation/DESIGN.md", "Touchstone/DESIGN.md", "ExternalModelPreparation/DESIGN.md", "ExternalModelPreparation/MOSBinPreparation/DESIGN.md"]),
 
         // CLI core and executable entry
         .target(

@@ -10,6 +10,7 @@ import Foundation
 
 /// Inspection-only completed summary; decoding cannot authorize executable state.
 struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
+    let network: CoreSpiceCLINetworkRecord?
     let transferFunction: CoreSpiceCLITransferFunctionRecord?
     let sensitivityEvidence: CoreSpiceCLISensitivityEvidence?
     let fourierTransientExecution: CoreSpiceCLIOSDIExecutionRecord?
@@ -36,7 +37,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     let points: Int
     let newtonIterations: Int
     private enum CodingKeys: String, CodingKey {
-        case transferFunction, sensitivityEvidence, fourierTransientExecution, generalMOSModels, sourceReexecutions, numericalUsage, cases, expectedCaseCount, temperatureCount, analysis, savedWaveform, executionProfile, executionProfileReference, solverIdentity, nativeDCResult, schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
+        case network, transferFunction, sensitivityEvidence, fourierTransientExecution, generalMOSModels, sourceReexecutions, numericalUsage, cases, expectedCaseCount, temperatureCount, analysis, savedWaveform, executionProfile, executionProfileReference, solverIdentity, nativeDCResult, schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
     }
     init(_ output: SPICENativeSimulationOutput, budget: CoreSpiceCLIPrecisionExecutionBudget? = nil,
          executionProfile: CoreSpiceCLIExecutionProfile? = nil, executionProfileReference: ArtifactReference? = nil) throws {
@@ -46,8 +47,9 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         numericalUsage = nil
         cases = nil; expectedCaseCount = nil; temperatureCount = nil
         let phase = output.waveform.metadata.analysisType.rawValue
-        let general = ["tf", "pz", "sens", "four"].contains(phase) || (phase == "dc" && !output.prepared.osdiPreparationRecords.isEmpty)
+        let general = ["tf", "pz", "sens", "four", "network"].contains(phase) || (phase == "dc" && !output.prepared.osdiPreparationRecords.isEmpty)
         analysis = general ? phase : nil
+        network = phase == "network" ? try .init(output) : nil
         transferFunction = phase == "tf" ? try .init(output) : nil
         sensitivityEvidence = phase == "sens" ? try .init(output) : nil
         if general {
@@ -64,9 +66,10 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
             generalMOSModels = selected; sourceReexecutions = children
         } else { generalMOSModels = nil; sourceReexecutions = nil }
         savedWaveform = general ? try CoreSpiceCLIPreparedWaveform(output.waveform, resources: output.prepared.input.resources) : nil
+        if let network, let savedWaveform { try network.validateWaveform(savedWaveform) }
         if let transferFunction, let savedWaveform { try transferFunction.validateWaveform(savedWaveform) }
         nativeDCResult = (general && phase == "dc") || output.storedDCResult?.points.contains(where: { $0.representation == .compensated }) == true ? output.storedDCResult : nil
-        schemaVersion = general ? (phase == "four" && budget != nil ? 8 : 7) : nativeDCResult != nil ? 5 : budget != nil ? 4 : !output.prepared.circuitPreparation.osdiPreparationRecords.isEmpty && output.waveform.metadata.analysisType != .operatingPoint ? 3 : 2; status="succeeded"
+        schemaVersion = phase == "network" ? 9 : general ? (phase == "four" && budget != nil ? 8 : 7) : nativeDCResult != nil ? 5 : budget != nil ? 4 : !output.prepared.circuitPreparation.osdiPreparationRecords.isEmpty && output.waveform.metadata.analysisType != .operatingPoint ? 3 : 2; status="succeeded"
         solverIdentity = output.prepared.solverIdentity
         sourceInputIdentity=output.sourceInputIdentity.hexadecimalValue
         configurationIdentity=output.configurationIdentity.hexadecimalValue
@@ -123,10 +126,15 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     }
     init(cases: [CoreSpiceCLIPreparedCase], expectedCaseCount: Int, temperatureCount: Int,
          numericalUsage: AnalysisExecutionUsage, resources: any SPICESourceResourceAccounting) throws {
+        try self.init(cases: cases, expectedCaseCount: expectedCaseCount, temperatureCount: temperatureCount,
+            numericalUsage: CoreSpiceCLINumericalUsage(numericalUsage), resources: resources)
+    }
+    init(cases: [CoreSpiceCLIPreparedCase], expectedCaseCount: Int, temperatureCount: Int,
+         numericalUsage: CoreSpiceCLINumericalUsage, resources: any SPICESourceResourceAccounting) throws {
         guard let first = cases.first else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Empty prepared family") }
-        self.numericalUsage = CoreSpiceCLINumericalUsage(numericalUsage)
+        self.numericalUsage = numericalUsage
         self.cases = cases; self.expectedCaseCount = expectedCaseCount; self.temperatureCount = temperatureCount
-        transferFunction = nil; sensitivityEvidence = nil; fourierTransientExecution = nil
+        network = nil; transferFunction = nil; sensitivityEvidence = nil; fourierTransientExecution = nil
         generalMOSModels = nil; sourceReexecutions = nil
         schemaVersion = 6; status = "succeeded"; sourceInputIdentity = first.completion.sourceInputIdentity
         solverIdentity = first.completion.solverIdentity; executionProfile = first.completion.executionProfile
@@ -168,7 +176,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     private func validateFamily() throws {
         guard let cases, let expectedCaseCount, let temperatureCount, expectedCaseCount > 0,
               expectedCaseCount <= 10_000, temperatureCount > 0, cases.count == expectedCaseCount,
-              analysis == nil, savedWaveform == nil, transferFunction == nil, sensitivityEvidence == nil, fourierTransientExecution == nil, generalMOSModels == nil, sourceReexecutions == nil, nativeDCResult == nil, osdiExecution == nil,
+              analysis == nil, savedWaveform == nil, network == nil, transferFunction == nil, sensitivityEvidence == nil, fourierTransientExecution == nil, generalMOSModels == nil, sourceReexecutions == nil, nativeDCResult == nil, osdiExecution == nil,
               osdiModels == nil, osdiVariables == nil, diodeModels.isEmpty, let first = cases.first else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Incomplete prepared family")
         }
@@ -234,9 +242,10 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     init(from decoder: any Decoder) throws {
         let c=try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion=try c.decode(Int.self,forKey: .schemaVersion); status=try c.decode(String.self,forKey: .status)
-        guard [2, 3, 4, 5, 6, 7, 8].contains(schemaVersion), status=="succeeded" else {
+        guard [2, 3, 4, 5, 6, 7, 8, 9].contains(schemaVersion), status=="succeeded" else {
             throw DecodingError.dataCorruptedError(forKey: .schemaVersion,in: c,debugDescription: "Unsupported prepared completion schema/status")
         }
+        network = try c.decodeIfPresent(CoreSpiceCLINetworkRecord.self, forKey: .network)
         transferFunction = try c.decodeIfPresent(CoreSpiceCLITransferFunctionRecord.self, forKey: .transferFunction)
         sensitivityEvidence = try c.decodeIfPresent(CoreSpiceCLISensitivityEvidence.self, forKey: .sensitivityEvidence)
         fourierTransientExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .fourierTransientExecution)
@@ -273,8 +282,8 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         guard cases == nil, expectedCaseCount == nil, temperatureCount == nil, numericalUsage == nil else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Spurious prepared family fields")
         }
-        if schemaVersion == 7 || schemaVersion == 8 {
-            guard let analysis, ["dc", "tf", "pz", "sens", "four"].contains(analysis), let savedWaveform,
+        if schemaVersion == 7 || schemaVersion == 8 || schemaVersion == 9 {
+            guard let analysis, ["dc", "tf", "pz", "sens", "four", "network"].contains(analysis), let savedWaveform,
                   savedWaveform.analysis.rawValue == analysis, savedWaveform.coordinates.count == points,
                   (nativeDCResult == nil || analysis == "dc"), osdiExecution == nil, osdiVariables == nil,
                   points > 0, newtonIterations >= 0 else {
@@ -283,8 +292,41 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
             try savedWaveform.validate()
             if analysis == "dc" { try validateOSDIDC(savedWaveform) }
             guard (analysis == "tf") == (transferFunction != nil), (analysis == "sens") == (sensitivityEvidence != nil),
-                  (schemaVersion == 8) == (fourierTransientExecution != nil), schemaVersion != 8 || analysis == "four" else {
+                  (schemaVersion == 8) == (fourierTransientExecution != nil), schemaVersion != 8 || analysis == "four",
+                  (schemaVersion == 9) == (network != nil), (analysis == "network") == (network != nil) else {
                 throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing or spurious general derivation evidence")
+            }
+            if let network {
+                try network.validateWaveform(savedWaveform)
+                guard network.sourceInputIdentity == sourceInputIdentity,
+                      network.configurationIdentity == configurationIdentity else {
+                    throw CoreSpiceCLIOSDIError.incompleteReceipt("Network completion identity differs")
+                }
+                for phase in ["op", "network"] {
+                    let models = (osdiModels ?? []).filter { $0.phase == phase }
+                    guard Set(models.map(\.instanceName)).count == models.count,
+                          models.allSatisfy({ $0.completedPointCount == (phase == "op" ? 1 : points) }),
+                          Set(models.map(\.instanceName)) == Set(network.osdiInstances) else {
+                        throw CoreSpiceCLIOSDIError.incompleteReceipt("Incomplete network model phase inventory")
+                    }
+                }
+                for baseline in (osdiModels ?? []).filter({ $0.phase == "op" }) {
+                    guard let completed = osdiModels?.first(where: { $0.phase == "network" && $0.instanceName == baseline.instanceName }),
+                          completed.schemaVersion == 5, completed.artifact == baseline.artifact,
+                          completed.modelName == baseline.modelName, completed.descriptorIndex == baseline.descriptorIndex,
+                          completed.expectedDescriptorName == baseline.expectedDescriptorName,
+                          completed.modelParameters == baseline.modelParameters, completed.instanceParameters == baseline.instanceParameters,
+                          completed.resolvedParameters == baseline.resolvedParameters, completed.previousState == baseline.previousState,
+                          completed.effectiveKelvin.bitPattern == baseline.effectiveKelvin.bitPattern,
+                          completed.rawNodeGlobalRows == baseline.rawNodeGlobalRows,
+                          completed.rawNodeNames == baseline.rawNodeNames, completed.rawNodeUnits == baseline.rawNodeUnits,
+                          completed.rawEquationUnits == baseline.rawEquationUnits else {
+                        throw CoreSpiceCLIOSDIError.incompleteReceipt("Network model binding differs from its actual bias phase")
+                    }
+                }
+                guard (osdiModels ?? []).allSatisfy({ ["op", "network"].contains($0.phase) }) else {
+                    throw CoreSpiceCLIOSDIError.incompleteReceipt("Spurious network model phase")
+                }
             }
             if let transferFunction { try transferFunction.validateWaveform(savedWaveform) }
             if let execution = fourierTransientExecution {
@@ -317,7 +359,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
             }
             return
         }
-        guard analysis == nil, savedWaveform == nil, transferFunction == nil, sensitivityEvidence == nil, fourierTransientExecution == nil, generalMOSModels == nil, sourceReexecutions == nil else {
+        guard analysis == nil, savedWaveform == nil, network == nil, transferFunction == nil, sensitivityEvidence == nil, fourierTransientExecution == nil, generalMOSModels == nil, sourceReexecutions == nil else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Spurious general prepared analysis fields")
         }
         guard (schemaVersion == 5) == (nativeDCResult != nil), nativeDCResult == nil || (nativeDCResult?.points.count == points && nativeDCResult?.points.contains(where: { $0.representation == .compensated }) == true) else {

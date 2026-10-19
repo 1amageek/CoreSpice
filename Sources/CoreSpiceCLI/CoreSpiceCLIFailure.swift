@@ -174,6 +174,10 @@ extension CoreSpiceCLIFailure {
       case .unsupportedCapability(let detail): self.init(code: "preparation.unsupported-capability", message: detail, stage: "preparation")
       }
 
+    case let network as NetworkParameterError:
+      self.init(code: "analysis.network-parameters", message: Self.describe(network), stage: "analysis",
+        suggestedActions: ["inspect the selected voltage-source boundaries, positive frequencies, reference resistances and RF resource policy"])
+
     case let physical as SPICEOSDIPhysicalResidualFailure:
       let kind: String
       let unit: String

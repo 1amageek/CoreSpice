@@ -1244,3 +1244,28 @@ lease, repeated evidence conversion does not reserve again, subsequent preparati
 fits the unchanged tight ceiling, and all leases refund at final release. Its
 existing cancellation, busy cleanup, JSON/CSV and original-floor refusal cases
 remain required. `NativeStorageAdmissionTests` retains exact non-OSDI boundaries.
+
+### Fixed-bias voltage-controlled network execution
+
+The explicit IO network selection dispatches `NetworkParameterAnalysis` through
+the existing consumed prepared circuit. It admits DC/AC model capabilities and
+uses the same original-equation DC validator, equation policy, OSDI completion
+finalizer, cancellation token and invocation numerical owner as AC. One actual
+DC solution precedes every independent voltage-basis column at each positive
+frequency. Non-port independent AC excitations are suppressed while retaining
+the original matrix and DC source values. Port current is positive into the DUT
+and therefore the negative of its source's oriented branch current.
+
+Only a completed full frequency/port schedule produces `[op, network]` facts and
+a typed `NetworkParameterResult`. The output retains actual port bindings, bias,
+full S/Y matrices, conditional Z availability, sampled two-port stability facts
+and backward residuals. Open admittance can succeed with undefined Z; a singular
+voltage-clamp system or S transform is a typed refusal, not a fabricated matrix.
+No reciprocity/passivity assumption discards active or nonreciprocal values.
+Pointwise two-port criteria do not assert internal-mode or continuous-band stability.
+
+RF result/presentation metadata capacity is added to the existing Native retained
+reservation with checked arithmetic; lower-owned scratch remains lower-owned.
+No independent budget reset or duplicate physical model preparation is introduced.
+Failure/cancellation closes the existing foreign owner and returns no partial
+completed network result. The typed result retains the same result-storage lease.

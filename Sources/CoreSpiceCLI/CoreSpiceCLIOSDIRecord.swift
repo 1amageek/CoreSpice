@@ -33,8 +33,8 @@ public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
          sourceName: String? = nil, sourceValue: Double? = nil, sourcePointIndex: Int? = nil) throws {
         let receipt = completed.receipt, binding = receipt.resolved.binding
         let general = ["tf", "pz", "sens", "sens-ac", "fourier"].contains(phase)
-        schemaVersion = phase == "dc" ? 4 : phase == "op" ? 1 : general ? 3 : 2
-        profile = phase == "dc" ? "nativeOSDI.dc.v4" : phase == "op" ? "nativeOSDI.op.v1" : general ? "nativeOSDI.analysis.v3" : "nativeOSDI.analysis.v2"; self.phase = phase
+        schemaVersion = phase == "network" ? 5 : phase == "dc" ? 4 : phase == "op" ? 1 : general ? 3 : 2
+        profile = phase == "network" ? "nativeOSDI.network.v5" : phase == "dc" ? "nativeOSDI.dc.v4" : phase == "op" ? "nativeOSDI.op.v1" : general ? "nativeOSDI.analysis.v3" : "nativeOSDI.analysis.v2"; self.phase = phase
         self.sourceName = sourceName; self.sourcePointIndex = sourcePointIndex; sourceValueBits = sourceValue?.bitPattern
         instanceName = completed.instanceName; modelName = binding.modelName; artifact = binding.artifact
         descriptorIndex = binding.descriptorIndex; expectedDescriptorName = binding.expectedDescriptorName
@@ -55,7 +55,7 @@ public struct CoreSpiceCLIOSDIRecord: Codable, Sendable, Hashable {
         try validate()
     }
     private func validate() throws {
-        guard ((schemaVersion == 1 && profile == "nativeOSDI.op.v1" && phase == "op") || (schemaVersion == 2 && profile == "nativeOSDI.analysis.v2" && ["ac", "tran", "noise"].contains(phase)) || (schemaVersion == 3 && profile == "nativeOSDI.analysis.v3" && ["tf", "pz", "sens", "sens-ac", "fourier"].contains(phase)) || (schemaVersion == 4 && profile == "nativeOSDI.dc.v4" && phase == "dc")),
+        guard ((schemaVersion == 1 && profile == "nativeOSDI.op.v1" && phase == "op") || (schemaVersion == 2 && profile == "nativeOSDI.analysis.v2" && ["ac", "tran", "noise"].contains(phase)) || (schemaVersion == 3 && profile == "nativeOSDI.analysis.v3" && ["tf", "pz", "sens", "sens-ac", "fourier"].contains(phase)) || (schemaVersion == 4 && profile == "nativeOSDI.dc.v4" && phase == "dc") || (schemaVersion == 5 && profile == "nativeOSDI.network.v5" && phase == "network")),
               !instanceName.isEmpty, !modelName.isEmpty, descriptorIndex >= 0, !expectedDescriptorName.isEmpty,
               effectiveKelvin.isFinite, effectiveKelvin > 0, completedPointCount > 0, (phase != "op" || completedPointCount == 1),
               previousState.allSatisfy(\.isFinite),

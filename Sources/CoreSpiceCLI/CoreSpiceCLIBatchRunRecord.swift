@@ -96,7 +96,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     self.resolutionProfile = resolutionProfile
     self.resolutionSeed = resolutionSeed
     self.resolutionPolicy = resolutionPolicy
-    self.schemaVersion = analysisCompletions != nil ? .init(major: analysisCompletions?.count == 1 ? 7 : 6, minor: 0, patch: 0) : nativeDCResult != nil ? .init(major: 5, minor: 0, patch: 0) : osdiExecution?.precision == nil ? .v3 : .init(major: 4, minor: 0, patch: 0)
+    self.schemaVersion = analysisCompletions?.contains(where: { $0.analysis == "network" }) == true ? .init(major: 8, minor: 0, patch: 0) : analysisCompletions != nil ? .init(major: analysisCompletions?.count == 1 ? 7 : 6, minor: 0, patch: 0) : nativeDCResult != nil ? .init(major: 5, minor: 0, patch: 0) : osdiExecution?.precision == nil ? .v3 : .init(major: 4, minor: 0, patch: 0)
     self.status = "succeeded"
     self.producer = producer
     self.invocation = invocation
@@ -112,7 +112,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     schemaVersion = try c.decode(SchemaVersion.self, forKey: .schemaVersion)
     guard [SchemaVersion.v3, .init(major: 4, minor: 0, patch: 0), .init(major: 5, minor: 0, patch: 0),
-           .init(major: 6, minor: 0, patch: 0), .init(major: 7, minor: 0, patch: 0)].contains(schemaVersion) else {
+           .init(major: 6, minor: 0, patch: 0), .init(major: 7, minor: 0, patch: 0), .init(major: 8, minor: 0, patch: 0)].contains(schemaVersion) else {
       throw DecodingError.dataCorruptedError(forKey: .schemaVersion, in: c, debugDescription: "Unsupported batch schema version")
     }
     solverIdentity = try c.decodeIfPresent(String.self, forKey: .solverIdentity)
@@ -147,8 +147,9 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
     nativeDCResult = try c.decodeIfPresent(SPICENativeStoredDCResult.self, forKey: .nativeDCResult)
     osdiExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .osdiExecution)
     if let analysisCompletions {
-      guard [SchemaVersion(major: 6, minor: 0, patch: 0), .init(major: 7, minor: 0, patch: 0)].contains(schemaVersion), status == "succeeded",
-            (schemaVersion.major == 6 ? analysisCompletions.count > 1 : analysisCompletions.count == 1 && analysisCompletions[0].preparedCompletionJSON != nil), analysisCompletions.map(\.analysis) == analyses,
+      guard [SchemaVersion(major: 6, minor: 0, patch: 0), .init(major: 7, minor: 0, patch: 0), .init(major: 8, minor: 0, patch: 0)].contains(schemaVersion), status == "succeeded",
+            (schemaVersion.major == 8 ? analysisCompletions.contains { $0.analysis == "network" } : schemaVersion.major == 6 ? analysisCompletions.count > 1 : analysisCompletions.count == 1 && analysisCompletions[0].preparedCompletionJSON != nil),
+            (schemaVersion.major == 8) == analysisCompletions.contains(where: { $0.analysis == "network" }), analysisCompletions.map(\.analysis) == analyses,
             waveform == analysisCompletions.last?.waveform, nativeDCResult == nil,
             osdiExecution == nil, osdiModels == nil, osdiVariables == nil,
             sourceInputIdentity == nil, configurationIdentity == nil else {
@@ -156,9 +157,9 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
       }
       for completion in analysisCompletions {
         try completion.validate()
-        if let json = completion.preparedCompletionJSON, let artifact = completion.preparedCompletionArtifact {
-          let nested = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(json.utf8))
-          guard let sources = nested.sensitivityEvidence?.sourceArtifacts ?? nested.transferFunction?.sourceArtifacts,
+        if completion.preparedCompletionJSON != nil, let artifact = completion.preparedCompletionArtifact {
+          guard let nested = completion.preparedRecord else { throw CoreSpiceCLICaseError.incompleteOutput("Missing validated nested source completion") }
+          guard let sources = nested.sensitivityEvidence?.sourceArtifacts ?? nested.transferFunction?.sourceArtifacts ?? nested.network?.sourceArtifacts,
                 sources.allSatisfy({ inputArtifacts.contains($0) }),
                 (nested.osdiModels ?? []).allSatisfy({ inputArtifacts.contains($0.artifact) }),
                 (nested.sensitivityEvidence?.children ?? []).allSatisfy({ child in child.source.osdiModels.allSatisfy { inputArtifacts.contains($0.artifact) } }),
@@ -169,7 +170,7 @@ public struct CoreSpiceCLIBatchRunRecord: Codable, Sendable, Hashable {
       }
       return
     }
-    guard schemaVersion != SchemaVersion(major: 6, minor: 0, patch: 0), schemaVersion != SchemaVersion(major: 7, minor: 0, patch: 0) else {
+    guard schemaVersion != SchemaVersion(major: 6, minor: 0, patch: 0), schemaVersion != SchemaVersion(major: 7, minor: 0, patch: 0), schemaVersion != SchemaVersion(major: 8, minor: 0, patch: 0) else {
       throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing declared-analysis completion set")
     }
     guard (schemaVersion == SchemaVersion(major: 5, minor: 0, patch: 0)) == (nativeDCResult != nil) else {

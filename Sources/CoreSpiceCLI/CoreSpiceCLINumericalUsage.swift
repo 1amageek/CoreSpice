@@ -6,6 +6,10 @@ struct CoreSpiceCLINumericalUsage: Codable, Sendable, Equatable {
     let newtonIterations: Int
     let workUnits: Int
     let maximumMatrixDimension: Int
+    init(_ statistics: TransientExecutionStatistics) {
+        solveAttempts = statistics.solveAttempts; newtonIterations = statistics.newtonIterations
+        workUnits = statistics.workUnits; maximumMatrixDimension = statistics.matrixDimension
+    }
     init(_ usage: AnalysisExecutionUsage) {
         solveAttempts = usage.solveAttempts; newtonIterations = usage.newtonIterations
         workUnits = usage.workUnits; maximumMatrixDimension = usage.maximumMatrixDimension

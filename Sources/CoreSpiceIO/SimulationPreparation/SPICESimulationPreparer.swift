@@ -109,7 +109,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             temperaturePolicy: basis.temperaturePolicy, diodeProfile: basis.diodeProfile, osdiInstances: basis.osdiInstances,
             parameterOverrides: basis.parameterOverrides, sourceOverrides: basis.sourceOverrides,
             temperatureSelection: temperatureSelection, monteCarloSeedOverride: basis.monteCarloSeedOverride,
-            captureSourceScalars: basis.captureSourceScalars, externalMOSPreparers: basis.externalMOSPreparers)
+            captureSourceScalars: basis.captureSourceScalars, networkSelection: basis.networkSelection, externalMOSPreparers: basis.externalMOSPreparers)
     }
 
     private func capture(_ request: SPICESimulationPreparationRequest,
@@ -123,6 +123,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
               request.configuration.defaultTemperature > -273.15,
               request.root.isInvocationAccounted else { throw SPICESimulationPreparationError.invalidPolicy }
         try limits.numerical.validate()
+        try validateNetworkSelection(request)
         // Catalog/route arrays belong to the caller. Admit the retained COW references and resolver table capacity.
         let modelSelections = try checkedAdd(request.osdiInstances.count, request.externalMOSPreparers.count)
         let graphEntries = try checkedAdd(request.catalog.count, request.routes.count)
@@ -162,7 +163,8 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                           seed: UInt64? = nil, temperaturePolicy: NetlistTemperaturePolicy? = nil,
                           analysisIndex: Int? = nil, sourceOverrides: [NetlistSourceScalarOverride]? = nil,
                           temperatureSelection: NetlistSourceTemperature? = nil, captureSourceScalars: Bool? = nil,
-                          osdiInstances: [String: OSDIResolvedInstance]? = nil) throws(SPICESimulationPreparationError) -> PreparedSPICESimulation {
+                          osdiInstances: [String: OSDIResolvedInstance]? = nil,
+                          networkSelection: SPICENetworkParameterSelection? = nil) throws(SPICESimulationPreparationError) -> PreparedSPICESimulation {
         let basis = input.request
         var request = SPICESimulationPreparationRequest(root: basis.root, environment: basis.environment,
             catalog: basis.catalog, routes: basis.routes, provider: basis.provider,
@@ -173,7 +175,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             osdiInstances: osdiInstances ?? basis.osdiInstances, parameterOverrides: parameterOverrides ?? basis.parameterOverrides,
             sourceOverrides: sourceOverrides ?? basis.sourceOverrides,
             temperatureSelection: temperatureSelection ?? basis.temperatureSelection, monteCarloSeedOverride: basis.monteCarloSeedOverride,
-            captureSourceScalars: captureSourceScalars ?? basis.captureSourceScalars, externalMOSPreparers: basis.externalMOSPreparers)
+            captureSourceScalars: captureSourceScalars ?? basis.captureSourceScalars, networkSelection: networkSelection ?? basis.networkSelection, externalMOSPreparers: basis.externalMOSPreparers)
         if let selection = basis.runSelection {
             request.runSelection = .init(seed: request.seed, temperatureSelection: request.temperatureSelection,
                 monteCarloIteration: selection.monteCarloIteration, monteCarloIterations: selection.monteCarloIterations,
@@ -188,11 +190,25 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         catch { throw .resource(error) }
     }
 
+    private func validateNetworkSelection(_ request: SPICESimulationPreparationRequest) throws {
+        if let selection = request.networkSelection {
+            guard request.analysisIndex != nil else {
+                throw SPICESimulationPreparationError.unsupportedCapability("Network selection requires an explicit analysis index")
+            }
+            try selection.limits.validate()
+            guard !selection.ports.isEmpty, selection.ports.count <= selection.limits.maximumPorts,
+                  selection.ports.count <= request.limits.maximumElements else {
+                throw SPICESimulationPreparationError.unsupportedCapability("Network port ceiling")
+            }
+        }
+    }
+
     private func resolve(_ request: SPICESimulationPreparationRequest, parsed: SPICEOwnedParseResult,
                          sources: [SPICECheckedSource], occurrences: SPICEAccountedCollection<SPICESimulationSourceOccurrence>,
                          resources: any SPICESourceResourceAccounting) throws -> PreparedSPICESimulation {
         let limits = request.limits
         let netlist = parsed.netlist
+        try validateNetworkSelection(request)
         guard request.parameterOverrides.count <= limits.maximumElements,
               request.sourceOverrides.count <= limits.maximumElements else {
             throw SPICESimulationCapacityError.elements(boundary: .parsedTransform,
@@ -251,7 +267,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             let derivedRetained = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: derivedBytes)
             let derivedScratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: derivedBytes)
             defer { withExtendedLifetime(derivedScratch) {} }
-            let retained = SPICESourceStorageReservation(kind: .liveOwnedBytes, byteCount: totalTransformBytes) {
+            var retained = SPICESourceStorageReservation(kind: .liveOwnedBytes, byteCount: totalTransformBytes) {
                 withExtendedLifetime(parsedRetained) {}; withExtendedLifetime(derivedRetained) {}
             }
             let resolvedCommand = try SPICEAnalysisCommands.resolve(netlist.analyses[index], at: index,
@@ -267,6 +283,11 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 }
                 selectedCommand = spec.analysis
             } else { selectedCommand = resolvedCommand }
+            if request.networkSelection != nil {
+                guard case .ac = selectedCommand else {
+                    throw SPICESimulationPreparationError.unsupportedCapability("Network selection requires the explicitly selected source AC directive")
+                }
+            }
             let initial = try SPICENodeVoltageResolver().resolveBounded(.initialConditions, compiled: compiled,
                 session: &session, circuit: circuit, resources: resources)
             let nodeset = try SPICENodeVoltageResolver().resolveBounded(.nodeSets, compiled: compiled,
@@ -321,8 +342,44 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                     nodeVoltageGuesses: nodesetDictionary))
             case .ac(let spec):
                 guard initial.bindings.isEmpty else { throw SPICESimulationPreparationError.unsupportedCapability("IC requires transient UIC") }
-                analysis = .ac(try frequencySweep(scale: spec.scaleType, count: spec.numberOfPoints,
-                    start: numeric(spec.startFrequency), stop: numeric(spec.stopFrequency), maximum: limits.maximumSweepPoints))
+                let sweep = try frequencySweep(scale: spec.scaleType, count: spec.numberOfPoints,
+                    start: numeric(spec.startFrequency), stop: numeric(spec.stopFrequency), maximum: limits.maximumSweepPoints)
+                if let selection = request.networkSelection {
+                    guard selection.limits.executionLimits == numerical else {
+                        throw SPICESimulationPreparationError.unsupportedCapability("Network and effective numerical policies differ")
+                    }
+                    let count = try networkFrequencyCount(sweep)
+                    guard count <= selection.limits.maximumFrequencyPoints else {
+                        throw SPICESimulationPreparationError.unsupportedCapability("Network frequency ceiling")
+                    }
+                    let bytes = try checkedMultiply(UInt64(count), UInt64(MemoryLayout<Double>.stride))
+                    let metadata = try checkedAdd(portsByteCount(selection.ports), bytes)
+                    let combined = try checkedAdd(retained.byteCount, metadata)
+                    guard combined <= limits.maximumTransformBytes else {
+                        throw SPICESimulationCapacityError.transformBytes(limit: limits.maximumTransformBytes, requested: combined)
+                    }
+                    let networkRetained = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: metadata)
+                    let prior = retained
+                    retained = SPICESourceStorageReservation(kind: .liveOwnedBytes, byteCount: combined) {
+                        withExtendedLifetime((prior, networkRetained)) {}
+                    }
+                    let schedule = try resources.reserveStorage(kind: .temporaryBytes, byteCount: bytes)
+                    try resources.charge(.retainedElements, units: UInt64(count))
+                    let frequencies = try sweep.frequencies()
+                    for (portIndex, port) in selection.ports.enumerated() {
+                        try resources.checkCancellation()
+                        let source = try sourceInstance(port.voltageSourceName, circuit: circuit)
+                        guard source.typeName == "vsource", source.nodes.count == 2, source.ownedBranches.count == 1,
+                              source.nodes[0] != source.nodes[1],
+                              !selection.ports[..<portIndex].contains(where: {
+                                  $0.voltageSourceName.lowercased() == port.voltageSourceName.lowercased()
+                              }) else {
+                            throw SPICESimulationPreparationError.unsupportedCapability("Invalid network voltage-source boundary: \(port.voltageSourceName)")
+                        }
+                    }
+                    analysis = .network(frequencies: frequencies, ports: selection.ports, limits: selection.limits)
+                    withExtendedLifetime(schedule) {}
+                } else { analysis = .ac(sweep) }
             case .noise(let spec):
                 guard initial.bindings.isEmpty else { throw SPICESimulationPreparationError.unsupportedCapability("IC requires transient UIC") }
                 let source = try sourceInstance(spec.inputSource, circuit: circuit)
@@ -401,7 +458,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             }
             let lowered = try session.finish()
             let inputDigest = try inputIdentity(parsed: parsed, sources: sources, request: request, resources: resources)
-            let identity = try configurationIdentity(analysis: analysis, index: index, options: effectiveOptions,
+            let identity = try configurationIdentity(analysis: analysis, circuit: circuit, index: index, options: effectiveOptions,
                 initial: initial, nodeset: nodeset, request: request, supplies: supplies,
                 conditions: conditions, temperatureDefaulted: options.temperatureProvenance?.ambient == .callerDefault,
                 provenance: lowered.evaluationProvenance, externalMOSPreparations: lowered.externalMOSPreparations, resources: resources)
@@ -474,6 +531,26 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         }
         guard let selected else { throw SPICESimulationPreparationError.unsupportedCapability("Unknown analysis node") }
         return selected
+    }
+
+    private func portsByteCount(_ ports: [NetworkPort]) throws -> UInt64 {
+        var bytes = try checkedMultiply(UInt64(ports.count), UInt64(MemoryLayout<NetworkPort>.stride))
+        for port in ports { bytes = try checkedAdd(bytes, UInt64(port.voltageSourceName.utf8.count)) }
+        return bytes
+    }
+
+    private func networkFrequencyCount(_ sweep: FrequencySweep) throws -> Int {
+        let estimate: Double
+        switch sweep {
+        case .single: return 1
+        case .linear(_, _, let count): return count
+        case .decade(let start, let stop, let count): estimate = (log10(stop / start) * Double(count)).rounded(.towardZero) + 1
+        case .octave(let start, let stop, let count): estimate = (log2(stop / start) * Double(count)).rounded(.towardZero) + 1
+        }
+        guard estimate.isFinite, let count = Int(exactly: estimate), count > 0 else {
+            throw SPICESimulationPreparationError.invalidPolicy
+        }
+        return count
     }
 
     private func frequencySweep(scale: ACScaleType, count: Int, start: Double, stop: Double, maximum: Int) throws -> FrequencySweep {
@@ -598,6 +675,11 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         guard case .numeric(let number) = value else { throw MOSResolutionFailure.invalidRequest }
         return number
     }
+    private func checkedAdd(_ a: UInt64, _ b: UInt64) throws -> UInt64 {
+        let (value, overflow) = a.addingReportingOverflow(b)
+        guard !overflow else { throw SPICESourceStorageError.arithmeticOverflow }
+        return value
+    }
     private func checkedAdd(_ a: Int, _ b: Int) throws -> Int {
         let (result, overflow) = a.addingReportingOverflow(b)
         guard !overflow else { throw SPICESourceStorageError.arithmeticOverflow }; return result
@@ -686,7 +768,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         for value in [t.maxTimeStepReductions, t.gminSteppingThreshold, t.gminStepping.maxSteps] { try e.integer(UInt64(value)) }
     }
 
-    private func configurationIdentity(analysis: SPICEEffectiveSimulationConfiguration.Analysis, index: Int,
+    private func configurationIdentity(analysis: SPICEEffectiveSimulationConfiguration.Analysis, circuit: CircuitIR, index: Int,
         options: SPICEAnalysisOptions, initial: SPICEOwnedNodeVoltages, nodeset: SPICEOwnedNodeVoltages,
         request: SPICESimulationPreparationRequest, supplies: [[Double]],
         conditions: [SPICEInstanceOperatingConditions], temperatureDefaulted: Bool,
@@ -767,6 +849,20 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                       options.convergence.gmin, options.convergence.minDamping, options.convergence.opticalPowerTolerance] { try e.number(v) }
             try e.integer(UInt64(options.convergence.maxIterations))
             switch analysis {
+            case .network(let frequencies, let ports, let limits):
+                try e.field("network.voltage-controlled.real-power-wave.v1")
+                try e.integer(UInt64(ports.count))
+                for port in ports {
+                    let source = try sourceInstance(port.voltageSourceName, circuit: circuit)
+                    try e.field(source.name); try e.number(port.referenceImpedance)
+                    try e.integer(UInt64(source.ownedBranches[0].id))
+                    try e.integer(UInt64(source.nodes[0].id)); try e.integer(UInt64(source.nodes[1].id))
+                }
+                try e.integer(UInt64(frequencies.count))
+                for frequency in frequencies { try e.number(frequency) }
+                for value in [limits.maximumPorts, limits.maximumFrequencyPoints, limits.maximumResultScalars,
+                              limits.maximumTemporaryBytes] { try e.integer(UInt64(value)) }
+                try e.number(limits.residualTolerance)
             case .transferFunction(let output, let input):
                 try e.field("tf"); try e.integer(UInt64(output.id)); try e.field(input)
             case .sensitivity(let output, let ac):

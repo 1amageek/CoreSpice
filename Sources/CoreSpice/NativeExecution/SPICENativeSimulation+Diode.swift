@@ -10,7 +10,7 @@ extension SPICENativeSimulation {
         switch input.configuration.analysis {
         case .op, .dc, .transferFunction: requested = [.dc]
         case .transient, .fourier: requested = [.dc, .transient]
-        case .ac, .poleZero: requested = [.dc, .ac]
+        case .ac, .poleZero, .network: requested = [.dc, .ac]
         case .sensitivity(_, let ac): requested = ac == nil ? [.dc] : [.dc, .ac]
         case .noise: requested = [.dc, .ac, .noise]
         }

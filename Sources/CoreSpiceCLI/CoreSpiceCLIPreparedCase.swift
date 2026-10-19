@@ -145,6 +145,7 @@ struct CoreSpiceCLIPreparedCase: Codable, Sendable {
               Set(measurements.map { $0.analysis + ":" + $0.name }).count == measurements.count else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Incomplete prepared case observations")
         }
+        if let network = completion.network { try network.validateWaveform(waveform) }
         if let transferFunction = completion.transferFunction { try transferFunction.validateWaveform(waveform) }
         for model in mosModels { try model.validate() }
         for child in sourceReexecutions {

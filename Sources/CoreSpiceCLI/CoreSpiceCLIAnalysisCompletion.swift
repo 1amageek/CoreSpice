@@ -10,6 +10,7 @@ public struct CoreSpiceCLIAnalysisCompletion: Codable, Sendable, Hashable {
         func hash(into hasher: inout Hasher) { }
     }
     private let storage: Storage?
+    let preparedRecord: CoreSpiceCLIPreparedRunRecord?
     private enum CodingKeys: String, CodingKey {
         case analysis, waveform, nativeDCResult, osdiExecution, osdiModels, osdiVariables, preparedCompletionJSON, preparedCompletionArtifact
     }
@@ -30,6 +31,8 @@ public struct CoreSpiceCLIAnalysisCompletion: Codable, Sendable, Hashable {
         self.preparedCompletionJSON = preparedCompletionJSON; self.preparedCompletionArtifact = preparedCompletionArtifact
         self.analysis = analysis; self.waveform = waveform; self.nativeDCResult = nativeDCResult
         self.osdiExecution = osdiExecution; self.osdiModels = osdiModels; self.osdiVariables = osdiVariables
+        if let sourceCompletion { preparedRecord = sourceCompletion.record }
+        else { preparedRecord = try Self.decodePrepared(preparedCompletionJSON, reference: preparedCompletionArtifact, context: nil) }
         try validate()
     }
 
@@ -44,7 +47,23 @@ public struct CoreSpiceCLIAnalysisCompletion: Codable, Sendable, Hashable {
         osdiExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .osdiExecution)
         osdiModels = try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self, forKey: .osdiModels)
         osdiVariables = try c.decodeIfPresent([CoreSpiceCLIOSDIVariableRecord].self, forKey: .osdiVariables)
+        preparedRecord = try Self.decodePrepared(preparedCompletionJSON, reference: preparedCompletionArtifact,
+            context: decoder.userInfo[CoreSpiceCLINetworkVerification.key] as? CoreSpiceCLINetworkVerification)
         try validate()
+    }
+
+    private static func decodePrepared(_ json: String?, reference: ArtifactReference?, context: CoreSpiceCLINetworkVerification?) throws -> CoreSpiceCLIPreparedRunRecord? {
+        guard let json else { return nil }
+        guard json.utf8.count <= 16 * 1024 * 1024, let reference else {
+            throw CoreSpiceCLICaseError.incompleteOutput("Missing bounded canonical source completion")
+        }
+        let bytes = Data(json.utf8)
+        guard try CoreSpiceCLISourceCompletion.reference(bytes) == reference else {
+            throw CoreSpiceCLICaseError.incompleteOutput("Canonical source completion content identity differs")
+        }
+        let decoder = JSONDecoder()
+        if let context { decoder.userInfo[CoreSpiceCLINetworkVerification.key] = context }
+        return try decoder.decode(CoreSpiceCLIPreparedRunRecord.self, from: bytes)
     }
 
     public static func == (_ lhs: Self, _ rhs: Self) -> Bool {
@@ -58,7 +77,7 @@ public struct CoreSpiceCLIAnalysisCompletion: Codable, Sendable, Hashable {
     }
 
     func validate() throws {
-        let direct: Set<String> = ["op", "dc", "tran", "ac", "noise", "tf", "sens", "pz", "four"]
+        let direct: Set<String> = ["op", "dc", "tran", "ac", "noise", "tf", "sens", "pz", "four", "network"]
         let recognized = direct.contains(analysis) || direct.contains(where: { analysis == "mc(\($0))" })
         guard recognized, waveform.points > 0, waveform.variables.allSatisfy({ !$0.isEmpty }),
               Set(waveform.variables).count == waveform.variables.count,
@@ -67,7 +86,7 @@ public struct CoreSpiceCLIAnalysisCompletion: Codable, Sendable, Hashable {
             throw CoreSpiceCLICaseError.incompleteOutput("Missing encoded source completion identity")
         }
         if let json = preparedCompletionJSON, let reference = preparedCompletionArtifact {
-            guard json.utf8.count <= 16 * 1024 * 1024, ["sens", "tf"].contains(analysis), nativeDCResult == nil,
+            guard json.utf8.count <= 16 * 1024 * 1024, ["sens", "tf", "network"].contains(analysis), nativeDCResult == nil,
                   osdiExecution == nil, osdiVariables == nil, osdiModels == nil else {
                 throw CoreSpiceCLICaseError.incompleteOutput("Incomplete encoded source analysis")
             }
@@ -75,15 +94,16 @@ public struct CoreSpiceCLIAnalysisCompletion: Codable, Sendable, Hashable {
             guard try CoreSpiceCLISourceCompletion.reference(bytes) == reference else {
                 throw CoreSpiceCLICaseError.incompleteOutput("Encoded source completion content identity differs")
             }
-            let saved = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: bytes)
-            guard saved.schemaVersion == 7, saved.analysis == analysis, let full = saved.savedWaveform,
+            guard let saved = preparedRecord else { throw CoreSpiceCLICaseError.incompleteOutput("Missing validated source completion") }
+            guard saved.schemaVersion == (analysis == "network" ? 9 : 7), saved.analysis == analysis, let full = saved.savedWaveform,
                   full.coordinates.count == waveform.points, waveform.runs == nil,
                   waveform.variables.allSatisfy({ name in full.variables.contains { $0.name == name } }),
-                  (analysis == "sens" ? saved.sensitivityEvidence != nil : saved.transferFunction != nil) else {
+                  (analysis == "sens" ? saved.sensitivityEvidence != nil : analysis == "network" ? saved.network != nil : saved.transferFunction != nil) else {
                 throw CoreSpiceCLICaseError.incompleteOutput("Source completion differs from outer analysis or waveform")
             }
             return
         }
+        guard analysis != "network" else { throw CoreSpiceCLICaseError.incompleteOutput("Network completion requires canonical RF evidence") }
         if let nativeDCResult {
             guard nativeDCResult.analysis == analysis, nativeDCResult.points.count == waveform.points else {
                 throw SPICENativeStoredDCResult.Failure.invalidState

@@ -223,7 +223,7 @@ struct CLI {
     let precisionResources = try osdiCatalog?.executionBudget.map { _ in try effectivePolicy.resources() }
     let protectedPaths = loadedDeck.captures.compactMap(\.resolvedPath) + (osdiCatalog?.protectedInputPaths ?? [])
       + [options.executionProfilePath].compactMap { $0 }
-    let fileOutputs = [options.pairedCSVPath, options.outputs.raw, options.outputs.csv, options.outputs.psf, options.outputs.coverageJSON].compactMap { $0 }
+    let fileOutputs = [options.pairedCSVPath, options.outputs.raw, options.outputs.csv, options.outputs.psf, options.outputs.coverageJSON, options.touchstonePath, options.networkDirectory].compactMap { $0 }
     if let caseOutput = options.caseOutput {
       try CoreSpiceCLICasePublisher.validateDestination(directory: caseOutput,
         protectedInputs: protectedPaths, otherOutputs: fileOutputs)
@@ -275,6 +275,13 @@ struct CLI {
       precisionOutput = nil
       try session.loadNetlist(loadedDeck, randomSeed: options.randomSeed, osdiCatalog: osdiCatalog)
       session.accountedSourceDeck = loadedDeck
+      session.networkOptions = options.network
+      if let network = options.network {
+        guard loadedDeck.netlist.analyses.indices.contains(network.analysisIndex),
+              case .ac = loadedDeck.netlist.analyses[network.analysisIndex] else {
+          throw CLIError.invalidArguments("Network --analysis-index must select exactly one source AC directive")
+        }
+      }
     }
     if options.caseOutput != nil { session.phaseCollector = try CoreSpiceCLIPhaseCollector() }
     reportOptionDiagnostics(session.analysisOptions.diagnostics)
@@ -324,6 +331,14 @@ struct CLI {
       let waveform = try await session.runDeclaredAnalyses()
       if let parametric = session.lastParametric {
         outputArtifacts += try await export(parametric: parametric, outputs: stagedOutputs)
+      } else if options.network != nil {
+        guard let run = session.completedNetworkCase else { throw CLIError.state("Missing selected network completion") }
+        if let target = stagedOutputs.csv {
+          try CoreSpiceCLINetworkExport.writeCSV([run], path: target, resources: effectivePolicy.resources(),
+            maximumBytes: effectivePolicy.maximumTemporaryBytes, cancellation: .init())
+          outputArtifacts.append(try artifactReferencer.output(path: target, kind: .waveform, format: .csv))
+        }
+        outputArtifacts += try await export(waveform: waveform, outputs: .init(raw: stagedOutputs.raw, psf: stagedOutputs.psf))
       } else { outputArtifacts += try await export(waveform: waveform, outputs: stagedOutputs) }
       analyses = session.analysisCompletions?.map(\.analysis) ?? session.parsedNetlist?.analyses.map(Session.analysisName) ?? []
       waveformSummary = CoreSpiceCLIWaveformSummary(
@@ -338,6 +353,22 @@ struct CLI {
       outputArtifacts += try CoreSpiceCLICasePublisher().publish(directory: directory, caseID: caseID,
         loadedDeck: loadedDeck, phases: phases, referencer: artifactReferencer, executableCapture: executableCapture, additionalInputs: caseInputs)
       publishedCaseDirectory = directory
+    }
+    if let touchstonePath = options.touchstonePath {
+      guard let network = session.completedNetworkCase?.completion.network else { throw CLIError.state("Missing selected network result") }
+      let target = try publication.stage(for: touchstonePath)
+      try CoreSpiceCLINetworkExport.writeTouchstone(network, path: target, resources: effectivePolicy.resources(),
+        maximumBytes: effectivePolicy.maximumTemporaryBytes, cancellation: .init())
+      outputArtifacts.append(try artifactReferencer.output(path: target, kind: .waveform, format: ArtifactFormat(rawValue: "touchstone")))
+    }
+    if let directory = options.networkDirectory {
+      guard let run = session.completedNetworkCase else { throw CLIError.state("Missing network member") }
+      let resources = try effectivePolicy.resources()
+      let family = try CoreSpiceCLIPreparedRunRecord(cases: [run], expectedCaseCount: 1, temperatureCount: 1,
+        numericalUsage: CoreSpiceCLINumericalUsage(run.statistics), resources: resources)
+      let target = try publication.stageDirectory(for: directory)
+      try CoreSpiceCLINetworkExport.writeFamily(family, serializedJSON: nil, directory: target,
+        resources: resources, maximumBytes: effectivePolicy.maximumTemporaryBytes, cancellation: .init())
     }
     for reference in session.analysisCompletions?.compactMap(\.preparedCompletionArtifact) ?? [] {
       if !outputArtifacts.contains(reference) { outputArtifacts.append(reference) }
@@ -385,14 +416,21 @@ struct CLI {
     var serializationReservation: SPICESourceStorageReservation?
     if let serialized, let serializationResources {
       guard upper.map({ UInt64(serialized.utf8.count) <= $0 }) ?? true else { throw CoreSpiceCLICaseError.incompleteOutput("Batch source completion exceeds admitted serialization") }
-      _ = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: Data(serialized.utf8))
+      let decoder = options.network == nil ? JSONDecoder() : try session.networkDecoder()
+      _ = try decoder.decode(CoreSpiceCLIBatchRunRecord.self, from: Data(serialized.utf8))
       serializationReservation = try serializationResources.reserveStorage(kind: .liveOwnedBytes, byteCount: UInt64(serialized.utf8.count))
     }
     withExtendedLifetime(scratch) { }
+    try Task.checkCancellation()
     try publication.publish()
     return (summary, serialized, serializationReservation)
     } catch {
-      try publication.failed(error)
+      var primary = error
+      if let publishedCaseDirectory {
+        do { try FileManager.default.removeItem(atPath: publishedCaseDirectory) }
+        catch let cleanup { primary = CoreSpiceCLICaseError.incompleteOutput("Batch output failed: \(error); case cleanup failed: \(cleanup)") }
+      }
+      try publication.failed(primary)
       throw error
     }
   }
@@ -583,6 +621,11 @@ struct CLI {
         1 MiB diagnostics and 1e9 evaluation steps. Native preparation admits 256 MNA
         dimensions and 64 MiB, with 1 MiB retained/temporary storage per MOS owner.
         Invocation resources admit 128 MiB live, 64 MiB temporary and 1e9 logical work.
+        --analysis-index N --network-port source reference-ohms [--network-port ...]
+        --network-residual-tolerance value selects that source AC as fixed-bias network extraction.
+        Network frequencies and reference resistances must be finite and positive; tolerance is between 0 and 1.
+        --touchstone out.sNp exports one case; --network-output-directory new-directory saves every case.
+        Network --csv uses explicit S/Y/Z availability rows; JSON retains OP, model and port identities.
         --execution-profile reads a closed JSON object bounded to 64 KiB with required
         schemaVersion=1, maximumElements, maximumNativeAllocationBytes,
         maximumLiveOwnedBytes, maximumTemporaryBytes, maximumHashedBytes,
@@ -676,6 +719,13 @@ struct Session {
   private var precisionNetlist: ParsedNetlist?
   private var precisionOptions: SPICEAnalysisOptions?
   private var precisionPrepared: (input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits, runtime: SPICEOSDIRuntimeInputs)?
+  func networkDecoder(cancellation: CancellationToken = .init()) throws -> JSONDecoder {
+    guard let numericalExecutionResources else { throw CLIError.state("Missing RF verification invocation") }
+    return CoreSpiceCLIJSON.networkDecoder(numericalResources: numericalExecutionResources,
+      sourceResources: try policy.resources(), cancellation: cancellation)
+  }
+  var networkOptions: CoreSpiceCLINetworkOptions?
+  private(set) var completedNetworkCase: CoreSpiceCLIPreparedCase?
   private var sourcePreparedInput: PreparedSPICESimulation?
   private var compiled: CompiledNetlist?
   private var loadedSeed: UInt64
@@ -871,7 +921,7 @@ struct Session {
 
   mutating func runParsed(_ analysis: ParsedAnalysisCommand, cancellation: CancellationToken = .init()) async throws -> WaveformData {
     if precisionPrepared != nil { return try await runRetainedPrecision(analysis, cancellation: cancellation) }
-    if Self.requiresCapturedSourceExecution(analysis) {
+    if Self.requiresCapturedSourceExecution(analysis) || networkOptions?.analysisIndex == parsedNetlist?.analyses.firstIndex(of: analysis) {
       guard let deck = accountedSourceDeck, let index = deck.netlist.analyses.firstIndex(of: analysis) else {
         throw CLIError.state("analysis is outside the loaded source")
       }
@@ -879,7 +929,7 @@ struct Session {
       let waveform = try await runSourceAnalysis(at: index, phasePrefix: "", cancellation: cancellation)
       let projected = try finish(waveform, controls: deck.netlist.controls)
       if let source = completedSourceCompletion {
-        analysisCompletions = [try .init(analysis: Self.analysisName(analysis),
+        analysisCompletions = [try .init(analysis: waveform.metadata.analysisType == .networkParameters ? "network" : Self.analysisName(analysis),
           waveform: .init(variables: projected.variables.map(\.name), points: projected.pointCount),
           nativeDCResult: nil, osdiExecution: nil, osdiModels: nil, osdiVariables: nil,
           preparedCompletionJSON: source.json, preparedCompletionArtifact: source.artifact, sourceCompletion: source)]
@@ -927,7 +977,7 @@ struct Session {
       let modelStart = completedOSDIModels.count
       completedSourceCompletion = nil; completedNativeDCResult = nil; completedOSDIExecution = nil; completedOSDIVariables = nil
       let waveform: WaveformData
-      if Self.requiresCapturedSourceExecution(analysis) {
+      if Self.requiresCapturedSourceExecution(analysis) || networkOptions?.analysisIndex == index {
         waveform = try await runSourceAnalysis(at: index, phasePrefix: prefix, cancellation: cancellation)
       } else {
         guard let compiled else { throw CLIError.state("missing compiled source evidence") }
@@ -944,7 +994,7 @@ struct Session {
       lastWaveform = projected
       try completedOSDIExecution?.project(projected)
       let models = Array(completedOSDIModels.dropFirst(modelStart))
-      completions.append(try .init(analysis: Self.analysisName(analysis),
+      completions.append(try .init(analysis: waveform.metadata.analysisType == .networkParameters ? "network" : Self.analysisName(analysis),
         waveform: .init(variables: projected.variables.map(\.name), points: projected.pointCount),
         nativeDCResult: completedSourceCompletion == nil ? completedNativeDCResult : nil,
         osdiExecution: completedSourceCompletion == nil ? completedOSDIExecution : nil,
@@ -1011,7 +1061,7 @@ struct Session {
 
   private mutating func beginRun() throws {
     phaseCollector = try phaseCollector?.emptyCopy()
-    analysisCompletions = nil; numericalExecutionResources = nil; completedSourceCompletion = nil
+    analysisCompletions = nil; numericalExecutionResources = nil; completedSourceCompletion = nil; completedNetworkCase = nil
     plan = nil; lastWaveform = nil; lastParametric = nil; lastMeasurements = []; completedDiodeModels = []; completedOSDIModels = []; completedOSDIVariables = nil; completedOSDIExecution = nil; completedNativeDCResult = nil
   }
 
@@ -1072,7 +1122,7 @@ struct Session {
                                compiledOverride: CompiledNetlist? = nil) throws {
     let compiled = try compiledOverride ?? recordCompiled()
     plan = record.plan
-    if waveform.metadata.analysisType == .sensitivity || waveform.metadata.analysisType == .transferFunction {
+    if [.sensitivity, .transferFunction, .networkParameters].contains(waveform.metadata.analysisType) {
       completedOSDIExecution = nil; completedOSDIVariables = nil
     } else if !record.osdiPreparationRecords.isEmpty, waveform.metadata.analysisType != .operatingPoint {
       completedOSDIExecution = try .init(record: record, waveform: waveform, operatingPoint: operatingPoint, transient: transient, noise: noise)
@@ -1277,7 +1327,8 @@ struct Session {
     let resources = try policy.resources()
     let catalog = try CoreSpiceCLICapturedSourceCatalog(deck, resources: resources)
     let input = try await CoreSpicePreparedCommand.prepareInput(sources: catalog.sources, routes: catalog.routes,
-      policy: policy, osdiCatalog: osdiCatalog, resources: resources, analysisIndex: index, seed: loadedSeed)
+      policy: policy, osdiCatalog: osdiCatalog, resources: resources, analysisIndex: index, seed: loadedSeed,
+      networkSelection: networkOptions?.analysisIndex == index ? try networkOptions?.selection(policy: policy) : nil)
     // Transfer the compiled graph and its admission together before foreign child preparations coexist.
     plan = nil; compiled = input.lowered.compiled; sourcePreparedInput = input; resolved = nil
     if numericalExecutionResources == nil {
@@ -1285,15 +1336,19 @@ struct Session {
     }
     let output = try await CoreSpicePreparedCommand.execute(input: input, policy: policy,
       osdiCatalog: osdiCatalog, cancellation: cancellation, executionResources: numericalExecutionResources)
-    let completion = try CoreSpiceCLISourceCompletion(output)
+    let completion = try CoreSpiceCLISourceCompletion(output, numericalResources: numericalExecutionResources, cancellation: cancellation)
     completedSourceCompletion = completion
+    if output.networkResult != nil {
+      completedNetworkCase = try .init(index: 0, output: output, completion: completion.record, resources: resources)
+    }
     let sensitivity = output.waveform.metadata.analysisType == .sensitivity
     if sensitivity { try phaseCollector?.sensitivity(output, prefix: phasePrefix) }
     try retain(output.phases, record: output.prepared.circuitPreparation, waveform: output.waveform,
       prefix: phasePrefix, collectPhases: !sensitivity, operatingPoint: output.operatingPoint,
       compiledOverride: output.prepared.input.lowered.compiled)
-    try phaseCollector?.sourceCompletion(completion, id: phasePrefix + "source-" + (sensitivity ? "sensitivity" : "tf"),
-      metricPrefix: phasePrefix + (sensitivity ? "sensitivity:" : "tf:"))
+    let kind = output.networkResult == nil ? (sensitivity ? "sensitivity" : "tf") : "network"
+    try phaseCollector?.sourceCompletion(completion, id: phasePrefix + "source-" + kind,
+      metricPrefix: phasePrefix + kind + ":")
     return output.waveform
   }
 

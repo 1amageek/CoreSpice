@@ -956,3 +956,53 @@ comparisons in `JSONUpperBoundTests` cover escaping, Unicode, finite numeric
 extremes, empty/large/nested containers, generic forwarding and super encoders.
 Actual four-family CMG completion upper/encoded sizes are integration evidence,
 not inferred from these isolated grammar tests.
+
+### Explicit RF network composition
+
+`--analysis-index`, repeated ordered `--network-port <source> <reference-ohms>`
+and required positive `--network-residual-tolerance` select exactly one source AC
+directive for voltage-controlled fixed-bias network extraction. They use the
+existing captured-source preparation and Native execution path; ordinary AC and
+source grammar remain unchanged. Existing execution-profile ceilings bound RF
+ports, frequency points, result scalars, workspace, serialization and hashing.
+
+Prepared network completions use leaf schema 9 with a required typed RF record.
+Prepared family schema 6 composes every validated member. Ordinary RF batches use
+schema 8 and the exact same canonical completion bytes as case artifacts. Strict
+reload binds ordered physical ports/branches/terminals/R0, source/configuration/
+solver/model identities, actual OP, all frequency/matrix values, availability,
+residuals and pointwise two-port criteria. Removing the RF record cannot downgrade
+a successful network completion into an ordinary AC record. Old schemas retain
+their previous meanings. Inspection never creates executable authority.
+
+The finite waveform is a presentation of full S/Y columns; canonical RF data is
+the authority for conditional Z and stability availability. Dedicated RF CSV rows
+carry case, frequency, matrix axes and explicit unavailable reasons. Touchstone is
+a standard interchange projection from the same typed result, not source or bias
+proof. A single-case file shares existing alias checks, staging and atomic output
+publication. Multi-case interchange uses one immutable directory enumerating every
+member; no path silently receives only the final case. Cancellation or any failed
+member publishes no completed output set. Source/include/catalog/model/profile
+paths and every requested output participate in the existing alias preflight.
+
+RF cold import uses `CoreSpiceCLIJSON.networkDecoder(numericalResources:
+sourceResources:cancellation:)`. One context spans the complete root, including
+all family children and nested batch completions. Ordinary `JSONDecoder` refuses
+RF records without that context; it cannot reset quotas independently per member.
+The caller separately admits encoded bytes and decoded-value retention. Lower
+mathematical validation runs exactly once per decoded RF record and shares
+pre-operation cumulative numerical admission and temporary leases through the
+existing source accountant. Producer cold verification uses the running CLI's
+existing invocation owners. Simulation statistics remain the actual run snapshot;
+verification consumes additional owner usage and is not relabeled simulation work.
+
+RF shape validation restores the saved stability fields without recomputing them.
+The single admitted lower mathematical pass receives those exact saved fields and
+checks their availability and every bit against the reconstructed S matrix. A
+finite S or metric mutation fails as `NetworkParameterError.inconsistentSavedPoint`;
+malformed metric encodings fail before mathematical work. Presentation validation
+does not add an unaccounted second stability calculation.
+
+Touchstone token admission uses the full admitted ASCII wire-byte envelope, which
+bounds all header/reference/data/End tokens rather than counting data pairs alone.
+This applies to both a single output and each immutable family member.

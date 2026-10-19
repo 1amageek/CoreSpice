@@ -170,3 +170,13 @@ JSON and actual CSV file save/readback of finite roots, gain and root units.
 compact indices, finite zero values, explicit classifications and opaque owner
 retention. IO `TransferFunctionWaveformPersistenceTests` checks strict JSON file
 readback including classification metadata and finite CSV sample/unit readback.
+
+### Network presentation
+
+Network parameter presentation has the distinct `network` analysis kind. It keeps
+all finite S/Y row-major matrix entries as fixed named complex columns at every
+frequency, with one-based response/excitation axes in column names and SI units.
+The typed Analysis result remains the authority for port definitions, conditional
+Z, stability availability and actual DC bias. Presentation never invents NaN or
+zero values for unavailable quantities. Conversion retains the original result
+storage owner and is admitted by the Native result scalar/materialization budget.

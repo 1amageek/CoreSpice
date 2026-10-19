@@ -50,7 +50,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         let legacyIdentity = try SPICEPreparationEncoding.digest(domain: SPICENativeSimulationRecord.configurationDomain(for: common),
             maximumBytes: input.maximumTransformBytes, resources: resources) { encoding in
             try encoding.field(input.configuration.identity.hexadecimalValue)
-            try encoding.field(SPICENativeSimulationRecord.algorithmIdentity(for: common))
+            try encoding.field(SPICENativeSimulationRecord.algorithmIdentity(for: common, analysis: input.configuration.analysis))
             try encoding.field(SparseLUSolver.implementationIdentity)
             try encoding.integer(UInt64(limits.maximumDeviceCount)); try encoding.integer(UInt64(limits.maximumMatrixDimension))
             try encoding.integer(limits.maximumAllocationBytes)
@@ -137,6 +137,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         var operatingPoint: DCResult?
         var dcSweepResult: SweepResult<DCResult>?
         var transientResult: TransientResult?
+        var networkResult: NetworkParameterResult?
         var tfResult: TransferFunctionResult?
         var sensitivityResult: SensitivityResult?
         var acSensitivityResult: ACSensitivityResult?
@@ -149,6 +150,14 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         let layout = try WaveformVariableLayout(validatingVariableMap: plan.topology.variableMap,
             topology: plan.topology.circuitTopology, temperatureRiseNodes: thermal)
         switch config.analysis {
+        case .network(let frequencies, let ports, let limits):
+            let run = try await NetworkParameterAnalysis(frequencies: frequencies, ports: ports, limits: limits,
+                dcConfig: config.options.convergence, nodeInitialGuess: guesses)
+                .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
+            networkResult = run.result; operatingPoint = run.result.operatingPoint
+            waveform = .from(networkResult: run.result, title: "Network Parameters")
+            guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
+            statistics = actual; reservation = run.reservation; phases = run.phases
         case .transferFunction(let output, let source):
             let run = try await TransferFunctionAnalysis(outputNode: output, inputSourceName: source,
                 dcConfig: config.options.convergence).run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
@@ -272,7 +281,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting 
         } else { storedDCResult = nil }
         return SPICENativeSimulationOutput(prepared: record, waveform: waveform, executedModels: receipts,
                                            statistics: statistics, reservation: reservation, operatingPoint: operatingPoint,
-                                           dcSweepResult: dcSweepResult, storedDCResult: storedDCResult, transientResult: transientResult, noiseResult: noiseResult, phases: phases, tfResult: tfResult, sensitivityResult: sensitivityResult,
+                                           dcSweepResult: dcSweepResult, storedDCResult: storedDCResult, transientResult: transientResult, noiseResult: noiseResult, phases: phases, networkResult: networkResult, tfResult: tfResult, sensitivityResult: sensitivityResult,
                                            acSensitivityResult: acSensitivityResult, poleZeroResult: poleZeroResult, fourierResult: fourierResult)
     }
 }

@@ -425,6 +425,8 @@ extension AnalysisKind {
             return "dc"
         case .ac:
             return "ac"
+        case .networkParameters:
+            return "network"
         case .transient:
             return "tran"
         case .noise:

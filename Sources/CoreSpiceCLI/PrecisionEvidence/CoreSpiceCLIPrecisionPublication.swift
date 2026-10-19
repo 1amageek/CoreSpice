@@ -7,6 +7,7 @@ struct CoreSpiceCLIPrecisionPublication {
     private struct Entry {
         let destination: String
         let staged: String
+        var directory = false
     }
     private var entries: [Entry] = []
     private var published: [String] = []
@@ -28,6 +29,14 @@ struct CoreSpiceCLIPrecisionPublication {
         return path
     }
 
+    mutating func stageDirectory(for destination: String) throws -> String {
+        let parent = URL(fileURLWithPath: destination).deletingLastPathComponent()
+        let path = parent.appendingPathComponent(".corespice-output-" + UUID().uuidString).path
+        guard Darwin.mkdir(path, mode_t(0o700)) == 0 else { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+        entries.append(.init(destination: destination, staged: path, directory: true))
+        return path
+    }
+
     func chargeHash(path: String, maximumBytes: UInt64, resources: any SPICESourceResourceAccounting) throws {
         try resources.checkCancellation()
         let attributes = try FileManager.default.attributesOfItem(atPath: path)
@@ -40,10 +49,14 @@ struct CoreSpiceCLIPrecisionPublication {
     mutating func publish() throws {
         for entry in entries {
             // linkItem fails if the destination already exists, including a raced alias.
-            try FileManager.default.linkItem(atPath: entry.staged, toPath: entry.destination)
+            if entry.directory {
+                guard Darwin.renamex_np(entry.staged, entry.destination, UInt32(RENAME_EXCL)) == 0 else {
+                    throw POSIXError(.init(rawValue: errno) ?? .EIO)
+                }
+            } else { try FileManager.default.linkItem(atPath: entry.staged, toPath: entry.destination) }
             published.append(entry.destination)
         }
-        for entry in entries { try FileManager.default.removeItem(atPath: entry.staged) }
+        for entry in entries where !entry.directory { try FileManager.default.removeItem(atPath: entry.staged) }
         entries = []; published = []
     }
 

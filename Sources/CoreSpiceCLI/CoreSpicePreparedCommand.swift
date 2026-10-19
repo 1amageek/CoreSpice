@@ -33,9 +33,42 @@ struct CoreSpicePreparedCommand {
         var executionProfilePath: String?
         var csvPath: String?
         var pairedCSVPath: String?
+        var analysisIndex: Int?
+        var networkPorts: [NetworkPort] = []
+        var networkTolerance: Double?
+        var touchstonePath: String?
+        var networkDirectory: String?
         var index = 1
         while index < arguments.count {
             let flag = arguments[index]; index += 1
+            if flag == "--analysis-index" {
+                guard analysisIndex == nil, index < arguments.count, let selected = Int(arguments[index]), selected >= 0 else {
+                    throw CLIError.invalidArguments("--analysis-index requires one nonnegative source index")
+                }
+                analysisIndex = selected; index += 1; continue
+            }
+            if flag == "--network-port" {
+                guard index + 1 < arguments.count, let impedance = Double(arguments[index + 1]) else {
+                    throw CLIError.invalidArguments("--network-port requires a source name and finite positive resistance in ohms")
+                }
+                networkPorts.append(try .init(voltageSourceName: arguments[index], referenceImpedance: impedance))
+                index += 2; continue
+            }
+            if flag == "--network-residual-tolerance" {
+                guard networkTolerance == nil, index < arguments.count, let value = Double(arguments[index]) else {
+                    throw CLIError.invalidArguments("--network-residual-tolerance requires one positive finite value")
+                }
+                networkTolerance = value; index += 1; continue
+            }
+            if flag == "--touchstone" || flag == "--network-output-directory" {
+                guard index < arguments.count, !arguments[index].hasPrefix("--") else { throw CLIError.invalidArguments("Missing network output path") }
+                if flag == "--touchstone" {
+                    guard touchstonePath == nil else { throw CLIError.invalidArguments("Duplicate --touchstone") }; touchstonePath = arguments[index]
+                } else {
+                    guard networkDirectory == nil else { throw CLIError.invalidArguments("Duplicate --network-output-directory") }; networkDirectory = arguments[index]
+                }
+                index += 1; continue
+            }
             if flag == "--execution-profile" {
                 guard executionProfilePath == nil, index < arguments.count, !arguments[index].hasPrefix("--") else {
                     throw CLIError.invalidArguments("--execution-profile requires one profile path")
@@ -106,9 +139,14 @@ struct CoreSpicePreparedCommand {
         if pairedCSVPath != nil && osdiCatalog?.executionBudget == nil {
             throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires explicit precision transient input")
         }
+        let network = try networkPorts.isEmpty && networkTolerance == nil ? nil
+            : CoreSpiceCLINetworkOptions(analysisIndex: analysisIndex, ports: networkPorts, residualTolerance: networkTolerance)
+        guard network != nil || (touchstonePath == nil && networkDirectory == nil) else {
+            throw CLIError.invalidArguments("Network outputs require explicit network selection")
+        }
         var publication = try CoreSpiceCLIPrecisionPublication(
             inputs: paths.map { $0.1 } + (osdiCatalog?.protectedInputPaths ?? []) + [executionProfilePath].compactMap { $0 },
-            outputs: [csvPath, pairedCSVPath].compactMap { $0 })
+            outputs: [csvPath, pairedCSVPath, touchstonePath, networkDirectory].compactMap { $0 })
         // CLI finite developer policy v1; source-declared complete numerical policy remains authoritative.
         let resources = try policy.resources()
         var sources: [SPICECheckedSource] = []
@@ -139,10 +177,14 @@ struct CoreSpicePreparedCommand {
             withExtendedLifetime((readReservation,arrayReservation)) {}
         }
         let request = try await Self.request(sources: sources, routes: routes, policy: policy,
-            osdiCatalog: osdiCatalog, resources: resources, monteCarloSeedOverride: hasSeed ? seed : nil)
+            osdiCatalog: osdiCatalog, resources: resources, monteCarloSeedOverride: hasSeed ? seed : nil,
+            analysisIndex: analysisIndex, networkSelection: try network?.selection(policy: policy))
         let family = try await SPICESimulationPreparer().prepareRuns(request, resources: resources)
         if pairedCSVPath != nil && family.selections.count != 1 {
             throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires exactly one prepared case")
+        }
+        if touchstonePath != nil && family.selections.count != 1 {
+            throw CLIError.invalidArguments("Multiple network cases require --network-output-directory; one Touchstone path cannot represent the family")
         }
         var executionResources: AnalysisExecutionResources?
         var lastOutput: SPICENativeSimulationOutput?
@@ -160,7 +202,7 @@ struct CoreSpicePreparedCommand {
             let hasMeasures = input.netlist.controls.contains { if case .measure = $0 { return true }; return false }
             recordsFamily = family.selections.count > 1 || selection.temperatureSelection != nil ||
                 selection.monteCarloIteration != nil || hasMeasures ||
-                ["tf", "pz", "sens", "four"].contains(Self.analysisName(input.configuration.analysis)) ||
+                ["tf", "pz", "sens", "four", "network"].contains(Self.analysisName(input.configuration.analysis)) ||
                 (Self.analysisName(input.configuration.analysis) == "dc" && input.circuit.instances.contains { $0.osdi != nil })
             let output = try await Self.execute(input: input, policy: policy, osdiCatalog: osdiCatalog, cancellation: cancellation,
                 executionResources: executionResources)
@@ -190,7 +232,12 @@ struct CoreSpicePreparedCommand {
             guard UInt64(serializedPrecisionJSON.utf8.count) <= (serializedUpperBound ?? serializationCeiling) else {
                 throw CoreSpiceCLIOSDIError.incompleteReceipt("Prepared family serialization exceeds caller ceiling")
             }
-            _ = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(serializedPrecisionJSON.utf8))
+            let decoder: JSONDecoder
+            if network != nil {
+                guard let executionResources else { throw CLIError.state("Missing RF verification invocation") }
+                decoder = CoreSpiceCLIJSON.networkDecoder(numericalResources: executionResources, sourceResources: resources, cancellation: cancellation)
+            } else { decoder = JSONDecoder() }
+            _ = try decoder.decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(serializedPrecisionJSON.utf8))
         }
         let serializationReservation = try serializedPrecisionJSON.map { try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: UInt64($0.utf8.count)) }
         withExtendedLifetime(serializationScratch) { }
@@ -205,7 +252,10 @@ struct CoreSpicePreparedCommand {
                 try Task.checkCancellation()
                 if cancellation.isCancelled { throw CancellationError() }
                 let target = try publication.stage(for: csvPath)
-                if let cases = record.cases {
+                if let cases = record.cases, network != nil {
+                    try CoreSpiceCLINetworkExport.writeCSV(cases, path: target, resources: resources,
+                        maximumBytes: policy.executionProfile?.maximumHashedBytes ?? 64 * 1024 * 1024, cancellation: cancellation)
+                } else if let cases = record.cases {
                     try CoreSpiceCLIPreparedFamilyCSV.write(cases, path: target, resources: resources,
                         maximumBytes: policy.executionProfile?.maximumHashedBytes ?? 64 * 1024 * 1024, cancellation: cancellation)
                 } else {
@@ -213,6 +263,19 @@ struct CoreSpicePreparedCommand {
                     _ = try await SPICEIO.exportToCSV(projected, path: target)
                 }
             }
+            if let touchstonePath {
+                guard let network = record.cases?.first?.completion.network else { throw CLIError.state("Missing network completion") }
+                let target = try publication.stage(for: touchstonePath)
+                try CoreSpiceCLINetworkExport.writeTouchstone(network, path: target, resources: resources,
+                    maximumBytes: policy.maximumTemporaryBytes, cancellation: cancellation)
+            }
+            if let networkDirectory {
+                let target = try publication.stageDirectory(for: networkDirectory)
+                try CoreSpiceCLINetworkExport.writeFamily(record, serializedJSON: serializedPrecisionJSON,
+                    directory: target, resources: resources, maximumBytes: policy.maximumTemporaryBytes, cancellation: cancellation)
+            }
+            try resources.checkCancellation()
+            if cancellation.isCancelled || Task.isCancelled { throw CancellationError() }
             try publication.publish()
         } catch {
             try publication.failed(error)
@@ -236,16 +299,17 @@ struct CoreSpicePreparedCommand {
     static func prepareInput(sources: [SPICECheckedSource], routes: [SPICESourceCatalogRoute],
                              policy: CoreSpiceCLIExecutionPolicy, osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?,
                              resources: SPICESimulationResources, analysisIndex: Int? = nil,
-                             seed: UInt64? = nil) async throws -> PreparedSPICESimulation {
+                             seed: UInt64? = nil, networkSelection: SPICENetworkParameterSelection? = nil) async throws -> PreparedSPICESimulation {
         let request = try await Self.request(sources: sources, routes: routes, policy: policy,
-            osdiCatalog: osdiCatalog, resources: resources, analysisIndex: analysisIndex, seed: seed)
+            osdiCatalog: osdiCatalog, resources: resources, analysisIndex: analysisIndex, seed: seed, networkSelection: networkSelection)
         return try await SPICESimulationPreparer().prepare(request, resources: resources)
     }
 
     private static func request(sources: [SPICECheckedSource], routes: [SPICESourceCatalogRoute],
                                 policy: CoreSpiceCLIExecutionPolicy, osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?,
                                 resources: SPICESimulationResources, monteCarloSeedOverride: UInt64? = nil,
-                                analysisIndex: Int? = nil, seed: UInt64? = nil) async throws -> SPICESimulationPreparationRequest {
+                                analysisIndex: Int? = nil, seed: UInt64? = nil,
+                                networkSelection: SPICENetworkParameterSelection? = nil) async throws -> SPICESimulationPreparationRequest {
         guard !sources.isEmpty else { throw CLIError.state("No captured root source") }
         let parser = ParserConfiguration(resolveIncludes:true)
         let environment = try SPICEPreprocessingEnvironment.empty(policyIdentity:"corespice-cli-prepared-v1",
@@ -254,7 +318,7 @@ struct CoreSpicePreparedCommand {
         return .init(root:sources[0],environment:environment,
             catalog:sources.map(\.binding),routes:routes,provider:Provider(sources:sources),configuration:parser,analysisIndex:analysisIndex,
             operatingPolicy:.recordActual,limits:.init(maximumElements:policy.maximumElements,maximumTransformBytes:policy.maximumTemporaryBytes,
-                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:policy.profile,seed:seed ?? policy.seed,resolutionLimits:policy.resolutionLimits,diodeProfile:policy.diodeProfile,osdiInstances:osdiCatalog?.instances ?? [:],monteCarloSeedOverride:monteCarloSeedOverride)
+                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:policy.profile,seed:seed ?? policy.seed,resolutionLimits:policy.resolutionLimits,diodeProfile:policy.diodeProfile,osdiInstances:osdiCatalog?.instances ?? [:],monteCarloSeedOverride:monteCarloSeedOverride,networkSelection:networkSelection)
     }
 
     static func execute(input: PreparedSPICESimulation, policy: CoreSpiceCLIExecutionPolicy,
@@ -275,7 +339,7 @@ struct CoreSpicePreparedCommand {
         case .sensitivity(_, let ac): capabilities = ac == nil ? [.dc] : [.dc, .ac]
         case .fourier: capabilities = [.dc, .transient]
         case .transient: capabilities = [.dc, .transient]
-        case .ac: capabilities = [.dc, .ac]
+        case .ac, .network: capabilities = [.dc, .ac]
         case .noise: capabilities = [.dc, .ac, .noise]
         }
         let nativeLimits = SPICENativeExecutionLimits(maximumDeviceCount:policy.maximumElements,
@@ -302,6 +366,7 @@ struct CoreSpicePreparedCommand {
         case .op: return "op"
         case .dc: return "dc"
         case .ac: return "ac"
+        case .network: return "network"
         case .transient: return "tran"
         case .noise: return "noise"
         case .transferFunction: return "tf"

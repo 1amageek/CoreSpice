@@ -8,6 +8,7 @@ import CoreSpiceParsedIR
 public struct SPICESimulationPreparationRequest: Sendable {
     package var runSelection: SPICESimulationRunSelection? = nil
     public let externalMOSPreparers: [String: any ExternalMOSPreparing]
+    public let networkSelection: SPICENetworkParameterSelection?
     public let captureSourceScalars: Bool?
     public let monteCarloSeedOverride: UInt64?
     public let sourceOverrides: [NetlistSourceScalarOverride]
@@ -42,8 +43,9 @@ public struct SPICESimulationPreparationRequest: Sendable {
                 parameterOverrides: [String: Double] = [:],
                 sourceOverrides: [NetlistSourceScalarOverride] = [],
                 temperatureSelection: NetlistSourceTemperature? = nil, monteCarloSeedOverride: UInt64? = nil,
-                captureSourceScalars: Bool? = nil, externalMOSPreparers: [String: any ExternalMOSPreparing] = [:]) {
+                captureSourceScalars: Bool? = nil, networkSelection: SPICENetworkParameterSelection? = nil, externalMOSPreparers: [String: any ExternalMOSPreparing] = [:]) {
         self.externalMOSPreparers = externalMOSPreparers
+        self.networkSelection = networkSelection
         self.captureSourceScalars = captureSourceScalars
         self.monteCarloSeedOverride = monteCarloSeedOverride
         self.sourceOverrides = sourceOverrides; self.temperatureSelection = temperatureSelection

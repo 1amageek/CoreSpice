@@ -4,6 +4,7 @@ import CoreSpiceIR
 
 public struct SPICEEffectiveSimulationConfiguration: Sendable {
     public enum Analysis: Sendable {
+        case network(frequencies: [Double], ports: [NetworkPort], limits: NetworkParameterLimits)
         case transferFunction(outputNode: Node, inputSourceName: String)
         case sensitivity(outputNode: Node, acSweep: FrequencySweep?)
         case poleZero(input: PoleZeroInput, outputNode: Node, referenceNode: Node, includePoles: Bool, includeZeros: Bool)
