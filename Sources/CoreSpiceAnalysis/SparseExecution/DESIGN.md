@@ -36,9 +36,9 @@ flowchart LR
 Remove dense n-squared/cubic assumptions from sparse factorization admission.
 Iteration admission retains stamping/vector/device work; numeric factorization,
 reach, ordering and substitutions separately charge actual bounded work batches.
-Factor reuse charges substitutions, not another factorization. Dense generalized
-pencil/eigen algorithms, where still used, retain their explicit dense envelope;
-this task must not advertise sparse pole-zero eigensolving.
+Factor reuse charges substitutions, not another factorization. The
+[GeneralizedSchur](../GeneralizedSchur/DESIGN.md) child owns the dense PZ QZ
+workspace and actual bounded sweep work; this is not sparse eigensolving.
 
 Configure the actual solver through a declared protocol requirement before bounded
 execution. Custom bounded solvers must forward control or explicitly refuse it.
@@ -84,8 +84,11 @@ source/gmin recovery and transient steps) and once before each complex sweep or
 transfer-function factorization. It is present only when a cumulative budget or
 capacity owner is supplied. Raw unbounded custom solver calls retain their existing
 protocol behavior. Noise source RHS reuse and linear refinement admit only vector
-work at Analysis level; kernel checkpoints account substitutions. Pole-zero uses
-`beginDenseLinearSolve` for its existing dense gain/pencil/eigen implementation.
+work at Analysis level; kernel checkpoints account substitutions. Pole-zero gain uses the existing controlled sparse LU on the original extracted G.
+Dense pencil formation and QZ retain explicit matrix storage admission; the QZ
+child charges bounded actual arithmetic and validation batches through the same
+invocation controller and temporary leases, including cancellation and failure.
+A single cubic precharge does not cover an unbounded iterative calculation.
 
 | Logical state | Native storage / isolation / entry points | WASM / Embedded contract | Release |
 |---|---|---|---|

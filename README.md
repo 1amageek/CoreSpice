@@ -12,16 +12,19 @@ waveform library, and bounded external-simulator adapter.
 | Waveform data, measurements, metric reports, and simulation diagnostics | PDK discovery or tool qualification |
 | Bounded external simulator invocation and raw execution evidence | Silent fallback from unsupported compact models |
 
-Native elementary MOS paths provide explicit Level 1/2/3. All compact-model
+Native elementary MOS paths provide explicit Level 1/2/3. BSIM compact-model
 physics uses swift-osdi; in-tree BSIM kernels, custom Swift physics wrappers and
 the former independent BSIM-BULK-swift implementation are retired. The OSDI path connects compiled official BSIM-BULK 107.2.1, BSIM-CMG
 112.1.0, BSIM-IMG 103.1.0 and BSIM-SOI 101.0.0 models. Exact model artifacts,
 parameters, analysis capabilities and operating conditions are checked; unsupported
 configurations fail explicitly. No simpler-model fallback is used.
 
-CoreSpice owns circuit equations, numerical solvers and analyses in Swift.
-Remaining Newton vDSP and PZ LAPACK calls are tracked for replacement; this
-requirement is not yet a claim that every numerical algorithm is Pure Swift.
+CoreSpice owns circuit equations, sparse solvers, Newton vector kernels and
+generalized Schur pole-zero analysis in Swift. The electrical API and CLI do not
+depend on Accelerate/LAPACK algorithms or the optional Metal backend. Compiled
+OSDI models and their compiler are external to this Pure Swift simulator boundary.
+Pole-zero classification is numerical: unresolved roundoff-scale homogeneous
+eigenvalues fail explicitly rather than returning a guessed finite/infinite root.
 
 The toolchain baseline is **Swift 6.4.0 release on macOS 27 or later**. Native
 finite-fixture qualification and performance evidence are recorded in the
@@ -37,6 +40,7 @@ open gates are not certified by ordinary successful simulation traces.
 | `CoreSpiceIR` | Circuit and analysis values |
 | `CoreSpiceIO` | SPICE and waveform parsing/serialization |
 | `CoreSpiceProcessBackend` | Isolated external-simulator boundary |
+| `CoreSpiceBackend` | Explicit optional Metal compute product; import it directly when used |
 | `PluginsPhotonic` | Optional photonic device models |
 | `corespice` | Headless CLI |
 
@@ -60,4 +64,5 @@ Original CoreSpice code uses [MIT](LICENSE). The directly linked swift-osdi
 dependency and the incorporated OSDI verification header use GPL-3.0-only. See
 [third-party notices](THIRD_PARTY_NOTICES.md) and the
 [distribution boundary](docs/distribution-licensing.md) for combined-distribution
-obligations and separately licensed external model artifacts.
+obligations and separately licensed external model artifacts. The translated
+generalized Schur algorithms retain their [Reference-LAPACK BSD-style notice](Sources/CoreSpiceAnalysis/GeneralizedSchur/THIRD_PARTY_NOTICES.txt).

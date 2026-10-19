@@ -1,6 +1,5 @@
 import CircuiteFoundation
 @_exported import CoreSpiceAnalysis
-@_exported import CoreSpiceBackend
 @_exported import CoreSpiceCompile
 @_exported import CoreSpiceDevices
 @_exported import CoreSpiceEvent

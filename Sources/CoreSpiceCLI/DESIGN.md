@@ -182,7 +182,8 @@ branch. Each public analysis owns cancellation and transient-session cleanup.
 
 No unknown version/model failure becomes a successful fallback. CPU SparseLUSolver
 and ComplexSparseLUSolver are the actual electrical execution path in Session;
-merely importing Backend does not execute Metal. This evidence is host CPU only.
+the electrical CLI does not import or depend on CoreSpiceBackend. Its optional
+photonic product remains separately available. This evidence is host CPU only.
 
 ## Verification and Change Impact
 

@@ -4,7 +4,7 @@
 
 This SwiftPM module owns solver and analysis execution. Parent: [CoreSpice](../../DESIGN.md). The [EquationConvergence](EquationConvergence/DESIGN.md) child owns explicit unit-aware DC convergence policy and the final physical-validation boundary.
 
-Children: [ValidatedTransient](ValidatedTransient/DESIGN.md), [NewtonVoltageLimiting](NewtonVoltageLimiting/DESIGN.md), [CompensatedDC](CompensatedDC/DESIGN.md), [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md), and proposed S4D [CompensatedTransient](CompensatedTransient/DESIGN.md).
+Children: [GeneralizedSchur](GeneralizedSchur/DESIGN.md), [ValidatedTransient](ValidatedTransient/DESIGN.md), [NewtonVoltageLimiting](NewtonVoltageLimiting/DESIGN.md), [CompensatedDC](CompensatedDC/DESIGN.md), [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md), and proposed S4D [CompensatedTransient](CompensatedTransient/DESIGN.md).
 
 ## Responsibilities and Boundaries
 
@@ -15,6 +15,7 @@ Analyses own Newton iteration, timestep acceptance, and the lifetime of explicit
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [CoreSpice](../../DESIGN.md) | parent | Package composition | Owned module boundary | Revalidate direct consumers when contracts change |
+| [GeneralizedSchur](GeneralizedSchur/DESIGN.md) | child | Pure Swift generalized Schur and all homogeneous entries | Original affine PZ pencils | Dense storage and actual bounded work; no B inverse or rank oracle |
 | [Transient device lifecycle](../CoreSpiceDevices/TransientLifecycle/DESIGN.md) | depends on | Throwing stamps and accepted/trial session boundary | Native solver composition | All run exits must end acquired sessions |
 | [OSDI adapter](../CoreSpiceOSDI/DESIGN.md) | coordinates with | Official-model prepared owners and circuit stamps | Sole compact-model boundary | OSDI physics is external to the Swift analysis algorithms |
 | [CompensatedTransient](CompensatedTransient/DESIGN.md) | child | Proposed compensated numerical state and bounded original equations | S4D design gate | Cross-owner D1 freeze precedes implementation |
@@ -553,9 +554,13 @@ override keys consistently while retaining caller spelling in sampled provenance
 PZ's finite G+sC pencil requires explicit device-owned affine applicability. Unknown
 custom devices and frequency-dependent delay stamps fail before OP or dense work.
 This API does not solve the infinite spectrum of a delay equation. Generalized
-eigenvalue classification uses LAPACK's homogeneous pair: beta equal to zero denotes
-infinity, nonzero beta denotes a finite ratio, and alpha=beta=0 is an indeterminate
+eigenvalue computation belongs to the Pure Swift [GeneralizedSchur](GeneralizedSchur/DESIGN.md)
+child. Its complete internal homogeneous triples classify beta equal to zero as
+infinity, nonzero beta as a finite ratio, and alpha=beta=0 as an indeterminate
 pencil that fails. A dimensional absolute beta threshold cannot classify infinity.
+The existing finite public result is projected only after all entries are checked.
+DC gain uses the original extracted G through the existing controlled CSR Swift LU
+and an independent original-matrix residual check; no foreign dense solve is used.
 
 Finite-pencil extraction supplies both coordinate and pre-resolved CSR accumulation
 against the same compiled matrix structure. Device-owned CSR slots remain valid
@@ -740,3 +745,44 @@ Transient trial iteration records include failed initial Newton work followed by
 successful Gmin recovery, using the same case counter's before/after delta. Global
 resource admission still happens before every operation; this delta is reporting
 only and does not subtract or enlarge any allowance.
+
+### Swift Newton vector arithmetic
+
+NewtonRaphsonSolver owns its real-vector reductions, differences and interpolation
+in Swift. Raw update magnitude is max(abs(delta)) for compensated coordinates and
+max(abs(raw-previous)) for binary64 coordinates. Candidate interpolation evaluates
+previous + damping*(raw-previous), in that order, without endpoint shortcuts or an
+added fused operation. The accepted candidate high-part update norm is
+max(abs(candidate-previous)); compensated convergence retains its existing paired
+enclosure check. Existing nonfinite validation, damping decisions, simultaneous
+voltage limiting, original-equation convergence and cancellation/work-admission
+order remain unchanged.
+
+One solve owns the existing solution, previous, raw-update and scratch arrays;
+loops overwrite their initialized storage without per-iteration array
+materialization or a retained borrow. Existing pointer swaps and callback
+lifetimes are unchanged. No public API, external numerical backend or fallback is
+introduced. Scalar runtime facilities are outside this vector-algorithm change.
+Measured safe lane access failed the hot-path budget. Private Newton kernels
+therefore borrow existing initialized Array storage in synchronous nonescaping
+closures, use bounds-proved eight-Double unaligned BitwiseCopyable raw loads/stores
+plus a scalar tail, and return no pointer. Array owners/COW establish lifetime,
+exclusivity and destination disjointness; no rebind, SIMD-alignment assumption,
+allocation, shared state or Sendable transfer is introduced. Complete blocks end at
+n-n%8; equal counts and SIMD byte width are checked before access, and empty buffers
+return before resolving a base address. Only initialized Double bytes are read or
+written; no manual allocation/deallocation is introduced. Separate arithmetic and
+all existing numerical/work/cancel gates remain unchanged. Differential
+offset/block/tail, sanitizer and scoped allocator/copy/performance evidence qualify
+this boundary. The magnitude reduction may use an equal-size value-only bit cast
+between SIMD8<Double> and SIMD8<UInt64> to clear IEEE sign bits; it does not cast or
+rebind storage. The nonnegative accumulator starts at positive zero and accepts
+only ordered greater-or-equal lanes, so NaN cannot enter its balanced horizontal
+maximum. Infinity and subnormal magnitudes are preserved. Fixed-layout checks and
+IEEE differential cases qualify this value conversion.
+NewtonSwiftVectorTests owns
+signed-magnitude/adaptive-damping, interpolation-order/overflow and finite-coordinate
+regressions. Existing Newton
+limiting, compensated, physical-residual and refinement suites own composition.
+A controlled same-input microbenchmark reports time/allocation evidence
+separately; no speedup is claimed from source structure.

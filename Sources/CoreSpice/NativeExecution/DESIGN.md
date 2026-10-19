@@ -221,11 +221,12 @@ its lease is released before compilation scratch. Checked arithmetic and the
 combined preparation/temporary peak precede every reservation. Source resource
 work charges `T+A` retained elements, replacing the former cubic estimate.
 These are conservative managed-capacity envelopes, not measured RSS. Pole-zero
-retains its distinct dense LAPACK path: Native separately leases
-`256*(dimension+1)^2 + 4096*(dimension+1)` temporary bytes for dense matrices,
-column-major copies, augmented pencils, row arrays and eigensolver work. This
-lease coexists with the admitted compile/output and embedded sparse DC peak;
-pole-zero is not presented as sparse eigensolving.
+uses the [Analysis GeneralizedSchur owner](../../CoreSpiceAnalysis/GeneralizedSchur/DESIGN.md)
+for checked caller-plane, QZ workspace and output capacity. Its controlled Swift
+sparse LU gain solve accounts its own factor/storage work. Native passes the same
+invocation reservation and does not add the removed foreign-solver dense envelope
+as a duplicate lease. The actual dense QZ path is not sparse eigensolving; its
+leases coexist with admitted compile/output and embedded sparse DC storage.
 
 The compile envelope covers prepared local connectivity and copied topology
 structures. Controlled sparse workspaces and actual factor growth join execution

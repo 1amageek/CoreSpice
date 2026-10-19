@@ -2,7 +2,7 @@ import CoreSpiceCompile
 import CoreSpiceDevices
 import CoreSpiceIR
 import CoreSpiceEvent
-import Accelerate
+import Foundation
 
 /// Reusable Newton-Raphson nonlinear iteration engine.
 ///
@@ -196,7 +196,7 @@ public struct NewtonRaphsonSolver: Sendable {
         var residualRadii = compensated ? [Double](repeating: 0, count: n) : []
         var previousX = [Double](repeating: 0, count: n)
         var dx = [Double](repeating: 0, count: n)
-        var vdspTemp = [Double](repeating: 0, count: n)
+        var vectorScratch = [Double](repeating: 0, count: n)
         var residualProduct = [Double](repeating: 0, count: n)
 
         // Use local copies so non-@Sendable escaping closures can capture them.
@@ -262,12 +262,12 @@ public struct NewtonRaphsonSolver: Sendable {
 
             if let physicalResidualEncloser {
                 try evaluateResidualEnclosure(physicalResidualEncloser, state: state,
-                    residual: &residualProduct, low: &vdspTemp, radii: &residualRadii,
+                    residual: &residualProduct, low: &vectorScratch, radii: &residualRadii,
                     nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
-                for i in 0..<n { localRHS[i] = -(residualProduct[i] + vdspTemp[i]) }
+                for i in 0..<n { localRHS[i] = -(residualProduct[i] + vectorScratch[i]) }
             } else if let physicalResidualEvaluator {
                 try evaluatePhysicalResidual(physicalResidualEvaluator, state: state,
-                    residual: &residualProduct, corrections: &vdspTemp,
+                    residual: &residualProduct, corrections: &vectorScratch,
                     nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
                 for i in 0..<n { localRHS[i] = -residualProduct[i] }
             }
@@ -301,7 +301,7 @@ public struct NewtonRaphsonSolver: Sendable {
             // Improve the original linear system before nonlinear limiting or damping.
             // The two existing scratch buffers remain exclusively mutable here.
             try refineLinearSolution(matrix: localMatrix, rhs: localRHS, solution: &dx,
-                scratch: &vdspTemp, residual: &residualProduct, solver: &solver,
+                scratch: &vectorScratch, residual: &residualProduct, solver: &solver,
                 branchCurrentIndices: branchCurrentIndices, iteration: iter,
                 cancellation: cancellation)
 
@@ -310,14 +310,9 @@ public struct NewtonRaphsonSolver: Sendable {
                 for i in 0..<n { dx[i] += solution[i] }
             }
 
-            // Compute raw update norm for adaptive damping (vDSP — SIMD accelerated)
-            var rawUpdateNorm = 0.0
-            if compensated {
-                vDSP_maxmgvD(dx, 1, &rawUpdateNorm, vDSP_Length(n))
-            } else {
-                vDSP_vsubD(solution, 1, dx, 1, &vdspTemp, 1, vDSP_Length(n))
-                vDSP_maxmgvD(vdspTemp, 1, &rawUpdateNorm, vDSP_Length(n))
-            }
+            // Reuse the initialized vectors; no temporary array is materialized.
+            let rawUpdateNorm = compensated ? Self.maximumMagnitude(dx)
+                : Self.differenceMagnitude(dx, solution, into: &vectorScratch)
 
             // Adaptive damping: reduce step when divergence is detected
             var damping = 1.0
@@ -335,7 +330,7 @@ public struct NewtonRaphsonSolver: Sendable {
 
             if hasVoltageLimiters && !compensated {
                 guard let admittedDamping = try NewtonVoltageLimiting.apply(
-                    raw: dx, previous: previousX, candidate: &solution, scratch: &vdspTemp,
+                    raw: dx, previous: previousX, candidate: &solution, scratch: &vectorScratch,
                     devices: devices, firstIteration: iter == 0, damping: damping,
                     maxProbes: config.maxIterations, executionBudget: executionBudget,
                     cancellation: cancellation, iteration: iter
@@ -348,11 +343,8 @@ public struct NewtonRaphsonSolver: Sendable {
             }
 
             // Update solution: dx is the full new solution from G*x = s,
-            // not a correction. With damping=1 this is direct substitution.
-            // vDSP_vintbD: result[i] = A[i] + B * (C[i] - A[i])
-            //            = previousX[i] + damping * (dx[i] - previousX[i])
-            //            = (1 - damping) * previousX[i] + damping * dx[i]
-            var d = damping
+            // not a correction on the ordinary binary64 path.
+            // Preserve subtraction, multiplication, then addition, including overflow.
             if compensated {
                 let scale = try CompensatedValue(high: damping)
                 for i in 0..<n {
@@ -362,7 +354,7 @@ public struct NewtonRaphsonSolver: Sendable {
                     solution[i] = candidate.high; solutionLowComponents[i] = candidate.low
                 }
             } else if !hasVoltageLimiters {
-                vDSP_vintbD(previousX, 1, dx, 1, &d, &solution, 1, vDSP_Length(n))
+                Self.interpolate(previousX, dx, damping: damping, into: &solution)
             }
             if let invalidIndex = solution.firstIndex(where: { !$0.isFinite }) {
                 throw AnalysisError.nonFiniteSolution(
@@ -372,10 +364,8 @@ public struct NewtonRaphsonSolver: Sendable {
                 )
             }
 
-            // Compute residual norm (vDSP — SIMD accelerated)
-            vDSP_vsubD(previousX, 1, solution, 1, &vdspTemp, 1, vDSP_Length(n))
-            var residualNorm = 0.0
-            vDSP_maxmgvD(vdspTemp, 1, &residualNorm, vDSP_Length(n))
+            // Preserve the candidate difference in the existing shared scratch vector.
+            var residualNorm = Self.differenceMagnitude(solution, previousX, into: &vectorScratch)
 
             var converged = try equationPolicy?.isConverged(
                 previous: previousX, current: solution, relativeTolerance: config.reltol
@@ -423,10 +413,10 @@ public struct NewtonRaphsonSolver: Sendable {
                 try evaluateResidualEnclosure(physicalResidualEncloser,
                     state: SolutionState(variables: solution, variableMap: variableMap,
                         variableLowComponents: solutionLowComponents),
-                    residual: &residualProduct, low: &vdspTemp, radii: &residualRadii,
+                    residual: &residualProduct, low: &vectorScratch, radii: &residualRadii,
                     nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
                 for i in 0..<n {
-                    let enclosed = try CompensatedEnclosure(center: CompensatedValue(high: residualProduct[i], low: vdspTemp[i]),
+                    let enclosed = try CompensatedEnclosure(center: CompensatedValue(high: residualProduct[i], low: vectorScratch[i]),
                         radius: residualRadii[i])
                     let tolerance = equationTolerance(at: i, rhs: localRHS[i], branchCurrentIndices: branchCurrentIndices)
                     if enclosed.radius > tolerance {
@@ -438,7 +428,7 @@ public struct NewtonRaphsonSolver: Sendable {
                 try evaluatePhysicalResidual(physicalResidualEvaluator,
                     state: SolutionState(variables: solution, variableMap: variableMap,
                 variableLowComponents: compensated ? solutionLowComponents : nil),
-                    residual: &residualProduct, corrections: &vdspTemp,
+                    residual: &residualProduct, corrections: &vectorScratch,
                     nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
                 for i in 0..<n {
                     let tolerance = equationTolerance(at: i, rhs: localRHS[i], branchCurrentIndices: branchCurrentIndices)
@@ -509,13 +499,13 @@ public struct NewtonRaphsonSolver: Sendable {
         if let physicalResidualEncloser {
             try evaluateResidualEnclosure(physicalResidualEncloser,
                 state: SolutionState(variables: solution, variableMap: variableMap, variableLowComponents: solutionLowComponents),
-                residual: &residualProduct, low: &vdspTemp, radii: &residualRadii,
+                residual: &residualProduct, low: &vectorScratch, radii: &residualRadii,
                 nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
         } else if let physicalResidualEvaluator {
             try evaluatePhysicalResidual(physicalResidualEvaluator,
                 state: SolutionState(variables: solution, variableMap: variableMap,
                 variableLowComponents: compensated ? solutionLowComponents : nil),
-                residual: &residualProduct, corrections: &vdspTemp,
+                residual: &residualProduct, corrections: &vectorScratch,
                 nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
         } else {
             residualMatrix.clear()
@@ -552,7 +542,7 @@ public struct NewtonRaphsonSolver: Sendable {
         for i in 0..<n {
             let physicalResidual: Double
             if compensated {
-                physicalResidual = try CompensatedEnclosure(center: CompensatedValue(high: residualProduct[i], low: vdspTemp[i]),
+                physicalResidual = try CompensatedEnclosure(center: CompensatedValue(high: residualProduct[i], low: vectorScratch[i]),
                     radius: residualRadii[i]).absoluteUpperBound
             } else { physicalResidual = abs(residualProduct[i]) }
             guard physicalResidual.isFinite else {
@@ -589,6 +579,136 @@ public struct NewtonRaphsonSolver: Sendable {
             iterations: performedIterations,
             residualNorm: residual
         )
+    }
+
+    // The Array owners retain all initialized Double storage throughout these
+    // synchronous borrows. Mutable borrows establish COW uniqueness/exclusivity;
+    // read owners may alias each other, but not a mutable destination. No pointer
+    // escapes, crosses an await/Sendable boundary, or requires manual deallocation.
+    @inline(__always)
+    private static func maximumMagnitude(_ values: borrowing [Double]) -> Double {
+        values.withUnsafeBufferPointer { vectorMaximumMagnitude($0) }
+    }
+
+    @inline(__always)
+    private static func differenceMagnitude(_ lhs: borrowing [Double], _ rhs: borrowing [Double],
+                                            into scratch: inout [Double]) -> Double {
+        lhs.withUnsafeBufferPointer { a in
+            rhs.withUnsafeBufferPointer { b in
+                scratch.withUnsafeMutableBufferPointer { vectorDifferenceMagnitude(a, b, $0) }
+            }
+        }
+    }
+
+    @inline(__always)
+    private static func interpolate(_ previous: borrowing [Double], _ raw: borrowing [Double],
+                                    damping: Double, into output: inout [Double]) {
+        previous.withUnsafeBufferPointer { a in
+            raw.withUnsafeBufferPointer { b in
+                output.withUnsafeMutableBufferPointer { vectorInterpolate(a, b, damping: damping, into: $0) }
+            }
+        }
+    }
+
+    // The complete-block bound proves index + 7 < count and index + 8 <= count.
+    // The byte-count bound prevents overflow; every accessed byte is initialized.
+    // Bitwise raw operations do not rebind Double storage and require no SIMD
+    // alignment. The tail remains typed Double access within the same bounds.
+    @inline(__always)
+    private static func vectorMaximumMagnitude(_ values: UnsafeBufferPointer<Double>) -> Double {
+        let count = values.count
+        precondition(count <= Int.max / MemoryLayout<Double>.stride)
+        precondition(MemoryLayout<SIMD8<Double>>.size == 8 * MemoryLayout<Double>.stride)
+        guard count > 0 else { return 0 }
+        let base = values.baseAddress!
+        let end = count - count % 8
+        var maximum = SIMD8<Double>(repeating: 0)
+        var index = 0
+        while index < end {
+            maximum = maximumMagnitude(maximum, loadVector(base, at: index))
+            index += 8
+        }
+        var norm = reducedMaximum(maximum)
+        for i in end..<count { norm = max(norm, abs(base[i])) }
+        return norm
+    }
+
+    @inline(__always)
+    private static func vectorDifferenceMagnitude(_ lhs: UnsafeBufferPointer<Double>,
+        _ rhs: UnsafeBufferPointer<Double>, _ scratch: UnsafeMutableBufferPointer<Double>) -> Double {
+        let count = lhs.count
+        precondition(rhs.count == count && scratch.count == count)
+        precondition(count <= Int.max / MemoryLayout<Double>.stride)
+        precondition(MemoryLayout<SIMD8<Double>>.size == 8 * MemoryLayout<Double>.stride)
+        guard count > 0 else { return 0 }
+        let a = lhs.baseAddress!, b = rhs.baseAddress!, destination = scratch.baseAddress!
+        let end = count - count % 8
+        var maximum = SIMD8<Double>(repeating: 0)
+        var index = 0
+        while index < end {
+            let difference = loadVector(a, at: index) - loadVector(b, at: index)
+            storeVector(difference, into: destination, at: index)
+            maximum = maximumMagnitude(maximum, difference)
+            index += 8
+        }
+        var norm = reducedMaximum(maximum)
+        for i in end..<count {
+            destination[i] = a[i] - b[i]
+            norm = max(norm, abs(destination[i]))
+        }
+        return norm
+    }
+
+    @inline(__always)
+    private static func vectorInterpolate(_ previous: UnsafeBufferPointer<Double>,
+        _ raw: UnsafeBufferPointer<Double>, damping: Double, into output: UnsafeMutableBufferPointer<Double>) {
+        let count = previous.count
+        precondition(raw.count == count && output.count == count)
+        precondition(count <= Int.max / MemoryLayout<Double>.stride)
+        precondition(MemoryLayout<SIMD8<Double>>.size == 8 * MemoryLayout<Double>.stride)
+        guard count > 0 else { return }
+        let a = previous.baseAddress!, b = raw.baseAddress!, destination = output.baseAddress!
+        let end = count - count % 8
+        let scale = SIMD8<Double>(repeating: damping)
+        var index = 0
+        while index < end {
+            let old = loadVector(a, at: index)
+            let difference = loadVector(b, at: index) - old
+            let scaled = scale * difference
+            storeVector(old + scaled, into: destination, at: index)
+            index += 8
+        }
+        for i in end..<count { destination[i] = a[i] + damping * (b[i] - a[i]) }
+    }
+
+    @inline(__always)
+    private static func loadVector(_ values: UnsafePointer<Double>, at index: Int) -> SIMD8<Double> {
+        UnsafeRawPointer(values.advanced(by: index)).loadUnaligned(as: SIMD8<Double>.self)
+    }
+
+    @inline(__always)
+    private static func storeVector(_ value: SIMD8<Double>, into values: UnsafeMutablePointer<Double>, at index: Int) {
+        UnsafeMutableRawPointer(values.advanced(by: index)).storeBytes(of: value, as: SIMD8<Double>.self)
+    }
+
+    @inline(__always)
+    private static func maximumMagnitude(_ maximum: SIMD8<Double>, _ value: SIMD8<Double>) -> SIMD8<Double> {
+        // Value-only IEEE binary64 sign clearing: no pointer reinterpretation or
+        // binding change. NaN compares false, so each lane remains ordered and
+        // nonnegative (including canonical +0 and +infinity).
+        precondition(MemoryLayout<SIMD8<Double>>.size == MemoryLayout<SIMD8<UInt64>>.size)
+        let bits = unsafeBitCast(value, to: SIMD8<UInt64>.self)
+            & SIMD8<UInt64>(repeating: 0x7fff_ffff_ffff_ffff)
+        let magnitude = unsafeBitCast(bits, to: SIMD8<Double>.self)
+        return maximum.replacing(with: magnitude, where: magnitude .>= maximum)
+    }
+
+    @inline(__always)
+    private static func reducedMaximum(_ value: SIMD8<Double>) -> Double {
+        // Only maximumMagnitude's initialized, non-NaN lanes reach this tree.
+        let first = max(max(value[0], value[1]), max(value[2], value[3]))
+        let second = max(max(value[4], value[5]), max(value[6], value[7]))
+        return max(first, second)
     }
 
     /// Reuses the stored factors and existing Newton scratch buffers. No iterate is

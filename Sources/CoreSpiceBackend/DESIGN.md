@@ -1,7 +1,7 @@
 # CoreSpiceBackend
 
 ## Purpose and Scope
-Native Metal execution module, child of [CoreSpice](../../DESIGN.md).
+Optional native Metal execution product/module, child of the [CoreSpice package](../../DESIGN.md).
 Its [MetalExecution component](MetalExecution/DESIGN.md) owns storage and submissions.
 
 ## Responsibilities and Boundaries
@@ -11,7 +11,7 @@ Photonic numerical compilation belongs to [PluginsPhotonic](../PluginsPhotonic/D
 ## Related Designs
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
-| [CoreSpice](../../DESIGN.md) | parent | Production GPU selection | Native execution | No CPU fallback |
+| [CoreSpice package](../../DESIGN.md) | parent | Explicit optional backend product | Native GPU execution | Electrical CoreSpice/Analysis/CLI do not depend on or reexport this module; no CPU fallback |
 | [MetalExecution](MetalExecution/DESIGN.md) | child | Checked storage and submissions | Metal implementation | Raw storage does not escape |
 | [PluginsPhotonic](../PluginsPhotonic/DESIGN.md) | used by | Layer dispatch | Photonic execution | 512 ports only |
 

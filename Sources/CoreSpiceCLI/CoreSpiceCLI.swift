@@ -1,6 +1,5 @@
 import CoreSpice
 import CoreSpiceAnalysis
-import CoreSpiceBackend
 import CoreSpiceCompile
 import CoreSpiceDevices
 import CoreSpiceEvent

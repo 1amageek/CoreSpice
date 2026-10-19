@@ -103,6 +103,24 @@ replaced and behaviorally qualified before this package meets that boundary.
 External model workers and optional Metal/photonic execution remain explicitly
 separate capabilities.
 
+The electrical `CoreSpice`, `CoreSpiceAnalysis` and CLI targets do not depend on
+or reexport the photonic backend. `CoreSpiceBackend` is an explicit optional
+product, and `PluginsPhotonic` keeps its existing dependency on that backend and
+its Metal ABI types. Clients using GPU types select that product and import its
+module explicitly. Removing an unused electrical dependency does not remove or
+qualify the optional GPU implementation.
+
+```text
+CoreSpice / CLI -> Swift Analysis -> Swift sparse Compile
+               -> swift-osdi -> external official-model image
+PluginsPhotonic -> optional CoreSpiceBackend -> Metal / SharedTypes
+```
+
+Standard-library/runtime memory operations and scalar math facilities are distinct
+from delegation of the owned circuit, sparse-solver and QZ algorithms. No external
+circuit solver becomes the native default through this separation.
+
+
 ## Related Designs
 
 | Design | Relationship | Contract Used | Summary | Cautions |

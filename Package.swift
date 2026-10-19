@@ -25,6 +25,7 @@ let package = Package(
         .library(name: "CoreSpiceMOSResolution", targets: ["CoreSpiceMOSResolution"]),
         .library(name: "CoreSpiceIO", targets: ["CoreSpiceIO"]),
         .library(name: "CoreSpiceProcessBackend", targets: ["CoreSpiceProcessBackend"]),
+        .library(name: "CoreSpiceBackend", targets: ["CoreSpiceBackend"]),
         .library(name: "PluginsPhotonic", targets: ["PluginsPhotonic"]),
         .executable(name: "corespice", targets: ["CoreSpiceCLI"]),
     ],
@@ -66,13 +67,6 @@ let package = Package(
         // --- IR ---
         .target(name: "CoreSpiceIR", dependencies: ["CoreSpiceOSDIContracts", "CoreSpiceEvent", "CoreSpiceMOSContracts", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts"], exclude: ["README.md", "DESIGN.md", "MOSInstances/DESIGN.md", "DiodeInstances/DESIGN.md", "OSDIInstances/DESIGN.md"]),
 
-        // --- LAPACK ABI boundary ---
-        .target(
-            name: "CoreSpiceLAPACK",
-            cSettings: [.define("ACCELERATE_NEW_LAPACK")],
-            linkerSettings: [.linkedFramework("Accelerate")]
-        ),
-
         // Compact-model physics is provided exclusively through swift-osdi.
 
         // --- Devices ---
@@ -101,9 +95,8 @@ let package = Package(
         .target(name: "CoreSpiceAnalysis",
                 dependencies: ["CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
                                "CoreSpiceDiodeContracts", "CoreSpiceEvaluationContracts",
-                               "CoreSpiceLAPACK",
-                               "CoreSpiceBackend", "CoreSpiceEvent"],
-                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "SparseExecution/DESIGN.md", "ValidatedTransient/DESIGN.md"]),
+                               "CoreSpiceEvent"],
+                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "SparseExecution/DESIGN.md", "ValidatedTransient/DESIGN.md", "GeneralizedSchur/DESIGN.md", "GeneralizedSchur/THIRD_PARTY_NOTICES.txt"]),
 
         // --- Photonic Plugin ---
         // Note: Photonic shaders are provided by CoreSpiceBackend
@@ -119,7 +112,7 @@ let package = Package(
         // --- Umbrella ---
         .target(name: "CoreSpice",
                 dependencies: ["CoreSpiceOSDI", "CoreSpiceOSDIContracts", "CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
-                               "CoreSpiceAnalysis", "CoreSpiceBackend", "CoreSpiceEvent",
+                               "CoreSpiceAnalysis", "CoreSpiceEvent",
                                "CoreSpiceOptoelectronics", "CoreSpiceIO", "CoreSpiceWaveform", "CoreSpiceMOSContracts", "CoreSpiceParsedIR", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts",
                                .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
                                .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
@@ -219,7 +212,6 @@ let package = Package(
                 "CoreSpiceExporterRAW",
                 "CoreSpiceExporterCSV",
                 "CoreSpiceExporterPSF",
-                "CoreSpiceBackend",
                 .product(name: "CircuiteFoundation", package: "CircuiteFoundation"),
                 .product(name: "CircuiteFoundationCrypto", package: "CircuiteFoundation"),
                 .product(name: "CircuiteFoundationFoundation", package: "CircuiteFoundation"),
@@ -340,6 +332,8 @@ let package = Package(
                 "CoreSpiceIO",
                 "CoreSpiceMOSContracts",
                 "CoreSpiceMOSResolution",
+                "CoreSpiceExporterCSV",
+                .product(name: "SignoffToolSupport", package: "SignoffToolSupport"),
                 .product(name: "CircuiteFoundation", package: "CircuiteFoundation")
             ],
             path: "Tests/CoreSpiceCLITests",

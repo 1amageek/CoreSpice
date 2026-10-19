@@ -13,13 +13,6 @@ extension PoleZeroAnalysis {
                 cancellation: cancellation, observer: observer, analysis: .pz,
                 additionalRetainedBytes: NativeCircuitExecution.physicalValidationCapacity(record), allowOSDIOperatingPoint: true)
             return try await withTaskCancellationHandler {
-                // Dense LAPACK pencils remain a separately admitted capability.
-                let augmented = try NativeCircuitExecution.capacitySum(UInt64(record.plan.topology.dimension), 1)
-                let denseBytes = try NativeCircuitExecution.capacitySum(
-                    NativeCircuitExecution.capacityProduct(NativeCircuitExecution.capacityProduct(augmented, augmented), 256),
-                    NativeCircuitExecution.capacityProduct(augmented, 4096))
-                let denseStorage = try reservation.reserveTemporaryBytes(denseBytes)
-                defer { withExtendedLifetime(denseStorage) {} }
                 let budget = try NativeCircuitExecution.budget(record)
                 var analysis = self
                 if record.osdiLifetime != nil {
