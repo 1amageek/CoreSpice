@@ -71,6 +71,30 @@ deck, physical rail, ambient temperature and distinct explicit TNOM facts. The
 old Sky130 NFET 98 / PFET HVT 89 BSIM4.5 cards captured in `.verification` are input
 captures; they do not calibrate official BSIM-BULK 107.2.1 or admit TT/SS/FF.
 
+### Equation Transformation Is Not a Physical Chart
+
+Exact null-charge rows L and an invertible equation-row transformation [B; L]
+are lower facts only. They do not prove that `(B*Q(x)-q, L*F(x,u))=0` has a
+unique inverse in the full MNA coordinate vector. The actual compiler retains
+voltage-source branch currents. For a capacitor parallel to a grounded prescribed
+voltage source, x=(v,i), Q=(C*v,0), F=(i,v-u), L=(0,1) and B=(1,0).
+The row transform is the identity, yet `(C*v-q,v-u)` is independent of i.
+The original DAE instead determines i=-C*u'. A source-current equation cannot be
+silently removed or replaced by an independent local `F=0` assertion.
+
+Physical reconstruction therefore requires a separate exact reduction of
+prescribed-voltage constraints, a justified independent charge coordinate set,
+and reconstruction of all original branch currents from the complete KCL and
+input derivatives. Its chain rule includes `Q_u*u'`, with one-sided derivatives
+and charge compatibility at source seams. Ideal-source loops, missing derivative
+authority and unresolved algebraic branches must remain explicit refusals or
+complete retained branches. Neither a sampled Jacobian rank nor successful exact
+row completion closes this obligation.
+
+The falsifier follows the production `MatrixTopology`, `BoundVoltageSource` and
+`BoundCapacitor` paths. Future physical-chart tests must include this circuit,
+nonconstant prescribed input, full original KCL replay and source seam behavior.
+
 ## State, Ownership, and Lifecycle
 
 No new session/state owner is implemented here. A future consumer must retain the
