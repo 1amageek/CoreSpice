@@ -3,7 +3,7 @@
 ## Purpose and Scope
 
 Status: implemented Native CPU capability; see supported domain below. Parent: [CoreSpice module](../DESIGN.md).
-No children. Own compilation, actual model/device binding and numerical dispatch
+Child: [GlobalChargeKernel](GlobalChargeKernel/DESIGN.md). Own compilation, actual model/device binding and numerical dispatch
 for a retained IO preparation; prepared analysis coverage follows the source dispatch contract below.
 
 ## Responsibilities and Boundaries
@@ -32,6 +32,19 @@ PreparedSPICESimulation -> compile/bind -> PreparedNativeSPICESimulation
 ```
 
 ## Contracts and Invariants
+
+### Native-Only Controlled Constitutive Preparation
+
+The package `prepareNativeConstitutive` operation creates the same preparation
+control before entering `checkedPrepare`, with initial ordinary floor zero. It
+validates limits, environment and cancellation before control metadata admission,
+and rejects OSDI inputs before compilation. The existing compiler, consuming
+binder, reservation accounting, empty foreign-program backing and final floor
+seal remain the single construction path. Native R/C/V proof support is decided
+by actual sealed producer inspection, not by this operation's name. All later
+inspection, exact algebra, captures and minor checking reuse that one owner and
+remaining allowance. Ordinary public preparation still has no constitutive
+backing; the OSDI snapshot preparation still requires at least one OSDI instance.
 
 ### Cold Precision Configuration Binding
 

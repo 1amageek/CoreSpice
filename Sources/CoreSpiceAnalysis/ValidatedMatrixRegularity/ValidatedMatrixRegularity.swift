@@ -45,11 +45,21 @@ package enum ValidatedMatrixRegularity {
         storage: any AnalysisResultStorageAccounting, cancellation: CancellationToken) throws -> Result {
         let control = AnalysisLinearSolverControl(budget: budget, cancellation: cancellation, storage: storage)
         try control.checkpoint(workUnits: 0)
+        guard matrix.dimension <= budget.limits.maximumMatrixDimension else { throw Failure.invalidInput }
+        return try certify(matrix: matrix, values: values, inverse: inverse,
+            inverseValues: inverseValues, limits: limits, control: control)
+    }
+
+    /// Uses the actual caller's retained mandatory resource owner, without a new budget.
+    package static func certify(matrix: borrowing SparseStructure,
+        values: Span<CompensatedEnclosure>, inverse: borrowing SparseStructure,
+        inverseValues: Span<Double>, limits: Limits,
+        control: any LinearSolverExecutionControlling) throws -> Result {
+        try control.checkpoint(workUnits: 0)
         let n = matrix.dimension
         guard n > 0, n == inverse.dimension, limits.maximumDimension > 0,
               limits.maximumMatrixNonzeros >= 0, limits.maximumInverseNonzeros >= 0,
               limits.maximumWorkspaceBytes >= 0, n <= limits.maximumDimension,
-              n <= budget.limits.maximumMatrixDimension,
               matrix.nonZeroCount <= limits.maximumMatrixNonzeros,
               inverse.nonZeroCount <= limits.maximumInverseNonzeros,
               values.count == matrix.nonZeroCount,
@@ -134,7 +144,7 @@ package enum ValidatedMatrixRegularity {
     }
 
     private static func validate(_ pattern: borrowing SparseStructure,
-        control: AnalysisLinearSolverControl) throws {
+        control: any LinearSolverExecutionControlling) throws {
         let expected = try TransientExecutionBudget.add(pattern.dimension, 1, "regularity row pointers")
         guard pattern.rowPointers.count == expected, pattern.rowPointers.first == 0,
               pattern.rowPointers.last == pattern.nonZeroCount else { throw Failure.invalidCSR }

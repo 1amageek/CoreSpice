@@ -86,6 +86,13 @@ owners, checks shape/canonical/value input under checkpoints, admits storage,
 charges every initialized element, evaluates rows, checks cancellation again and
 returns only a complete strict result. No operation resets counters or retries.
 
+The actual Native global-charge composition may use the controlled entry with
+its existing mandatory LinearSolverExecutionControlling owner and explicit
+Limits. Its Native caller enforces the prepared matrix ceiling. The original
+budget/storage entry retains its additional budget matrix-dimension check and
+forwards to the same numerical implementation. Neither entry constructs or
+resets a budget, accepts an absent control, or changes the regularity criterion.
+
 ## State, Ownership, and Lifecycle
 
 One lease covers exactly three fixed n-element arrays: CompensatedEnclosure row

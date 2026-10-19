@@ -47,6 +47,42 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing, NativeConstitutiveC
             limits: limits, numericalLimits: numericalLimits, resources: resources, osdi: osdi,
             constitutive: constitutive, cancellation: cancellation)
     }
+    package func prepareNativeConstitutive(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
+        limits: SPICENativeExecutionLimits, numericalLimits: TransientExecutionLimits,
+        resources: any SPICESourceResourceAccounting, cancellation: CancellationToken)
+        throws(SPICENativePreparationError) -> PreparedNativeCircuit {
+        do {
+            guard limits.maximumDeviceCount > 0, limits.maximumMatrixDimension > 0,
+                  limits.maximumAllocationBytes > 0, ir.instances.count <= limits.maximumDeviceCount else {
+                throw SPICENativePreparationError.invalidLimits
+            }
+            do { try numericalLimits.validate() } catch { throw SPICENativePreparationError.invalidLimits }
+            do { try operatingConditions.validateEvaluationEnvironment(ir.evaluationEnvironment) }
+            catch { throw SPICENativePreparationError.evaluationEnvironment(error) }
+            guard !cancellation.isCancelled, !Task.isCancelled else {
+                throw NativeConstitutivePreparationControl.Failure.cancelled
+            }
+            try resources.checkCancellation()
+            for instance in ir.instances {
+                guard !cancellation.isCancelled, !Task.isCancelled else {
+                    throw NativeConstitutivePreparationControl.Failure.cancelled
+                }
+                try resources.checkCancellation()
+                try resources.charge(.retainedElements, units: 1)
+                guard instance.osdi == nil, instance.typeName != "osdi" else {
+                    throw SPICENativePreparationError.unsupportedCapability("Native-only constitutive preparation rejects OSDI")
+                }
+            }
+            let control = try NativeConstitutivePreparationControl.make(resources: resources,
+                maximumBytes: limits.maximumAllocationBytes, ordinaryFloor: 0, cancellation: cancellation)
+            var batch: OSDIPreparedCircuit? = nil
+            return try checkedPrepare(ir: ir, registry: registry, operatingConditions: operatingConditions,
+                limits: limits, numericalLimits: numericalLimits, resources: resources,
+                osdiBatch: &batch, osdiInputs: nil, osdiReservation: nil, osdiCapacity: 0,
+                constitutiveControl: control)
+        } catch let error as SPICENativePreparationError { throw error }
+        catch { throw .resource(error) }
+    }
     private func prepareWithSnapshot(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
         limits: SPICENativeExecutionLimits, numericalLimits: TransientExecutionLimits,
         resources: any SPICESourceResourceAccounting, osdi: SPICEOSDIRuntimeInputs,

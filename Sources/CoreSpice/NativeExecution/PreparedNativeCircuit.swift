@@ -52,6 +52,14 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
         return consume capture
     }
 
+    /// Checks a complete conditional Q kernel using only this owner's actual producers.
+    package borrowing func certifyGlobalChargeKernel(domain: NativeGlobalChargeDomain,
+        proposal: NativeGlobalChargeProposal, capture: OSDIConstitutiveCaptureInputs?,
+        limits: NativeGlobalChargeLimits, cancellation: CancellationToken) async throws -> NativeGlobalChargeKernel {
+        try await NativeGlobalChargeKernel.certify(record: record, devices: devices, domain: domain,
+            proposal: proposal, capture: capture, limits: limits, cancellation: cancellation)
+    }
+
     /// Shares invocation-wide numerical counters while preserving this circuit's fixed limits and layout.
     public consuming func usingExecutionResources(_ resources: AnalysisExecutionResources) throws -> Self {
         Self(record: try record.usingExecutionResources(resources), devices: devices)
