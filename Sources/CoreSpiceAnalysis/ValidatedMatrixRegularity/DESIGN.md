@@ -25,6 +25,7 @@ The derived mathematical invariant is not replaceable by a caller protocol.
 | [Analysis](../DESIGN.md) | parent | Numerical run ownership | No solve/Newton attempt is added |
 | [SparseExecution](../SparseExecution/DESIGN.md) | depends on | Existing cumulative budget/storage/cancellation bridge | Both budget and storage are mandatory |
 | [Compile](../../CoreSpiceCompile/DESIGN.md) | depends on | Immutable SparseStructure CSR | Cooperative canonical validation is repeated here |
+| [ValidatedParametricRoot](../ValidatedParametricRoot/DESIGN.md) | used by | Scoped residual-row arithmetic | Same original regularity work/storage/order; root/source premises stay outside regularity |
 | [NumericalState](../../CoreSpiceDevices/NumericalState/DESIGN.md) | depends on | Outward CompensatedEnclosure operations | Nonfinite projections refuse |
 
 ## Architecture
@@ -59,7 +60,10 @@ For row i the checker begins with identity entry D_ii=1. For each R_ik it visits
 row k of M and accumulates D_ij -= exact(R_ik)*M_kj with compensated outward
 multiplication/subtraction. R zero coefficients are still visited and charged;
 product candidates are charged before processing, including zero interval terms.
-Identity is included even if no product touches the diagonal. There is no dense
+Identity is included even if no product touches the diagonal. A scoped internal
+consumer may borrow the accumulated row and touched indices before reset for the
+parametric-root checker; no row view escapes, no second product is required, and
+the original regularity path keeps its exact admission and arithmetic order. There is no dense
 n-by-n product, dense factorization, numeric rank guess or per-row n scan.
 
 Each accumulated enclosure contains the corresponding entry of I-RM for every

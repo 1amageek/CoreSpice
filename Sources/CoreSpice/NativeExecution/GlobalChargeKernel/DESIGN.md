@@ -181,3 +181,9 @@ Reproducible source/model pins and stage receipts are recorded under
 `runtime-r4.json`, `runtime-exact-r5.json`, `runtime-matrix-r5.json` and
 `runtime-finding-r6.json`; the final aggregate is `final-qualification-r7.json`.
 These facts qualify only the conditional functional Q-kernel responsibility above.
+
+The private `NativeGlobalChargeSourceCapture.reactiveRows` importer is also used
+by [PrescribedVoltageChart](../PrescribedVoltageChart/DESIGN.md). It imports only
+reactive identities from a checked capture using the original retained arena;
+it adds no global row, completion, anchor or rank authority. Each caller owns
+its exact source/query binding and raw pullback membership checks.

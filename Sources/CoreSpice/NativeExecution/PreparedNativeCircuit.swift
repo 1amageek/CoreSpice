@@ -52,6 +52,18 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
         return consume capture
     }
 
+    /// Certifies only one source-bound coordinate charge chart on an explicit parameter slab.
+    package borrowing func certifyPrescribedVoltageChart(values: NativePrescribedVoltageValues,
+        algebraicRows: [Int], chargeParameters: [CompensatedEnclosure], center: [CompensatedValue],
+        inverse: SparseStructure, inverseValues: [Double], capture: OSDIConstitutiveCaptureInputs?,
+        range: OSDISmoothRangeCaptureInputs?, limits: NativePrescribedVoltageChartLimits,
+        cancellation: CancellationToken) async throws -> NativePrescribedVoltageChart {
+        try await NativePrescribedVoltageChart.certify(record: record, devices: devices, values: values,
+            algebraicRows: algebraicRows, chargeParameters: chargeParameters, center: center,
+            inverse: inverse, inverseValues: inverseValues, capture: capture, range: range,
+            limits: limits, cancellation: cancellation)
+    }
+
     /// Checks a complete conditional Q kernel using only this owner's actual producers.
     package borrowing func certifyGlobalChargeKernel(domain: NativeGlobalChargeDomain,
         proposal: NativeGlobalChargeProposal, capture: OSDIConstitutiveCaptureInputs?,

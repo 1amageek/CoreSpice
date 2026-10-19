@@ -9,6 +9,40 @@ import OSDIRuntime
 internal enum NativeGlobalChargeSourceCapture {
     typealias A = NativeGlobalChargeArithmetic
     typealias Scalar = ExactRowAlgebra.Scalar
+    /// Imports only the actual reactive identities of the checked full-domain capture.
+    static func reactiveRows(view: borrowing OSDIPrecisionConstitutiveEvaluationView, rawCount: Int,
+        limits: ExactRowAlgebra.Limits, retained: inout A.Retained,
+        checkpoint: () throws -> Void) throws -> ExactRowAlgebra.Rows {
+        var count = 0
+        for claim in 0..<view.claimCount {
+            try checkpoint()
+            if view.withClaim(at: claim, { $0.kind == .reactive }) { count = try A.add(count, 1) }
+        }
+        guard count <= limits.maximumRows else { throw ExactRowAlgebra.Failure.invalidInput }
+        let cells = try A.multiply(count, rawCount)
+        try retained.array(Scalar.self, count: cells)
+        var coefficients = [Scalar](repeating: .zero, count: cells), destination = 0
+        for claim in 0..<view.claimCount {
+            let imported: Swift.Result<Void, any Error> = view.withClaim(at: claim) { row in
+                Swift.Result {
+                    guard row.kind == .reactive else { return }
+                    guard row.rawRowCount == rawCount else { throw NativeGlobalChargeFailure.invalidBinding }
+                    for raw in 0..<rawCount {
+                        try checkpoint()
+                        let copied: Swift.Result<Scalar, any Error> = row.withCoefficient(at: raw) { value in
+                            Swift.Result { try retained.scalar(negative: value.negative,
+                                denominatorPower: value.denominatorPower, words: value.numeratorWords,
+                                maximumBits: limits.maximumIntegerBits) }
+                        }
+                        coefficients[destination] = try copied.get(); destination += 1
+                    }
+                }
+            }
+            try imported.get()
+        }
+        guard destination == cells else { throw NativeGlobalChargeFailure.invalidBinding }
+        return .init(rowCount: count, columnCount: rawCount, values: coefficients)
+    }
     static func check(device: any BoundDevice, preparation: NativeOSDIPreparationRecord,
         domain: NativeGlobalChargeDomain, anchors: [NativeGlobalChargeAnchor], rows: ExactRowAlgebra.Rows,
         captureInputs: OSDIConstitutiveCaptureInputs, limits: NativeGlobalChargeLimits,
@@ -86,35 +120,8 @@ internal enum NativeGlobalChargeSourceCapture {
                 upperContext: domain.upperContext, precisionBits: limits.precisionBits) { view, inventory in
                 try validate(view, inventory, lowerContext: domain.lowerContext, upperContext: domain.upperContext)
                 guard let retention = inventory.retention else { throw NativeGlobalChargeFailure.invalidBinding }
-                var count = 0
-                for claim in 0..<view.claimCount {
-                    try checkpoint()
-                    if view.withClaim(at: claim, { $0.kind == .reactive }) { count = try A.add(count, 1) }
-                }
-                guard count <= limits.exact.maximumRows else { throw ExactRowAlgebra.Failure.invalidInput }
-                let cells = try A.multiply(count, rawCount)
-                try retained.array(Scalar.self, count: cells)
-                var coefficients = [Scalar](repeating: .zero, count: cells), destination = 0
-                for claim in 0..<view.claimCount {
-                    let imported: Swift.Result<Void, any Error> = view.withClaim(at: claim) { row in
-                        Swift.Result {
-                            guard row.kind == .reactive else { return }
-                            guard row.rawRowCount == rawCount else { throw NativeGlobalChargeFailure.invalidBinding }
-                            for raw in 0..<rawCount {
-                                try checkpoint()
-                                let copied: Swift.Result<Scalar, any Error> = row.withCoefficient(at: raw) { value in
-                                    Swift.Result { try retained.scalar(negative: value.negative,
-                                        denominatorPower: value.denominatorPower, words: value.numeratorWords,
-                                        maximumBits: limits.exact.maximumIntegerBits) }
-                                }
-                                coefficients[destination] = try copied.get(); destination += 1
-                            }
-                        }
-                    }
-                    try imported.get()
-                }
-                guard destination == cells else { throw NativeGlobalChargeFailure.invalidBinding }
-                let local = ExactRowAlgebra.Rows(rowCount: count, columnCount: rawCount, values: coefficients)
+                let local = try reactiveRows(view: view, rawCount: rawCount, limits: limits.exact,
+                    retained: &retained, checkpoint: checkpoint)
                 for row in 0..<rows.rowCount {
                     for raw in 0..<rawCount {
                         try checkpoint()

@@ -76,6 +76,19 @@ package enum ValidatedMatrixRegularity {
             try control.checkpoint(workUnits: 1)
             guard inverseValues[index].isFinite else { throw Failure.nonFiniteInput }
         }
+        let maximum = try withCertifiedResidualRows(matrix: matrix, values: values,
+            inverse: inverse, inverseValues: inverseValues, byteCount: bytes, control: control) { _, _, _, _ in }
+        return Result(dimension: n, normUpperBound: maximum)
+    }
+
+    /// Callers validate complete inputs first. Row spans expire before the accumulator resets.
+    static func withCertifiedResidualRows(matrix: borrowing SparseStructure,
+        values: Span<CompensatedEnclosure>, inverse: borrowing SparseStructure,
+        inverseValues: Span<Double>, byteCount: Int,
+        control: any LinearSolverExecutionControlling,
+        consume: (Int, Span<CompensatedEnclosure>, Span<Int>, Int) throws -> Void) throws -> Double {
+        let n = matrix.dimension
+        let bytes = byteCount
         let zero = try CompensatedEnclosure(center: .zero)
         let one = try CompensatedEnclosure(center: .init(high: 1))
         let lease = try control.reserveStorage(byteCount: bytes)
@@ -118,6 +131,7 @@ package enum ValidatedMatrixRegularity {
                     guard rowBound < 1 else { throw Failure.uncertified }
                 }
                 maximum = max(maximum, rowBound)
+                try consume(row, accumulated.span, touched.span, count)
                 for index in 0..<count {
                     try control.checkpoint(workUnits: 1)
                     let column = touched[index]
@@ -126,7 +140,7 @@ package enum ValidatedMatrixRegularity {
                 }
             }
             try control.checkpoint(workUnits: 0)
-            return Result(dimension: n, normUpperBound: maximum)
+            return maximum
         }
     }
 
@@ -143,7 +157,7 @@ package enum ValidatedMatrixRegularity {
         return try TransientExecutionBudget.add(payload, headers, "regularity workspace bytes")
     }
 
-    private static func validate(_ pattern: borrowing SparseStructure,
+    static func validate(_ pattern: borrowing SparseStructure,
         control: any LinearSolverExecutionControlling) throws {
         let expected = try TransientExecutionBudget.add(pattern.dimension, 1, "regularity row pointers")
         guard pattern.rowPointers.count == expected, pattern.rowPointers.first == 0,
