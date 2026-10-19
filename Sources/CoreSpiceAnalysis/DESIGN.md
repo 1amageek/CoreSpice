@@ -780,9 +780,28 @@ rebind storage. The nonnegative accumulator starts at positive zero and accepts
 only ordered greater-or-equal lanes, so NaN cannot enter its balanced horizontal
 maximum. Infinity and subnormal magnitudes are preserved. Fixed-layout checks and
 IEEE differential cases qualify this value conversion.
+The compensated raw-update norm uses a magnitude-bit reduction only: sign-cleared
+IEEE binary64 encodings are monotonically ordered for nonnegative finite values
+and infinity. Inputs shorter than one complete 32-value group directly use the
+original ordered floating eight-value blocks and scalar tail. Larger inputs use four
+independent SIMD8<UInt64> accumulators for complete groups of 32 initialized
+Doubles, followed by complete eight-value blocks and a scalar tail. Every access
+remains within the existing byte-count and borrow boundary;
+value-only bit casts do not rebind storage. The unsigned maximum is converted
+back to Double when at most the positive-infinity encoding. A larger encoding
+proves a NaN was encountered; a bounded second pass then uses the original
+ordered floating maximum, preserving NaN-ignore behavior and positive-zero,
+infinity and subnormal results exactly. This is an explicit finite Swift
+execution path with the same numerical semantics, not a silent semantic fallback.
+No additional array, shared state, poll or work-admission operation is introduced;
+the worst-case NaN path performs two scans. This norm acts on the refined scalar
+delta, not a replacement for the existing high-plus-low update or paired enclosure
+convergence. Difference and interpolation kernels retain their existing arithmetic.
+Current-Swift versus candidate measurements at 455, 847 and 16384 elements own the
+performance decision; historical vDSP timing is reported separately.
 NewtonSwiftVectorTests owns
-signed-magnitude/adaptive-damping, interpolation-order/overflow and finite-coordinate
-regressions. Existing Newton
+signed-magnitude/adaptive-damping, interpolation-order/overflow, compensated
+block/tail and finite-coordinate regressions. Existing Newton
 limiting, compensated, physical-residual and refinement suites own composition.
 A controlled same-input microbenchmark reports time/allocation evidence
 separately; no speedup is claimed from source structure.

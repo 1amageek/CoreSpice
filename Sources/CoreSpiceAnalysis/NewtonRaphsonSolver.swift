@@ -619,8 +619,46 @@ public struct NewtonRaphsonSolver: Sendable {
         let count = values.count
         precondition(count <= Int.max / MemoryLayout<Double>.stride)
         precondition(MemoryLayout<SIMD8<Double>>.size == 8 * MemoryLayout<Double>.stride)
+        precondition(MemoryLayout<SIMD8<Double>>.size == MemoryLayout<SIMD8<UInt64>>.size)
         guard count > 0 else { return 0 }
         let base = values.baseAddress!
+        // A complete 32-value group is required to benefit from the four-chain
+        // reduction; shorter inputs retain the original ordered scan directly.
+        if count < 32 { return orderedMaximumMagnitude(base, count: count) }
+        let wideEnd = count - count % 32
+        let end = count - count % 8
+        var first = SIMD8<UInt64>(repeating: 0)
+        var second = first, third = first, fourth = first
+        var index = 0
+        // Complete groups prove index + 31 < count; four independent chains
+        // avoid making all loads wait on the preceding magnitude comparison.
+        while index < wideEnd {
+            first = maximumMagnitudeBits(first, loadVector(base, at: index))
+            second = maximumMagnitudeBits(second, loadVector(base, at: index + 8))
+            third = maximumMagnitudeBits(third, loadVector(base, at: index + 16))
+            fourth = maximumMagnitudeBits(fourth, loadVector(base, at: index + 24))
+            index += 32
+        }
+        first = maximumBits(maximumBits(first, second), maximumBits(third, fourth))
+        while index < end {
+            first = maximumMagnitudeBits(first, loadVector(base, at: index))
+            index += 8
+        }
+        let low = max(max(first[0], first[1]), max(first[2], first[3]))
+        let high = max(max(first[4], first[5]), max(first[6], first[7]))
+        var bits = max(low, high)
+        for i in end..<count { bits = max(bits, base[i].bitPattern & 0x7fff_ffff_ffff_ffff) }
+        // Positive IEEE encodings are ordered through +infinity. Any larger
+        // encoding is a NaN; repeat the original ordered scan to ignore NaNs
+        // exactly, including when every input is NaN. No storage is allocated.
+        if bits <= 0x7ff0_0000_0000_0000 { return Double(bitPattern: bits) }
+        return orderedMaximumMagnitude(base, count: count)
+    }
+
+    @inline(__always)
+    private static func orderedMaximumMagnitude(_ base: UnsafePointer<Double>, count: Int) -> Double {
+        // The caller already admitted a positive initialized count and byte width.
+        // This is the unchanged ordered algorithm for short inputs or NaN input.
         let end = count - count % 8
         var maximum = SIMD8<Double>(repeating: 0)
         var index = 0
@@ -631,6 +669,19 @@ public struct NewtonRaphsonSolver: Sendable {
         var norm = reducedMaximum(maximum)
         for i in end..<count { norm = max(norm, abs(base[i])) }
         return norm
+    }
+
+    @inline(__always)
+    private static func maximumMagnitudeBits(_ maximum: SIMD8<UInt64>,
+                                             _ value: SIMD8<Double>) -> SIMD8<UInt64> {
+        let bits = unsafeBitCast(value, to: SIMD8<UInt64>.self)
+            & SIMD8<UInt64>(repeating: 0x7fff_ffff_ffff_ffff)
+        return maximumBits(maximum, bits)
+    }
+
+    @inline(__always)
+    private static func maximumBits(_ lhs: SIMD8<UInt64>, _ rhs: SIMD8<UInt64>) -> SIMD8<UInt64> {
+        lhs.replacing(with: rhs, where: rhs .> lhs)
     }
 
     @inline(__always)
