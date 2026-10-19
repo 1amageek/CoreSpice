@@ -5,6 +5,8 @@ import CoreSpiceEvent
 package protocol PrescribedVoltageReducing: Sendable {
     func prepare(axes: [DCEquationKind], sources: [PrescribedVoltageReduction.Source]) throws -> PrescribedVoltageReduction.Plan
     func makeWorkspace(plan: PrescribedVoltageReduction.Plan) throws -> PrescribedVoltageReduction.Workspace
+    func lift(workspace: PrescribedVoltageReduction.Workspace, reducedCoordinates: [CompensatedEnclosure],
+        sourceValues: [CompensatedEnclosure]) throws -> PrescribedVoltageReduction.Lift
     func apply(workspace: PrescribedVoltageReduction.Workspace, reducedCoordinates: [CompensatedEnclosure],
         sourceValues: [CompensatedEnclosure], staticResidual: [CompensatedEnclosure],
         stateChargeRate: [CompensatedEnclosure], prescribedChargeRate: [CompensatedEnclosure],
@@ -99,6 +101,20 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
             values = .init(repeating: zero, count: plan.axisCount)
             residual = .init(repeating: zero, count: plan.axisCount)
             sums = .init(repeating: zero, count: plan.axisCount)
+        }
+    }
+
+    /// Affine coordinates before current reconstruction; selected currents are deliberately unavailable.
+    package final class Lift: Sendable {
+        package let plan: Plan
+        private let values: [CompensatedEnclosure]
+        private let lease: any Sendable
+        fileprivate init(plan: Plan, values: [CompensatedEnclosure], lease: any Sendable) {
+            self.plan = plan; self.values = values; self.lease = lease
+        }
+        package func coordinate(at row: Int) throws -> CompensatedEnclosure {
+            guard values.indices.contains(row), plan.parent[row] != -2 else { throw Failure.invalidInput }
+            return values[row]
         }
     }
 
@@ -248,6 +264,44 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
         return Workspace(plan: plan, zero: zero, lease: lease)
     }
 
+    package func lift(workspace: Workspace, reducedCoordinates: [CompensatedEnclosure],
+        sourceValues: [CompensatedEnclosure]) throws -> Lift {
+        let plan = workspace.plan
+        guard plan.owner === owner else { throw Failure.wrongOwner }
+        guard reducedCoordinates.count == plan.reducedCount, sourceValues.count == plan.sourceCount else { throw Failure.invalidInput }
+        let zero = try CompensatedEnclosure(center: .zero)
+        var work = Work(control: owner.control)
+        for row in 0..<plan.axisCount { try work.tick(1); workspace.values[row] = zero }
+        try populateLift(workspace: workspace, reducedCoordinates: reducedCoordinates,
+            sourceValues: sourceValues, zero: zero, work: &work)
+        let bytes = try multiply(plan.axisCount, MemoryLayout<CompensatedEnclosure>.stride)
+        guard bytes <= limits.maximumResultBytes else { throw Failure.resultLimit }
+        let lease = try owner.control.reserveStorage(byteCount: bytes)
+        try owner.control.checkpoint(workUnits: plan.axisCount)
+        var values = [CompensatedEnclosure](repeating: zero, count: plan.axisCount)
+        for row in 0..<plan.axisCount { try work.tick(1); values[row] = workspace.values[row] }
+        try owner.control.checkpoint(workUnits: 0)
+        return Lift(plan: plan, values: values, lease: lease)
+    }
+
+    private func populateLift(workspace: Workspace, reducedCoordinates: [CompensatedEnclosure],
+        sourceValues: [CompensatedEnclosure], zero: CompensatedEnclosure, work: inout Work) throws {
+        let plan = workspace.plan, n = plan.axisCount
+        for index in 0..<plan.orderCount {
+            try work.tick(1)
+            let row = plan.order[index]
+            if row == n { continue }
+            let edge = plan.parentSource[row]
+            if edge < 0 {
+                workspace.values[row] = reducedCoordinates[plan.coordinate[row]]
+            } else {
+                let previous = plan.parent[row] == n ? zero : workspace.values[plan.parent[row]]
+                workspace.values[row] = try plan.sign[row] == 1
+                    ? previous.adding(sourceValues[edge]) : previous.subtracting(sourceValues[edge])
+            }
+        }
+    }
+
     package func apply(workspace: Workspace, reducedCoordinates: [CompensatedEnclosure],
         sourceValues: [CompensatedEnclosure], staticResidual: [CompensatedEnclosure],
         stateChargeRate: [CompensatedEnclosure], prescribedChargeRate: [CompensatedEnclosure],
@@ -272,19 +326,8 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
                 .adding(prescribedChargeRate[row]).adding(explicitTimeChargeRate[row])
             workspace.sums[row] = workspace.residual[row]
         }
-        for index in 0..<plan.orderCount {
-            try work.tick(1)
-            let row = plan.order[index]
-            if row == n { continue }
-            let edge = plan.parentSource[row]
-            if edge < 0 {
-                workspace.values[row] = reducedCoordinates[plan.coordinate[row]]
-            } else {
-                let previous = plan.parent[row] == n ? zero : workspace.values[plan.parent[row]]
-                workspace.values[row] = try plan.sign[row] == 1
-                    ? previous.adding(sourceValues[edge]) : previous.subtracting(sourceValues[edge])
-            }
-        }
+        try populateLift(workspace: workspace, reducedCoordinates: reducedCoordinates,
+            sourceValues: sourceValues, zero: zero, work: &work)
         for index in (0..<plan.orderCount).reversed() {
             try work.tick(1)
             let row = plan.order[index]

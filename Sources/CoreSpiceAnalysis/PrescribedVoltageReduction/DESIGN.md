@@ -81,6 +81,18 @@ without a successful physical-certificate flag. The upper owner must prove the
 reduced equations, nondependence and source/model authority separately. A C in
 parallel with V has no remaining coordinate but still reconstructs iV=-C*u'.
 
+### Value-Only Affine Lift
+
+The package `lift(workspace:reducedCoordinates:sourceValues:)` operation exposes
+only the pre-current-reconstruction affine coordinates. Its private Lift result
+retains the same plan/control and admitted immutable values. Selected current
+rows are explicitly unavailable to `coordinate(at:)` (typed invalidInput), while
+all retained electrical/internal-flow/thermal rows follow the same source-path
+loop used by apply. No invented F or charge-rate arrays are accepted. Native
+preserves original-domain current intervals separately. The existing apply path
+shares that exact affine loop and retains its original initialization, arithmetic,
+checkpoint order and reconstruction behavior.
+
 ## State, Ownership, and Lifecycle
 
 The kernel holds one immutable reference to the mandatory existing

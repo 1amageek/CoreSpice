@@ -60,6 +60,16 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
             proposal: proposal, capture: capture, limits: limits, cancellation: cancellation)
     }
 
+    /// Conditional same-owner prescribed-source F0/Q values; ordinary execution is unchanged.
+    package borrowing func enclosePrescribedVoltageValues(originalDomain: NativeGlobalChargeDomain,
+        sources: [NativePrescribedVoltageSource], reducedCoordinates: [CompensatedEnclosure],
+        capture: OSDIConstitutiveCaptureInputs?, limits: NativePrescribedVoltageLimits,
+        cancellation: CancellationToken) async throws -> NativePrescribedVoltageValues {
+        try await NativePrescribedVoltageValues.enclose(record: record, devices: devices,
+            originalDomain: originalDomain, sources: sources, reducedCoordinates: reducedCoordinates,
+            capture: capture, limits: limits, cancellation: cancellation)
+    }
+
     /// Shares invocation-wide numerical counters while preserving this circuit's fixed limits and layout.
     public consuming func usingExecutionResources(_ resources: AnalysisExecutionResources) throws -> Self {
         Self(record: try record.usingExecutionResources(resources), devices: devices)
