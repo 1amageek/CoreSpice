@@ -4,6 +4,61 @@ import CoreSpiceEvent
 
 /// Conditional inverse action using only the matched chart's retained checked preconditioner.
 internal enum NativePrescribedVoltageEvolutionInverse {
+    static func chargeStateLipschitzUpperBound(record: NativeCircuitPreparationRecord,
+        chart: NativePrescribedVoltageChart, cancellation: CancellationToken) throws -> Double {
+        let payload = try chart.evolutionPayload(record: record)
+        func tick(_ units: Int = 1) throws {
+            guard !cancellation.isCancelled, !Task.isCancelled else { throw NativeConstitutiveInspection.Failure.cancelled }
+            try payload.control.checkpoint(workUnits: units)
+        }
+        try tick(0)
+        let inverse = payload.inverse
+        guard inverse.dimension == chart.dimension, payload.inverseValues.count == inverse.nonZeroCount else {
+            throw NativePrescribedVoltageEvolutionFailure.invalidBinding
+        }
+        if payload.spatial.dynamicStaticNormUpperBound == 0 {
+            try tick(6)
+            return try lipschitzUpperBound(driftDerivativeNormUpperBound: 0,
+                inverseNormUpperBound: 0, residualNormUpperBound: payload.root.normUpperBound)
+        }
+        var maximum = 0.0
+        for row in 0..<inverse.dimension {
+            try tick()
+            var sum = 0.0
+            for index in inverse.rowPointers[row]..<inverse.rowPointers[row + 1] {
+                try tick(3)
+                let magnitude = abs(payload.inverseValues[index])
+                guard magnitude.isFinite else { throw NumericalStateError.arithmeticOverflow }
+                if magnitude != 0 {
+                    sum = (sum + magnitude).nextUp
+                    guard sum.isFinite else { throw NumericalStateError.arithmeticOverflow }
+                }
+            }
+            maximum = max(maximum, sum)
+        }
+        try tick(6)
+        let result = try lipschitzUpperBound(driftDerivativeNormUpperBound: payload.spatial.dynamicStaticNormUpperBound,
+            inverseNormUpperBound: maximum, residualNormUpperBound: payload.root.normUpperBound)
+        try tick(0)
+        return result
+    }
+
+    /// Directed scalar arithmetic only; detached numbers grant no source or chart authority.
+    static func lipschitzUpperBound(driftDerivativeNormUpperBound k: Double,
+        inverseNormUpperBound y: Double, residualNormUpperBound eta: Double) throws -> Double {
+        guard k.isFinite, k >= 0, y.isFinite, y >= 0, eta.isFinite, eta >= 0, eta < 1 else {
+            throw NativePrescribedVoltageEvolutionFailure.invalidInput
+        }
+        if k == 0 || y == 0 { return 0 }
+        let denominator = eta == 0 ? 1 : (1 - eta).nextDown
+        guard denominator.isFinite, denominator > 0 else { throw NumericalStateError.arithmeticOverflow }
+        let numerator = (k * y).nextUp
+        guard numerator.isFinite else { throw NumericalStateError.arithmeticOverflow }
+        let result = (numerator / denominator).nextUp
+        guard result.isFinite else { throw NumericalStateError.arithmeticOverflow }
+        return result
+    }
+
     static func enclose(record: NativeCircuitPreparationRecord, chart: NativePrescribedVoltageChart,
         rightHandSide: borrowing Span<CompensatedEnclosure>, into: inout MutableSpan<CompensatedEnclosure>,
         cancellation: CancellationToken) throws {

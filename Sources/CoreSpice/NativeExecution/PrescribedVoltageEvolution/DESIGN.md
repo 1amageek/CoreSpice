@@ -66,6 +66,27 @@ reducedCoordinateCount and chargeCoordinateCount are immutable. Side is the
 existing `NativePrescribedVoltageReconstruction.Side`. No selected-current time
 derivative is promised. Only a private complete constructor publishes success.
 
+The immutable result additionally exposes package-only
+`chargeStateLipschitzUpperBound: Double`. The matched chart supplies its retained
+source-bound Kbar >= ||L P G A||inf. A synchronous helper scans that chart's
+validated Y to bound its infinity norm, then computes outward
+`Lq = Kbar * ||Y||inf / (1 - eta)`, where eta is the SAME checked
+`||I - Y J||inf < 1`. Thus Dq(-L P F0)=-L P G A J^-1[I;0] is bounded for every
+q/source parameter in this closed smooth chart. No detached Y, eta, Kbar or
+caller derivative is accepted. The operation borrows immutable buffers under
+the original owner check; it allocates no new output or scratch arrays, charges
+each sparse slot/row and directed scalar operation, and retains the resulting
+Double with the existing Evolution lease. Exact zero is preserved, positive
+underflow stays positive, and nonfinite/overflow/invalid bound refuses.
+
+This q-Lipschitz fact grants no time slab, initial set, trajectory, source-family
+coverage or history authority. Existing left/right rates remain conditional on
+the retained two jet assumptions. A future absolutely continuous input contract
+must cover its measurable derivative almost everywhere; such derivatives need
+not have left/right limits. Only an admitted a.e. derivative envelope could use
+the corresponding chain rule/current bounds a.e. The current semantic API is
+not changed to assert that admission.
+
 An internal `chart.evolutionPayload(record:)` gate checks the same actual prepared
 control identity. The payload exposes its concrete original control internally;
 no detached q/J/Y/control certificate or caller callback enters this operation.
@@ -174,6 +195,32 @@ and lower checker evidence remains valid. Root owns one combined scoped review,
 one necessary finding-limited recheck and the coherent commit. The pure Native
 fixture additionally records managed peak/work/refund for 512 diagonal charge
 axes. This is a logical payload budget check, not an allocator or speed claim.
+
+The q-Lipschitz extension additionally requires scalar directed-bound zero,
+subnormal, near-unit eta, overflow and refusal checks, plus same-J/Y actual
+source conductance changes and retained-owner/control/refund checks. No extra
+model evaluation may be introduced. The extension and affected chart/evolution
+regressions pass in the finite qualification below.
+
+The q-Lipschitz extension is qualified by
+[qualification-r5.json](../../../../.verification/validated-picard-slab-20261020/qualification-r5.json):
+26 Native declarations and 18 Analysis declarations, zero skips, with one scoped
+review closed. Ten unchanged Native declarations passed at r2; the corrected
+actual-source declaration and 15 affected Native declarations passed at r4.
+Only test expressions changed after the initial production snapshot. The failed
+bitwise-image fixture premise remains recorded: raw Q interval accumulation can
+change H0 images despite equal J/Y. All three final source cases require equal
+actual J/Y/eta and contain the independent dyadic root; the first two equal-Q
+cases additionally retain exact-image equality. Kbar bounds 2/2.5/3 still reject
+dropped dynamic G or alias contributions.
+
+The actual Lq helper consumed 17 work units and made no additional reservation.
+The 512-axis Evolution case measured 226,224 managed peak bytes, 47,525 work units
+and 135,720 retained bytes, followed by complete refund. These are operation-local
+logical accounting results; they exclude prior chart construction and its row-sum
+scratch. They are neither allocator/RSS bounds nor a speed or zero-allocation
+claim. Common source-family admission, physical initial roots, slab composition,
+global cover, continuation and complete history remain unproved.
 
 
 Qualification is bound by

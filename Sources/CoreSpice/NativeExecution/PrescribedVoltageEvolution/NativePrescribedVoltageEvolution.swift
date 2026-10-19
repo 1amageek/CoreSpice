@@ -7,6 +7,7 @@ package final class NativePrescribedVoltageEvolution: Sendable {
     package let dimension: Int
     package let reducedCoordinateCount: Int
     package let chargeCoordinateCount: Int
+    package var chargeStateLipschitzUpperBound: Double { payload.chargeStateLipschitzUpperBound }
     private let payload: Payload
     private init(_ payload: Payload) {
         self.payload = payload; dimension = payload.leftCharge.count
@@ -39,6 +40,7 @@ package final class NativePrescribedVoltageEvolution: Sendable {
     }
     internal struct Payload: Sendable {
         let chart: NativePrescribedVoltageChart
+        let chargeStateLipschitzUpperBound: Double
         let chargeRates: [CompensatedEnclosure]
         let leftRates: [CompensatedEnclosure]
         let rightRates: [CompensatedEnclosure]

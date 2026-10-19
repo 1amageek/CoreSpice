@@ -2,6 +2,7 @@ import CoreSpiceDevices
 
 /// Immutable numerical planes/actions bound by the enclosing chart's original source scopes.
 internal struct NativePrescribedVoltageChartSpatialData: Sendable {
+    let dynamicStaticNormUpperBound: Double
     let staticResidual: [CompensatedEnclosure]
     let leftSlopes: [CompensatedEnclosure]
     let rightSlopes: [CompensatedEnclosure]

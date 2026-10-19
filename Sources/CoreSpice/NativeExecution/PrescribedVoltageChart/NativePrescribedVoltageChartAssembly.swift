@@ -57,9 +57,10 @@ internal enum NativePrescribedVoltageChartAssembly {
         }
         let capacity = min(upperTriplets, limits.maximumTriplets)
         // Two bounded sort buffers and fixed global/reduced maps coexist with retained outputs.
-        let workspaceBytes = try A.add(A.multiply(A.multiply(capacity, 2), MemoryLayout<T>.stride),
+        let normWorkspaceBytes = try A.add(A.multiply(k - b, MemoryLayout<Double>.stride), MemoryLayout<[Double]>.stride)
+        let workspaceBytes = try A.add(normWorkspaceBytes, A.add(A.multiply(A.multiply(capacity, 2), MemoryLayout<T>.stride),
             A.add(A.multiply(A.add(A.multiply(n, 2), A.multiply(k, 3)), MemoryLayout<Int>.stride),
-                A.add(A.multiply(2, MemoryLayout<[T]>.stride), A.multiply(5, MemoryLayout<[Int]>.stride))))
+                A.add(A.multiply(2, MemoryLayout<[T]>.stride), A.multiply(5, MemoryLayout<[Int]>.stride)))))
         let endpointBytes = try A.add(A.multiply(k, MemoryLayout<E>.stride), MemoryLayout<[E]>.stride)
         let containmentBytes = try A.add(endpointBytes, A.multiply(A.multiply(n, 4), MemoryLayout<E>.stride))
         let inputPhase = try A.add(MemoryLayout<[E]>.stride,
@@ -93,6 +94,8 @@ internal enum NativePrescribedVoltageChartAssembly {
             if algebraic[row] < 0 { dynamicSlot[row] = dynamic.count; dynamic.append(row); equation[row] = dynamicSlot[row] }
             else { equation[row] = k - b + algebraic[row] }
         }
+        try tick(k - b)
+        var dynamicStaticSums = [Double](repeating: 0, count: k - b)
         var reduced = [Int](repeating: -1, count: n), globalAlgebraic = reduced
         for row in 0..<n {
             try tick()
@@ -215,6 +218,21 @@ internal enum NativePrescribedVoltageChartAssembly {
         }
         guard foreignIndex == foreign else { throw NativePrescribedVoltageChartFailure.invalidBinding }
         count = 0
+        func boundDynamicStatic(row: Int, column: Int, coefficient: E) throws {
+            try tick()
+            guard (0..<n).contains(row), (0..<n).contains(column) else { throw NativePrescribedVoltageChartFailure.invalidBinding }
+            let r = reduced[row], c = reduced[column]
+            guard r >= 0, c >= 0, dynamicSlot[r] >= 0 else { return }
+            try tick(3)
+            let magnitude = coefficient.absoluteUpperBound
+            guard magnitude.isFinite else { throw NumericalStateError.arithmeticOverflow }
+            if magnitude == 0 { return }
+            let slot = dynamicSlot[r]
+            // Absolute contributions precede alias cancellation: this bounds the projected norm conservatively.
+            let upper = (dynamicStaticSums[slot] + magnitude).nextUp
+            guard upper.isFinite else { throw NumericalStateError.arithmeticOverflow }
+            dynamicStaticSums[slot] = upper
+        }
         func emit(row: Int, column: Int, coefficient: E, charge: Bool) throws {
             try tick()
             guard (0..<n).contains(row), (0..<n).contains(column) else { throw NativePrescribedVoltageChartFailure.invalidBinding }
@@ -224,8 +242,12 @@ internal enum NativePrescribedVoltageChartAssembly {
             try append(row: equation[r], column: c, value: coefficient)
         }
         for term in source.terms {
-            try emit(row: term.row, column: term.column,
-                coefficient: E(center: .init(high: Double(bitPattern: term.coefficientBits))), charge: term.plane == .charge)
+            try tick()
+            let coefficient = try E(center: .init(high: Double(bitPattern: term.coefficientBits)))
+            if term.plane == .staticResidual {
+                try boundDynamicStatic(row: term.row, column: term.column, coefficient: coefficient)
+            }
+            try emit(row: term.row, column: term.column, coefficient: coefficient, charge: term.plane == .charge)
         }
         var smooth: [OSDISmoothRangeScope] = []; smooth.reserveCapacity(foreign)
         var sourceCharges: [NativePrescribedVoltageChartSourceCharge] = []; sourceCharges.reserveCapacity(foreign)
@@ -251,6 +273,7 @@ internal enum NativePrescribedVoltageChartAssembly {
                         let c = try A.hull(view.cLower[index], view.cUpper[index])
                         rawCharge[index] = c
                         guard let row = inventory.rawGlobal[rawRow], let column = inventory.rawGlobal[rawColumn] else { continue }
+                        try boundDynamicStatic(row: row, column: column, coefficient: g)
                         try emit(row: row, column: column, coefficient: c, charge: true)
                         try emit(row: row, column: column, coefficient: g, charge: false)
                         if reduced[column] == -2 { continue } // Actual source READ exclusion; no invented current rate.
@@ -266,6 +289,8 @@ internal enum NativePrescribedVoltageChartAssembly {
             }
             smooth.append(scope); foreignIndex += 1
         }
+        var dynamicStaticNormUpperBound = 0.0
+        for value in dynamicStaticSums { try tick(); dynamicStaticNormUpperBound = max(dynamicStaticNormUpperBound, value) }
         let nnz = try T.canonicalize(&entries, scratch: &scratch, count: count, checkpoint: { try tick() })
         try retained.array(Int.self, count: A.add(A.add(k, 1), nnz))
         try retained.array(E.self, count: nnz)
@@ -310,7 +335,8 @@ internal enum NativePrescribedVoltageChartAssembly {
         try tick(0)
         return .init(values: values, centerValues: centerValues, algebraic: algebraicRows, dynamic: dynamic,
             chargeParameters: chargeParameters, center: center, control: control,
-            spatial: .init(staticResidual: fullStatic, leftSlopes: leftSlopes, rightSlopes: rightSlopes,
+            spatial: .init(dynamicStaticNormUpperBound: dynamicStaticNormUpperBound,
+                staticResidual: fullStatic, leftSlopes: leftSlopes, rightSlopes: rightSlopes,
                 inputChargeLeft: inputChargeLeft, inputChargeRight: inputChargeRight,
                 inputStaticLeft: inputStaticLeft, inputStaticRight: inputStaticRight, sourceCharges: sourceCharges),
             checkedCoordinates: checkedCoordinates, checkedLower: lower, checkedUpper: upper, jacobian: jacobian, jacobianValues: coefficients,

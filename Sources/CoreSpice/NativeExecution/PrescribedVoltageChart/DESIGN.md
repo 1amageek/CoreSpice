@@ -133,6 +133,26 @@ linear terms feed the corresponding rows. On this admitted smooth domain,
 B P Q=0 implies B P C=0, so algebraic H is B P F0 and requires no input-rate or
 Hessian term. Explicit Qt/time input and source nonsmoothness still refuse.
 
+The same query also bounds the dynamic static derivative K=L P G A without
+retaining another matrix or opening another helper. One temporary Double sum per
+dynamic row accumulates outward absolute contributions of every native static
+term and every raw G entry whose actual row projects to L and whose actual column
+has a free reduced coordinate. Ground and selected-current columns have no A
+component. Repeated raw row/column aliases are visited before absolute summation;
+their cancellation may inflate the result but cannot invalidate this triangle
+inequality bound. The maximum row sum Kbar therefore bounds ||L P G A||inf on
+the exact original D, using the same coordinate units and ordering as J.
+
+Only Kbar is retained in the private spatial payload and existing chart lease.
+Its temporary |L| Double cells and Array header join the checked simultaneous
+workspace before allocation; initialization, every inspected contribution,
+directed sum and final maximum scan consume the original cumulative control.
+Nonfinite/overflow refuses rather than publishing infinity or dropping a term.
+Exact zero contributions leave zero unchanged; positive underflow remains
+positive. The source scopes, full query/context, native laws and actual forest
+already retained by the chart remain the authority for this scalar. A copied
+scalar alone is not a source or physical certificate.
+
 The lower root checker must independently validate the sparse J/Y and all box,
 center and residual inputs under the SAME original control. Its strict interior
 inclusion and uniqueness fact is conditional on the actual H/J construction and
@@ -197,6 +217,15 @@ completion or functional-Q-span rank. Reusing the bounded coalescer or factoring
 the shared domain-identity phase requires one affected existing path regression,
 not a repeat whole-owner review. One scoped comprehensive review closes this
 snapshot, with one necessary finding-limited recheck if a concrete defect exists.
+
+The q-Lipschitz extension requires a same-Q/J/Y actual source witness whose
+dynamic conductance changes: NQ G0 to G0.5 leaves the mixed charge chart unchanged
+but changes the conservative Kbar from 2 to 2.5: the p input column has no A
+component. Raw aliases may enlarge the bound;
+tests must not demand cancellation before absolute summation. Ground and formal
+selected-current columns must not add derivative components. These checks pass
+in the finite extension qualification linked by the Evolution owner; unchanged
+lower chart evidence remains valid only under its original assumptions.
 
 The P1 cancellation regression uses a floating source phi=-1e10 and free
 z=center(1e10) +/- 1. Original Values admits the dependent axis near +/-1, but

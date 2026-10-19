@@ -47,6 +47,8 @@ internal enum NativePrescribedVoltageEvolutionAssembly {
         let lease = try control.reserveNativeStorage(kind: .liveOwnedBytes, byteCount: UInt64(ownBytes))
         let scratchLease = try control.reserveStorage(byteCount: scratchBytes)
         defer { withExtendedLifetime(scratchLease) {} }
+        let chargeStateLipschitzUpperBound = try NativePrescribedVoltageEvolutionInverse.chargeStateLipschitzUpperBound(
+            record: record, chart: chart, cancellation: cancellation)
         try tick(A.add(ownCells, A.add(scratchCells, A.add(A.multiply(k, 3), A.add(n, m)))))
         let zero = try E(center: .zero)
         var qDot = [E](repeating: zero, count: l)
@@ -145,7 +147,8 @@ internal enum NativePrescribedVoltageEvolutionAssembly {
         }
         try check(left, side: .left); try check(right, side: .right)
         try tick(0)
-        return .init(chart: chart, chargeRates: qDot, leftRates: leftRates, rightRates: rightRates,
+        return .init(chart: chart, chargeStateLipschitzUpperBound: chargeStateLipschitzUpperBound,
+            chargeRates: qDot, leftRates: leftRates, rightRates: rightRates,
             leftCharge: leftCharge, rightCharge: rightCharge, branches: branches, left: left, right: right, lease: lease)
     }
 }

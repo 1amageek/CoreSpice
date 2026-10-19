@@ -24,11 +24,14 @@ struct NativePrescribedVoltageEvolutionOSDITests {
     private final class Resources: SPICESourceResourceAccounting {
         private struct State {
             var live: UInt64 = 0; var temporary: UInt64 = 0; var work: UInt64 = 0
+            var reservations: UInt64 = 0
             var remaining: UInt64?; var refuseStorage = false
         }
         private let state = Mutex(State())
         var live: UInt64 { state.withLock { $0.live } }
         var temporary: UInt64 { state.withLock { $0.temporary } }
+        var work: UInt64 { state.withLock { $0.work } }
+        var reservations: UInt64 { state.withLock { $0.reservations } }
         func arm(work: UInt64? = nil, storage: Bool = false) { state.withLock { $0.remaining = work; $0.refuseStorage = storage } }
         func checkCancellation() throws { if Task.isCancelled { throw CancellationError() } }
         func charge(_ kind: SPICESourceWorkKind, units: UInt64) throws {
@@ -47,6 +50,7 @@ struct NativePrescribedVoltageEvolutionOSDITests {
                 let current = kind == .liveOwnedBytes ? value.live : value.temporary
                 guard !value.refuseStorage, byteCount <= 536_870_912 - current else { throw Refusal.storage }
                 if kind == .liveOwnedBytes { value.live += byteCount } else { value.temporary += byteCount }
+                value.reservations += 1
             }
             return .init(kind: kind, byteCount: byteCount) { [self] in
                 state.withLock { value in
@@ -86,10 +90,11 @@ struct NativePrescribedVoltageEvolutionOSDITests {
         return try .init(name: name, typeName: "osdi", nodes: nodes, parameters: [:],
             osdi: .resolved(OSDIResolvedInstance(binding: binding, instanceParameters: [], previousState: [])))
     }
-    private func devices(_ fixture: NativeGlobalChargeOSDIFixture, inputCapacitance: Double) throws -> [Instance] {
+    private func devices(_ fixture: NativeGlobalChargeOSDIFixture, inputCapacitance: Double,
+        dynamicConductance: Double = 0) throws -> [Instance] {
         var result = try [Instance(name: "Vselected", typeName: "vsource", nodes: [p, .ground],
                 parameters: ["v": .real(0)], ownedBranches: [branch]),
-            linear(fixture, name: "NQ", nodes: [z, p], conductance: 0, capacitance: 1),
+            linear(fixture, name: "NQ", nodes: [z, p], conductance: dynamicConductance, capacitance: 1),
             linear(fixture, name: "NG", nodes: [w, p], conductance: 1, capacitance: 0),
             // Both aliased raw rows/columns must sum before the source current is reconstructed.
             linear(fixture, name: "Nalias", nodes: [w, w], conductance: 0, capacitance: 1),
@@ -301,10 +306,66 @@ struct NativePrescribedVoltageEvolutionOSDITests {
             retained = nil
             contains(try copy.selectedCurrent(at: 0, side: .left), -3)
             contains(try copy.selectedCurrent(at: 0, side: .right), -6)
+            #expect(copy.chargeStateLipschitzUpperBound >= 2 && copy.chargeStateLipschitzUpperBound < 2.01)
             #expect(resources.live > 0)
             withExtendedLifetime(copy) {}
         }
         #expect(resources.live == 0 && resources.temporary == 0)
+        try await fixture.close()
+    }
+
+    @Test func sameActualChargeChartRetainsTheOriginalDomainStaticDerivativeNorm() async throws {
+        let fixture = try NativeGlobalChargeOSDIFixture(), resources = Resources()
+        var images: [E] = [], eta: Double?
+        var jacobianValues: (E, E, E)?
+        do {
+            for (conductance, aliasConductance, expectedNorm) in [(0.0, 0.0, 2.0), (0.5, 0, 2.5), (0, 0.25, 3)] {
+                do {
+                    var instances = try devices(fixture, inputCapacitance: 0, dynamicConductance: conductance)
+                    if aliasConductance != 0 {
+                        // Keep raw Q zero so only the conservative G alias sum changes.
+                        instances[3] = try linear(fixture, name: "Nalias", nodes: [z, z],
+                            conductance: aliasConductance, capacitance: 0)
+                    }
+                    let owner = try await prepare(fixture, devices: instances, resources: resources)
+                    do {
+                        let actualChart = try await chart(owner, fixture)
+                        let matched = try actualChart.evolutionPayload(record: owner.record)
+                        try #require(matched.jacobian.dimension == 2
+                            && matched.jacobian.rowPointers == [0, 1, 3]
+                            && matched.jacobian.columnIndices == [0, 0, 1]
+                            && matched.jacobianValues.count == 3)
+                        #expect(matched.inverse.dimension == 2 && matched.inverse.rowPointers == [0, 1, 3]
+                            && matched.inverse.columnIndices == [0, 0, 1] && matched.inverseValues == [1, 0.5, 0.5])
+                        let coefficients = matched.jacobianValues
+                        if let first = jacobianValues {
+                            #expect(coefficients[0] == first.0 && coefficients[1] == first.1 && coefficients[2] == first.2)
+                        } else { jacobianValues = (coefficients[0], coefficients[1], coefficients[2]) }
+                        let actualImages = try [actualChart.image(at: 0), actualChart.image(at: 1)]
+                        if images.isEmpty { images = actualImages; eta = actualChart.normUpperBound }
+                        if aliasConductance == 0 { #expect(images == actualImages) }
+                        #expect(eta == actualChart.normUpperBound)
+                        contains(actualImages[0], 1.5)
+                        contains(actualImages[1], 1.25)
+                        let before = resources.work, reservations = resources.reservations
+                        let bound = try NativePrescribedVoltageEvolutionInverse.chargeStateLipschitzUpperBound(
+                            record: owner.record, chart: actualChart, cancellation: .init())
+                        // Two rows + three Y slots at three units each + six scalar operations.
+                        #expect(resources.work - before == 17 && resources.reservations == reservations)
+                        // Y=[1,0;.5,.5] has exact norm 1; eta is this actual retained chart's bound.
+                        let rational = expectedNorm / (1 - actualChart.normUpperBound)
+                        #expect(bound >= rational && bound < rational + 1e-10)
+                        let result = try owner.reconstructPrescribedVoltageChart(chart: actualChart,
+                            limits: evolutionLimits(), cancellation: .init())
+                        #expect(result.chargeStateLipschitzUpperBound == bound)
+                        // G0.5 changes the true |Dq f| from .5 to 1; the self-alias has true contribution zero.
+                        #expect(bound >= (conductance == 0 ? 0.5 : 1))
+                    } catch { try owner.close(); throw error }
+                    try owner.close()
+                }
+                #expect(resources.live == 0 && resources.temporary == 0)
+            }
+        } catch { try await fixture.close(); throw error }
         try await fixture.close()
     }
 }
