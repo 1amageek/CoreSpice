@@ -225,3 +225,24 @@ extension BoundVoltageSource: TransientPhysicalEquationDecomposing, TransientPhy
         }
     }
 }
+
+extension BoundVoltageSource: IndependentVoltageSourceFactProviding {
+    package func independentVoltageSourceFact() throws -> IndependentVoltageSourceFact {
+        try .init(instance: instance, positiveNode: posNode, negativeNode: negNode, positiveRow: posIdx,
+            negativeRow: negIdx, branch: branch, branchRow: branchIdx, waveform: waveform)
+    }
+    package func visitContinuousEquationStructure(checkpoint: () throws -> Void,
+        _ visit: (ContinuousEquationAccess, MNAVariable, Int) throws -> Void
+    ) throws {
+        try checkpoint()
+        let fact = try independentVoltageSourceFact()
+        try visitContinuousEquationNode(posNode, index: posIdx, device: instance.name, access: .readCoordinate, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationNode(negNode, index: negIdx, device: instance.name, access: .readCoordinate, checkpoint: checkpoint, visit: visit)
+        try checkpoint()
+        try visit(.readCoordinate, .branchCurrent(fact.branch), fact.branchRow)
+        try visitContinuousEquationNode(posNode, index: posIdx, device: instance.name, access: .writeStaticResidual, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationNode(negNode, index: negIdx, device: instance.name, access: .writeStaticResidual, checkpoint: checkpoint, visit: visit)
+        try checkpoint()
+        try visit(.writeStaticResidual, .branchCurrent(fact.branch), fact.branchRow)
+    }
+}

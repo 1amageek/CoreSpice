@@ -49,13 +49,18 @@ it cannot represent arbitrary exact coefficients or decide these identities.
 and `AnalysisLinearSolverControl` are the existing numerical resource contracts.
 There is no current declaration named `NumericalExecutionPolicy`.
 
-The SDK conditional source-identity binding is committed at swift-osdi revision
-`0921a44b6d5b3778e9cb102d83549df949a304d0`, while CoreSpice still pins public
-swift-osdi 1.0.1. Standalone arithmetic
-development uses exact fixtures; actual SDK/circuit composition still depends on
-an explicit parent-owned dependency update to the qualified conditional-binding
-revision. Local SDK observations cannot be presented as behavior of the existing
-public package pin.
+The conditional source-identity binding is now published in swift-osdi `1.1.0`
+at `2c9ee1f620406e7a479ac10a4fddfaa17bc23d6d`; the earlier `0921a44` observation
+was a development prerequisite, not qualification of CoreSpice's public graph.
+CoreSpice now declares and publicly resolves `1.1.0`; the previous qualified
+graph used `1.0.1`. Dependency resolution does not establish consumer behavioral
+qualification, which remains separately owned adoption work.
+The bounded arithmetic qualification uses exact standalone fixtures and does not
+consume the SDK. Actual SDK/circuit composition requires the adopted public
+revision plus the exact source-and-coordinate-condition binding described by
+[RangeExecution](../../CoreSpiceOSDI/RangeExecution/DESIGN.md). Neither publication
+nor local SDK evidence establishes that a circuit imposes that condition or that
+these algebraic certificates define a physical chart.
 
 ## Architecture
 

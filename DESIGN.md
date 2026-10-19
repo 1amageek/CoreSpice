@@ -768,9 +768,22 @@ completion requirement remains unclosed by these finite fixtures.
 This section owns the current migration and the package-level production admission
 matrix. It supersedes the historical S3/S4 local-dependency exception for the final
 evidence of this migration. Earlier receipts remain immutable historical evidence.
-The target consumer is public `swift-osdi` exact `1.0.1` at commit
-`9e321b082d71528b64c7ca69d640389c0e144cbb`, with public Foundation exact
-`26.1018.0` at `5f132c58209123433e0e479e1ea61096e46061ba`.
+The declared and resolved dependency is public `swift-osdi` exact `1.1.0` at commit
+`2c9ee1f620406e7a479ac10a4fddfaa17bc23d6d` (tree
+`d2d47ca4e13c0acdb5be160dba5add0d8e850f60`), published as a
+[source-only release](https://github.com/1amageek/swift-osdi/releases/tag/1.1.0).
+The previous qualified CoreSpice graph used exact `1.0.1` at
+`9e321b082d71528b64c7ca69d640389c0e144cbb`. A fresh immutable-source archive with
+only the current manifest/lockfile overlaid resolved all six exact public HTTPS
+dependencies without mirrors or edited overrides. That establishes dependency
+availability and resolution only; the manifest/lockfile remain authoritative,
+and separate central behavioral checks must close consumer adoption. Historical
+qualification receipts retain their original dependency and worker identities. Public Foundation remains
+exact `26.1018.0` at `5f132c58209123433e0e479e1ea61096e46061ba`.
+The current adapter consumes ordinary and compensated point APIs; published SDK
+range/chart/cover/conditional-identity capabilities do not create a CoreSpice
+consumer. Their adoption boundary is owned by
+[RangeExecution](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md).
 The existing CoreSpice host floor remains macOS 27 arm64 and Swift 6.4.0.
 The SDK's macOS 26 support does not lower the consuming simulator's own floor.
 

@@ -4,7 +4,7 @@
 
 This SwiftPM module owns native electrical device binding and stamping. Its
 parent is the [CoreSpice package](../../DESIGN.md), and its device implementation
-children are [Devices](Devices/DESIGN.md), [MOSPreparation](MOSPreparation/DESIGN.md), and
+children are [ContinuousEquationStructure](ContinuousEquationStructure/DESIGN.md), [Devices](Devices/DESIGN.md), [MOSPreparation](MOSPreparation/DESIGN.md), and
 [output-referred noise](OutputReferredNoise/DESIGN.md), [Diode](Diode/DESIGN.md),
 [TransientLifecycle](TransientLifecycle/DESIGN.md), and proposed S4D [NumericalState](NumericalState/DESIGN.md).
 
@@ -20,6 +20,7 @@ typed numerical failures; devices never label an analysis successful.
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [CoreSpice](../../DESIGN.md) | parent | Simulation domain | Package composition | Native evidence does not qualify a foundry model |
+| [ContinuousEquationStructure](ContinuousEquationStructure/DESIGN.md) | child | Package-only actual bound F/Q support and source value-law facts | Structural composition input | No rank/root/jet/history authority |
 | [Devices](Devices/DESIGN.md) | child | Descriptors and bound devices | Physical models | Current and Jacobian must change together |
 | [Diode](Diode/DESIGN.md) | child | Checked exact/generic input and consuming preparation | Diode ownership boundary | Generic numerical graduation remains separate |
 | [MOSPreparation](MOSPreparation/DESIGN.md) | child | Single-owner preparation and consuming binding | Approved S3 boundary | Runtime evidence remains migration-owned |

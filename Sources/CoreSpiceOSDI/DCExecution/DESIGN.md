@@ -11,6 +11,7 @@ Implements its parent's adapter contract without owning physics or solver policy
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [Adapter](../DESIGN.md) | parent | Equation adapter contract | Native-only | Revalidate native consumers |
+| [Continuous equation structure](../../CoreSpiceDevices/ContinuousEquationStructure/DESIGN.md) | depends on | Package-only complete support visitor | Actual immutable mapping witness | No sampled support, rank or source-flow authority |
 | [Devices lifecycle](../../CoreSpiceDevices/TransientLifecycle/DESIGN.md) | depends on | Explicit initialization, trial bound, physical residual | Accepted step belongs to Analysis | No history publication by a query |
 | [Residual noise](../../CoreSpiceDevices/ResidualNoise/DESIGN.md) | depends on | Canonical source metadata and borrowed PSD | A/V/W residual excitations | Preserve source index and collapsed sources |
 
@@ -278,3 +279,17 @@ against a fresh worker evaluation and tests low-coordinate and context mismatche
 bit, optional-history presence, endpoint mode and signed-zero context bits.
 `NativeCanonicalTransientGateTests` checks that companion and canonical added
 work use one cumulative owner and stop before source callbacks at exhaustion.
+
+### Continuous equation support witness
+
+The actual BoundOSDIDevice visits every mapped active coordinate as READ and every
+mapped raw row as both F/Q WRITE. This conservative inventory does not infer zeros
+from sampled values or hasReactiveResidual. It reuses its immutable bound mapping,
+retains raw aliases as repeated visits, omits only ground and preserves private
+body, thermal and internal-flow coordinates. A mandatory caller checkpoint precedes every scanned coordinate, including ground.
+Each visit includes the canonical
+MNAVariable and actual global index; the upper consumer must join the complete
+axis of the same plan and retain the actual device/owner. It is structural input
+support, not a constitutive range/root/continuation certificate. The component
+uses the shared [structure contract](../../CoreSpiceDevices/ContinuousEquationStructure/DESIGN.md);
+OSDIContinuousEquationStructureTests owns this actual mapping/binding regression.

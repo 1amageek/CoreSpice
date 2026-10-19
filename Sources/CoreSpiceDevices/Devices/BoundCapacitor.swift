@@ -266,3 +266,14 @@ extension BoundCapacitor: TransientPhysicalEquationDecomposing, TransientPhysica
         if let negIdx { add(negIdx, .chargeDifference, difference.center.negated(), difference.radius) }
     }
 }
+
+extension BoundCapacitor: ContinuousEquationStructureProviding {
+    package func visitContinuousEquationStructure(checkpoint: () throws -> Void,
+        _ visit: (ContinuousEquationAccess, MNAVariable, Int) throws -> Void
+    ) throws {
+        try visitContinuousEquationNode(posNode, index: posIdx, device: instance.name, access: .readCoordinate, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationNode(negNode, index: negIdx, device: instance.name, access: .readCoordinate, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationNode(posNode, index: posIdx, device: instance.name, access: .writeCharge, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationNode(negNode, index: negIdx, device: instance.name, access: .writeCharge, checkpoint: checkpoint, visit: visit)
+    }
+}

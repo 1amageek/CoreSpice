@@ -30,7 +30,7 @@ let package = Package(
         .executable(name: "corespice", targets: ["CoreSpiceCLI"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/1amageek/swift-osdi.git", exact: "1.0.1"),
+        .package(url: "https://github.com/1amageek/swift-osdi.git", exact: "1.1.0"),
         .package(url: "https://github.com/1amageek/ToolQualification.git", exact: "26.1018.0"),
         circuiteFoundationDependency,
         signoffToolSupportDependency,
@@ -71,7 +71,7 @@ let package = Package(
 
         // --- Devices ---
         .target(name: "CoreSpiceDevices", dependencies: ["CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceMOSContracts", "CoreSpiceEvaluationContracts", "CoreSpiceDiodeContracts"],
-                exclude: ["README.md", "DESIGN.md", "Devices/DESIGN.md", "OutputReferredNoise/DESIGN.md", "MOSPreparation/DESIGN.md", "Diode/DESIGN.md", "ResidualNoise/DESIGN.md", "TransientLifecycle/DESIGN.md", "NumericalState/DESIGN.md"]),
+                exclude: ["README.md", "DESIGN.md", "Devices/DESIGN.md", "OutputReferredNoise/DESIGN.md", "MOSPreparation/DESIGN.md", "Diode/DESIGN.md", "ResidualNoise/DESIGN.md", "TransientLifecycle/DESIGN.md", "NumericalState/DESIGN.md", "ContinuousEquationStructure/DESIGN.md"]),
 
         // --- Compile ---
         .target(

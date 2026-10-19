@@ -4,7 +4,14 @@
 
 This component records the unclosed constitutive admission boundary for PR20.
 Its parent is [CoreSpiceOSDI](../DESIGN.md); it has no children or callable API.
-The pinned SDK is `swift-osdi` 1.0.1. No SDK dependency or release changes here.
+The declared and publicly resolved SDK is `swift-osdi` 1.1.0 at
+`2c9ee1f620406e7a479ac10a4fddfaa17bc23d6d`, tree
+`d2d47ca4e13c0acdb5be160dba5add0d8e850f60`. The previous qualified CoreSpice
+pin was public 1.0.1. The manifest/lockfile and isolated public resolution establish
+the new dependency graph, while separate central consumer checks must close
+behavioral adoption. This document describes
+the published lower contracts, not an implemented CoreSpice consumer. Historical
+1.0.1 qualification keeps its original source and worker identities.
 
 ## Responsibilities and Boundaries
 
@@ -21,6 +28,9 @@ smooth constitutive box substitutes for these proofs.
 |---|---|---|---|---|
 | [CoreSpiceOSDI](../DESIGN.md) | parent | Prepared model and execution lifetime | Owns foreign model binding | Existing point sessions are unchanged |
 | [SDK range contract](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#causal-range-contract) | depends on | Absolute F/Q and raw spatial G/C | Released smooth-box operation | No flow or branch-continuation authority |
+| [SDK conditional chart](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#conditional-chart-contract) | depends on, future consumer | Source decision tape, formula planes and guards | Published protocol 3 | Formula closure is distinct from actual equality values |
+| [SDK complete cover](../../../../swift-osdi/Sources/OSDIRuntime/DecisionCover/DESIGN.md) | depends on, future consumer | Independently checked original-box tree and all leaves | Published protocol 4 | Coverage does not prove guard feasibility or circuit roots |
+| [SDK conditional identities](../../../../swift-osdi/Sources/OSDIRuntime/ConstitutiveIdentities/DESIGN.md) | depends on, future consumer | Full raw-row exact dyadic relations bound to source and coordinate quotient | Published protocol 5 | D-intersect-E authority requires the circuit to establish E |
 | [Timing causal authority](../../../../TimingEngine/Sources/STAEngine/NativeExecution/ConservativeCoupling/DESIGN.md#causal-operating-domain-charge-tube-and-event-admission) | used by, pending composition | Full causal proof obligations | Required admission semantics | Finite traces cannot close PR20 |
 | [ValidatedTransient](../../CoreSpiceAnalysis/ValidatedTransient/DESIGN.md) | coordinates with | Conditional scalar barrier | One lower numerical lemma | No physical certificate |
 
@@ -45,15 +55,36 @@ exclusive session, refuses demanded nonsmooth dependencies atomically, and does
 not support stateful programs. `programHasTimeInput` permits explicit refusal of
 time-dependent models; G/C do not provide explicit-time partials.
 
-The smooth operation is sufficient only for an already justified smooth chart.
-The released public surface supplies no complete branch guard/equality graph,
-one-sided source evaluation, source face charge compatibility, same-charge
-post-root relation, root-existence certificate or no-Zeno/complete-limit-flow
-certificate. An interval box with no failure is not evidence for those properties.
+The smooth operation remains sufficient only for an already justified smooth
+chart. Published 1.1.0 additionally exposes the following separate operations;
+none is currently called by the CoreSpice adapter.
+
+| Published SDK operation | Lower authority | Remaining consumer obligation |
+|---|---|---|
+| Protocol 3 conditional chart | Exact source/setup/topology binding, decision tape, actual guard conjunction and finite F/Q/G/C formula planes | Guard nonemptiness, equality versus formula closure, seam derivatives and charge compatibility |
+| Protocol 4 complete decision cover | Independently checked finite tree and every terminal formula over the unchanged original coordinate/time box D | Feasible charts, complete circuit roots, physical continuation and model calibration |
+| Protocol 5 constitutive identities | Independently source-checked exact dyadic relations over every original raw F/Q row, common to every original-cover terminal, conditional on D intersect E | Circuit proof of E, correct raw-to-global pullback and full original-equation equivalence before any row removal |
+
+Protocol 5 requires an explicit immutable `OSDIPrecisionCoordinateQuotient`,
+including an explicit identity table for unconditional-coordinate use. Preparation
+checks the actual topology, complete units, unknown/residual natures and isFlow;
+new equality or ground conditions cannot merge or ground flow coordinates.
+`OSDIPrecisionConstitutiveBinding` joins the exact source ChartBinding and that
+condition. A copied claim must retain both, not merely cover.binding. The original
+cover remains a cover of all D; E cannot remove a formula failure or inconvenient
+leaf. Empty D-intersect-E conditions refuse rather than proving vacuous identities.
+The source-linear representation does not establish all nonlinear identities,
+physical rank or independent charge coordinates.
+
+These published contracts provide no root-existence, same-charge post-root,
+physical source-flow, no-Zeno/complete-limit-flow or entire-history certificate.
+One-sided physical source jets and seam charge compatibility remain distinct
+obligations. An interval box, complete source cover or exact row identity alone
+does not discharge them.
 
 | Required capability | Owner | Assume-guarantee boundary |
 |---|---|---|
-| Source branch cover, exact guards/equality values, one-sided F/Q and consistent derivatives | SDK/model arithmetic | Checked exhaustive source graph, not favorable sampled branches |
+| Published source guards/covers/conditional identities and their actual use | SDK/model arithmetic plus future CoreSpice consumer | Preserve exact source/condition scope and every original leaf; source coverage is not physical seam or root authority |
 | Structural charge incidence and all retained body/internal/algebraic rows | SDK topology plus circuit preparation | Prove actual incidence; zero PEX capacitance is insufficient |
 | Parametric charge/algebraic inverse and complete chart cover | CoreSpice validated transient | All charge/input/slope parameters, outward existence AND uniqueness or retained complete multibranch cover |
 | Source-flow nonvacuity at every genuine exit/input corner | Exact source graph plus CoreSpice composition | All forward-admissible exact post-roots at unchanged full charge/input, root existence, full continuation coverage and progress/limit proof |
@@ -111,11 +142,24 @@ and platform capability refusal remain unchanged.
 
 ## Verification and Change Impact
 
-Reviewed released-source paths are SDK `PrecisionEvaluation/DESIGN.md`,
-`OSDIPrecisionRangeEvaluationView.swift`, `OSDIPrecisionRangeEvaluating.swift`,
-`OSDINativePrecisionEvaluator.swift`, worker `ProgramEvaluation/Program.c`,
-and `OSDIPrecisionRangeTests.swift`. The latter contains actual-worker refusal
-tests on source switch/equality/domain faces. These establish the local range
-boundary only. Before a physical range API can be published, the capability gaps
-above require executable exact-model success/failure evidence, exhaustive cover
-and continuation proof, all-history tube and physical-event/replay evidence.
+The published lower authorities are the linked precision, cover and constitutive
+designs and their actual public protocol implementations. Existing SDK point,
+range/chart/cover and identity/quotient lanes, the public consumer and the four
+original actual-model singleton identity joins may be reused only for their
+recorded inputs/platforms/source/worker/proof scopes. They do not become CoreSpice
+execution or non-singleton physical-domain evidence by changing a dependency pin.
+
+The narrow dependency-adoption checks are: resolve the public exact tag/commit
+without an edited or local override; compile the existing ordinary/compensated
+point consumer; then exercise the existing four-family API/CLI point paths with
+their exact model/compiler/settings inputs, complete saved/cold-reloaded results,
+typed failures and lifecycle cleanup. The central owner selects affected existing
+tests rather than repeating unrelated numerical qualification. Old 1.0.1 receipts
+remain historical; new receipts must bind 1.1.0 and their actual worker identities.
+
+A future CoreSpice range/cover/identity consumer additionally needs tests of the
+full raw-to-global inventory, ground/alias/flow/nature mapping, source-and-condition
+binding, all original leaves, exact coefficient pullback, shared cumulative
+resource admission, borrowed lifetime and atomic refusal/cancel/cleanup. Physical
+chart, source-flow, all-history and event admission still require the upper proofs
+listed above. No such consumer or completion claim is introduced by these docs.

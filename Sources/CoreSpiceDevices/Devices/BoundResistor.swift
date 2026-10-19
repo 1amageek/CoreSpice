@@ -182,3 +182,14 @@ extension BoundResistor: TransientPhysicalEquationDecomposing, TransientPhysical
         }
     }
 }
+
+extension BoundResistor: ContinuousEquationStructureProviding {
+    package func visitContinuousEquationStructure(checkpoint: () throws -> Void,
+        _ visit: (ContinuousEquationAccess, MNAVariable, Int) throws -> Void
+    ) throws {
+        try visitContinuousEquationNode(posNode, index: posIdx, device: instance.name, access: .readCoordinate, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationNode(negNode, index: negIdx, device: instance.name, access: .readCoordinate, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationNode(posNode, index: posIdx, device: instance.name, access: .writeStaticResidual, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationNode(negNode, index: negIdx, device: instance.name, access: .writeStaticResidual, checkpoint: checkpoint, visit: visit)
+    }
+}

@@ -1,5 +1,5 @@
 {
-  "originHash" : "b5448a83b9b1f81f5e45b1e5153b5c3806f038bed20c0aed20d78f345b57d328",
+  "originHash" : "60991bb39253d6a786083a45f38030dc18943798720d4461bab742bdcd915c1f",
   "pins" : [
     {
       "identity" : "circuitefoundation",
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/swift-osdi.git",
       "state" : {
-        "revision" : "9e321b082d71528b64c7ca69d640389c0e144cbb",
-        "version" : "1.0.1"
+        "revision" : "2c9ee1f620406e7a479ac10a4fddfaa17bc23d6d",
+        "version" : "1.1.0"
       }
     },
     {

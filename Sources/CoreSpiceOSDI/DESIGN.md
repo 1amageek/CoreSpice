@@ -15,6 +15,7 @@ to host composition and Analysis respectively. No model equations are copied.
 |---|---|---|---|---|
 | [Runtime](../../../swift-osdi/Sources/OSDIRuntime/DESIGN.md) | depends on | Exclusive point session | ABI owner | One isolated image per instance |
 | [Devices](../CoreSpiceDevices/DESIGN.md) | depends on | BoundDevice, BindingContext | Existing stamp path | Foreign evaluation runs outside Mutex |
+| [Continuous equation structure](../CoreSpiceDevices/ContinuousEquationStructure/DESIGN.md) | depends on | Package-only actual-device support visitor | Execution mapping witness | No circuit/physical certificate |
 | [Values](../CoreSpiceOSDIContracts/DESIGN.md) | depends on | Exact binding and receipt | Immutable inspection | Receipt is not execution authority |
 
 ## Architecture
