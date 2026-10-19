@@ -16,6 +16,10 @@ final class FrontendStorage {
     func reserve<T>(_ values: inout [T], _ required: Int) throws(MOSResolutionFailure) {
         try budget.reserve(&values, required: required)
     }
+    /// Only compileBody's unaliased local backing before its immutable scope publication.
+    func reserveExclusiveComponents(_ values: inout [FrontendComponentTemplate], _ required: Int) throws(MOSResolutionFailure) {
+        try budget.reserveExclusive(&values, required: required)
+    }
     func reserve<K: Hashable, V>(_ values: inout [K: V], _ required: Int) throws(MOSResolutionFailure) {
         try budget.reserveDictionary(&values, required: required)
     }

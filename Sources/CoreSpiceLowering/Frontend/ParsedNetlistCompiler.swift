@@ -300,7 +300,8 @@ struct ParsedNetlistCompiler: ~Copyable {
                 try storage.reserve(&bindings, bindings.count + 1); bindings.append(.init(symbol: symbol, program: program))
             }
             if let modelName = component.modelName { _ = try builder.intern(modelName) }
-            try storage.reserve(&components, components.count + 1)
+            // Private local backing has no copy until the immutable scope assignment below.
+            try storage.reserveExclusiveComponents(&components, components.count + 1)
             let diodeAssignments = component.type == .diode ? try compileDiodeAssignments(component.parameterAssignments) : []
             let diodeReference = try component.modelName.map { try builder.intern($0) }
             components.append(.init(ordinal: components.count, diodeAssignments: diodeAssignments, diodeReference: diodeReference, component: component, scope: scope, programs: programs, assignments: bindings,

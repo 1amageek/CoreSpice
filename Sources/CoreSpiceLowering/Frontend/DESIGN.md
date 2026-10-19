@@ -791,3 +791,39 @@ provenance, not proof of foreign setup, numerical execution, range completeness,
 all roots, flow, history or timing. Model equations and descriptor semantics remain
 external-provider responsibilities. Tests must distinguish source-hook admission
 from actual provider qualification; a test preparer does not qualify a real PDK.
+
+### Exclusive component-template construction buffer
+
+`ParsedNetlistCompiler.compileBody` owns one initially empty local
+`[FrontendComponentTemplate]` while the noncopyable compiler is being consumed by
+`compile`. This buffer is distinct from the caller's parsed-component array. Its
+only mutation is append in the component loop. It is not passed to a callback,
+returned, read through a copied array or placed in a scope during that loop.
+Recursive child compilation uses separate local buffers. The first publication is
+one immutable `FrontendScopeTemplate.components` assignment after the loop and
+child construction; no mutation or reserve of the local buffer follows it.
+
+| Buffer phase | Owner | Reservation contract |
+|---|---|---|
+| Empty through final local append | Consuming noncopyable ParsedNetlistCompiler | Existing MOSStorageBudget.reserveExclusive, with cancellation even on capacity reuse |
+| First scope publication and compiled result | Immutable frontend scope / CompiledNetlist | No further mutation of that backing |
+| Any extracted/shared array, other array or dictionary | Existing caller | Conservative COW reserve remains unchanged |
+
+Only that local component-template buffer may use the frontend's narrowly named
+exclusive helper. The helper delegates to the existing MOSStorageBudget exclusive
+API; it introduces no new work or byte ceiling and does not infer uniqueness for
+other arrays. Growth still preadmits old plus requested capacity, then checks
+actual allocator capacity before append. Refusal/cancellation publishes no compiled
+result; consumed work remains charged. The general reserve path retains its
+conservative full-capacity charge because an input may share backing.
+
+The focused `FrontendExclusiveComponentBufferTests` use the public compile path
+for N and 2N components and measure the same MOSResolutionControlling retained-byte
+charges mapped to source projected-byte work by SPICEFrontendControl. A bound on
+cumulative compile work distinguishes geometric growth from repeated full-capacity
+charging. Exact retained source and expected ordered IR remain required. Additional
+focused ownership tests cover reused capacity, growth peak/refusal/cancellation,
+ledger release and general shared-array COW admission. This contract changes no
+parser, source selection, physical model or IR meaning; other private buffers are
+outside this optimization. The root owns red/green builds and actual full-PEX
+preparation under the unchanged caller quota.
