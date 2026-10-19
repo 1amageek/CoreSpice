@@ -267,7 +267,13 @@ extension BoundCapacitor: TransientPhysicalEquationDecomposing, TransientPhysica
     }
 }
 
-extension BoundCapacitor: ContinuousEquationStructureProviding {
+extension BoundCapacitor: ContinuousEquationLinearLawProviding {
+    package func visitContinuousEquationLinearLaw(checkpoint: () throws -> Void,
+        _ visit: (ContinuousEquationLinearTerm) throws -> Void) throws {
+        try visitContinuousEquationTwoTerminalLaw(positive: posNode, negative: negNode,
+            positiveIndex: posIdx, negativeIndex: negIdx, plane: .charge,
+            coefficient: capacitance, device: instance.name, checkpoint: checkpoint, visit: visit)
+    }
     package func visitContinuousEquationStructure(checkpoint: () throws -> Void,
         _ visit: (ContinuousEquationAccess, MNAVariable, Int) throws -> Void
     ) throws {

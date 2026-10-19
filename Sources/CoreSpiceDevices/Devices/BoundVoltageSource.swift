@@ -226,10 +226,31 @@ extension BoundVoltageSource: TransientPhysicalEquationDecomposing, TransientPhy
     }
 }
 
-extension BoundVoltageSource: IndependentVoltageSourceFactProviding {
+extension BoundVoltageSource: IndependentVoltageSourceFactProviding, ContinuousEquationLinearLawProviding {
     package func independentVoltageSourceFact() throws -> IndependentVoltageSourceFact {
         try .init(instance: instance, positiveNode: posNode, negativeNode: negNode, positiveRow: posIdx,
-            negativeRow: negIdx, branch: branch, branchRow: branchIdx, waveform: waveform)
+            negativeRow: negIdx, branch: branch, branchRow: branchIdx, dcVoltage: dcVoltage, waveform: waveform)
+    }
+    package func visitContinuousEquationLinearLaw(checkpoint: () throws -> Void,
+        _ visit: (ContinuousEquationLinearTerm) throws -> Void) throws {
+        try checkpoint()
+        let fact = try independentVoltageSourceFact()
+        try visitContinuousEquationLinearTerm(plane: .staticResidual,
+            equation: .nodeVoltage(posNode), row: fact.positiveRow,
+            coordinate: .branchCurrent(branch), column: fact.branchRow,
+            coefficient: 1, device: instance.name, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationLinearTerm(plane: .staticResidual,
+            equation: .branchCurrent(branch), row: fact.branchRow,
+            coordinate: .nodeVoltage(posNode), column: fact.positiveRow,
+            coefficient: 1, device: instance.name, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationLinearTerm(plane: .staticResidual,
+            equation: .nodeVoltage(negNode), row: fact.negativeRow,
+            coordinate: .branchCurrent(branch), column: fact.branchRow,
+            coefficient: -1, device: instance.name, checkpoint: checkpoint, visit: visit)
+        try visitContinuousEquationLinearTerm(plane: .staticResidual,
+            equation: .branchCurrent(branch), row: fact.branchRow,
+            coordinate: .nodeVoltage(negNode), column: fact.negativeRow,
+            coefficient: -1, device: instance.name, checkpoint: checkpoint, visit: visit)
     }
     package func visitContinuousEquationStructure(checkpoint: () throws -> Void,
         _ visit: (ContinuousEquationAccess, MNAVariable, Int) throws -> Void

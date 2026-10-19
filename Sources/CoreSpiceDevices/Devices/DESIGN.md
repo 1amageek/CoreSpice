@@ -28,7 +28,7 @@ Foundry temperature/noise fidelity is not provided by this Level 3 model.
 | [IR](../../CoreSpiceIR/DESIGN.md) | depends on | ResolvedDeviceModel, Instance and BehavioralExpression | Separate model provenance and simulation dependencies | Reuse existing value boundaries; do not invent merged provenance |
 | [Lowering](../../CoreSpiceLowering/DESIGN.md) | used by | Model resolution and runtime expression lowering | Prepared numerical input and dependencies | The parser does not implement resistor physics |
 | [Analysis](../../CoreSpiceAnalysis/DESIGN.md) | used by | Checked stamping and noise execution | DC, AC, transient and noise consumers | Device binding does not declare an analysis successful |
-| [ContinuousEquationStructure](../ContinuousEquationStructure/DESIGN.md) | depends on | Complete bound-coordinate READ and F/Q WRITE support | Actual R/C/V witnesses | Unknown/custom devices remain unproved; source facts are not jets |
+| [ContinuousEquationStructure](../ContinuousEquationStructure/DESIGN.md) | depends on | Complete bound-coordinate support and native R/C/V coefficient bits | Actual prepared-law witnesses | Unknown/custom devices remain unproved; source facts are not jets |
 | [TransientLifecycle](../TransientLifecycle/DESIGN.md) | depends on | Explicit original static/reactive decomposition | Native whole-circuit balance consumes scoped contributions | Preserve independent companion validation and typed capability admission |
 
 ## Architecture

@@ -1,6 +1,6 @@
 import CoreSpiceIR
 
-/// Actual bound value-law and coordinate identity only; no derivative or history authority.
+/// Actual stored DC/transient value laws and coordinate identity; no derivative or history authority.
 package struct IndependentVoltageSourceFact: Sendable {
     package let instance: Instance
     package let positiveNode: Node
@@ -9,17 +9,21 @@ package struct IndependentVoltageSourceFact: Sendable {
     package let negativeRow: Int?
     package let branch: Branch
     package let branchRow: Int
+    package let dcVoltage: Double
     package let waveform: Waveform
 
     init(instance: Instance, positiveNode: Node, negativeNode: Node, positiveRow: Int?,
-        negativeRow: Int?, branch: Branch, branchRow: Int?, waveform: Waveform) throws {
+        negativeRow: Int?, branch: Branch, branchRow: Int?, dcVoltage: Double, waveform: Waveform) throws {
         self.positiveRow = try continuousEquationNodeIndex(positiveNode, index: positiveRow, device: instance.name)
         self.negativeRow = try continuousEquationNodeIndex(negativeNode, index: negativeRow, device: instance.name)
         guard let branchRow, branchRow >= 0, branchRow != positiveRow, branchRow != negativeRow else {
             throw ContinuousEquationStructureFailure.invalidBinding(device: instance.name)
         }
+        guard dcVoltage.isFinite else {
+            throw ContinuousEquationStructureFailure.invalidSourceLaw(device: instance.name)
+        }
         self.instance = instance; self.positiveNode = positiveNode; self.negativeNode = negativeNode
-        self.branch = branch; self.branchRow = branchRow; self.waveform = waveform
+        self.branch = branch; self.branchRow = branchRow; self.dcVoltage = dcVoltage; self.waveform = waveform
     }
 
     /// Verifies source-local identities; the consumer must also validate the complete axis.
