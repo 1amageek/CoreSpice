@@ -776,9 +776,17 @@ The previous qualified CoreSpice graph used exact `1.0.1` at
 `9e321b082d71528b64c7ca69d640389c0e144cbb`. A fresh immutable-source archive with
 only the current manifest/lockfile overlaid resolved all six exact public HTTPS
 dependencies without mirrors or edited overrides. That establishes dependency
-availability and resolution only; the manifest/lockfile remain authoritative,
-and separate central behavioral checks must close consumer adoption. Historical
-qualification receipts retain their original dependency and worker identities. Public Foundation remains
+availability and resolution; the manifest/lockfile remain authoritative. The
+central immutable Core snapshot498d6f8 qualifies all four current official families
+through eight DC/AC cases in both Native API and independent production CLI,
+complete public cold persistence, original full-row oracles and resource refusal/
+cancellation/refund. Three selected Native and three CLI existing compensated
+point tests also pass with zero skips; their protocol-1 worker remains a separate
+exact retained input. The source/object/binary and evidence join is retained in
+`.verification/sdk-1.1.0-adoption-20261019/consumer-adoption-aggregate-r1.json`.
+This finite consumer compatibility grants no circuit range/root/history authority.
+Historical qualification receipts retain their original dependency and worker
+identities. Public Foundation remains
 exact `26.1018.0` at `5f132c58209123433e0e479e1ea61096e46061ba`.
 The current adapter consumes ordinary and compensated point APIs; published SDK
 range/chart/cover/conditional-identity capabilities do not create a CoreSpice
