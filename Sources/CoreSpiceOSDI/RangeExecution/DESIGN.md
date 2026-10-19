@@ -396,3 +396,26 @@ those session facts against the explicit request before publishing its owner;
 source ChartBinding alone does not identify the numerical execution. Original
 query coordinates/contexts and used precision remain part of the borrowed result
 and the upper retained record, not inferred from the retention token.
+
+
+### Sealed Native Device Access
+
+The package Native composition may request an immutable snapshot program, support
+visitation, or conditional capture through `OSDIConstitutiveBoundDeviceAccess`.
+This boundary accepts a bound-device existential but checks the internal concrete
+`BoundOSDIDevice` before any operation. An external conformance to the package
+capture protocol is not actual-producer authority. Program copies retain their
+original controlled backing without retaining a closed ordinary model owner.
+The Native caller still owns complete axis/instance association, cumulative work
+and storage admission, and original-domain retention. This access adds no global
+kernel, rank, root or flow claim and does not change SDK evaluation or accounting.
+
+
+For simultaneous controlled point/capture preparation, the ordinary precision
+adapter envelope counts state arrays and receipts, while private program/setup
+backing remains under its one controlled SDK reservation. The separate point
+process mapping/arena still requires its full existing Native admission. Both
+point and identity session maximum-work allowances are charged before startup to
+the same request control. Stored byte-count inspection does not materialize the
+SDK's caller-owned public Array copies. Actual copied output data remains a
+separate preadmitted consumer boundary.

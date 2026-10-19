@@ -26,12 +26,38 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
         try NativeVoltageSourceInspection.inspect(record: record, devices: devices, origin: origin,
             cancellation: cancellation, body)
     }
+    /// Opens only an actual OSDI device after the complete exclusive-owner association has been checked.
+    // Actual-bound preparation, shared admission and cleanup are qualified on the finite pinned fixtures.
+    // Conditional capture grants no global kernel, root, flow or history authority.
+    package borrowing func prepareConstitutiveCapture(at index: Int, inputs: OSDIConstitutiveCaptureInputs,
+        cancellation: CancellationToken) async throws -> OSDIConstitutiveCapture {
+        try NativeConstitutiveInspection.validate(record: record, devices: devices, cancellation: cancellation)
+        guard devices.indices.contains(index), devices[index].instance.osdi != nil else {
+            throw NativeConstitutiveInspection.Failure.invalidBinding
+        }
+        var capture = try await OSDIConstitutiveBoundDeviceAccess.prepareCapture(of: devices[index], inputs: inputs)
+        if cancellation.isCancelled || Task.isCancelled {
+            let cancelled = NativeConstitutiveInspection.Failure.cancelled
+            do { try capture.close() }
+            catch OSDIConstitutiveCaptureFailure.cleanupPending(let primary, let secondary, let owner) {
+                throw OSDIConstitutiveCaptureFailure.cleanupPending(
+                    primary: .cleanup(primary: .control(cancelled), secondary: primary), secondary: secondary, owner: owner)
+            } catch let failure as OSDIConstitutiveCaptureFailure {
+                throw OSDIConstitutiveCaptureFailure.cleanup(primary: .control(cancelled), secondary: failure)
+            } catch {
+                throw OSDIConstitutiveCaptureFailure.cleanup(primary: .control(cancelled), secondary: .control(error))
+            }
+            throw cancelled
+        }
+        return consume capture
+    }
+
     /// Shares invocation-wide numerical counters while preserving this circuit's fixed limits and layout.
     public consuming func usingExecutionResources(_ resources: AnalysisExecutionResources) throws -> Self {
         Self(record: try record.usingExecutionResources(resources), devices: devices)
     }
-    internal consuming func addingRetainedStorage(byteCount: UInt64, reservation: SPICESourceStorageReservation) throws -> Self {
-        Self(record: try record.addingRetainedStorage(byteCount: byteCount, reservation: reservation), devices: devices)
+    internal consuming func reservingRetainedStorage(byteCount: UInt64) throws -> Self {
+        Self(record: try record.reservingRetainedStorage(byteCount: byteCount), devices: devices)
     }
     internal consuming func takeState() -> (NativeCircuitPreparationRecord, [any BoundDevice]) { (record, devices) }
 }

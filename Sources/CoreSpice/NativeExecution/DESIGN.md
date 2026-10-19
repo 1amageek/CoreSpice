@@ -1354,3 +1354,225 @@ reservation with checked arithmetic; lower-owned scratch remains lower-owned.
 No independent budget reset or duplicate physical model preparation is introduced.
 Failure/cancellation closes the existing foreign owner and returns no partial
 completed network result. The typed result retains the same result-storage lease.
+
+
+## Actual-Owned Constitutive Snapshot Preparation
+
+This package-only lane connects the qualified CoreOSDI controlled snapshot and
+conditional capture to the existing exclusive `PreparedNativeCircuit`. The
+public `NativeCircuitPreparing` operations keep their ordinary nil-snapshot
+semantics. A separate package requirement supplies explicit SDK snapshot
+preparer, semantic profile, options and simulation parameters; Native constructs
+the mandatory control from the original `SPICESourceResourceAccounting` and
+cancellation token. It never accepts a caller-created replacement storage owner.
+The same simulation parameters reach actual model setup and the snapshot.
+
+```text
+original source resource owner + fixed Native limits
+    -> Native preparation control (one Native floor/delta ledger)
+    -> actual model setup -> SDK controlled snapshot -> compiled actual devices
+    -> complete axis/instance/concrete-producer inspection
+    -> actual CoreOSDI sealed access -> operation-5 conditional capture
+    -> same control / cumulative allowance / original snapshot and mapping leases
+```
+
+### Fixed Floor and Additional Storage
+
+The ledger composes the existing Native allocation condition with the existing
+source-global reservations. It creates neither an independent work quota nor a
+replacement source-storage policy. Source-global live/temporary ceilings and
+Native `maximumAllocationBytes` are separate simultaneous obligations.
+
+| Phase / payload | Native accounting | Source-global accounting |
+|---|---|---|
+| Ordinary OSDI/preparation/compiler backing | Existing ordinary floor F; existing construction scratch is included at its simultaneous-live boundary | Existing reservations, once; the new control does not reserve these bytes again |
+| SDK controlled snapshot construction | Every outstanding controlled reservation contributes X before allocation; require F+X+delta within the Native ceiling | One reservation through the same original resources; SDK release refunds it |
+| Prepared publication | Seal at original retained ordinary F plus all outstanding controlled X; publish this sum as compileCapacity | Transfer existing leases without re-reservation |
+| Capture/helper/copied coefficients/numerical scratch and output | New reservations contribute to the same post-seal delta; require original sealed floor plus all concurrent deltas within the ceiling | One reservation per distinct allocation; copies share their release owner |
+| Release of a pre-seal snapshot lease after publication | Does not reduce the original sealed floor | Refund actual source reservation on its last release |
+| Release of a post-seal delta lease | Subtract that exact delta once | Refund that reservation on its last release |
+
+Before publication, explicit Native preparation boundaries set F to the existing
+simultaneous ordinary capacity: initial foreign envelope, preparation retained plus
+construction scratch, compiler retained plus compiler scratch, and immutable
+metadata retained plus still-live compiler scratch. A failed floor update leaves
+the previous valid floor unchanged. The final seal removes finished ordinary
+scratch and folds each currently outstanding controlled reservation into the
+original floor exactly once. No snapshot multiplier, measured RSS, or assumed SDK
+allocation count substitutes for the SDK's actual controlled reservation calls.
+The initial ledger's own logical stored fields are admitted before its creation.
+Each wrapped reservation also admits its logical ticket/closure-capture fields;
+these are distinct from the requested SDK payload and exclude allocator headers
+and RSS. Immutable Native program inventory admits its own array payload/header
+before copying program values; SDK program/setup backing remains shared.
+
+Reservations are identified by their pre-seal or post-seal phase. A release from
+the first phase can never subtract a later helper's delta. Publication occurs only
+after all preparation callbacks have returned and the pending-admission count is
+zero. Seal and floor changes explicitly reject a busy or reentrant admission;
+unreserved tickets cannot be folded into the published floor. Ordinary scratch
+is removed from F only after its matching reservation has released. The ledger admits a pending delta
+under its unconditional `Mutex<State>`, releases the lock, then calls the source
+owner. Source refusal rolls back only that pending delta. Every successful lease
+retains the ledger and original source reservation until its last copy releases.
+No source call, callback, model close or helper cleanup occurs under the ledger
+lock. Native execution state may enter the ledger, but ledger code never enters
+Native execution state: the fixed lock order is execution state then ledger state.
+
+`NativeExecutionStorage` joins this ledger only for the explicit snapshot lane;
+its ordinary nil lane retains existing byte and numerical behavior. Its existing
+result-state validation remains valid, while every actual additional source
+reservation also participates in the common ledger. Capture and numerical
+allocation therefore cannot each spend the same remaining Native headroom.
+`NativeCircuitPreparationRecord.valueEvidence()` retains the immutable snapshot
+program owners and their admission, and preserves the original conservative
+Native floor for this lane even after foreign model owners close. This floor is
+not a claim about currently allocated payload or RSS. Closed foreign owners are
+not retained merely to keep source programs alive.
+
+Work checkpoints, including SDK controlled construction and the full declared
+per-session scheduled maximum-work allowance, charge the same original source
+work owner. The allowance is cumulative, is not actual-consumption telemetry, and
+is not refunded on failure or close. All boxes and all instances retain this
+control. This lane does not create a fresh Analysis numerical budget during
+preparation or capture; ordinary numerical invocation ceilings retain their
+existing independent meaning.
+
+### Actual Device Inspection and Authority
+
+A package borrowing operation on `PreparedNativeCircuit` validates the complete
+compiled-axis bijection and every device/IR/name association before opening a
+selected capture. Qualified concrete R/C/V producers must provide their existing
+complete support and exact linear laws joined to that variable map. CoreOSDI owns
+a sealed actual-device access function: it casts to its internal concrete bound
+OSDI producer, rather than trusting a protocol name supplied by a custom device.
+Every raw alias, ground entry, private body coordinate, thermal coordinate and
+internal flow remains represented by the existing actual mapping. Unknown or
+substituted producers refuse. No mutable device array or executable owner escapes.
+
+The operation returns the existing noncopyable CoreOSDI conditional capture.
+Retained immutable program copies preserve their SDK original leases; copied
+claims retain their existing source/quotient/inventory admission. These facts do
+not establish a complete global constant-linear kernel, independent charge
+coordinates, a circuit root, continuation or any history guarantee.
+
+### Failure and Verification Ownership
+
+Failures preserve original resource/control causes. Unpublished model and helper
+cleanup follows the existing OSDI lifetime and cleanupPending path; pending cleanup
+retains every affected reservation until actual close completes. An inspection
+failure does not consume or close the prepared circuit. A capture cannot silently
+open through the ordinary nil-snapshot lane.
+
+The per-call capture cancellation token may differ from the original preparation
+token. Inspection checks that call token before startup, and Native checks it and
+Task cancellation again after awaiting the genuine lower session, before returning
+any capture. The original request control remains attached to all subsequent
+capture work. If the call is cancelled during startup, Native closes that actual
+capture before refusal; a failed close preserves cancellation as the primary cause
+and the existing lower cleanup failure and retry owner. SPICE delegation uses the
+same Native boundary. Token identity is not an admission assumption.
+
+`Tests/CoreSpiceOSDINativeTests/NativeConstitutivePreparationTests.swift` owns
+actual Native preparation/capture tests against the original four pinned model
+programs, setups, singleton domains, contexts and precision bits; ordinary missing
+snapshot refusal; concrete-producer/complete-axis refusal; source and Native
+capacity refusal before allocation; shared scheduled-work exhaustion; cancellation;
+failed setup/helper cleanup; copied program/claim lifetime; and final exactly-once
+refund. Existing lower CoreOSDI capture qualification remains a premise rather
+than a substitute for this new Native execution-path evidence. This bounded
+actual-preparation/capture lane is qualified by the owner evidence below; complete
+global identities, circuit roots, continuation and all-history guarantees remain
+outside this lane's authority.
+
+
+| Shared state / retained owner | Native storage and entry points | WASM / Embedded contract | Release / external calls |
+|---|---|---|---|
+| Constitutive floor/delta and pending tickets | One unconditional `Mutex<State>`; setPreparingFloor, seal and admission/release mutate only under that lock | No conditional raw-state implementation; the Native OSDI lane is not a WASM/Embedded runtime capability | Source calls and cancellation checks outside the lock; phase-bearing lease releases exactly once |
+| Existing numerical storage counters | Existing unconditional `Mutex<State>` and original mutation entries; actual new-lane source reservations join the same ledger | Existing common declaration unchanged; no portable foreign-worker claim | No reverse ledger-to-storage lock entry; allocation failure rolls back ledger pending/delta |
+| Immutable programs and copied claims | Original SDK backing, program inventory reservation and snapshot-derived capture retention | Immutable Sendable values; target availability follows the owning SDK/adapter | Last program/claim copy keeps its source admission; no ordinary model owner is retained merely for bytes |
+
+### SPICE Metadata and Source-Reexecution Preallocation
+
+Consuming `PreparedNativeCircuit.reservingRetainedStorage` owns the actual
+preallocation boundary. For an ordinary owner it checks the original Native
+capacity and performs the existing one source reservation. For a controlled owner
+it admits a pending ticket against the common floor/delta peak, calls the same
+source owner once outside the lock, then atomically folds that successful ticket
+into the permanent Native floor. Failure or cancellation before commit removes
+only that pending delta. Its returned reservation is retained by the updated
+record and the actual constructed facts/validator; its final release refunds
+source storage but never lowers that request's original conservative Native floor.
+There is no attach-after-external-allocation operation or forgeable receipt join.
+An older copied record still reaches the same live ledger and cannot bypass a
+later floor increase. Before constructing the updated reservation array, controlled
+admission also covers its new count-plus-one payload, the one-element concatenation
+operand and both logical array headers; the existing old array is already in the
+floor. Checked count-derived work is charged before that copy. This metadata and
+the payload share one source reservation while the public payload receipt retains
+its exact requested byte count.
+
+`SPICENativeSimulation.finishPreparation` obtains this admission before constructing
+its actual precision-configuration arrays. The package controlled SPICE overload
+uses actual Native preparation then the same finish path, retaining exact source,
+configuration, program and setup identities. `NativeSourceCircuitDeviceBinding`
+uses the same consuming boundary before physical-validation storage is constructed.
+Its baseline source-reexecution row ledger instead uses an ordinary live delta
+lease from the baseline control before reserveCapacity; that lease refunds at its
+actual last owner rather than permanently growing the preparation floor.
+
+NativeOSDIValueEvidence keeps legacy array-capacity accounting unchanged for the
+ordinary lane. For controlled backing, private program/setup bytes are not reserved
+again as immutable metadata: the retained program already owns their SDK lease.
+NativePrecisionConfigurationFacts and SPICE identity encoding read the public
+stored byte counts directly. These count-only paths allocate no byte extraction;
+actual metadata/coordinate/parameter arrays still receive their existing checked
+construction/coexistence admission before allocation.
+
+The CoreOSDI controlled adapter bound excludes only the program/setup backing
+already owned by its mandatory control; its point-state arrays and receipt remain
+in the ordinary adapter envelope. Each combined point session additionally charges
+its full explicit maximumWorkUnits once to that same source owner before startup,
+as a nonrefundable scheduled upper allowance rather than consumed-work telemetry.
+The ordinary nil-snapshot session retains its original accounting behavior.
+
+The controlled public-fixture tests keep their explicit 16 MiB adapter envelope.
+The added actual SPICE/binder test covers both that envelope's ordinary point
+refusal and the existing actual-four-model 1 GiB adapter profile's success under
+unchanged Native 4 GiB and source 8 GiB ceilings. These are explicit caller
+profiles; no retry, default change or ordinary-capacity relaxation connects them.
+Each of the four original model source/setup requests is a separate caller with
+its unchanged source ceiling. Within that caller, point and capture allowances,
+snapshot work and every repeated box share one owner; the test also asserts their
+aggregate allowances across the four independent callers. Grouping all eight
+1-billion-unit scheduled allowances under one 8-billion-unit owner leaves no
+snapshot work and is an explicit quota refusal, not an admissible success fixture.
+
+Finite qualification of this combined path includes actual SPICE finish/reexecution,
+coexisting point/capture preparation, refusal/cancellation and cleanup/retry. The
+capture-only frozen runtime remains an independently preserved lower-stage premise.
+
+| Owner evidence | Qualified scope |
+|---|---|
+| Combined r5: 13 declarations / 17 cases, zero skips | Four original independent source/setup requests with point session absent/present, two same-domain identity queries per mode (16 total), actual SPICE finish and binder, shared work/storage, exact refusal and final refund |
+| Cancellation r7: 2 declarations / 3 cases, zero skips; one finding-limited recheck closed | Distinct call-token cancellation during genuine startup, actual helper close, retained retry authority after cleanup failure, Native/SPICE delegation and owner reuse |
+| Migrated metadata test: 1 declaration; remaining precision owner: 4 declarations, zero skips | Original worker/profile, one-byte-short refusal before source acquisition, one actual acquire/release, worker/semantic/program/numeric mismatch and cancellation |
+| Ordinary Native owner: 57 declarations, zero skips, current objects relinked | Existing storage, sparse capacity, source reexecution and voltage-source inspection paths |
+| OSDI owner partial run: 66 complete passed declarations including original full BULK N schedule | Actual finite composed nil path; the 120-second runner timed out during a different serialized full schedule and is not a whole-owner pass |
+| Existing public-import borrower recompiled against current objects | Public API use without private/package flags, exact source/axis association, cancellation, callback cause and repeated borrow |
+
+The twelve full original numerical schedules belong to a separately filterable
+serialized suite with an eleven-minute suite allowance. The initial 120-second
+whole-owner runner had the wrong granularity; its timeout and cleanup evidence
+are retained. Completed events and the four remaining fast tests close affected
+owner coverage. Unchanged equation/validator/solver kernels, exact legacy model
+artifacts, worker/profile and source-program selection preserve the prior numerical
+qualification premises; the remaining eleven long schedules are not claimed as
+new executions. Source-diff and current-link records explicitly distinguish
+preparation/control/lease changes from those unchanged physical premises.
+
+Local qualification records are indexed by
+`CoreSpice/.verification/native-constitutive-preparation-20261020/aggregate-r8.json`.
+This evidence grants no global constant-linear-kernel, rank, root, flow or history
+authority. Each actual-family source/setup request keeps its own unchanged ceiling;
+all point/capture sessions and boxes within that request share the original owner.
