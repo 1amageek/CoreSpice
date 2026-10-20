@@ -93,6 +93,47 @@ preserves original-domain current intervals separately. The existing apply path
 shares that exact affine loop and retains its original initialization, arithmetic,
 checkpoint order and reconstruction behavior.
 
+### Additional Per-Call Cancellation for the Affine Lift
+
+The new Native voltage-observation consumer accepts a per-call cancellation
+token independently of the preparation token retained by the original mandatory
+control. The additive package overloads are
+`makeWorkspace(plan:cancellation: CancellationToken)` and
+`lift(workspace:reducedCoordinates:sourceValues:cancellation: CancellationToken)`.
+They keep the same Plan, original control and cumulative work/storage ledger.
+They do not construct another controller, budget, owner or mutable token cache.
+Only the new path checks the additional token, raising the existing
+`AnalysisError.cancelled` without publishing a partial Workspace or Lift.
+
+Required token checkpoints precede validation and work, follow every reservation
+before allocation/initialization, follow the original initialization work charge,
+and bracket the existing bounded Work ticks used by zero/fill, affine forest
+traversal and result copy. A control checkpoint can itself call an external
+accountant that cancels the new token; recheck before executing the next unit.
+A cancellation at workspace admission must not proceed to initialize its 3n
+buffers or reserve the later n-element Lift. A cancellation at a work checkpoint
+must not use its prepaid credit to continue traversal or reserve a result.
+Already charged work stays spent; all released storage reservations refund.
+Old overloads retain their original validation/checkpoint order, arithmetic,
+byte/count formulas, initialization and owner behavior. The new token is a
+synchronous operation-local input, not retained by a Plan, Workspace or Lift.
+
+The owning Native observation test constructs the actual original owner with
+live token A, then deterministically cancels distinct token B from the inner
+workspace-reservation callback and the bounded forest-work callback. It checks
+no later Lift reservation/charged work, no partial publication, exact storage
+refund and reuse of the original live owner. The actual red recorded one extra
+Lift reservation in both cases and 272/4 work units after cancellation; typed
+cancellation, refund and reuse otherwise held. Both unchanged cases now pass
+with three reservations and zero later reservations/work. The Native observation
+suites passed ten declarations/thirteen cases and the affected old Root/Chart/
+Flow subset passed twenty-seven declarations/twenty-nine cases, all with zero
+skips. The [single observation review and finding-limited recheck](../../../.verification/prescribed-voltage-flow-observations-20261020/review-r7.json)
+are closed without remaining findings. The old nil-token arithmetic,
+reservation/charge quantities and order, array initialization and traversal
+statements remain source-equivalent after removing the explicit token checks;
+no whole Analysis rerun is claimed for this additive cancellation path.
+
 ## State, Ownership, and Lifecycle
 
 The kernel holds one immutable reference to the mandatory existing

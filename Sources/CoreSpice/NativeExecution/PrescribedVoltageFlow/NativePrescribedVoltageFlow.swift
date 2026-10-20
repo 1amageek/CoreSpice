@@ -31,6 +31,12 @@ public final class NativePrescribedVoltageFlow: Sendable {
         guard (0..<selectedSourceCount).contains(index) else { throw .invalidInput }
         do { return try payload.evolution.selectedCurrent(at: index, side: .left) } catch { throw .phase(.evolution, cause: error) }
     }
+    public func observeVoltages(pairs: borrowing Span<NativePrescribedVoltageFlowVoltagePair>,
+        limits: NativePrescribedVoltageFlowObservationLimits, cancellation: CancellationToken)
+        throws(NativePrescribedVoltageFlowObservationFailure) -> NativePrescribedVoltageFlowVoltageObservations {
+        try NativePrescribedVoltageFlowVoltageObservations.observe(flow: self, payload: payload,
+            pairs: pairs, limits: limits, cancellation: cancellation)
+    }
     public func withScope<Result>(_ body: (borrowing NativePrescribedVoltageFlowScopeView) throws -> Result) rethrows -> Result {
         let owner = payload
         defer { withExtendedLifetime(owner) {} }

@@ -38,6 +38,14 @@ package final class NativePrescribedVoltageEvolution: Sendable {
         guard payload.branches.indices.contains(index) else { throw NativePrescribedVoltageEvolutionFailure.invalidInput }
         return try coordinate(at: payload.branches[index], side: side)
     }
+    /// The matched affine voltage derivative; no selected-current derivative is available.
+    internal func voltageRateLift(record: NativeCircuitPreparationRecord, cancellation: CancellationToken) throws -> PrescribedVoltageReduction.Lift {
+        let matched = try payload.chart.evolutionPayload(record: record)
+        let source = try matched.values.reconstructionPayload(record: record)
+        let workspace = try source.reduction.makeWorkspace(plan: source.plan, cancellation: cancellation)
+        return try source.reduction.lift(workspace: workspace,
+            reducedCoordinates: payload.leftRates, sourceValues: matched.spatial.leftSlopes, cancellation: cancellation)
+    }
     internal struct Payload: Sendable {
         let chart: NativePrescribedVoltageChart
         let chargeStateLipschitzUpperBound: Double

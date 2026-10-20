@@ -289,6 +289,204 @@ allowances may overlap for that backing, without a duplicate-buffer or RSS claim
 SDK managed program/setup backing is not charged again. No post-allocation
 admission is introduced.
 
+### Same-flow electrical voltage observations
+
+This additive operation is implemented and behaviorally qualified on the
+retained canonical public-candidate graph; its single scoped review, including
+the P1 cancellation correction, is closed without remaining findings. The
+existing flow construction and all existing scalar/scope inspection paths keep
+their numerical behavior, storage and accounting unchanged. The purpose is to
+expose already certified endogenous electrical voltage information to an upper
+checked composition, without making an endogenous node a prescribed source.
+It grants no Timing source-family, first-crossing, initial-cover or Physical
+candidate correspondence authority.
+
+The public operation belongs to the existing sealed flow:
+
+```swift
+public func observeVoltages(
+    pairs: borrowing Span<NativePrescribedVoltageFlowVoltagePair>,
+    limits: NativePrescribedVoltageFlowObservationLimits,
+    cancellation: CancellationToken
+) throws(NativePrescribedVoltageFlowObservationFailure)
+    -> NativePrescribedVoltageFlowVoltageObservations
+```
+
+| Public value | Fields and meaning |
+|---|---|
+| `NativePrescribedVoltageFlowVoltagePair` | `positive: Node`, `reference: Node`; untrusted actual circuit node IDs, oriented as positive minus reference |
+| `NativePrescribedVoltageFlowObservationLimits` | `maximumPairCount`, `maximumRetainedBytes`, `maximumWorkspaceBytes: Int`; explicit positive ceilings, no default or independent work budget |
+| `NativePrescribedVoltageFlowVoltageObservation` | `pair`, `initialVoltage`, `windowVoltage`, `almostEverywhereRate: CompensatedEnclosure`; the latter three are respectively V, V and V/SI-second enclosures |
+
+`NativePrescribedVoltageFlowVoltageObservations` is a public final immutable
+Sendable result with an internal/private complete initializer, `flow:
+NativePrescribedVoltageFlow`, `count: Int`, checked `observation(at:)` and a
+lexical `withObservations` borrowing its result-owned observation span:
+
+```swift
+public func withObservations<Result>(
+    _ body: (borrowing Span<NativePrescribedVoltageFlowVoltageObservation>) throws -> Result
+) rethrows -> Result
+```
+
+The result exposes `public let flow: NativePrescribedVoltageFlow`, the EXACT
+retained invoking owner, not a caller annotation or reconstructed equal-looking
+record. Handoff takes this observation result as its authority and derives the
+flow/context/source scope from `observations.flow.withScope`; it must not accept
+a separately supplied Flow as the observation's owner. The result retains that
+flow, its original control and the new result reservation. No public initializer
+or evaluator can manufacture an observation result. Copied scalar observation values are data; their checked association is
+the owning result plus its retained `flow`, not a caller-created table of CE
+values. The retained flow's existing `withScope` supplies its actual preparation,
+exact t0/h, initial/window contexts, source/rail assumptions and model bindings;
+these are not duplicated in each observation. Every observation covers that
+same initial time and entire finite slab. It is not an endpoint-only voltage.
+
+Reject an empty request, a nonpositive ceiling, excessive count, unknown node
+ID, or any non-ground endpoint not present as `.nodeVoltage(node)` in the
+actual retained preparation's variable map. Validate the mapped row against the
+same retained reduction plan's `.electricalPotential` nature. A thermal node or
+flow axis is not an electrical voltage merely because it occupies a node-like
+index. A branch coordinate cannot be supplied as a Node; a numerically reused
+branch ID still denotes only the separately checked node namespace. The
+original graph, node/row association and operating conditions remain retained
+through the invoking flow. Node names or external labels are not accepted as
+binding evidence.
+
+Ground is exactly zero for initial/window voltage and rate and has no MNA row.
+Equal endpoints (or the same validated coordinate) yield exact zero rather than
+subtracting two independent copies of an interval. For distinct endpoints use
+outward CE subtraction in the explicit positive-minus-reference orientation.
+No floating component is assigned a new zero reference: its original forest
+root's checked reduced coordinate and reduced rate remain present. A floating
+absolute potential therefore retains its original conditional gauge enclosure;
+a differential request does not silently tighten away that uncertainty.
+
+#### Reuse of the retained value and rate owners
+
+Initial voltages are read from the retained initial root's
+`checkedQValues.reconstructionPayload(record:).lift`. This is the actual
+whole-checked-initial-Z query made AFTER strict initial-root success with the
+same initial phi, contexts and source binding. Window voltages use the same
+retained Evolution Application as `flow.coordinate(at:)`; neither initial nor
+window values use the original unexpanded proposal, root image clipping or a
+new source query.
+
+Evolution already retains the matched reduced rate `zDot` and its chart retains
+the actual physical source slope `phiDot`. For this Flow profile the single AE
+input derivative bound was fed to both internal side slots; use one matched
+slot consistently. Chart's `spatial.leftSlopes` is already in V/SI-second:
+BoundPrescribedVoltageLaw performed `delta * normalizedSlope / timeScale`
+after Flow converted public dU/dSI-second outward by the same positive
+`timeScale`. Applying that scale again would be incorrect.
+
+Construct ONE existing forest `lift(zDot, phiDot)` and obtain
+`A*zDot + E*phiDot` for nonselected-current coordinates. This uses the same
+actual plan and outward signed-edge arithmetic as the qualified coordinate
+lift, not a second MNA model, inverse, differentiation oracle or source query.
+The existing Evolution accumulation's temporary `lift(zDot, zeroSources)` is
+only `A*zDot`; `leftCharge` is QDot and cannot serve as a voltage derivative.
+The new full rate lift is operation-local and is discarded after extracting
+requested pairs. No derivative of a selected source CURRENT is claimed.
+
+The existing primitive performs one O(n+m) bounded forest walk and fixed-size
+workspace/result allocation. Reuse it once per observation operation rather
+than walking an arbitrarily deep parent chain for each of p requested pairs
+(O(p*n) worst case). This choice follows the actual primitive's fixed layout
+and existing admission path, not an unmeasured speed claim. No dense matrix or
+global inverse is constructed. Initial/window lift reads and pair extraction
+are O(p); all pairs remain in caller order, including repeated requests.
+
+#### Observation admission, failure and lifetime
+
+The per-call observation token B may differ from preparation token A. The
+implemented cancellation correction uses the existing Reduction overloads
+`makeWorkspace(plan:cancellation:)` and
+`lift(workspace:reducedCoordinates:sourceValues:cancellation:)`, forwarding B
+through the single Evolution rate-lift helper. These overloads keep the same
+original plan and mandatory A control; B supplies only additional cancellation.
+Check B at validation, after each reservation before initialization, after the
+original initialization charge and at every bounded zero/fill/forest/copy tick,
+including after a control checkpoint that can invoke a caller accountant. No
+later Lift reservation or work may occur after an observed cancellation. The
+unchanged old overloads do not add a per-call token or alter their old arithmetic,
+quantities, validation/checkpoint order or ownership. There is no same-token
+assumption, budget reset, replacement plan/control or shared token registry.
+The deterministic red canceled B at the inner 3n workspace reservation and at
+the forest work checkpoint while A remained live. It observed a fourth Lift
+reservation in both cases and 272/4 work units after cancellation, respectively,
+instead of zero. The unchanged two cases now pass with three reservations and
+zero later reservations/work. Typed cancellation, refund and reuse of the same
+live original owner remain verified. The P1 finding-limited recheck is closed;
+actual cancellation remains a typed cancelled failure.
+
+The only control is the original flow preparation's mandatory cumulative
+control. Match the retained initial, chart, Evolution and preparation owners
+before any allocation; never accept a replacement control, root, rate or
+matrix. Check the supplied token, Task cancellation and original control
+before work, in bounded loops and before publishing. No source helper is
+opened and no async borrow is needed.
+
+Before initializing retained observation rows or copying node pairs, admit
+checked result bytes: the result owner's managed payload/header, one Array
+value header and `p * MemoryLayout<Observation>.stride`. The result row embeds
+its pair, so no separate retained pair array is required. Input Span storage
+remains caller-owned and is borrowed only during the synchronous call. Reserve
+only the new observation storage; the flow's already admitted lower owners and
+SDK program/setup buffers are retained by reference without a second charge.
+The new result reservation must outlive its row storage and be released only
+with the last owning observation-result reference.
+
+Use the existing reduction's same-owner workspace and rate-lift allocations.
+Its three n-element CE workspace arrays and one n-element CE Lift coexist until
+pair extraction is complete. Before creating either, check their combined
+managed-payload byte count plus their owner/header storage against the explicit
+observation workspace ceiling using checked count/stride arithmetic. Those
+allocations must also pass the existing reduction's unchanged own limits and
+original global Native floor-plus-live/source ledger. The concrete local layout
+is `retained = stride((Flow, Storage)) + p*stride(Observation)` and
+`workspace = 4*n*stride(CE) + metadata`, where metadata is the sum of strides of
+`(Plan, [CE], [CE], [CE], any Sendable)` and `(Plan, [CE], any Sendable)`, matching
+the lower Workspace and Lift stored fields. The local metadata reservation
+covers those additional managed owner fields; lower existing reservations cover
+the actual 3n/n element buffers. These are managed payload formulas, not heap
+allocator-header or process-RSS estimates. A virtual local byte
+ceiling is not a second reservation. Each actual lower reservation is charged
+once through its existing owner; do not pre-reserve a duplicate global allowance
+for the same workspace. Any additional operation-owned row/index scratch must
+be included and reserved before allocation; the implementation needs
+no n-element row map or copied source/rate arrays.
+
+Charge validation, initialized payload, actual lower forest traversal and pair
+extraction through the same cumulative work owner before their corresponding
+work; no budget reset or work refund. Releasing temporary lifts/workspace and
+failed result storage refunds only their actual reservations. Existing flow
+storage remains live and reusable after observation failure or result release.
+No global cache, shared mutable scratch, unsafe pointer, target-dependent state
+or new controller is introduced. The output and all shared retained owners are
+immutable Sendable; operation-local lower Workspace remains non-Sendable and
+synchronously exclusive as in the existing reduction contract.
+
+`NativePrescribedVoltageFlowObservationFailure` cases are
+`invalidInput`, `unknownNode(Node)`, `nonElectricalNode(Node)`, `capacityExceeded`,
+`cancelled`, and `operation(cause: any Error)`. Preserve actual quota/storage,
+arithmetic and other lower failures as the `operation` cause; normalize only
+recognized cancellation failures. No failure returns a partial result or
+replaces a failed query/rate with zero. Existing Flow failures and their cleanup
+capabilities remain unchanged; the observation operation creates no helper or
+cleanupPending owner of its own.
+
+The implementation ownership is this component: pair/limits/row/result/
+failure/assembly files, the additive method in `NativePrescribedVoltageFlow.swift`
+and one minimal same-owner internal method in
+`NativePrescribedVoltageEvolution.swift` to pass its retained rates directly to
+its matched reduction's lift without extracting/copying rate arrays. Test owners are `NativePrescribedVoltageFlowObservationTests.swift` and
+`NativePrescribedVoltageFlowObservationOSDITests.swift` in CoreSpiceOSDINativeTests.
+No new child component or parent index entry is needed. No Physical or Timing code
+may reconstruct this affine derivative from MNA metadata. The existing public
+Flow path does not compute or retain observation data unless this operation is
+explicitly requested.
+
 ## Runtime Flows
 
 Validate finite shapes/source selection/time, controlled actual owner and all
@@ -312,6 +510,8 @@ work or replace an owner with an equal-looking record.
 | Shared work/storage/cancellation | Existing unconditional Mutex control and original source resource owner | All phases/boxes/helpers, no reset or work refund |
 | Lower Root/Chart/Evolution/Picard | Their immutable existing owners and original leases | Last flow result/reference using them |
 | Scope metadata and bridge vectors | Pre-admitted immutable result storage / operation-local scratch | Result or operation exit respectively |
+| Voltage observation result | Immutable Flow reference, row Array and original reservation | Last observation-result reference |
+| Voltage observation scratch | Synchronously exclusive existing lower Workspace/Lift and temporary metadata ticket | Observation operation exit |
 | Failed helper cleanup | Existing `OSDIConstitutiveCaptureCleanup` Mutex owner | Explicit successful retry; leases remain live while pending |
 
 No new shared mutable state, unsafe pointer, conditional synchronization,
@@ -412,3 +612,58 @@ lifetimes, admission or helper cleanup require the affected owner cases above
 and the relevant lower contract checks. Source-family nonemptiness, complete
 initial-set/root cover, continuation, all-phase/all-history/corner proof and
 final fresh canonical public-graph qualification remain distinct and unclosed.
+
+### Voltage-observation qualification
+
+The new observation suites executed ten declarations/thirteen cases with zero
+skips. The old Root/Chart/Flow subset executed twenty-seven declarations/
+twenty-nine cases with zero skips in the same current linked binary. These are
+focused owner results, not an all-package or full-history qualification. The
+[green aggregate](../../../../.verification/prescribed-voltage-flow-observations-20261020/closure-final-r8.json)
+binds the unchanged test bodies, runtime evidence and final comment-only source.
+The tests exercise:
+
+- The existing active RC fixture independently checks initial/window voltage,
+  nonzero dynamic voltage rate and selected-source voltage rate; qDot must not
+  be mislabeled as dV/dt. Compare the analytic constant-input RC solution and
+  the independent signed resistor/source relation.
+- A nonunit timeScale and nonunit/reversed voltage rails check V/SI-second
+  conversion exactly once. Reverse the node pair to test orientation; equal
+  endpoints and ground-ground give exact zero.
+- A floating source component retains a nonzero root/gauge coordinate and rate;
+  differential and ground-referenced observations cannot fabricate a grounded
+  component. Actual unknown, thermal and branch-ID namespace cases refuse.
+- Genuine existing SDK linear/alias projection keeps actual original node,
+  setup/profile/source/time binding; observation cannot promote a different
+  flow's record, an unrelated node or an endogenous node to a prescribed input.
+- Explicit local workspace/result/count refusal, original global reserve/work
+  refusal, pre-spent repeated operations, cancellation and checked byte overflow
+  exercise the same owner. Failure leaves the flow reusable and no temporary
+  reservations live. Copied observation results retain the invoking flow and
+  original leases until the final reference; final release refunds new storage.
+- Repeated borrowed observation-span inspection performs no additional
+  reservation or work charge and materializes no arrays. The ordinary-import
+  client executed six actual physical voltage observations, exact actual-flow
+  association, units/orientation and final refund. Its two intended compilation
+  refusals protect the private result constructor and borrowed observation span.
+
+The [single observation review](../../../../.verification/prescribed-voltage-flow-observations-20261020/review-r7.json)
+is closed with no remaining findings. It binds the original full pass, the P1
+independent-token red/green and its finding-limited recheck, source/compiled
+closure and the ordinary-import external-client evidence. The first compiler
+failure was the borrowed payload capture, corrected only by retaining the same
+Evolution owner as an immutable local. The earlier six Picard refusals occurred
+before observation: their test's broad OriginalD field did not self-map its new
+narrow Q. The tests now propose the justified smaller spatial OriginalD with all
+initial/window boxes and source voltages strictly contained; h, Q, Z, source,
+model, limits, tolerances and assertions are unchanged. The 300-second red-build
+timeout was not a red test result; the later successful build/runtime established
+the six intended cancellation issues. The retained typecheck diagnostic disproved
+the contextual-map hypothesis; no test rewrite or compiler safety change was
+made for that hypothesis. Every failed attempt remains preserved separately.
+
+The affected lower boundary is only existing reduction workspace/lift arithmetic
+and Evolution's private matched-rate access; do not rerun unrelated model
+schedules or infer full Timing/Physical/source-family completeness from these
+finite observation cases. Existing qualified Flow behavior remains a regression
+premise because its construction path, math and allocation are unchanged.
