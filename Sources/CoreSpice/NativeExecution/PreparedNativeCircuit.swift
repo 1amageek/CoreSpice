@@ -71,6 +71,18 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
             limits: limits, cancellation: cancellation)
     }
 
+    /// Checks an explicit initial coordinate set, then queries its actual source charge.
+    package borrowing func certifyPrescribedVoltageInitialRoot(values: NativePrescribedVoltageValues,
+        algebraicRows: [Int], dynamicInitialCoordinates: [CompensatedEnclosure], center: [CompensatedValue],
+        inverse: SparseStructure, inverseValues: [Double], capture: OSDIConstitutiveCaptureInputs?,
+        range: OSDISmoothRangeCaptureInputs?, limits: NativePrescribedVoltageChartLimits,
+        cancellation: CancellationToken) async throws -> NativePrescribedVoltageInitialRoot {
+        try await NativePrescribedVoltageInitialRoot.certify(record: record, devices: devices, values: values,
+            algebraicRows: algebraicRows, dynamicInitialCoordinates: dynamicInitialCoordinates, center: center,
+            inverse: inverse, inverseValues: inverseValues, capture: capture, range: range,
+            limits: limits, cancellation: cancellation)
+    }
+
     /// Checks a complete conditional Q kernel using only this owner's actual producers.
     package borrowing func certifyGlobalChargeKernel(domain: NativeGlobalChargeDomain,
         proposal: NativeGlobalChargeProposal, capture: OSDIConstitutiveCaptureInputs?,

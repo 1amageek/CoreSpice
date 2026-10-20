@@ -4,10 +4,13 @@
 
 Child of [NativeExecution](../DESIGN.md), with no children. Own a source-bound,
 conditional coordinate-algebraic charge chart on one prescribed-source Values
-slab. The profile uses proposed algebraic reduced row selectors B and the
+slab, and the same-owner initial coordinate chart specified below. The profile uses proposed algebraic reduced row selectors B and the
 canonical complementary selectors L; it does not require a complete global
 functional-Q kernel, dense completion, charge anchors or full mass regularity.
 Status: finite conditional implementation behaviorally qualified; the one scoped review and its P1 recheck are closed.
+The initial coordinate chart is behaviorally qualified on the finite cases below;
+its one scoped review is closed without findings. It does not grant initial-set
+coverage.
 
 ## Responsibilities and Boundaries
 
@@ -44,6 +47,13 @@ actual prepared owner + Values + explicit B/q/center/Y/limits
     -> H(center; q,phi,time), z box, J, explicit Y
     -> independent same-control parametric root checker
     -> private retained conditional chart owner
+
+same owner + initial-time Values + explicit B/d0/center/Y/limits
+    -> the same strong-null-Q and original-D smooth-source checks
+    -> Hinit=(z_L-d0, B P F0), Jinit=(I_L; B P G A)
+    -> same-control parametric root checker on checked initial Z
+    -> actual full-Q query on that checked Z and the SAME initial source conditions
+    -> q0=L P Q enclosure + private retained conditional initial-root owner
 ```
 
 ## Contracts and Invariants
@@ -162,6 +172,110 @@ smooth scopes, lower root result and all leases. Arbitrary public records cannot
 construct successful chart authority. Indexed values or synchronous borrowed
 views may inspect the result; no executable claim is made by construction alone.
 
+### Same-Owner Initial Coordinate Chart
+
+This additional package operation does not change the existing charge-chart
+equations, limits or numerical profile. It supplies the initial root and actual
+charge enclosure needed by a later source-family/slab composition. It owns no
+public preparation API, Timing interpretation, source-family membership, search,
+initial-set cover, steady-state assumption or history claim.
+
+The proposed entry follows the existing prepared-owner argument style rather
+than adding a request facade:
+
+```swift
+package borrowing func certifyPrescribedVoltageInitialRoot(
+    values: NativePrescribedVoltageValues,
+    algebraicRows: [Int],
+    dynamicInitialCoordinates: [CompensatedEnclosure],
+    center: [CompensatedValue],
+    inverse: SparseStructure,
+    inverseValues: [Double],
+    capture: OSDIConstitutiveCaptureInputs?,
+    range: OSDISmoothRangeCaptureInputs?,
+    limits: NativePrescribedVoltageChartLimits,
+    cancellation: CancellationToken
+) async throws -> NativePrescribedVoltageInitialRoot
+```
+
+`values` must belong to the actual prepared control and contain one exact
+represented SI initial time: the lower and upper context time pairs have equal
+high/low bit patterns.
+All other context fields and actual program/setup/topology, worker, profile,
+options and source laws retain the existing identity/smooth query rules. The
+source U intervals are explicit initial-time assumptions. They do not acquire
+a common-function or earlier-history meaning here. Any later consumer must
+join them to its actual source family. Missing controlled snapshots, explicit
+source time input and nonsmooth original domains retain their existing refusals.
+
+For the existing forest reduced order of size k>0, B is the same checked sorted
+strong-null-charge row selection and L its canonical increasing complement.
+The `dynamicInitialCoordinates` box d0 has |L| entries in that L order. It is an
+explicit initial-coordinate premise, not a numerical estimate of charge or an
+assertion that it covers every reachable initial state. It may be a parameter
+box. No q0 input, implicit DC solve, initial plateau or quiescence is accepted.
+The initial candidate Z, center and sparse Y are untrusted numerical proposals.
+
+The square system is
+
+```text
+Hinit(z;d0,phi0) = (z_L-d0, B P F0(Az+E phi0))
+Jinit            = (I_L; B P G A)
+```
+
+The first |L| rows are exact coordinate selectors, including exact center
+residual zcenter_L-d0. The final |B| rows use actual full-row F0 and its
+same-source original-D G derivative, with no caller H/J or point-rank authority.
+The strong B P Q=0 premise is still independently checked against every actual
+native term and every touched raw source row. All raw aliases, ground reactions,
+body, thermal and flow axes keep the existing projection rules before row
+selection. Actual source identity, derivative and nonlinear-root checks remain
+separate obligations. The existing source-identity, smooth spatial borrow,
+triplet, Values and lower parametric-root implementations are reused; no model
+equation, source oracle or general root-search implementation is introduced.
+
+The initial Z endpoints are produced and expanded exactly as for the charge
+chart. The entire expanded affine lift, not only its center, must be contained
+in original D before source evaluation. The same endpoint arrays define the
+lower root check, reconstruction and retained initial scope. Center evaluation
+fixes only z: d0, phi0 and other retained source conditions remain complete
+parameter boxes. Successful strict inclusion and contraction imply one initial
+algebraic state for every parameter tuple in those stated premises; they do not
+prove that all such tuples are physical histories.
+
+After root success, a fresh existing Values assembly evaluates complete actual
+F0/Q on the checked initial Z endpoints, the SAME phi0/source descriptions and
+the SAME exact initial context. It must not reuse Q from the narrower original
+CE proposal or query another time, source, prepared owner or profile. This box
+contains every checked initial root; its Q query may conservatively include
+non-root points. The result computes q0=L P Q from the actual forest row
+projection, summing every original row contribution. q0 is explicitly an outer
+enclosure, not an exact range or a new independent parameter. No inverse-Q
+reconstruction, caller charge, copied native cache or zero replacement is used.
+
+`NativePrescribedVoltageInitialRoot` is a package final immutable class
+with a private initializer. It exposes dimension, charge/algebraic coordinate
+counts, scalar `image(at:)`, `initialCharge(at:)`, `chargeReducedRow(at:)` and
+`algebraicReducedRow(at:)` accessors. Its private payload retains initial Values,
+center Values, checked-Q Values, d0, B/L, exact checked endpoints, center/Y,
+actual identities/smooth scopes, the lower root result and all leases. A narrow
+internal same-record/control gate is available to the later Native composition;
+no public constructor, mutable device view or detached scalar certifies a root.
+The result supplies no selected source currents or evolution authority.
+
+All phases use the original preparation control and existing explicit chart,
+Values, exact-row and root ceilings. The initial selector/maps, exact query
+integers, initialized CSR/identity rows, center residual, endpoint reconstruction,
+source-query scratch and retained arrays are admitted before allocation. The
+original input Values, center Values, root image, checked-Q Values and their
+leases coexist until publication and must all fit; storage is not counted as
+released merely because one phase finished. Helper spans never cross await.
+Work remains cumulative and nonrefundable. Failure publishes no partial initial
+root; existing source cleanup and cleanupPending ownership preserve primary and
+secondary failures. A copied result retains its original control and leases to
+the final copy. Ordinary analysis and the qualified charge-chart path are not
+rerouted through this new operation.
+
 ## Runtime Flows
 
 Validate owner, dimensions, selector permutation, parameters, cancellation and
@@ -200,6 +314,41 @@ only its own reservations. Existing ordinary simulation and qualified Values,
 Mass and Reconstruction numerical paths remain unchanged.
 
 ## Verification and Change Impact
+
+The initial operation has dedicated focused qualification: its nine new test
+declarations (ten cases) and the nine existing charge-chart declarations passed
+together: eighteen declarations, nineteen cases, four suites and no skips. The
+fixed Swift 6.4 release/jobs-2 product build took 205.546 seconds; the bounded
+runtime command took 8.584 seconds (test engine 2.256 seconds). Its one scoped
+review is closed with no concrete findings. Existing charge-chart behavior and
+helper/fixture source bytes were unchanged. The dedicated suites exercise:
+
+- C2(d,0), R4(x,p), V(p,0)=phi0: initial equations are d-d0 and
+  (x-phi0)/4, Jinit=diag(1,1/4). The root must include d=d0, x=phi0,
+  and the actual projected charge must include 2*d0. Two different initial d0
+  boxes at the same phi0 must produce their corresponding charges; an isolated
+  capacitor must not be initialized by an invented DC or zero-charge rule.
+- The existing SDK linear and global-charge-parabola fixtures exercise real
+  controlled preparation, original-D identity/smooth queries, aliases/ground,
+  checked initial Z and the final actual Q query. Nonlinear charge must retain
+  its actual source expression, not a linear-capacitance substitute. Existing
+  fixture source/program/profile bytes and explicit conditions remain unchanged.
+- Broad initial source U and d0 parameter cells, reversed B/L/order, changed
+  actual capacitance, wrong owner, mismatched time pairs and source/profile/query
+  bindings, missing capability, original-D seams, singular Y and failed strict
+  root inclusion must refuse without a partial result.
+- Pre-spent same-control work, allocation refusal at coexisting phases,
+  pre-cancellation and cancellation during genuine helper startup, failed helper
+  close, pending cleanup retry, copied-result lifetime and final lease refunds
+  remain observable without resetting a budget between phases or instances.
+
+Evidence is retained in
+[the initial-root qualification aggregate](../../../../.verification/prescribed-voltage-initial-root-20261020/aggregate-review-r1.json)
+and [the single scoped review](../../../../.verification/prescribed-voltage-initial-root-20261020/delta-review-r1.json).
+This is development owner qualification using clean exact public-revision
+checkouts and the recorded pre-existing availability mirrors; it is not a fresh
+canonical public release graph. The qualifications do not close source-family
+membership, complete initial-set/root cover, all-corner or all-history proof.
 
 Decisive native circuit: C2(d,ground), R4(x,p), prescribed V(p,ground)=phi.
 The reduced mass is singular, while B selects x and L selects d:
