@@ -102,6 +102,14 @@ control. The additive package overloads are
 `lift(workspace:reducedCoordinates:sourceValues:cancellation: CancellationToken)`.
 They keep the same Plan, original control and cumulative work/storage ledger.
 They do not construct another controller, budget, owner or mutable token cache.
+The new path forwards the additional token through the original control's
+qualified checkpoint/reservation requirements, including initialization and
+bounded forest/copy Work ticks. Unsupported controls fail explicitly before
+using an old witness; outer pre/post checks alone are insufficient. Supporting
+witnesses stop inside accounting callbacks, before later work or storage. The
+original plan/control/ledger remain unchanged, and token-free overloads continue
+to invoke the original requirements.
+
 Only the new path checks the additional token, raising the existing
 `AnalysisError.cancelled` without publishing a partial Workspace or Lift.
 

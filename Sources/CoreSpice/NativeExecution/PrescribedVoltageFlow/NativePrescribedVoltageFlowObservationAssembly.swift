@@ -51,10 +51,13 @@ internal enum NativePrescribedVoltageFlowObservationAssembly {
             let source = try window.values.reconstructionPayload(record: record)
             let initialValues = try initial.checkedQValues.reconstructionPayload(record: record)
             let control = window.control, n = source.plan.axisCount, p = pairs.count
+            func checkCancellation() throws {
+                guard !cancellation.isCancelled, !Task.isCancelled else { throw Failure.cancelled }
+            }
             func tick(_ units: Int = 1) throws {
-                guard !cancellation.isCancelled, !Task.isCancelled else { throw Failure.cancelled }
-                try control.checkpoint(workUnits: units)
-                guard !cancellation.isCancelled, !Task.isCancelled else { throw Failure.cancelled }
+                try checkCancellation()
+                try control.checkpoint(workUnits: units, cancellation: cancellation)
+                try checkCancellation()
             }
             try tick(0)
             guard p > 0, limits.maximumPairCount > 0,
@@ -74,8 +77,11 @@ internal enum NativePrescribedVoltageFlowObservationAssembly {
             guard bytes.retained <= limits.maximumRetainedBytes, bytes.workspace <= limits.maximumWorkspaceBytes else {
                 throw Failure.capacityExceeded
             }
-            let lease = try control.reserveNativeStorage(kind: .liveOwnedBytes, byteCount: UInt64(bytes.retained))
-            let metadata = try control.reserveStorage(byteCount: bytes.metadata)
+            try checkCancellation()
+            let lease = try control.reserveNativeStorage(kind: .liveOwnedBytes, byteCount: UInt64(bytes.retained), cancellation: cancellation)
+            // The accountant may cancel this call without cancelling the preparation control.
+            try checkCancellation()
+            let metadata = try control.reserveStorage(byteCount: bytes.metadata, cancellation: cancellation)
             defer { withExtendedLifetime(metadata) {} }
             try tick(p)
             var observations: [NativePrescribedVoltageFlowVoltageObservation] = []

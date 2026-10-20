@@ -203,19 +203,27 @@ struct NativePrescribedVoltageFlowObservationTests {
         #expect(resources.live == 0 && resources.temporary == 0)
     }
 
-    @Test func cancellationDuringOriginalStorageAdmissionCannotPublishAndLeavesFlowReusable() async throws {
-        let resources = CancelOnReserve()
+    @Test(arguments: [1, 2])
+    func cancellationDuringOriginalStorageAdmissionCannotPublishAndLeavesFlowReusable(reservation: Int) async throws {
+        let resources = CancelOnReserve(), preparationToken = CancellationToken()
         do {
-            let owner = try prepareFloating(resources: resources)
+            let owner = try prepareFloating(resources: resources, cancellation: preparationToken)
             do {
                 let flow = try await base.flow(owner, floatingRequest())
                 let baseline = resources.base.live + resources.base.temporary
                 let pairs: [Pair] = [.init(positive: base.p, reference: .ground)]
                 let token = CancellationToken()
-                resources.arm(token)
+                resources.arm(token, atReservation: reservation)
                 do { _ = try flow.observeVoltages(pairs: pairs.span, limits: limits(), cancellation: token); Issue.record("Admission-time cancellation published observations") }
                 catch Failure.cancelled {}
+                #expect(token.isCancelled && !preparationToken.isCancelled)
+                let events = resources.events
+                #expect(events.reservations == reservation)
+                #expect(events.cancelledReservation == reservation)
+                #expect(events.reservationsAfterCancellation == 0)
+                #expect(events.workAfterCancellation == 0)
                 #expect(resources.base.live + resources.base.temporary == baseline)
+                resources.disarm()
                 do {
                     let observed = try flow.observeVoltages(pairs: pairs.span, limits: limits(), cancellation: .init())
                     base.contains(try observed.observation(at: 0).initialVoltage, 1.5)
@@ -263,8 +271,76 @@ struct NativePrescribedVoltageFlowObservationTests {
         #expect(resources.base.live == 0 && resources.base.temporary == 0)
     }
 
+    @Test func everyAccountantCallbackHonorsIndependentCancellationBeforeFurtherAdmission() async throws {
+        let resources = CancelOnReserve(), preparationToken = CancellationToken()
+        do {
+            let owner = try prepareFloating(resources: resources, cancellation: preparationToken)
+            do {
+                let flow = try await base.flow(owner, floatingRequest())
+                let pairs: [Pair] = [.init(positive: base.p, reference: .ground)]
+                let baseline = resources.base.live + resources.base.temporary
+                resources.disarm()
+                do { _ = try flow.observeVoltages(pairs: pairs.span, limits: limits(), cancellation: .init()) }
+                let count = resources.events.callbacks
+                #expect(count > 0)
+                for callback in 1...count {
+                    let token = CancellationToken()
+                    resources.arm(token, atCallback: callback)
+                    do {
+                        _ = try flow.observeVoltages(pairs: pairs.span, limits: limits(), cancellation: token)
+                        Issue.record("Callback cancellation published observations")
+                    } catch Failure.cancelled {}
+                    let events = resources.events
+                    #expect(token.isCancelled && !preparationToken.isCancelled)
+                    #expect(events.callbacks == callback)
+                    #expect(events.callbacksAfterCancellation == 0)
+                    #expect(events.reservationsAfterCancellation == 0)
+                    #expect(events.workAfterCancellation == 0)
+                    #expect(resources.base.live + resources.base.temporary == baseline)
+                }
+                resources.disarm()
+                do { _ = try flow.observeVoltages(pairs: pairs.span, limits: limits(), cancellation: .init()) }
+                #expect(resources.base.live + resources.base.temporary == baseline)
+            } catch { try owner.close(); throw error }
+            try owner.close()
+        }
+        #expect(resources.base.live == 0 && resources.base.temporary == 0)
+    }
+
+    @Test(arguments: [1, 2, 0])
+    func callbackFailureKeepsItsCauseWhenItAlsoCancelsTheCall(callback: Int) async throws {
+        let resources = CancelOnReserve(), preparationToken = CancellationToken()
+        do {
+            let owner = try prepareFloating(resources: resources, cancellation: preparationToken)
+            do {
+                let flow = try await base.flow(owner, floatingRequest())
+                let pairs: [Pair] = [.init(positive: base.p, reference: .ground)]
+                let baseline = resources.base.live + resources.base.temporary
+                let token = CancellationToken()
+                resources.arm(token, atCallback: callback == 0 ? nil : callback, failAfterCancellation: true)
+                do {
+                    _ = try flow.observeVoltages(pairs: pairs.span, limits: limits(), cancellation: token)
+                    Issue.record("Failing callback published observations")
+                } catch Failure.operation(let cause) {
+                    guard case CancelOnReserve.CallbackFailure.injected = cause else { throw cause }
+                }
+                #expect(token.isCancelled && !preparationToken.isCancelled)
+                #expect(resources.events.callbacksAfterCancellation == 0)
+                #expect(resources.base.live + resources.base.temporary == baseline)
+                resources.disarm()
+                do { _ = try flow.observeVoltages(pairs: pairs.span, limits: limits(), cancellation: .init()) }
+                #expect(resources.base.live + resources.base.temporary == baseline)
+            } catch { try owner.close(); throw error }
+            try owner.close()
+        }
+        #expect(resources.base.live == 0 && resources.base.temporary == 0)
+    }
+
     private final class CancelOnReserve: SPICESourceResourceAccounting {
+        enum CallbackFailure: Error { case injected }
         struct Events {
+            var callbacks = 0
+            var callbacksAfterCancellation = 0
             var reservations = 0
             var reservationsAfterCancellation = 0
             var workAfterCancellation: UInt64 = 0
@@ -274,40 +350,55 @@ struct NativePrescribedVoltageFlowObservationTests {
         private struct State {
             var token: CancellationToken?
             var atReservation: Int?
+            var atCallback: Int?
             var atWork: UInt64?
             var cancelled = false
+            var failAfterCancellation = false
             var events = Events()
         }
         let base = NativePrescribedVoltageFlowTests.Resources()
         private let state = Mutex(State())
         var events: Events { state.withLock { $0.events } }
-        func arm(_ token: CancellationToken, atReservation: Int? = 1, atWork: UInt64? = nil) {
-            state.withLock { $0 = State(token: token, atReservation: atWork == nil ? atReservation : nil, atWork: atWork) }
+        func arm(_ token: CancellationToken, atReservation: Int? = 1, atWork: UInt64? = nil, atCallback: Int? = nil, failAfterCancellation: Bool = false) {
+            state.withLock { $0 = State(token: token,
+                atReservation: atWork == nil && atCallback == nil ? atReservation : nil,
+                atCallback: atCallback, atWork: atWork, failAfterCancellation: failAfterCancellation) }
         }
         func disarm() { state.withLock { $0 = State() } }
-        func checkCancellation() throws { try base.checkCancellation() }
+        func checkCancellation() throws {
+            try base.checkCancellation()
+            try didCallback()
+        }
         func charge(_ kind: SPICESourceWorkKind, units: UInt64) throws {
             try base.charge(kind, units: units)
-            let cancelled = state.withLock { value -> CancellationToken? in
-                if value.cancelled { value.events.workAfterCancellation += units }
-                guard let token = value.token, value.atWork == units else { return nil }
-                value.token = nil; value.cancelled = true; value.events.cancelledWork = units
-                return token
-            }
-            cancelled?.cancel()
+            try didCallback(work: units)
         }
         func chargeHashedBytes(_ byteCount: UInt64) throws { try charge(.retainedElements, units: byteCount) }
         func reserveStorage(kind: SPICESourceStorageKind, byteCount: UInt64) throws -> SPICESourceStorageReservation {
             let reservation = try base.reserveStorage(kind: kind, byteCount: byteCount)
+            try didCallback(reservation: true)
+            return reservation
+        }
+        private func didCallback(work: UInt64? = nil, reservation: Bool = false) throws {
             let cancelled = state.withLock { value -> CancellationToken? in
-                value.events.reservations += 1
-                if value.cancelled { value.events.reservationsAfterCancellation += 1 }
-                guard let token = value.token, value.atReservation == value.events.reservations else { return nil }
-                value.token = nil; value.cancelled = true; value.events.cancelledReservation = value.events.reservations
+                value.events.callbacks += 1
+                if value.cancelled {
+                    value.events.callbacksAfterCancellation += 1
+                    value.events.workAfterCancellation += work ?? 0
+                    if reservation { value.events.reservationsAfterCancellation += 1 }
+                }
+                if reservation { value.events.reservations += 1 }
+                let cancelWork = work != nil && value.atWork == work
+                let cancelReservation = reservation && value.atReservation == value.events.reservations
+                guard let token = value.token,
+                      value.atCallback == value.events.callbacks || cancelWork || cancelReservation else { return nil }
+                value.token = nil; value.cancelled = true
+                if cancelWork { value.events.cancelledWork = work }
+                if cancelReservation { value.events.cancelledReservation = value.events.reservations }
                 return token
             }
             cancelled?.cancel()
-            return reservation
+            if cancelled != nil && state.withLock({ $0.failAfterCancellation }) { throw CallbackFailure.injected }
         }
     }
 

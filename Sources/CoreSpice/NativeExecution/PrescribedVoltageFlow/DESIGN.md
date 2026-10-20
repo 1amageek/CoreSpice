@@ -291,10 +291,7 @@ admission is introduced.
 
 ### Same-flow electrical voltage observations
 
-This additive operation is implemented and behaviorally qualified on the
-retained canonical public-candidate graph; its single scoped review, including
-the P1 cancellation correction, is closed without remaining findings. The
-existing flow construction and all existing scalar/scope inspection paths keep
+The existing flow construction and all existing scalar/scope inspection paths keep
 their numerical behavior, storage and accounting unchanged. The purpose is to
 expose already certified endogenous electrical voltage information to an upper
 checked composition, without making an endogenous node a prescribed source.
@@ -419,6 +416,26 @@ instead of zero. The unchanged two cases now pass with three reservations and
 zero later reservations/work. Typed cancellation, refund and reuse of the same
 live original owner remain verified. The P1 finding-limited recheck is closed;
 actual cancellation remains a typed cancelled failure.
+
+The observation assembly also brackets its own initial result and metadata
+admissions with the per-call check. A resource accountant is an external callback:
+a successful retained-result reservation may cancel B while A remains live. The
+assembly must observe that cancellation before requesting metadata, charging
+positive work or initializing rows. Reservations already acquired unwind through
+their existing owners. An unrelated reservation failure still retains its cause;
+this boundary check does not rewrite failures as cancellation. Observation tests
+cancel B at result and metadata admissions and require no later reservations or
+positive work, exact refund and reuse of the same live flow.
+
+The additional call token is also passed into the original Native control's
+checkpoint and reservation witnesses, and through the Evolution affine-lift
+consumer into Reduction's work/storage witnesses. Every accountant callback is
+an interruption boundary: cancelling B in `checkCancellation` must precede any
+later work charge; cancelling B during a reservation's zero-work checkpoint must
+precede the actual reservation. The outer checks do not substitute for this
+propagation. A deterministic observation regression discovers the successful
+callback trace, cancels B at each callback in turn and requires no later callback,
+reservation or work, exact refund, live A and full-budget reuse.
 
 The only control is the original flow preparation's mandatory cumulative
 control. Match the retained initial, chart, Evolution and preparation owners

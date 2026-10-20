@@ -273,9 +273,9 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
         let bytes = try multiply(cells, MemoryLayout<CompensatedEnclosure>.stride)
         guard bytes <= limits.maximumWorkspaceBytes else { throw Failure.workspaceLimit }
         try Self.checkCancellation(additionalCancellation)
-        let lease = try owner.control.reserveStorage(byteCount: bytes)
+        let lease = try Self.reserveStorage(owner.control, byteCount: bytes, cancellation: additionalCancellation)
         try Self.checkCancellation(additionalCancellation)
-        try owner.control.checkpoint(workUnits: cells)
+        try Self.checkpoint(owner.control, workUnits: cells, cancellation: additionalCancellation)
         try Self.checkCancellation(additionalCancellation)
         let zero = try CompensatedEnclosure(center: .zero)
         let workspace = try Workspace(plan: plan, zero: zero, lease: lease, cancellation: additionalCancellation)
@@ -309,14 +309,14 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
         let bytes = try multiply(plan.axisCount, MemoryLayout<CompensatedEnclosure>.stride)
         guard bytes <= limits.maximumResultBytes else { throw Failure.resultLimit }
         try Self.checkCancellation(additionalCancellation)
-        let lease = try owner.control.reserveStorage(byteCount: bytes)
+        let lease = try Self.reserveStorage(owner.control, byteCount: bytes, cancellation: additionalCancellation)
         try Self.checkCancellation(additionalCancellation)
-        try owner.control.checkpoint(workUnits: plan.axisCount)
+        try Self.checkpoint(owner.control, workUnits: plan.axisCount, cancellation: additionalCancellation)
         try Self.checkCancellation(additionalCancellation)
         var values = [CompensatedEnclosure](repeating: zero, count: plan.axisCount)
         for row in 0..<plan.axisCount { try work.tick(1); values[row] = workspace.values[row] }
         try Self.checkCancellation(additionalCancellation)
-        try owner.control.checkpoint(workUnits: 0)
+        try Self.checkpoint(owner.control, workUnits: 0, cancellation: additionalCancellation)
         try Self.checkCancellation(additionalCancellation)
         return Lift(plan: plan, values: values, lease: lease)
     }
@@ -431,6 +431,16 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
     private func multiply(_ a: Int, _ b: Int) throws -> Int {
         try TransientExecutionBudget.multiply(a, b, "prescribed voltage capacity")
     }
+    private static func checkpoint(_ control: borrowing any LinearSolverExecutionControlling,
+        workUnits: Int, cancellation: CancellationToken?) throws {
+        if let cancellation { try control.checkpoint(workUnits: workUnits, cancellation: cancellation) }
+        else { try control.checkpoint(workUnits: workUnits) }
+    }
+    private static func reserveStorage(_ control: borrowing any LinearSolverExecutionControlling,
+        byteCount: Int, cancellation: CancellationToken?) throws -> any Sendable {
+        if let cancellation { return try control.reserveStorage(byteCount: byteCount, cancellation: cancellation) }
+        return try control.reserveStorage(byteCount: byteCount)
+    }
     private static func checkCancellation(_ cancellation: CancellationToken?) throws {
         if let cancellation, cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
     }
@@ -444,7 +454,7 @@ package struct PrescribedVoltageReduction: PrescribedVoltageReducing {
         mutating func tick(_ units: Int) throws {
             try PrescribedVoltageReduction.checkCancellation(cancellation)
             if remaining < units {
-                try control.checkpoint(workUnits: 256)
+                try PrescribedVoltageReduction.checkpoint(control, workUnits: 256, cancellation: cancellation)
                 try PrescribedVoltageReduction.checkCancellation(cancellation)
                 remaining += 256
             }

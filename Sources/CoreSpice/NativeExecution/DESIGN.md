@@ -1689,3 +1689,18 @@ Local qualification records are indexed by
 This evidence grants no global constant-linear-kernel, rank, root, flow or history
 authority. Each actual-family source/setup request keeps its own unchanged ceiling;
 all point/capture sessions and boxes within that request share the original owner.
+
+### Additional cancellation at constitutive accounting callbacks
+
+`NativeConstitutivePreparationControl` implements the additional-token
+requirements owned by [Sparse factorization](../../CoreSpiceCompile/SparseFactorization/DESIGN.md).
+The operation passes B to the same original control containing A and the single
+Mutex-protected ledger. B is a synchronous method argument, not stored state.
+Check A/B/Task before and after `resources.checkCancellation`, `charge` and
+`reserveStorage`; no later callback/admission follows an observed cancellation.
+Pending admission is rolled back locally on failure, actual storage leases refund
+once, and charged work is never refunded. Checks and callbacks remain outside
+the ledger lock. Existing non-cancellation errors keep their original causes.
+No target conditional, mutable token registry, replacement owner or new budget
+is introduced. The observation owner tests cancel at every actual callback of a
+successful query and require exact prefix admission, refund and owner reuse.

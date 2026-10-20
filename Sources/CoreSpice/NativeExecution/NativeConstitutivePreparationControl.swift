@@ -69,16 +69,36 @@ internal final class NativeConstitutivePreparationControl: LinearSolverExecution
         }
     }
     func checkpoint(workUnits: Int) throws {
+        try checkpoint(workUnits: workUnits, additionalCancellation: nil)
+    }
+    func checkpoint(workUnits: Int, cancellation: CancellationToken) throws {
+        try checkpoint(workUnits: workUnits, additionalCancellation: cancellation)
+    }
+    private func checkCancellation(_ additionalCancellation: CancellationToken?) throws {
+        guard !cancellation.isCancelled, additionalCancellation?.isCancelled != true,
+              !Task.isCancelled else { throw Failure.cancelled }
+    }
+    private func checkpoint(workUnits: Int, additionalCancellation: CancellationToken?) throws {
         guard workUnits >= 0 else { throw Failure.capacityExceeded }
-        guard !cancellation.isCancelled, !Task.isCancelled else { throw Failure.cancelled }
+        try checkCancellation(additionalCancellation)
         try resources.checkCancellation()
+        try checkCancellation(additionalCancellation)
         try resources.charge(.retainedElements, units: UInt64(workUnits))
-        guard !cancellation.isCancelled, !Task.isCancelled else { throw Failure.cancelled }
+        try checkCancellation(additionalCancellation)
         try resources.checkCancellation()
+        try checkCancellation(additionalCancellation)
     }
     func reserveStorage(byteCount: Int) throws -> any Sendable {
         guard byteCount >= 0 else { throw Failure.capacityExceeded }
         return try reserveNativeStorage(kind: .temporaryBytes, byteCount: UInt64(byteCount))
+    }
+    func reserveStorage(byteCount: Int, cancellation: CancellationToken) throws -> any Sendable {
+        guard byteCount >= 0 else { throw Failure.capacityExceeded }
+        return try reserveNativeStorage(kind: .temporaryBytes, byteCount: UInt64(byteCount), cancellation: cancellation)
+    }
+    func reserveNativeStorage(kind: SPICESourceStorageKind, byteCount: UInt64,
+        cancellation: CancellationToken) throws -> SPICESourceStorageReservation {
+        try reserve(kind: kind, byteCount: byteCount, permanent: false, additionalCancellation: cancellation).reservation
     }
     func reserveNativeStorage(kind: SPICESourceStorageKind, byteCount: UInt64) throws -> SPICESourceStorageReservation {
         try reserve(kind: kind, byteCount: byteCount, permanent: false).reservation
@@ -87,9 +107,10 @@ internal final class NativeConstitutivePreparationControl: LinearSolverExecution
         throws -> (reservation: SPICESourceStorageReservation, capacity: UInt64) {
         try reserve(kind: .liveOwnedBytes, byteCount: byteCount, permanent: true, metadataByteCount: metadataByteCount)
     }
-    private func reserve(kind: SPICESourceStorageKind, byteCount: UInt64, permanent: Bool, metadataByteCount: UInt64 = 0)
+    private func reserve(kind: SPICESourceStorageKind, byteCount: UInt64, permanent: Bool,
+        metadataByteCount: UInt64 = 0, additionalCancellation: CancellationToken? = nil)
         throws -> (reservation: SPICESourceStorageReservation, capacity: UInt64) {
-        try checkpoint(workUnits: 0)
+        try checkpoint(workUnits: 0, additionalCancellation: additionalCancellation)
         let charged = try Self.sum(Self.sum(byteCount, Self.ticketBytes), metadataByteCount)
         let preparing = try state.withLock { value in
             guard !permanent || value.sealed else { throw Failure.busy }
@@ -104,8 +125,9 @@ internal final class NativeConstitutivePreparationControl: LinearSolverExecution
         }
         let reservation: SPICESourceStorageReservation
         do {
+            try checkCancellation(additionalCancellation)
             reservation = try resources.reserveStorage(kind: kind, byteCount: charged)
-            try checkpoint(workUnits: 0)
+            try checkpoint(workUnits: 0, additionalCancellation: additionalCancellation)
         } catch {
             state.withLock { value in
                 if preparing { value.preparing -= charged } else { value.additional -= charged }

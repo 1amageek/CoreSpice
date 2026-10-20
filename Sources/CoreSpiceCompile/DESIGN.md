@@ -49,6 +49,9 @@ Compiled topology is an immutable Sendable value. Runtime sparse matrices are ex
 
 Compilation returns typed CompileError for missing or resolved MOS stage, mismatched identity/type, or invalid topology. Device binding separately validates its receipt against the numerical owner before execution.
 
+The sparse child owns the additional cancellation capability contract; its
+Native consumer retains the original ledger and supplies operation-local tokens.
+
 ## Verification and Change Impact
 
 MOS stage admission tests exercise actual compile success and refusal for legacy/resolved stages, identity/type mismatch, and malformed topology. OSDI topology and Native integration tests inspect actual prepared internal-node entries and numerical execution. Revalidate device binding and analyses when topology changes.

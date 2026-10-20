@@ -60,8 +60,18 @@ without refactorization. The inout solve uses caller-owned output as its working
 vector and cached permutation cycles, without a new dimension-sized temporary.
 The allocating solve remains explicitly allocating; callers own returned storage.
 
-`LinearSolverExecutionControlling` owns two fallible requirements:
+`LinearSolverExecutionControlling` owns the original fallible requirements:
 `checkpoint(workUnits: Int)` and `reserveStorage(byteCount: Int) -> any Sendable`.
+Additional protocol requirements accept `cancellation: CancellationToken` for
+checkpoint and temporary reservation. That token supplements the retained run
+token; it never replaces the cumulative work/storage owner. Supporting controls
+must check both tokens and Task cancellation before and after each external
+accounting callback, before later work/admission. The default witnesses throw
+`SparseSolverError.executionControlUnsupported` without invoking old methods.
+An outer pre/post check cannot establish this capability. These are requirements,
+not extension-only methods, so existential dispatch selects qualified witnesses.
+Old requirements retain their existing admission and accounting contract.
+
 The returned immutable lease must retain its release owner. Solvers retain leases
 while admitted buffers remain live. `configureExecution(_:)` is a solver protocol
 requirement; a bounded custom solver must implement it or refuse explicitly.
@@ -133,3 +143,7 @@ work, factor counts, managed bytes, RSS and time separately. Analysis retains it
 FMA-compensated original CSR residual and physical equation gate unchanged.
 SparseBatchPollingTests fixes positive/zero checkpoint boundaries, admission and
 poll failures, unbounded/overflow behavior and final-controller-owner release.
+
+[AdditionalCancellationControlTests](../../../Tests/CoreSpiceCompileTests/AdditionalCancellationControlTests.swift)
+verifies existential default refusal before legacy work/reservation callbacks.
+Native owns its callback-level supporting witness verification.

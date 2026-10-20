@@ -76,7 +76,7 @@ let package = Package(
         // --- Compile ---
         .target(
             name: "CoreSpiceCompile",
-            dependencies: ["CoreSpiceIR", "CoreSpiceMOSContracts", "CoreSpiceDiodeContracts"],
+            dependencies: ["CoreSpiceIR", "CoreSpiceEvent", "CoreSpiceMOSContracts", "CoreSpiceDiodeContracts"],
             exclude: ["README.md", "DESIGN.md", "SparseFactorization/DESIGN.md", "SparseOrdering/DESIGN.md"]
         ),
 
