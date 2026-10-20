@@ -1,6 +1,6 @@
 import OSDIRuntime
 
-package enum OSDISmoothRangeFailure: Error, Sendable {
+public enum OSDISmoothRangeFailure: Error, Sendable {
     case missingSnapshot, invalidBinding, explicitTimeInput, closed
     case runtime(OSDIError)
     case control(any Error)

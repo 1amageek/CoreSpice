@@ -3,7 +3,7 @@
 ## Purpose and Scope
 
 Status: implemented Native CPU capability; see supported domain below. Parent: [CoreSpice module](../DESIGN.md).
-Children: [GlobalChargeKernel](GlobalChargeKernel/DESIGN.md), [PrescribedVoltageValues](PrescribedVoltageValues/DESIGN.md), [PrescribedVoltageReconstruction](PrescribedVoltageReconstruction/DESIGN.md), [PrescribedVoltageMass](PrescribedVoltageMass/DESIGN.md), [PrescribedVoltageChart](PrescribedVoltageChart/DESIGN.md), [PrescribedVoltageEvolution](PrescribedVoltageEvolution/DESIGN.md). Own compilation, actual model/device binding and numerical dispatch
+Children: [GlobalChargeKernel](GlobalChargeKernel/DESIGN.md), [PrescribedVoltageValues](PrescribedVoltageValues/DESIGN.md), [PrescribedVoltageReconstruction](PrescribedVoltageReconstruction/DESIGN.md), [PrescribedVoltageMass](PrescribedVoltageMass/DESIGN.md), [PrescribedVoltageChart](PrescribedVoltageChart/DESIGN.md), [PrescribedVoltageEvolution](PrescribedVoltageEvolution/DESIGN.md), [PrescribedVoltageFlow](PrescribedVoltageFlow/DESIGN.md). Own compilation, actual model/device binding and numerical dispatch
 for a retained IO preparation; prepared analysis coverage follows the source dispatch contract below.
 
 ## Responsibilities and Boundaries
@@ -23,6 +23,9 @@ measurement acceptance and ledger. No new universal Engine or AgentHarness wrapp
 | [Analysis](../../CoreSpiceAnalysis/DESIGN.md) | depends on | Existing DC/transient limits and results | Numerical behavior | No numerical-policy fallback |
 | [ValidatedTransient](../../CoreSpiceAnalysis/ValidatedTransient/DESIGN.md) | coordinates with | Conditional finite Picard numerical checks | Future same-source slab composition uses the existing chart/evolution contracts | Input-family admission, initial physical roots and continuation are separate obligations |
 | [Devices](../../CoreSpiceDevices/DESIGN.md) | depends on | Actual selected model/device semantics | Physics capability | Loaded declarations are not executed model proof |
+| [SDK controlled snapshots](../../../../swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Concrete checked preparation comparison, bounded construction and immutable backing leases | Same-model source/setup capture | Arbitrary preparer conformance is not setup authority |
+| [OSDI RangeExecution](../../CoreSpiceOSDI/RangeExecution/DESIGN.md) | depends on | Actual-bound conditional capture and cleanup | Internal source-proof execution on the retained snapshot | A point, local identity or callback value supplies no circuit-flow authority |
+| [PrescribedVoltageFlow](PrescribedVoltageFlow/DESIGN.md) | child | Conditional finite same-family slab composition | Uses this owner's controlled preparation and retained inputs | Its physical-family and initial-root obligations are not granted by preparation |
 | [Host](../../../../Xcircuite/Sources/Xcircuite/ProfileExecution/DESIGN.md) | used by | Prepared plan, observations and output | PDK-before-execution match | Evidence is not release approval |
 
 ## Architecture
@@ -36,7 +39,7 @@ PreparedSPICESimulation -> compile/bind -> PreparedNativeSPICESimulation
 
 ### Native-Only Controlled Constitutive Preparation
 
-The package `prepareNativeConstitutive` operation creates the same preparation
+The explicit `prepareNativeConstitutive` child-protocol operation creates the same preparation
 control before entering `checkedPrepare`, with initial ordinary floor zero. It
 validates limits, environment and cancellation before control metadata admission,
 and rejects OSDI inputs before compilation. The existing compiler, consuming
@@ -1372,11 +1375,13 @@ completed network result. The typed result retains the same result-storage lease
 
 ## Actual-Owned Constitutive Snapshot Preparation
 
-This package-only lane connects the qualified CoreOSDI controlled snapshot and
-conditional capture to the existing exclusive `PreparedNativeCircuit`. The
+This lane connects the qualified CoreOSDI controlled snapshot and conditional
+capture to the existing exclusive `PreparedNativeCircuit`. Its additive public
+intake contract below is approved; publication and external-consumer qualification
+remain pending until their implementation evidence is recorded. The base
 public `NativeCircuitPreparing` operations keep their ordinary nil-snapshot
-semantics. A separate package requirement supplies explicit SDK snapshot
-preparer, semantic profile, options and simulation parameters; Native constructs
+semantics. The existing controlled child requirements supply explicit SDK snapshot
+preparation, semantic profile, options and simulation parameters; Native constructs
 the mandatory control from the original `SPICESourceResourceAccounting` and
 cancellation token. It never accepts a caller-created replacement storage owner.
 The same simulation parameters reach actual model setup and the snapshot.
@@ -1389,6 +1394,58 @@ original source resource owner + fixed Native limits
     -> actual CoreOSDI sealed access -> operation-5 conditional capture
     -> same control / cumulative allowance / original snapshot and mapping leases
 ```
+
+### Additive Public Controlled Intake
+
+Status: the finite additive public boundary is implemented and qualified by the
+separate-module evidence below. Its concrete-input restriction does not grant
+common-family nonemptiness, a complete initial cover, Physical integration,
+all-phase/all-history guarantees or release qualification.
+
+`NativeConstitutivePreparationInputs` is the existing immutable intake value.
+Its public initializer accepts the concrete SDK
+`OSDINativePrecisionSessionPreparer`, semantic profile, precision options and
+typed simulation parameters. The stored preparer remains package-visible through
+the SDK protocol. An existing package-only initializer accepting any SDK preparer
+is a trusted fixture seam for controlled failures; it is not an external setup or
+certificate-authority extension point. No caller evaluator, proof result or
+replacement accounting control is added to this public intake.
+The existing [CoreOSDI policy and cleanup boundary](../../CoreSpiceOSDI/RangeExecution/DESIGN.md#additive-public-policy-and-cleanup-boundary)
+owns the concrete public capture/range input constructors and accessible typed
+cleanup retry owners used by higher Native operations.
+
+| Existing API | Additive public contract |
+|---|---|
+| `NativeConstitutiveCircuitPreparing: NativeCircuitPreparing` | Publishes its native-only and explicit OSDI controlled preparation requirements; `NativeCircuitPreparer` implements those same operations |
+| `NativeConstitutiveSPICEPreparing: SPICENativePreparing` | Publishes its explicit OSDI controlled preparation requirement; `SPICENativeSimulation` forwards the actual IO preparation into the circuit child protocol, then uses the existing finish path |
+| Base `NativeCircuitPreparing` / `SPICENativePreparing` | Keep their current requirements, defaults and ordinary preparation semantics |
+| `PreparedNativeCircuit` / `PreparedNativeSPICESimulation` | Retain their actual devices, source identities and private controlled backing; this intake does not publish the package capture, chart or algebra helpers |
+
+The concrete SDK initializer is a source-binding condition. A different protocol
+conformer could return a genuine snapshot from another setup with the same image,
+descriptor and topology. Those shared attributes do not establish equality of its
+setup with this circuit's actual model. The public path therefore uses the
+concrete SDK controlled snapshot method, which compares the actual model's
+immutable preparation before serialization. The package fixture seam must not be
+used to claim independent source/setup authority.
+
+CoreOSDI forms one `OSDIPreparationOptions` from the resolved model assignments,
+instance assignments, explicit simulation parameters, operating temperature,
+connected terminal count and evaluation limits. That same value reaches actual
+native setup and controlled snapshot construction. Model/instance scope and Given
+status stay typed; omitted assignments are not synthesized from resolved native
+defaults. STRING input validity and exact controlled preparation comparison remain
+SDK contracts, rather than a claim that arbitrary cold setup bytes have native
+C-string semantics. Native's existing source, topology and compiled mapping
+checks then bind the retained program to the actual circuit.
+
+The controlled SPICE operation consumes the existing `PreparedSPICESimulation`
+intent without source reread or reparse. It forwards that intent's circuit,
+operating conditions, numerical limits and original resources to controlled
+circuit preparation, then runs the existing `finishPreparation`. Source and
+configuration identity, actual cold model facts and metadata reservations retain
+their existing owners. This is an additive host API boundary, not an OSDI export,
+root, trajectory or all-history certificate.
 
 ### Fixed Floor and Additional Storage
 
@@ -1478,6 +1535,11 @@ retains every affected reservation until actual close completes. An inspection
 failure does not consume or close the prepared circuit. A capture cannot silently
 open through the ordinary nil-snapshot lane.
 
+`close()` completes the foreign model/helper cleanup that it owns. It does not
+release immutable preparation records or copied source-proof retention still held
+by the caller. Their original reservations refund only at actual final owner
+release; a closed but live record is not a zero-storage baseline.
+
 The per-call capture cancellation token may differ from the original preparation
 token. Inspection checks that call token before startup, and Native checks it and
 Task cancellation again after awaiting the genuine lower session, before returning
@@ -1498,6 +1560,43 @@ than a substitute for this new Native execution-path evidence. This bounded
 actual-preparation/capture lane is qualified by the owner evidence below; complete
 global identities, circuit roots, continuation and all-history guarantees remain
 outside this lane's authority.
+
+The additive public intake requires one separate-module consumer with neither
+`@testable` access nor the CoreSpice package identity. It uses the concrete input
+initializer and both existing child-protocol existentials with actual qualified
+SDK fixtures, checks resolved receipt/source bindings, and closes all owners before
+checking final refunds. Capacity and cancellation refusals use those same public
+entries. A separate compile-negative client must fail when passing an arbitrary
+SDK preparer conformer to the public initializer. These new boundary checks reuse
+the unchanged internal source/setup/capture evidence above; a public declaration
+alone is not qualification. Consumer compilation and bounded runtime use the
+matching frozen product closure rather than a new default all-products build.
+
+The final separate-module client uses ordinary imports, with neither `@testable`
+nor a CoreSpice package identity. Its existing public Native and SPICE child
+protocols prepare the actual qualified `linear_rc` image through concrete SDK
+inputs; resolved image/setup/source facts, capacity refusal, cancellation and
+final-owner refunds pass. One public conditional Flow call also passes its finite
+endpoint, source scope and contraction checks. The external execution receipt is
+[public-preparation/external-r1/receipt.json](../../../.verification/prescribed-voltage-flow-20261020/public-preparation/external-r1/receipt.json)
+(SHA-256 `c505b029dca184a1533e8c35afcdee1be484916cb1b3d7101673dd0b2e297186`).
+Its `compiled.json` explicitly composes one positive compile/link and three
+unchanged authority-negative runs with the corrected typed scope-negative and
+the previously unexecuted snapshot-negative. The first scope witness inferred
+`Void` and exited successfully; that red is preserved, not counted as a refusal.
+The final five negatives reject the intended concrete-factory, sealed-evaluator
+or borrowed-result boundary. No production or positive-client code changed for
+that one-line negative-fixture correction.
+
+Actual owner cleanup/cancel/refund evidence is tied to the same compiled product;
+external pattern matching and fallible cleanup calls prove accessibility, rather
+than an injected public pending-cleanup event. The Flow child records its new nine
+declarations / ten cases with zero skips, plus unchanged prior Root/Chart reuse
+(18 declarations / 19 cases). The four old `NativeConstitutivePreparationTests`
+declarations skipped by the current fixture environment are excluded from pass
+counts. The public-boundary comprehensive review closed with zero blockers.
+These are finite source-bound qualification facts; the remaining family, initial
+cover, Physical, history and release obligations are unchanged.
 
 
 | Shared state / retained owner | Native storage and entry points | WASM / Embedded contract | Release / external calls |
@@ -1527,7 +1626,7 @@ the payload share one source reservation while the public payload receipt retain
 its exact requested byte count.
 
 `SPICENativeSimulation.finishPreparation` obtains this admission before constructing
-its actual precision-configuration arrays. The package controlled SPICE overload
+its actual precision-configuration arrays. The controlled SPICE overload
 uses actual Native preparation then the same finish path, retaining exact source,
 configuration, program and setup identities. `NativeSourceCircuitDeviceBinding`
 uses the same consuming boundary before physical-validation storage is constructed.

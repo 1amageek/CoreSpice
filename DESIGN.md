@@ -821,6 +821,13 @@ The existing qualified adapter consumes ordinary and compensated point APIs; pub
 range/chart/cover/conditional-identity capabilities do not create a CoreSpice
 consumer. Their adoption boundary is owned by
 [RangeExecution](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md).
+The approved additive public controlled-preparation boundary is owned by
+[NativeExecution](Sources/CoreSpice/NativeExecution/DESIGN.md#additive-public-controlled-intake).
+It reuses existing Native/SPICE child protocols, with finite separate-module
+public preparation/refusal and conditional Flow evidence recorded by that owner.
+SDK capability or this intake alone does not establish common-family nonemptiness,
+a complete initial cover, Physical integration, all-phase/all-history or release
+qualification.
 The existing CoreSpice host floor remains macOS 27 arm64 and Swift 6.4.0.
 The SDK's macOS 26 support does not lower the consuming simulator's own floor.
 

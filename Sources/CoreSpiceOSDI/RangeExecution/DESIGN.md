@@ -34,6 +34,7 @@ smooth constitutive box substitutes for these proofs.
 | [SDK controlled snapshot](../../../../swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Controlled immutable source/setup construction | Same request work/storage owner | Public byte-array extraction is separate caller-owned storage |
 | [Timing causal authority](../../../../TimingEngine/Sources/STAEngine/NativeExecution/ConservativeCoupling/DESIGN.md#causal-operating-domain-charge-tube-and-event-admission) | used by, pending composition | Full causal proof obligations | Required admission semantics | Finite traces cannot close PR20 |
 | [ValidatedTransient](../../CoreSpiceAnalysis/ValidatedTransient/DESIGN.md) | coordinates with | Conditional scalar barrier | One lower numerical lemma | No physical certificate |
+| [NativeExecution intake](../../CoreSpice/NativeExecution/DESIGN.md#additive-public-controlled-intake) | used by | Same-owner controlled preparation and public policy intake | Existing Native owner composes these internal captures | Public policy or error visibility does not publish a certificate factory |
 
 ## Architecture
 
@@ -231,11 +232,54 @@ or name-based reconstruction participate in this join.
 
 ### Capture API and Borrow Boundary
 
-The package-only `OSDIConstitutiveCaptureInputs` supplies explicit worker intent,
-artifact source, numeric profile, runtime options, cover and identity limits, and
-the caller's mandatory `LinearSolverExecutionControlling`. CoreOSDI already
-consumes CoreSpiceCompile, so the existing control contract can be injected
-without an Analysis dependency or another budget owner.
+`OSDIConstitutiveCaptureInputs` supplies explicit worker intent, artifact source,
+numeric profile, runtime options, cover and identity limits. The mandatory
+`LinearSolverExecutionControlling` comes from the actual retained snapshot, not
+from this input value. CoreOSDI already consumes CoreSpiceCompile, so the existing
+control contract is reused without an Analysis dependency or another budget owner.
+
+### Additive Public Policy and Cleanup Boundary
+
+Status: the finite additive public policy and cleanup boundary is implemented
+and qualified by the separate-module evidence indexed in the
+[NativeExecution intake contract](../../CoreSpice/NativeExecution/DESIGN.md#additive-public-controlled-intake).
+The existing input and failure values are public for Native composition while
+executing capture helpers remain package-only.
+
+| Existing type | Public boundary | Internal authority retained |
+|---|---|---|
+| `OSDIConstitutiveCaptureInputs` | Concrete `OSDINativePrecisionSessionPreparer`, worker/source, numeric profile, options, cover and identity limits | Constructor fixes `OSDINativePrecisionEvaluator`; arbitrary preparer/evaluator initializer remains a trusted package fixture seam |
+| `OSDISmoothRangeCaptureInputs` | Concrete `OSDINativePrecisionSessionPreparer`, worker/source, numeric profile and options | Arbitrary preparer initializer remains a trusted package fixture seam; actual evaluation already uses the fixed concrete SDK evaluator |
+| `OSDIConstitutiveCaptureFailure` / `OSDISmoothRangeFailure` | Existing typed cases, full primary/secondary causes and `cleanupPending` owner | Wrapping, pending-owner extraction and other helper methods stay nonpublic |
+| `OSDIConstitutiveCaptureCleanup` | Existing retained owner and fallible `close()` retry | Constructor, logical-state accounting, pending SDK owner, lease and synchronization remain nonpublic |
+
+No public constructor accepts an evaluator, callback certificate or replacement
+execution control. The concrete factory creates the required immutable SDK
+operation from the retained program; existing preparation/result binding checks
+remain mandatory. Worker/profile acquisition and the original capacity policies
+are unchanged. Public input construction does not establish a source identity,
+smooth box or circuit proof by itself.
+
+Both failure enums preserve their existing cleanup authority. A caller receiving
+`cleanupPending` retains its exact owner and retries `close()`; a failed retry
+retains the pending SDK cleanup and affected helper lease, and successful retries
+remain idempotent. The existing unconditional Mutex protects only short state
+transitions, with actual cleanup and final lease destruction outside its lock.
+Publishing these existing types introduces no second cleanup state or wrapper.
+
+Qualification separates public accessibility from owner execution. A separate
+client module without package/test access constructs concrete inputs, uses actual
+Native preparation, pattern-matches both public failure enums' pending-cleanup
+cases and type-checks calls to the exact owner's fallible `close()`. An arbitrary
+SDK preparer/evaluator constructor call must fail to compile from that identity.
+Focused existing pending-cleanup, cancellation and last-owner refund tests check
+the actual owner implementation in the same compiled product. Unchanged inputs
+and logic preserve earlier source-binding and smooth-refusal premises. A public
+flow failure followed by external retry is not claimed by this accessibility
+proof. The qualified external conditional Flow success does not inject a pending
+cleanup failure; actual pending-cleanup/cancel/refund runtime remains the existing
+owner evidence on the same compiled implementation. No public failure-injection
+helper or executing capture API is added solely to qualify visibility.
 
 A noncopyable `OSDIConstitutiveCapture` owns one operation-5 SDK session and fixed
 source/instance/mapping/condition facts. It offers synchronous checked-identity
@@ -422,8 +466,9 @@ separate preadmitted consumer boundary.
 
 ## Actual-Bound Smooth Spatial Range Bridge
 
-The package `OSDISmoothRangeCaptureInputs` supplies a range-session preparer,
-worker/source, qualified numeric profile and exact runtime options. It supplies
+`OSDISmoothRangeCaptureInputs` supplies the range-session preparation policy,
+worker/source, qualified numeric profile and exact runtime options under the
+[public policy boundary](#additive-public-policy-and-cleanup-boundary). It supplies
 no evaluator. `OSDIConstitutiveBoundDeviceAccess.prepareSmoothRangeCapture` admits
 only the internal concrete bound OSDI producer and its controlled immutable
 snapshot. Preparation checks the actual receipt artifact/descriptor/topology,

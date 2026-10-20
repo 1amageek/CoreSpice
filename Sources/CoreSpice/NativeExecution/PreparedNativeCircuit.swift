@@ -52,6 +52,15 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
         return consume capture
     }
 
+    /// Checks one finite conditional source-flow slab using only this actual controlled owner.
+    public borrowing func certifyPrescribedVoltageFlow(request: NativePrescribedVoltageFlowRequest,
+        capture: OSDIConstitutiveCaptureInputs?, range: OSDISmoothRangeCaptureInputs?,
+        limits: NativePrescribedVoltageFlowLimits, cancellation: CancellationToken)
+        async throws(NativePrescribedVoltageFlowFailure) -> NativePrescribedVoltageFlow {
+        try await NativePrescribedVoltageFlow.certify(record: record, devices: devices,
+            request: request, capture: capture, range: range, limits: limits, cancellation: cancellation)
+    }
+
     /// Uses only this owner's retained chart/source planes; it performs no model query.
     package borrowing func reconstructPrescribedVoltageChart(chart: NativePrescribedVoltageChart,
         limits: NativePrescribedVoltageEvolutionLimits, cancellation: CancellationToken) throws -> NativePrescribedVoltageEvolution {

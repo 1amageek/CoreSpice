@@ -5,7 +5,7 @@ import CoreSpiceIR
 import CoreSpiceParsedIR
 
 /// Same-owner controlled preparation lanes; ordinary public preparation remains unchanged.
-package protocol NativeConstitutiveCircuitPreparing: NativeCircuitPreparing {
+public protocol NativeConstitutiveCircuitPreparing: NativeCircuitPreparing {
     func prepareNativeConstitutive(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
         limits: SPICENativeExecutionLimits, numericalLimits: TransientExecutionLimits,
         resources: any SPICESourceResourceAccounting, cancellation: CancellationToken)

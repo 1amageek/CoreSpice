@@ -40,7 +40,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting,
         } catch let error as SPICENativePreparationError { throw error }
         catch { throw .resource(error) }
     }
-    package func prepare(_ input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits,
+    public func prepare(_ input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits,
         osdi: SPICEOSDIRuntimeInputs, constitutive: NativeConstitutivePreparationInputs,
         cancellation: CancellationToken) async throws(SPICENativePreparationError) -> PreparedNativeSPICESimulation {
         do {

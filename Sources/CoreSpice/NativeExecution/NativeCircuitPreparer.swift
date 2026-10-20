@@ -38,7 +38,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing, NativeConstitutiveC
             limits: limits, numericalLimits: numericalLimits, resources: resources, osdi: osdi,
             constitutive: nil, cancellation: nil)
     }
-    package func prepare(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
+    public func prepare(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
         limits: SPICENativeExecutionLimits, numericalLimits: TransientExecutionLimits,
         resources: any SPICESourceResourceAccounting, osdi: SPICEOSDIRuntimeInputs,
         constitutive: NativeConstitutivePreparationInputs, cancellation: CancellationToken)
@@ -47,7 +47,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing, NativeConstitutiveC
             limits: limits, numericalLimits: numericalLimits, resources: resources, osdi: osdi,
             constitutive: constitutive, cancellation: cancellation)
     }
-    package func prepareNativeConstitutive(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
+    public func prepareNativeConstitutive(ir: CircuitIR, registry: DeviceRegistry, operatingConditions: OperatingConditions,
         limits: SPICENativeExecutionLimits, numericalLimits: TransientExecutionLimits,
         resources: any SPICESourceResourceAccounting, cancellation: CancellationToken)
         throws(SPICENativePreparationError) -> PreparedNativeCircuit {
