@@ -10,6 +10,9 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
         let body: ParsedExpression
     }
 
+    private static let diodeAdmissionRequirement =
+        "Diode source is retained; numerical admission requires the selected profile, parameter resolution and native preparation"
+
     public let sourcePath: String?
     public let title: String?
     public let summary: SPICEDeckCoverageSummary
@@ -361,6 +364,15 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
                 location: component.location
             )
         }
+        if component.type == .diode {
+            return SPICEDeckCoverageItem(
+                kind: .component,
+                name: itemName,
+                status: .warning,
+                message: diodeAdmissionRequirement,
+                location: component.location
+            )
+        }
         return SPICEDeckCoverageItem(
             kind: .component,
             name: itemName,
@@ -381,6 +393,15 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
                 name: itemName,
                 status: .blocked,
                 message: blockedReason,
+                location: model.location
+            )
+        }
+        if model.type == .diode {
+            return SPICEDeckCoverageItem(
+                kind: .model,
+                name: itemName,
+                status: .warning,
+                message: diodeAdmissionRequirement,
                 location: model.location
             )
         }
@@ -724,9 +745,8 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
             }
             return nil
         case .diode:
-            // FIXME(INCOMPLETE_IMPLEMENTATION): D3 resolves source inputs but has no consuming numerical owner.
-            // Public deck coverage stays blocked until D4 preparation and D5 execution admission are verified.
-            return "Typed diode numerical preparation is not implemented"
+            // Profile-dependent numerical admission belongs to diode resolution and preparation.
+            return nil
         case .osdi:
             return nil
         case .resistor, .npn, .pnp:

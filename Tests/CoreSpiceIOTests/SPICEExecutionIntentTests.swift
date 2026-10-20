@@ -672,7 +672,7 @@ struct SPICEExecutionIntentTests {
             parserDiagnostics: parseResult.diagnostics
         )
 
-        #expect(item(named: "model:dmod", in: report)?.status == .blocked)
+        #expect(item(named: "model:dmod", in: report)?.status == .warning)
         #expect(item(named: "model:nch", in: report)?.status == .supported)
         #expect(item(named: "model:sky", in: report)?.status == .blocked)
         #expect(item(named: "model:sky", in: report)?.message.contains("OSDI") == true)
@@ -680,13 +680,49 @@ struct SPICEExecutionIntentTests {
         #expect(item(named: "model:cswmod", in: report)?.status == .supported)
         #expect(item(named: "model:jmod", in: report)?.status == .supported)
         #expect(item(named: "model:zmod", in: report)?.status == .supported)
-        #expect(item(named: "component:d1", in: report)?.status == .blocked)
+        #expect(item(named: "component:d1", in: report)?.status == .warning)
         #expect(item(named: "component:m1", in: report)?.status == .supported)
         #expect(item(named: "component:m2", in: report)?.status == .blocked)
         #expect(item(named: "component:s1", in: report)?.status == .supported)
         #expect(item(named: "component:w1", in: report)?.status == .supported)
         #expect(item(named: "component:j1", in: report)?.status == .supported)
         #expect(item(named: "component:z1", in: report)?.status == .supported)
+        #expect(report.hasBlockedItems)
+    }
+
+    @Test
+    func diodeCoverageRetainsDeclarationsWithoutInventingNumericalAdmission() async throws {
+        let parsed = await SPICEIO.parse("""
+        source-only diode coverage
+        V1 out 0 1
+        R1 out 0 1k
+        .model unused D(js={undefined})
+        .subckt unused_body a
+        D1 a 0 local
+        .model local D(rs=10)
+        .ends
+        .op
+        .end
+        """, fileName: "diode-coverage.cir")
+        let report = SPICEDeckCoverageReport.generate(from: parsed)
+        #expect(!report.hasBlockedItems)
+        #expect(report.summary.warningItems == 3)
+        for name in ["model:unused", "subckt:unused_body/model:local", "subckt:unused_body/component:d1"] {
+            let entry = try #require(item(named: name, in: report))
+            #expect(entry.status == .warning)
+            #expect(entry.message.contains("profile"))
+            #expect(entry.message.contains("preparation"))
+            #expect(entry.location != nil)
+        }
+        let restored = try JSONDecoder().decode(SPICEDeckCoverageReport.self, from: JSONEncoder().encode(report))
+        #expect(restored == report)
+    }
+
+    @Test(arguments: ["D1 out 0 missing", "D1 out 0 wrong\n.model wrong NMOS(level=1)"])
+    func diodeCoverageStillBlocksInvalidModelReferences(declaration: String) async throws {
+        let parsed = await SPICEIO.parse("invalid diode reference\n\(declaration)\n.op\n.end\n")
+        let report = SPICEDeckCoverageReport.generate(from: parsed)
+        #expect(item(named: "component:d1", in: report)?.status == .blocked)
         #expect(report.hasBlockedItems)
     }
 

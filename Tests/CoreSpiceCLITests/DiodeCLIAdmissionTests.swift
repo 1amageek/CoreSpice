@@ -3,6 +3,7 @@ import Testing
 import ToolQualification
 import CoreSpice
 import CoreSpiceAnalysis
+import CoreSpiceIO
 import CoreSpiceDiodeContracts
 import CoreSpiceDevices
 @testable import CoreSpiceCLICore
@@ -79,10 +80,18 @@ struct DiodeCLIAdmissionTests {
     @Test func diodeCasePublishesExactConsumedModelAndCurrentDefinitions() async throws {
         let root=try directory(); defer { cleanup(root) }
         let deck=root.appendingPathComponent("diode.cir"), output=root.appendingPathComponent("case")
-        try "case\n.model dm d is=1e-14 m=.4 cjo=1p\nV1 in 0 1\nR1 in out 1k\nD1 out 0 dm area=3 m=2\n.op\n.end\n".write(to: deck,atomically: true,encoding: .utf8)
-        let args=["-b",deck.path,"--case-output",output.path,"--case-id","diode-case","--json"]
+        let coverage=root.appendingPathComponent("coverage.json")
+        try "case\n.model dm d is=1e-14 m=.4 cjo=1p\n.model unused d js={missing}\nV1 in 0 1\nR1 in out 1k\nD1 out 0 dm area=3 m=2\n.op\n.end\n".write(to: deck,atomically: true,encoding: .utf8)
+        let args=["-b",deck.path,"--case-output",output.path,"--case-id","diode-case","--coverage-json",coverage.path,"--json"]
         var session=try Session(policy: .developerV1())
         _=try await CLI(arguments: args).executeBatch(options: .init(arguments: args),session: &session)
+        let sourceReport=try JSONDecoder().decode(SPICEDeckCoverageReport.self,from: Data(contentsOf: coverage))
+        #expect(!sourceReport.hasBlockedItems)
+        #expect(sourceReport.summary.warningItems==3)
+        for name in ["model:dm","model:unused","component:d1"] {
+            let item=try #require(sourceReport.items.first { $0.name==name })
+            #expect(item.status == .warning && item.message.contains("profile"))
+        }
         let receipt=try ToolQualificationModelExecutionReceipt.decodeCanonical(from: Data(contentsOf: output.appendingPathComponent("model-receipt-0.json")))
         #expect(receipt.selectedModelIdentifier=="dm" && receipt.resolvedParameters["m"]==0.4)
         let consumed=try #require(receipt.consumedInstances["d1"])

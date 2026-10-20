@@ -374,6 +374,24 @@ uses lexical global/default/body parameter scope, without executing parameters o
 claiming the later binding result. Numerical admission remains owned by
 [Lowering](../CoreSpiceLowering/DESIGN.md#capacitor-source-resolution-and-admission).
 
+## Diode Source Coverage
+
+Coverage generation has no selected diode profile or prepared device owner. A
+retained diode model and a diode component with a valid visible model reference
+therefore receive a warning that explicit profile selection, parameter resolution
+and native preparation are still required. This is neither a blocked numerical
+implementation claim nor evidence that an unused or selected diode executed.
+Missing or incompatible model references remain blocked. IO does not duplicate
+the profile-dependent diode schema or evaluate unused model expressions.
+
+The actual diode resolution and Native preparation owners retain authority over
+unsupported parameters, features, temperature and analysis capabilities. Source
+coverage warnings cannot bypass their typed failures. The existing CLI source
+report remains source-only after execution; execution records and model receipts
+separately identify only consumed instances. IO coverage tests verify scoped and
+unused declarations plus report round-trip; diode CLI admission tests verify actual
+execution, source-report persistence, consumed-model receipts and profile refusal.
+
 ## Source Intake and Selected Execution Admission
 
 Ordinary and exact loaders admit the captured, parsed source graph and root
