@@ -8,9 +8,12 @@ unclosed physical constitutive composition boundary for PR20. Its parent is
 is qualified by the finite Native tests below; no callable physical range/root
 consumer or all-history certificate follows.
 
-The declared public SDK dependency is `swift-osdi` 1.2.0 at
-`e17d3bcca1224c8ab9ccfaddea7a47580b29b748`. The exact public pin and ordinary
-consumer adoption are owned by the parent design. Earlier 1.0.1/1.1.0 evidence
+The declared public SDK dependency is `swift-osdi` 2.0.0 at
+`d8b79384183781efee4e91458e5d0ab71d837e43`. Swift API and wire contracts are
+unchanged by that SDK composition release. Frozen qualification helpers remain
+bound to their original 1.2.0 worker/source/profile; a rebuilt 2.0.0 worker needs
+its own explicit qualification receipt and is not substituted into old evidence.
+The exact public pin and ordinary consumer adoption are owned by the parent design. Earlier 1.0.1/1.1.0 evidence
 retains its original source, worker and finite input scope.
 
 ## Responsibilities and Boundaries
@@ -371,8 +374,9 @@ own admission. The retention value alone is not a query-domain certificate.
 
 ### Controlled Snapshot Dependency and Qualification
 
-The implementation uses public SDK 1.2.0 at
-`e17d3bcca1224c8ab9ccfaddea7a47580b29b748`, with its controlled snapshot
+The implementation uses the public SDK controlled snapshot API through exact
+2.0.0; its historical 1.2.0 adoption remains bound to
+`e17d3bcca1224c8ab9ccfaddea7a47580b29b748`. It retains the controlled snapshot
 requirement and immutable managed backing. Earlier 1.1 legacy construction has
 no caller admission hook and is not a fallback. Qualification uses the public
 exact dependency, without a local override.

@@ -1,5 +1,11 @@
 # CoreSpice
 
+CoreSpice uses public **swift-osdi 2.0.0** (`OSDIContracts` and `OSDIRuntime`),
+with compatible exact CircuiteFoundation and ToolQualification **26.1021.1**.
+SignoffToolSupport remains **26.1018.0**. The internal COSDI product and former
+SDK CLI executables are not CoreSpice dependencies; the `corespice` CLI is unchanged.
+Historical model/worker qualification retains its original exact input identities.
+
 CoreSpice is an independently usable SPICE parser, in-process circuit simulator,
 waveform library, and bounded external-simulator adapter.
 

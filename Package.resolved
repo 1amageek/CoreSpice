@@ -1,13 +1,13 @@
 {
-  "originHash" : "ea507ccf0ff2bd72842904d22f86450cd038800fdb09ba8f649c22972db35a37",
+  "originHash" : "badff74e422a61fc6c100406d83aaf6b205f44e55df4e22c900787e61f67381d",
   "pins" : [
     {
       "identity" : "circuitefoundation",
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/CircuiteFoundation.git",
       "state" : {
-        "revision" : "5f132c58209123433e0e479e1ea61096e46061ba",
-        "version" : "26.1018.0"
+        "revision" : "7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3",
+        "version" : "26.1021.1"
       }
     },
     {
@@ -42,8 +42,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/swift-osdi.git",
       "state" : {
-        "revision" : "e17d3bcca1224c8ab9ccfaddea7a47580b29b748",
-        "version" : "1.2.0"
+        "revision" : "d8b79384183781efee4e91458e5d0ab71d837e43",
+        "version" : "2.0.0"
       }
     },
     {
@@ -51,8 +51,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/1amageek/ToolQualification.git",
       "state" : {
-        "revision" : "601ff5933396be4ba62c77b8bb0502e2f601f159",
-        "version" : "26.1018.0"
+        "revision" : "a89d4bec8fffd12125773588091290c20673202c",
+        "version" : "26.1021.1"
       }
     }
   ],

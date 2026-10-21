@@ -768,7 +768,25 @@ completion requirement remains unclosed by these finite fixtures.
 This section owns the current migration and the package-level production admission
 matrix. It supersedes the historical S3/S4 local-dependency exception for the final
 evidence of this migration. Earlier receipts remain immutable historical evidence.
-The declared and resolved dependency is public `swift-osdi` exact `1.2.0` at commit
+The current declared dependency is public `swift-osdi` exact `2.0.0` at commit
+`d8b79384183781efee4e91458e5d0ab71d837e43`, with exact Foundation and
+ToolQualification `26.1021.1`; Package.swift and Package.resolved own the binding.
+The two consumed Swift products, OSDIContracts and OSDIRuntime, retain their APIs.
+The SDK internalizes COSDI and merges its CLI/worker targets; CoreSpice does not
+import that C product or invoke the removed CLI names. Native adapter, solver,
+state/owner isolation and circuit numerical policies remain CoreSpice-owned.
+
+This dependency update requires fresh canonical public resolution and actual
+adapter/Native/CLI behavioral verification. Existing local availability mirrors
+remain user-owned and are not evidence of public resolution. Frozen 1.0.1 and
+1.2.0 worker/source qualification helpers keep their original exact pins and
+source layouts; they must not be relabelled as new 2.0.0 worker/model evidence.
+Generic adapter compatibility does not requalify those original model histories,
+Metal execution, WASM/Embedded or any unclosed release/physical-proof gate.
+
+### Historical 1.2.0 adoption
+
+The then-declared and resolved dependency was public `swift-osdi` exact `1.2.0` at commit
 `e17d3bcca1224c8ab9ccfaddea7a47580b29b748`, published as a
 [source-only release](https://github.com/1amageek/swift-osdi/releases/tag/1.2.0).
 This adds explicit typed REAL simulation lookup, own-scope Given facts and
@@ -815,8 +833,9 @@ exact retained input. The source/object/binary and evidence join is retained in
 `.verification/sdk-1.1.0-adoption-20261019/consumer-adoption-aggregate-r1.json`.
 This finite consumer compatibility grants no circuit range/root/history authority.
 Historical qualification receipts retain their original dependency and worker
-identities. Public Foundation remains
-exact `26.1018.0` at `5f132c58209123433e0e479e1ea61096e46061ba`.
+identities, including Foundation `26.1018.0` at
+`5f132c58209123433e0e479e1ea61096e46061ba`. The current Foundation pin is
+`26.1021.1` at `7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3`.
 The existing qualified adapter consumes ordinary and compensated point APIs; published SDK
 range/chart/cover/conditional-identity capabilities do not create a CoreSpice
 consumer. Their adoption boundary is owned by
@@ -859,10 +878,11 @@ continuous-time or whole-circuit guarantee.
 
 The user authorized MIT licensing and stable publication of the required
 ToolQualification metric-policy and SignoffToolSupport process-control APIs.
-Both dependencies use public exact `26.1018.0`: ToolQualification at
-`601ff5933396be4ba62c77b8bb0502e2f601f159` and SignoffToolSupport at
-`e15ea6cd60ca1957297aafbba839e51a478d735e`. Their published source/test bytes
-match the previously qualified compatibility candidates. License and documentation
+Current ToolQualification uses public exact `26.1021.1` at
+`a89d4bec8fffd12125773588091290c20673202c`; SignoffToolSupport remains
+public exact `26.1018.0` at
+`e15ea6cd60ca1957297aafbba839e51a478d735e`. Original exact-version qualification
+receipts remain historical; the current graph requires its own compatibility verification. License and documentation
 changes do not certify new numerical behavior. Historical candidate receipts remain
 provisional dependency evidence; their numerical results carry forward only when
 the source, models, programs, conditions and settings remain identical.
