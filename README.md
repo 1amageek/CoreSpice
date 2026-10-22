@@ -43,12 +43,27 @@ open gates are not certified by ordinary successful simulation traces.
 | Product | Role |
 |---|---|
 | `CoreSpice` | Circuit construction and analysis API |
+| `CoreSpiceOSDIContracts` | Portable exact model bindings, typed assignments and setup receipts |
+| `CoreSpiceOSDI` | Native OSDI setup and equation contributions to the circuit solver |
 | `CoreSpiceIR` | Circuit and analysis values |
+| `CoreSpiceEvaluationContracts` | Portable scalar evaluation conditions and temperature identity |
+| `CoreSpiceDiodeContracts` | Checked diode inputs, resolution and preparation values |
+| `CoreSpiceMOSContracts` | Portable MOS input profiles, schemas and preparation values |
+| `CoreSpiceMOSResolution` | MOS expression evaluation, normalization and model selection |
 | `CoreSpiceIO` | SPICE and waveform parsing/serialization |
 | `CoreSpiceProcessBackend` | Isolated external-simulator boundary |
 | `CoreSpiceBackend` | Explicit optional Metal compute product; import it directly when used |
 | `PluginsPhotonic` | Optional photonic device models |
 | `corespice` | Headless CLI |
+
+These are the 13 public products declared by [Package.swift](Package.swift).
+Input qualification covers the completed mixed-capacitor, family-specific
+hierarchical multiplicity and independent-source paths in the finite Native CPU
+profile. Source serialization preserves separate DC/AC and transient waveform
+conditions, standard SIN damping/phase, and transient initialization controls.
+The [standalone completion contract](DESIGN.md#standalone-production-completion-contract)
+keeps the remaining package capability inventory and final-candidate qualification
+separate from these results.
 
 ## Start here
 

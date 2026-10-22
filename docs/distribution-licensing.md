@@ -1,6 +1,6 @@
 # Distribution licensing
 
-Current resolved dependency inventory checked: 2026-10-22, after public swift-osdi
+Current resolved dependency inventory checked: 2026-10-23, after public swift-osdi
 2.0.0 adoption. Earlier source, license, HTTP endpoint and numerical receipts
 retain their original revisions. Native compact models remain removed and the
 translated Reference-LAPACK QZ notices remain applicable. This describes
@@ -103,23 +103,38 @@ The release owner must:
 
 ### Exact dependency source manifest
 
-The table records the exact current `Package.resolved` identities read on
-2026-10-22. The anonymous HTTP 200 license/NOTICE/archive checks made on
-2026-10-20 belong to the earlier swift-osdi 1.2.0 dependency inventory. Those
-observations do not verify the new URLs or archive contents. The final release
-must obtain and inspect the current sources and build a clean external consumer.
-Preserve the actual source/license files in any archives conveyed. A resolved
-package is not necessarily linked into every product (`swift-asn1`, for example,
-is not used by the selected `Crypto` product).
+The table records the exact current `Package.resolved` identities and public
+archive bytes checked on 2026-10-23. All six archives and nine primary
+license/NOTICE URLs returned HTTP 200 with TLS verification enabled. Each archive
+has the expected full-revision root and `Package.swift`; every primary
+license/NOTICE endpoint matches its archived file byte-for-byte. The retained
+inventory records paths, kinds, modes, link targets and regular-file SHA-256
+digests without extracting the archives.
 
-| Package / version | Exact revision | Source archive | Primary license |
-|---|---|---|---|
-| CircuiteFoundation 26.1021.1 | `7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3` | [Archive](https://codeload.github.com/1amageek/CircuiteFoundation/tar.gz/7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3) | [MIT](https://raw.githubusercontent.com/1amageek/CircuiteFoundation/7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3/LICENSE) |
-| SignoffToolSupport 26.1018.0 | `e15ea6cd60ca1957297aafbba839e51a478d735e` | [Archive](https://codeload.github.com/1amageek/SignoffToolSupport/tar.gz/e15ea6cd60ca1957297aafbba839e51a478d735e) | [MIT](https://raw.githubusercontent.com/1amageek/SignoffToolSupport/e15ea6cd60ca1957297aafbba839e51a478d735e/LICENSE) |
-| swift-asn1 1.7.3 | `3b6410f7dee09eb33cdd26260c5fd47fda19b0e2` | [Archive](https://codeload.github.com/apple/swift-asn1/tar.gz/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2) | [Apache-2.0](https://raw.githubusercontent.com/apple/swift-asn1/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2/LICENSE.txt), plus its retained [NOTICE](https://raw.githubusercontent.com/apple/swift-asn1/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2/NOTICE.txt) |
-| swift-crypto 4.5.1 | `47d3869a7291f085c1fb9fb1e6d3b97a793f45c6` | [Archive](https://codeload.github.com/apple/swift-crypto/tar.gz/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6) | [Apache-2.0](https://raw.githubusercontent.com/apple/swift-crypto/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6/LICENSE.txt), plus its retained [NOTICE](https://raw.githubusercontent.com/apple/swift-crypto/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6/NOTICE.txt) |
-| swift-osdi 2.0.0 | `d8b79384183781efee4e91458e5d0ab71d837e43` | [Archive](https://codeload.github.com/1amageek/swift-osdi/tar.gz/d8b79384183781efee4e91458e5d0ab71d837e43) | [GPL-3.0-only](https://raw.githubusercontent.com/1amageek/swift-osdi/d8b79384183781efee4e91458e5d0ab71d837e43/LICENSE), plus its retained [NOTICE](https://raw.githubusercontent.com/1amageek/swift-osdi/d8b79384183781efee4e91458e5d0ab71d837e43/NOTICE) |
-| ToolQualification 26.1021.1 | `a89d4bec8fffd12125773588091290c20673202c` | [Archive](https://codeload.github.com/1amageek/ToolQualification/tar.gz/a89d4bec8fffd12125773588091290c20673202c) | [MIT](https://raw.githubusercontent.com/1amageek/ToolQualification/a89d4bec8fffd12125773588091290c20673202c/LICENSE) |
+The local receipt is
+`.verification/current-distribution-20261023/verified-receipt.json`, SHA-256
+`9ef2000494d8ddac762e0ca34e9372fd38301cb97b4c70018efcb2408c9823ef`.
+It binds the unchanged package manifest and lock, downloaded archive and notice
+bytes, and each archive inventory. This checks dependency source availability
+and contents, not a
+final CoreSpice release archive or a clean external-consumer build. Those remain
+release-owner obligations. Preserve the actual source/license files in any
+archives conveyed. A resolved package is not necessarily linked into every
+product (`swift-asn1`, for example, is not used by the selected `Crypto` product).
+
+| Package / version | Exact revision | Source archive | Primary license | Archive SHA-256 |
+|---|---|---|---|---|
+| CircuiteFoundation 26.1021.1 | `7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3` | [Archive](https://codeload.github.com/1amageek/CircuiteFoundation/tar.gz/7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3) | [MIT](https://raw.githubusercontent.com/1amageek/CircuiteFoundation/7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3/LICENSE) | `ec2978c4afd86a78bbe38f14524348d28f95d12ac62892e24dcbe4c67bc84ea0` |
+| SignoffToolSupport 26.1018.0 | `e15ea6cd60ca1957297aafbba839e51a478d735e` | [Archive](https://codeload.github.com/1amageek/SignoffToolSupport/tar.gz/e15ea6cd60ca1957297aafbba839e51a478d735e) | [MIT](https://raw.githubusercontent.com/1amageek/SignoffToolSupport/e15ea6cd60ca1957297aafbba839e51a478d735e/LICENSE) | `765f868bc8d8fd8f36b2f384888b8c0fda120fa666c62aa743a6005b825209c0` |
+| swift-asn1 1.7.3 | `3b6410f7dee09eb33cdd26260c5fd47fda19b0e2` | [Archive](https://codeload.github.com/apple/swift-asn1/tar.gz/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2) | [Apache-2.0](https://raw.githubusercontent.com/apple/swift-asn1/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2/LICENSE.txt), plus its retained [NOTICE](https://raw.githubusercontent.com/apple/swift-asn1/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2/NOTICE.txt) | `90c66e2d1efba093afc1bfee861d2208c43d122340218ce5558b3cebd1252b26` |
+| swift-crypto 4.5.1 | `47d3869a7291f085c1fb9fb1e6d3b97a793f45c6` | [Archive](https://codeload.github.com/apple/swift-crypto/tar.gz/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6) | [Apache-2.0](https://raw.githubusercontent.com/apple/swift-crypto/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6/LICENSE.txt), plus its retained [NOTICE](https://raw.githubusercontent.com/apple/swift-crypto/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6/NOTICE.txt) | `c0d9f0d81e32160f36d9255e0174aaf63a7e0ca539345dd8caa7413e72a89aea` |
+| swift-osdi 2.0.0 | `d8b79384183781efee4e91458e5d0ab71d837e43` | [Archive](https://codeload.github.com/1amageek/swift-osdi/tar.gz/d8b79384183781efee4e91458e5d0ab71d837e43) | [GPL-3.0-only](https://raw.githubusercontent.com/1amageek/swift-osdi/d8b79384183781efee4e91458e5d0ab71d837e43/LICENSE), plus its retained [NOTICE](https://raw.githubusercontent.com/1amageek/swift-osdi/d8b79384183781efee4e91458e5d0ab71d837e43/NOTICE) | `9ceda1f057f955c9781006e08190fe65c736fcbc458e99942cc56680d0a87187` |
+| ToolQualification 26.1021.1 | `a89d4bec8fffd12125773588091290c20673202c` | [Archive](https://codeload.github.com/1amageek/ToolQualification/tar.gz/a89d4bec8fffd12125773588091290c20673202c) | [MIT](https://raw.githubusercontent.com/1amageek/ToolQualification/a89d4bec8fffd12125773588091290c20673202c/LICENSE) | `162398e08b4fa2abf82183c04ba6b35eb7ae0a297fe337501ead5cc241b3ede2` |
+
+The anonymous HTTP checks made on 2026-10-20 belong to the earlier swift-osdi
+1.2.0 (`e17d3bc`) inventory. Its receipt, SHA-256
+`129c6a3a554e96cd14a00a8ab7eb71e497af7dc829629bf8523648b8048eb73b`,
+remains evidence for that inventory, not SDK 2.0.0.
 
 The earlier 2026-10-19 inventory recorded swift-osdi 1.0.1 at
 `9e321b082d71528b64c7ca69d640389c0e144cbb`. Its six primary-license and six
