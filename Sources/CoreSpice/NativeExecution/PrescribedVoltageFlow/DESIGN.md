@@ -24,9 +24,9 @@ The caller proposes finite domains, selectors and numerical preconditioners; it
 cannot supply H, J, q0, a vector field, a Lipschitz constant, a proof object or an
 evaluation callback.
 
-Timing remains the canonical normalized-function-family owner. Physical must
-check its actual Timing joint slice against the result's retained assumptions
-and independently establish candidate-to-circuit/rail correspondence. No Core
+CoreSpice owns the numerical source-family obligations of its standalone simulator.
+Downstream Timing and Physical owners separately establish their acceptance and
+candidate-to-circuit/rail correspondence against the retained assumptions. No Core
 dependency on Timing, PDK or Physical is introduced. Caller annotations, instance
 names alone, Bool rails and a conditional Native result cannot establish that
 correspondence.
@@ -127,10 +127,13 @@ Voltages and charges hold throughout the interval; rate/current enclosures hold
 almost everywhere. No new constant/clock/ramp implementation is introduced.
 
 In particular, U identically 0.5 together with derivative identically 1 over
-positive h is not established as a nonempty family. The upper production seal
-must compare the actual unrestricted Timing family's complete joint hulls
-(including its constant members), not select a convenient member or trust these
-two supplied ranges. A conditional Native result alone cannot pass that seal.
+positive h is not established as a nonempty family. CoreSpice's standalone
+source-family guarantee must establish the actual numerical family and compare
+its complete joint hulls, including constant members, against these retained
+assumptions. Interval projections alone do not establish that guarantee. A
+downstream Timing/Physical acceptance separately compares its own family and
+candidate correspondence; it cannot turn this conditional result into a stronger
+CoreSpice guarantee.
 
 ### Initial state and the same implicit branch
 
@@ -295,7 +298,7 @@ The existing flow construction and all existing scalar/scope inspection paths ke
 their numerical behavior, storage and accounting unchanged. The purpose is to
 expose already certified endogenous electrical voltage information to an upper
 checked composition, without making an endogenous node a prescribed source.
-It grants no Timing source-family, first-crossing, initial-cover or Physical
+It grants no source-family, first-crossing, initial-cover or Physical
 candidate correspondence authority.
 
 The public operation belongs to the existing sealed flow:
@@ -684,3 +687,38 @@ and Evolution's private matched-rate access; do not rerun unrelated model
 schedules or infer full Timing/Physical/source-family completeness from these
 finite observation cases. Existing qualified Flow behavior remains a regression
 premise because its construction path, math and allocation are unchanged.
+
+### Durable conditional request and inspection
+
+`NativePrescribedVoltageFlowStoredRequest` preserves every numerical proposal as
+binary64 bit patterns (including both compensated components and enclosure radii).
+It is untrusted input and cannot construct a checked flow. The stored inspection
+contains actual axes, source incidences, model program/setup/profile identities,
+checked initial/window domains and conditional scalar outputs. Decoding grants
+inspection only. `PreparedNativeSPICESimulation` forwards certification to its
+actual exclusive circuit; native-only controlled preparation uses the existing
+Native preparer and SPICE finish path.
+
+The [CLI ConditionalFlow adapter](../../../CoreSpiceCLI/ConditionalFlow/DESIGN.md)
+binds the inspection to exact SPICE source, effective configuration and Native
+configuration digests. Replay performs fresh source capture, controlled preparation
+and certification and compares the complete stored value. Saved values are never
+imported as proof objects. Finite byte/count admission precedes decoding and
+materialization; cancellation and close failure prevent publication.
+
+Durable-value regression owner:
+[NativePrescribedVoltageFlowPersistenceTests](../../../../Tests/CoreSpiceOSDINativeTests/NativePrescribedVoltageFlowPersistenceTests.swift).
+The tests check bit preservation, original-ledger materialization/refund, refusal,
+cancellation and continued usability of the original sealed flow.
+
+The durable DTO is an explicit caller-owned transport boundary. The inspection
+and complete `Values` copies retain the materialization lease; individual exported
+Array/String field copies are owned and admitted by the caller. This API does not
+promise Core-ledger tracking until every independently escaped field is destroyed.
+CLI retains the complete record owner through serialization and separately admits
+decoded values and serialized bytes. The sealed flow and borrowed proof scope
+retain their original stronger numerical-owner lifetime contracts.
+
+Durable axis projection allocates two admitted n-slot output arrays and fills
+them in one map pass, with row-range, duplicate, namespace and completeness checks.
+Its cancellation-checked work is linear in the compiled dimension.

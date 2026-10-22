@@ -108,6 +108,8 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         let thermalResidualAbsoluteWatts: Double
     }
     struct Loaded: Sendable {
+        let precisionInput: PrecisionInput?
+        let stagingParentDirectory: String
         let sourcePath: String
         let sourceBytes: Data
         let evidenceInputPaths: [String: ArtifactReference]
@@ -195,6 +197,6 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
             let workerPath = precision.worker.relativePath.reduce(URL(fileURLWithPath: precision.workerRootPath)) { $0.appendingPathComponent($1) }.path
             evidenceInputPaths[workerPath] = precision.worker.reference
         }
-        return Loaded(sourcePath: path, sourceBytes: bytes, evidenceInputPaths: evidenceInputPaths, protectedInputPaths: protectedPaths, executionBudget: catalog.executionBudget, sourceReference: reference, instances: selected, runtime: runtime)
+        return Loaded(precisionInput: catalog.transientPrecision, stagingParentDirectory: catalog.stagingParentDirectory, sourcePath: path, sourceBytes: bytes, evidenceInputPaths: evidenceInputPaths, protectedInputPaths: protectedPaths, executionBudget: catalog.executionBudget, sourceReference: reference, instances: selected, runtime: runtime)
     }
 }

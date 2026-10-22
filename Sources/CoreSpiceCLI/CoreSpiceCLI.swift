@@ -62,6 +62,12 @@ struct CLI {
   }
 
   mutating func run() async throws {
+    if args.first == "conditional-flow" {
+      let record = try await CoreSpiceConditionalFlowCommand(arguments: Array(args.dropFirst())).execute()
+      if args.contains("--json") { print("{\"status\":\"conditional\",\"output\":\"saved\"}") }
+      else { print("conditional flow saved: input=\(record.sourceInputIdentity.hexadecimalValue)") }
+      return
+    }
     if args.first == "prepared" {
       let completed = try await CoreSpicePreparedCommand(arguments: Array(args.dropFirst())).executeWithRecord()
       let output = completed.output
@@ -583,6 +589,7 @@ struct CLI {
     print(
       """
       Usage:
+        corespice conditional-flow <root.cir> --request flow-request.json --output flow.json [--replay saved-flow.json] [--osdi-catalog catalog.json] [--json]
         corespice prepared <root.cir> [--execution-profile profile.json] [--json] [--osdi-catalog catalog.json] [--csv out.csv] [--paired-csv exact.csv] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
         corespice --action-domain [--json]
         corespice metric-improvement-objective --measurement-report report.json --specification spec.json --parameter-space bounds.json [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]

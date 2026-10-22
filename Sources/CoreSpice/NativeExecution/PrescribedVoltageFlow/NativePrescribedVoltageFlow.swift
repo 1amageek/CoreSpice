@@ -7,7 +7,7 @@ import OSDIContracts
 
 /// A finite conditional numerical flow; no common-family, initial-cover or history authority.
 public final class NativePrescribedVoltageFlow: Sendable {
-    private let payload: Payload
+    internal let payload: Payload
     private init(_ payload: Payload) { self.payload = payload }
     public var dimension: Int { payload.preparation.plan.topology.dimension }
     public var chargeCoordinateCount: Int { payload.initialRoot.chargeCoordinateCount }

@@ -53,6 +53,18 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting,
         } catch let error as SPICENativePreparationError { throw error }
         catch { throw .resource(error) }
     }
+    /// Controlled native-only SPICE lane; shares the existing compiler and configuration finish path.
+    public func prepareNativeConstitutive(_ input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits,
+        cancellation: CancellationToken) throws(SPICENativePreparationError) -> PreparedNativeSPICESimulation {
+        do {
+            let circuit = try NativeCircuitPreparer().prepareNativeConstitutive(ir: input.circuit,
+                registry: .standard(), operatingConditions: input.configuration.options.operatingConditions(),
+                limits: limits, numericalLimits: input.configuration.numericalLimits,
+                resources: input.resources, cancellation: cancellation)
+            return try finishPreparation(input, limits: limits, circuit: circuit)
+        } catch let error as SPICENativePreparationError { throw error }
+        catch { throw .resource(error) }
+    }
     private func finishPreparation(_ input: PreparedSPICESimulation, limits: SPICENativeExecutionLimits,
                                    circuit: consuming PreparedNativeCircuit) throws -> PreparedNativeSPICESimulation {
         var circuit = consume circuit

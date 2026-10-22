@@ -6,7 +6,7 @@ The [ExecutionPolicy component](ExecutionPolicy/DESIGN.md) owns explicit finite
 caller admission profiles for both batch and prepared CLI entry points.
 
 This SwiftPM library module owns batch/interactive SPICE execution and reproducible
-run records. Parent: [CoreSpice](../../DESIGN.md). It has no child design units.
+run records. Parent: [CoreSpice](../../DESIGN.md). Children include [ConditionalFlow](ConditionalFlow/DESIGN.md).
 
 ## Responsibilities and Boundaries
 

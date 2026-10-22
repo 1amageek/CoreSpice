@@ -1704,3 +1704,12 @@ the ledger lock. Existing non-cancellation errors keep their original causes.
 No target conditional, mutable token registry, replacement owner or new budget
 is introduced. The observation owner tests cancel at every actual callback of a
 successful query and require exact prefix admission, refund and owner reuse.
+
+### SPICE conditional-flow access
+
+The existing controlled preparation protocol also accepts native-only SPICE input
+through `prepareNativeConstitutive`. It reuses native-only controlled circuit
+preparation and the same SPICE finish/configuration identity path. The prepared
+SPICE owner forwards finite flow certification without exposing its circuit.
+The [Flow child](PrescribedVoltageFlow/DESIGN.md) owns durable value inspection;
+JSON decoding never recovers the sealed numerical owner.

@@ -688,3 +688,25 @@ columns exist only for finite ports. Explicit port flags remain in saved wavefor
 metadata. Column absence alone does not establish an open circuit: use canonical
 JSON or the typed API. Ordinary declared TF uses batch schema 7 with the same
 bounded source-completion bytes retained in canonical case output.
+
+### Finite conditional flow
+
+`corespice conditional-flow input.cir --request flow-request.json --output flow.json`
+runs the actual controlled Native initial-root, chart, evolution and Picard path.
+The request contains `schemaVersion: 1`, the bit-exact `request` proposal, explicit
+`limits`, `maximumInspectionBytes`, `maximumRecordBytes` and optional OSDI cover
+and identity policy. Native R/C/V circuits need no external worker. OSDI circuits
+also require `--osdi-catalog` with an exact precision worker, semantic/numeric
+profiles and explicit worker policy. The command uses automatic exact include
+capture from the SPICE deck.
+
+`--replay flow.json` captures and prepares the input again, runs the numerical
+checks again and compares the complete inspection before saving to a new output.
+Saved JSON is inspection data; decoding never restores checked proof authority.
+Every successful record states `status: conditional`. It preserves compensated
+high/low bits, enclosure radius bits, source/configuration identities, actual
+source incidence, compiled axes and model bindings. Full source-family
+nonemptiness, initial-set coverage, continuation, history/corner coverage and
+external qualification require their own evidence. Existing output paths are
+refused; cancellation, numerical/resource refusal and cleanup failure publish no
+partial record. `--json` prints a small completion or structured failure record.

@@ -1,6 +1,6 @@
 /// Explicit phase ceilings; every phase also uses the original preparation's shared ledger.
-public struct NativePrescribedVoltageFlowLimits: Sendable {
-    public struct Capacity: Sendable {
+public struct NativePrescribedVoltageFlowLimits: Codable, Sendable, Equatable {
+    public struct Capacity: Codable, Sendable, Equatable {
         public let maximumRetainedBytes: Int
         public let maximumWorkspaceBytes: Int
         public init(maximumRetainedBytes: Int, maximumWorkspaceBytes: Int) {

@@ -221,7 +221,7 @@ let package = Package(
                 .product(name: "CircuiteFoundationFileSystem", package: "CircuiteFoundation")
             ],
             path: "Sources/CoreSpiceCLI",
-            exclude: ["README.md", "DESIGN.md", "DiodeEvidence/DESIGN.md", "MetricEvidence/DESIGN.md", "PrecisionEvidence/DESIGN.md", "ExecutionPolicy/DESIGN.md"]
+            exclude: ["README.md", "DESIGN.md", "DiodeEvidence/DESIGN.md", "MetricEvidence/DESIGN.md", "PrecisionEvidence/DESIGN.md", "ExecutionPolicy/DESIGN.md", "ConditionalFlow/DESIGN.md"]
         ),
         .executableTarget(
             name: "CoreSpiceCLI",

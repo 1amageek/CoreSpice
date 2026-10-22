@@ -40,6 +40,11 @@ extension CoreSpiceCLIFailure {
   /// typed error.
   init(error: any Error) {
     switch error {
+    case let flow as NativePrescribedVoltageFlowFailure:
+      self = Self.conditionalFlow(flow)
+    case let replay as CoreSpiceCLIConditionalFlowFailure:
+      let code = replay == .replayIdentityMismatch ? "flow.replay-identity" : "flow.replay-inspection"
+      self.init(code: code, message: String(describing: replay), stage: "replay")
     case let profile as CoreSpiceCLIExecutionProfile.Failure:
       switch profile {
       case .invalidProfile(let reason): self.init(code: "cli.execution-profile", message: reason, stage: "admission")
