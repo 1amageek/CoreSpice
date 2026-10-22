@@ -1049,3 +1049,23 @@ entry retains its own analysis, waveform summary, original DC result and OSDI
 receipt where applicable; no final phase substitutes for earlier evidence.
 Single-phase schema v3/v4/v5 contracts are preserved. This version is distinct
 from other domain record schemas with the same numeric version.
+
+## Public Revision Reconciliation
+
+The candidate merges public CoreSpice revision
+`2b22cd478a03e2d119587d583b3e8e8a870f3de8` while retaining the current
+standalone completion authority and exact public SDK 2.0.0 /
+`d8b79384183781efee4e91458e5d0ab71d837e43` dependency. Historical 1.2.2
+selectors in that ancestry do not replace the current package/lock authority.
+
+| Incoming contract | Owner and composition constraint |
+|---|---|
+| Effective simulation inputs | [Native selection](Sources/CoreSpice/NativeExecution/DESIGN.md#canonical-osdi-simulation-parameters), [adapter setup](Sources/CoreSpiceOSDI/Preparation/DESIGN.md#canonical-simulation-inputs), [receipt](Sources/CoreSpiceOSDIContracts/Binding/DESIGN.md#actual-simulation-setup-facts), and [CLI persistence](Sources/CoreSpiceCLI/DESIGN.md#exact-osdi-simulation-parameter-persistence); nil/inherit differs from explicit empty, and ordered UTF-8/real bits remain exact |
+| Finite initial cover | [Conditional Initial Cover](Sources/CoreSpice/NativeExecution/PrescribedVoltageInitialCover/DESIGN.md); package-only finite target with included/excluded/unresolved leaves, separate from global initial-set inclusion |
+| Equal source enclosure join | [Flow](Sources/CoreSpice/NativeExecution/PrescribedVoltageFlow/DESIGN.md); actual enclosure identity is set containment after existing fallible outer-bound checks |
+| Retained private behavior | Additional cancellation at original accountant callbacks, actual native diode admission, ordered mixed capacitor semantics and public conditional Flow persistence remain in the merged candidate |
+
+The current private work graph owns task progress. Incoming historical goals do
+not replace it. Qualification must bind the merged source, current dependency
+closure, actual fixtures and executed paths; reconciliation alone proves no
+whole-family, initial/history/corner, signoff or release guarantee.

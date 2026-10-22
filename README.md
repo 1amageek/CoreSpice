@@ -72,3 +72,10 @@ dependency and the incorporated OSDI verification header use GPL-3.0-only. See
 [distribution boundary](docs/distribution-licensing.md) for combined-distribution
 obligations and separately licensed external model artifacts. The translated
 generalized Schur algorithms retain their [Reference-LAPACK BSD-style notice](Sources/CoreSpiceAnalysis/GeneralizedSchur/THIRD_PARTY_NOTICES.txt).
+
+The current candidate reconciles public CoreSpice
+`2b22cd478a03e2d119587d583b3e8e8a870f3de8` with the current standalone
+implementation and SDK 2.0 dependency. Canonical simulation inputs and package-only
+finite initial covers retain their [owning contracts](DESIGN.md#public-revision-reconciliation).
+Qualification of this merged candidate remains separate from the historical
+public source prerequisite and its older dependency graph.

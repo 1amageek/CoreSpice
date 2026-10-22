@@ -577,3 +577,12 @@ records additionally admitted. Exact original-baseline comparisons occur after
 the capture's final scope release; retained result scopes independently keep
 their admitted source/query facts alive. No budget, lifetime or production
 behavior changed to make those test assertions pass.
+
+### Canonical runtime/snapshot selection
+
+Snapshot simulation selection is optional so omission is distinct from an explicit
+empty assertion. The [preparation owner](../Preparation/DESIGN.md#canonical-simulation-inputs)
+resolves it with ordinary runtime selection before loading a model. Snapshot and
+point factories receive the exact same actual model/options; existing SDK setup
+digests bind those ordered simulation facts. The previous empty ordinary path is
+unchanged, and no model-visible nominal-temperature value is invented.
