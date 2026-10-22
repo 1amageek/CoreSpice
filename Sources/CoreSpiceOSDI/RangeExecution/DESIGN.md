@@ -5,8 +5,11 @@
 This component owns model-local conditional identity capture and records the
 unclosed physical constitutive composition boundary for PR20. Its parent is
 [CoreSpiceOSDI](../DESIGN.md); it has no children. Controlled actual-bound capture
-is qualified by the finite Native tests below; no callable physical range/root
-consumer or all-history certificate follows.
+is qualified by the finite Native tests below. Native already consumes these
+captures through its conditional chart/root and public finite-flow composition;
+that implementation is owned by [PrescribedVoltageFlow](../../CoreSpice/NativeExecution/PrescribedVoltageFlow/DESIGN.md).
+The captures and finite consumers do not establish complete admissible initial
+sets, nonempty full input-function families, continuation or all-history authority.
 
 The declared public SDK dependency is `swift-osdi` 2.0.0 at
 `d8b79384183781efee4e91458e5d0ab71d837e43`. Swift API and wire contracts are
@@ -34,9 +37,9 @@ these proofs.
 |---|---|---|---|---|
 | [CoreSpiceOSDI](../DESIGN.md) | parent | Prepared model and execution lifetime | Owns foreign model binding | Existing point sessions are unchanged |
 | [SDK range contract](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#causal-range-contract) | depends on | Absolute F/Q and raw spatial G/C | Released smooth-box operation | No flow or branch-continuation authority |
-| [SDK conditional chart](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#conditional-chart-contract) | depends on, future consumer | Source decision tape, formula planes and guards | Published protocol 3 | Formula closure is distinct from actual equality values |
-| [SDK complete cover](../../../../swift-osdi/Sources/OSDIRuntime/DecisionCover/DESIGN.md) | depends on, future consumer | Independently checked original-box tree and all leaves | Published protocol 4 | Coverage does not prove guard feasibility or circuit roots |
-| [SDK conditional identities](../../../../swift-osdi/Sources/OSDIRuntime/ConstitutiveIdentities/DESIGN.md) | depends on, future consumer | Full raw-row exact dyadic relations bound to source and coordinate quotient | Published protocol 5 | D-intersect-E authority requires the circuit to establish E |
+| [SDK conditional chart](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#conditional-chart-contract) | depends on | Source decision tape, formula planes and guards | Published protocol 3 | Formula closure is distinct from actual equality values |
+| [SDK complete cover](../../../../swift-osdi/Sources/OSDIRuntime/DecisionCover/DESIGN.md) | depends on | Independently checked original-box tree and all leaves | Published protocol 4 | Coverage does not prove guard feasibility or circuit roots |
+| [SDK conditional identities](../../../../swift-osdi/Sources/OSDIRuntime/ConstitutiveIdentities/DESIGN.md) | depends on | Full raw-row exact dyadic relations bound to source and coordinate quotient | Published protocol 5 | D-intersect-E authority requires the circuit to establish E |
 | [SDK controlled snapshot](../../../../swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Controlled immutable source/setup construction | Same request work/storage owner | Public byte-array extraction is separate caller-owned storage |
 | [Timing causal authority](../../../../TimingEngine/Sources/STAEngine/NativeExecution/ConservativeCoupling/DESIGN.md#causal-operating-domain-charge-tube-and-event-admission) | used by, pending downstream composition | Core numerical tubes and exact source/PVT identity | Separate threshold/event/STA admission | Timing completion is independent of standalone Core release; finite traces cannot close either guarantee |
 | [ValidatedTransient](../../CoreSpiceAnalysis/ValidatedTransient/DESIGN.md) | coordinates with | Conditional scalar barrier | One lower numerical lemma | No physical certificate |
@@ -93,7 +96,7 @@ does not discharge them.
 
 | Required capability | Owner | Assume-guarantee boundary |
 |---|---|---|
-| Published source guards/covers/conditional identities and their actual use | SDK/model arithmetic plus future CoreSpice consumer | Preserve exact source/condition scope and every original leaf; source coverage is not physical seam or root authority |
+| Published source guards/covers/conditional identities and their actual use | SDK/model arithmetic plus CoreSpice scoped consumers | Preserve exact source/condition scope and every original leaf; source coverage is not physical seam or root authority |
 | Structural charge incidence and all retained body/internal/algebraic rows | SDK topology plus circuit preparation | Prove actual incidence; zero PEX capacitance is insufficient |
 | Parametric charge/algebraic inverse and complete chart cover | CoreSpice validated transient | All charge/input/slope parameters, outward existence AND uniqueness or retained complete multibranch cover |
 | Source-flow nonvacuity at every genuine exit/input corner | Exact source graph plus CoreSpice composition | All forward-admissible exact post-roots at unchanged full charge/input, root existence, full continuation coverage and progress/limit proof |

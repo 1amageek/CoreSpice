@@ -1006,6 +1006,12 @@ or relabeled as evidence for the final candidate.
 
 The [range-composition child](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md)
 owns the assume-guarantee boundary for the unresolved numerical composition.
+Existing [finite-flow composition](Sources/CoreSpice/NativeExecution/PrescribedVoltageFlow/DESIGN.md)
+already joins actual raw/global mappings, prescribed-source derivatives, full
+current reconstruction, checked conditional roots/charts and Picard slabs.
+Its remaining composition obligations are a nonempty complete input-function
+family, complete admissible initial-set authority, and continuation across every
+required slab/chart. These existing numerical mechanisms are retained.
 The [official-source precision tool](../tools/OfficialBSIM4Provider/SourcePrecision/DESIGN.md)
 is one source-authority dependency, including its open full-program checking,
 differentiation and export obligations. Its component results do not establish a
