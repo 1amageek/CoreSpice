@@ -925,14 +925,14 @@ Detailed numerical and lifetime contracts remain with their linked owners.
 | PR10 | Measurement and Fourier extraction: Analysis/IO/CLI | Explicit sampling/interpolation/window/crossing semantics, analytic harmonics and failure for unfulfilled measurement; source-backed sensitivity publication retains typed child identities and requires strict saved-record verification |
 | PR11 | PDK/passive/device capability admission: Devices/IO | Every accepted parameter has a numerical owner; independent BJT, static/model-backed capacitor, conservative charge and differential-capacitance tests verify their separate laws, and unsupported values fail explicitly |
 | PR12 | Sparse factorization and post-layout scale: Compile | Real/complex conditioning, pivots, residual/error checks and measured realistic PEX memory/time; true sparse CSC LU is qualified for the finite Native CPU envelope in the [measured report](docs/sparse-pex-qualification.md); actual fill, peak RSS, complete execution time and transient reference sensitivity are retained, while general sparse eigensolving and whole-platform qualification remain separate |
-| PR13 | PEX and layout handoff: CoreSpice with PEX/Timing owners | Exact parasitic R/C/coupling, node mapping, units, model/PDK/corner binding and pre/post comparison; extraction and signoff remain external domain responsibilities |
+| PR13 | Core parasitic-input semantics and handoff: CoreSpice | Exact R/C/coupling, node mapping, units, model/PDK/corner binding and pre/post numerical comparison are Core obligations. Extraction, layout and downstream STA/signoff are separate owners |
 | PR14 | API, CLI, persistence and replay: NativeExecution/CLI/Waveform | Same-candidate complete real/complex values, saved/reloaded/rerun equality, exact identities and structured failure |
 | PR15 | Resource bounds, cancellation and lifecycle: every allocation/process owner | Cold start, overflow/admission refusal, mid-run cancellation, failed preparation/retry and owner release without partial success or orphan processes |
 | PR16 | Concurrency and isolation: device/runtime owners | Immutable model inputs, exclusive instance state, synchronized shared state, reentrancy and close/cancel races; sequential execution is not a parallel safety proof |
 | PR17 | Runtime performance: complete execution owner | Cold and reused parse/prepare/solve/save wall time, peak storage and allocation/copy counts with identical inputs/audit; local heap reduction is not end-to-end speedup |
 | PR18 | Public distribution and numerical qualification: package/qualification owners | Stable public dependency closure, licenses, fixed toolchain, independent oracle and explicit tested envelope; finite cases do not establish foundry/process accuracy |
 | PR19 | Adopted fixed-bias RF profile: Analysis/IO/Native/CLI | Existing AC/noise/TF/PZ plus multiport S/Y/Z, Touchstone and conditional pointwise two-port stability metrics are required for this release. The [Analysis child](Sources/CoreSpiceAnalysis/NetworkParameters/DESIGN.md) owns the mathematical profile and [IO codec](Sources/CoreSpiceIO/Touchstone/DESIGN.md) owns exchange; periodic PSS/HB/PAC/Pnoise and oscillator/envelope proposals have not been adopted by this profile. Pointwise criteria do not establish internal-pole or whole-frequency stability |
-| PR20 | Requested continuous-time/all-phase/all-history/corner enclosure: CoreSpice with Timing/PEX | Explicit causal-response/source-model contract, validated integration/ranges and same-candidate complete-corner evidence; ordinary OSDI points and accepted traces do not close this original goal |
+| PR20 | Requested continuous-time/all-phase/all-history/corner enclosure: CoreSpice | Explicit causal-response/source-model contract, complete initial-set authority, circuit root existence/continuation and validated integration/ranges for every requested input/PVT condition. Same-candidate complete Core evidence is required; downstream Timing/PEX admission is separate |
 
 ### Verification and Change Impact
 
@@ -947,8 +947,9 @@ when obsolete intermediates are removed. No Metal, Linux, WASM or Embedded
 execution guarantee is added by the Native CPU migration.
 
 The matrix records the full target without absorbing unrelated implementations
-into this migration. A remaining row is reported as a gap and cannot be described
-as production-ready. PDK/model qualification, simulator numerical qualification,
+into this migration. A remaining Core-owned obligation is reported as a gap and prevents standalone
+production readiness. Cross-engine evidence retains its own separate completion
+authority under the standalone contract below. PDK/model qualification, simulator numerical qualification,
 all-history enclosure and foundry signoff remain distinct evidence kinds.
 
 ## True Sparse PEX Qualification
@@ -981,9 +982,49 @@ retained while obsolete build caches may be removed. No whole-platform productio
 readiness follows from this sparse migration alone.
 
 
+## Standalone Production Completion Contract
+
+This is the package-level completion authority for the standalone product. The
+current implementation and historical finite qualifications remain in place;
+release requires closing the gaps below and qualifying one immutable candidate.
+The detailed mathematical and input contracts stay with their child owners.
+
+| Gate | Required result and owner | Completion evidence |
+|---|---|---|
+| Product profile | Package composition fixes the declared SPICE subset, devices, analyses, target/toolchain and guarantee owners. The host baseline is Swift 6.4.0/macOS 27; portable MOS and Metal products keep their own target contracts | Accepted and refused capabilities match source, child designs, diagnostics and tests |
+| Complete source intake | Parser/ParsedIR/Lowering/IO complete required decks, parameters and hierarchy under their declared reference profile. Open gaps include ordered mixed capacitor forms, family-specific inherited multiplicity and bound waveform condition coverage | Original source bytes through API/CLI, correct physical semantics and source-positioned failures, serialization and replay |
+| Four compact-model families | OSDI/Devices/Analysis qualify the exact selected BULK, CMG, IMG and SOI sources with the public SDK pin, parameters, ambient/TNOM, topology, internal nodes, accepted/rejected state and each admitted analysis | Independent numerical comparisons and matching complete API/CLI results, saved/reloaded/rerun with exact identities |
+| Core numerical guarantee | CoreSpice composes model-derived numerical bounds into full circuit equations, complete admissible initial sets, solution existence/continuation and the requested continuous-time, phase, history and corner guarantees | Independently checkable evidence for every stated assumption and full original-equation replay; finite waveforms and model-local ranges remain lower evidence |
+| Practical execution | Compile/Analysis/Native/CLI establish accuracy, complete runtime, peak storage, allocation/copy and concurrency at actual-model/large-PEX scale | Identical-condition measurements and quota, cancellation, retry, close and failure-path regressions |
+| One candidate | Package qualification fixes source, public dependencies, models, compiler/worker/oracle identities, configuration, seeds and target | All required analyses and runtime paths executed through actual API/CLI, complete persistence/reload/rerun and candidate-bound records |
+| Distribution | Package release owner reconciles actual source, dependency licenses/notices, required assets and build/run instructions | A clean external consumer obtains the public exact tag, resolves dependencies, builds and executes the declared profile |
+
+The current public SDK identity is owned by [migration dependency authority](#migration-scope-and-dependency-authority)
+and its inventory by the [distribution contract](docs/distribution-licensing.md).
+A working-tree SDK revision or historical worker is not substituted for that pin
+or relabeled as evidence for the final candidate.
+
+The [range-composition child](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md)
+owns the assume-guarantee boundary for the unresolved numerical composition.
+The [official-source precision tool](../tools/OfficialBSIM4Provider/SourcePrecision/DESIGN.md)
+is one source-authority dependency, including its open full-program checking,
+differentiation and export obligations. Its component results do not establish a
+circuit trajectory or close this package gate.
+
+CoreSpice owns the numerical meaning and identity of admitted parasitic R/C and
+coupling inputs, source/model/PVT conditions, and its complete result artifacts.
+PEX extraction, layout implementation, STA threshold/event admission, downstream
+functional proof and platform release are separately owned integrations. Their
+unfinished implementation is recorded separately from this standalone gate.
+Xcircuite completion and swift-openvaf productization are outside this package's
+completion dependency. Core's own initial-set, existence/continuation, phase,
+history and requested-corner obligations remain mandatory.
+
 ## Production Release Integration
 
-This release task retains every PR01–PR20 gate above. The [distribution contract](docs/distribution-licensing.md) fixes source-only package publication with exact dependency identities; external model/compiler/worker artifacts are supplied separately under their own terms. The following direct child
+This release task retains every Core-owned PR01–PR20 obligation under the
+[standalone completion contract](#standalone-production-completion-contract).
+Cross-engine composition remains separately tracked. The [distribution contract](docs/distribution-licensing.md) fixes source-only package publication with exact dependency identities; external model/compiler/worker artifacts are supplied separately under their own terms. The following direct child
 owners define the corrected execution contracts; their presence is not a claim
 that runtime qualification or the all-history proof is complete.
 

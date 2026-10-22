@@ -21,9 +21,12 @@ retains its original source, worker and finite input scope.
 The SDK owns source-program interpretation, exact setup/topology, source branch
 semantics and outward constitutive evaluation. CoreSpice must own circuit-level
 projection, retained body/internal nodes, algebraic reconstruction, exact external
-charge, validated physical transient tubes and source-flow composition. Timing
-owns the final source/history/event/replay admission. No finite point trace or
-smooth constitutive box substitutes for these proofs.
+charge, validated physical transient tubes, complete initial-set authority and
+source-flow/existence/continuation composition for all requested phases, histories
+and corners. CoreSpice owns admission and replay of that numerical guarantee.
+Timing separately consumes it for source/receiver threshold events and STA
+admission. No finite point trace or smooth constitutive box substitutes for
+these proofs.
 
 ## Related Designs
 
@@ -35,7 +38,7 @@ smooth constitutive box substitutes for these proofs.
 | [SDK complete cover](../../../../swift-osdi/Sources/OSDIRuntime/DecisionCover/DESIGN.md) | depends on, future consumer | Independently checked original-box tree and all leaves | Published protocol 4 | Coverage does not prove guard feasibility or circuit roots |
 | [SDK conditional identities](../../../../swift-osdi/Sources/OSDIRuntime/ConstitutiveIdentities/DESIGN.md) | depends on, future consumer | Full raw-row exact dyadic relations bound to source and coordinate quotient | Published protocol 5 | D-intersect-E authority requires the circuit to establish E |
 | [SDK controlled snapshot](../../../../swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Controlled immutable source/setup construction | Same request work/storage owner | Public byte-array extraction is separate caller-owned storage |
-| [Timing causal authority](../../../../TimingEngine/Sources/STAEngine/NativeExecution/ConservativeCoupling/DESIGN.md#causal-operating-domain-charge-tube-and-event-admission) | used by, pending composition | Full causal proof obligations | Required admission semantics | Finite traces cannot close PR20 |
+| [Timing causal authority](../../../../TimingEngine/Sources/STAEngine/NativeExecution/ConservativeCoupling/DESIGN.md#causal-operating-domain-charge-tube-and-event-admission) | used by, pending downstream composition | Core numerical tubes and exact source/PVT identity | Separate threshold/event/STA admission | Timing completion is independent of standalone Core release; finite traces cannot close either guarantee |
 | [ValidatedTransient](../../CoreSpiceAnalysis/ValidatedTransient/DESIGN.md) | coordinates with | Conditional scalar barrier | One lower numerical lemma | No physical certificate |
 | [NativeExecution intake](../../CoreSpice/NativeExecution/DESIGN.md#additive-public-controlled-intake) | used by | Same-owner controlled preparation and public policy intake | Existing Native owner composes these internal captures | Public policy or error visibility does not publish a certificate factory |
 
@@ -47,8 +50,9 @@ exact official source + compiler + setup + topology + worker identities
     -> complete circuit charge/current and exact algebraic reconstruction
     -> complete operating cover + source-flow continuation + contraction
     -> every allowed external phase/history + infinite-past charge tube
-    -> full physical threshold-band and all-post-root event proof
-    -> Timing source/receiver/corner and persistence admission
+    -> CoreSpice numerical admission and exact API/CLI persistence
+    -> optional downstream Timing threshold-band/all-post-root event proof
+    -> separately owned Timing source/receiver/corner admission
 ```
 
 ## Contracts and Invariants
@@ -94,8 +98,8 @@ does not discharge them.
 | Parametric charge/algebraic inverse and complete chart cover | CoreSpice validated transient | All charge/input/slope parameters, outward existence AND uniqueness or retained complete multibranch cover |
 | Source-flow nonvacuity at every genuine exit/input corner | Exact source graph plus CoreSpice composition | All forward-admissible exact post-roots at unchanged full charge/input, root existence, full continuation coverage and progress/limit proof |
 | Complete bounded entire-history operating domain | CoreSpice causal composition | Exact-model/source-domain authority or complete outside-cover absorption; no guessed rails or initial voltages |
-| Contraction and charge tube | CoreSpice numerical proof plus Timing descriptor authority | Entire domain/slab and independent phase families; initial containment derived from infinite past |
-| Threshold admission | Timing physical event owner using CoreSpice reconstructions | Full receiver projection, Qu*u', exclusion outside each band and every admissible reset/branch pair |
+| Contraction and charge tube | CoreSpice numerical proof and exact typed source-condition authority | Entire domain/slab and independent phase families; initial containment derived from infinite past |
+| Downstream threshold admission | Timing physical event owner using CoreSpice reconstructions | Separate consumer guarantee: full receiver projection, Qu*u', exclusion outside each band and every admissible reset/branch pair |
 
 The first two rows cannot be fabricated by an upper protocol or Boolean receipt.
 For the strict classical route, every reachable demanded face must instead have

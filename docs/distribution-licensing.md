@@ -1,8 +1,9 @@
 # Distribution licensing
 
-Current dependency inventory checked: 2026-10-20, after public swift-osdi 1.2.0
-adoption, removal of the native compact models and addition of translated
-Reference-LAPACK QZ algorithms. This describes
+Current resolved dependency inventory checked: 2026-10-22, after public swift-osdi
+2.0.0 adoption. Earlier source, license, HTTP endpoint and numerical receipts
+retain their original revisions. Native compact models remain removed and the
+translated Reference-LAPACK QZ notices remain applicable. This describes
 source and distribution obligations, not release
 readiness or permission clearance for external artifacts.
 
@@ -10,16 +11,17 @@ readiness or permission clearance for external artifacts.
 
 ```text
 Original CoreSpice source (MIT)
-  -> OSDIContracts / OSDIRuntime / COSDI (swift-osdi GPL-3.0-only)
+  -> OSDIContracts / OSDIRuntime (swift-osdi GPL-3.0-only)
+       -> SDK-owned COSDI ABI implementation
   -> separately supplied official OSDI model artifacts (their own terms)
 Verification tool -> copied OpenVAF OSDI ABI header (retained upstream GPL)
 GeneralizedSchur -> translated Reference-LAPACK v3.12.1 algorithms (BSD-style terms)
 ```
 
 The [package graph](../Package.swift) and [resolved inventory](../Package.resolved)
-pin swift-osdi 1.2.0, revision
-`e17d3bcca1224c8ab9ccfaddea7a47580b29b748`. Its
-[NOTICE](https://github.com/1amageek/swift-osdi/blob/e17d3bcca1224c8ab9ccfaddea7a47580b29b748/NOTICE)
+pin swift-osdi 2.0.0, revision
+`d8b79384183781efee4e91458e5d0ab71d837e43`. Its
+[NOTICE](https://github.com/1amageek/swift-osdi/blob/d8b79384183781efee4e91458e5d0ab71d837e43/NOTICE)
 declares GPL-3.0-only. This is a direct library dependency, not merely invocation
 of an external compiler. The [MIT grant](../LICENSE) remains on original
 CoreSpice code; it does not make linked GPL or translated third-party material MIT.
@@ -101,29 +103,28 @@ The release owner must:
 
 ### Exact dependency source manifest
 
-On 2026-10-20, all six current primary-license URLs and the three linked NOTICE
-URLs were retrieved anonymously with HTTP 200; each body matched its exact
-revision's Git blob. All six archive URLs answered anonymous HTTPS HEAD with
-HTTP 200. This confirms
-endpoint availability at that time, not inspection of archive contents or a
-guarantee of future hosting. Preserve source/license files in any archives conveyed.
-This is the resolved inventory; it does not assert every package is linked into
-every product (`swift-asn1`, for example, is not used by the selected `Crypto`
-product).
+The table records the exact current `Package.resolved` identities read on
+2026-10-22. The anonymous HTTP 200 license/NOTICE/archive checks made on
+2026-10-20 belong to the earlier swift-osdi 1.2.0 dependency inventory. Those
+observations do not verify the new URLs or archive contents. The final release
+must obtain and inspect the current sources and build a clean external consumer.
+Preserve the actual source/license files in any archives conveyed. A resolved
+package is not necessarily linked into every product (`swift-asn1`, for example,
+is not used by the selected `Crypto` product).
 
 | Package / version | Exact revision | Source archive | Primary license |
 |---|---|---|---|
-| CircuiteFoundation 26.1018.0 | `5f132c58209123433e0e479e1ea61096e46061ba` | [Archive](https://codeload.github.com/1amageek/CircuiteFoundation/tar.gz/5f132c58209123433e0e479e1ea61096e46061ba) | [MIT](https://raw.githubusercontent.com/1amageek/CircuiteFoundation/5f132c58209123433e0e479e1ea61096e46061ba/LICENSE) |
+| CircuiteFoundation 26.1021.1 | `7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3` | [Archive](https://codeload.github.com/1amageek/CircuiteFoundation/tar.gz/7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3) | [MIT](https://raw.githubusercontent.com/1amageek/CircuiteFoundation/7b5ab9cfcd89eccd04e98fb8355bd8ed4d5596c3/LICENSE) |
 | SignoffToolSupport 26.1018.0 | `e15ea6cd60ca1957297aafbba839e51a478d735e` | [Archive](https://codeload.github.com/1amageek/SignoffToolSupport/tar.gz/e15ea6cd60ca1957297aafbba839e51a478d735e) | [MIT](https://raw.githubusercontent.com/1amageek/SignoffToolSupport/e15ea6cd60ca1957297aafbba839e51a478d735e/LICENSE) |
 | swift-asn1 1.7.3 | `3b6410f7dee09eb33cdd26260c5fd47fda19b0e2` | [Archive](https://codeload.github.com/apple/swift-asn1/tar.gz/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2) | [Apache-2.0](https://raw.githubusercontent.com/apple/swift-asn1/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2/LICENSE.txt), plus its retained [NOTICE](https://raw.githubusercontent.com/apple/swift-asn1/3b6410f7dee09eb33cdd26260c5fd47fda19b0e2/NOTICE.txt) |
 | swift-crypto 4.5.1 | `47d3869a7291f085c1fb9fb1e6d3b97a793f45c6` | [Archive](https://codeload.github.com/apple/swift-crypto/tar.gz/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6) | [Apache-2.0](https://raw.githubusercontent.com/apple/swift-crypto/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6/LICENSE.txt), plus its retained [NOTICE](https://raw.githubusercontent.com/apple/swift-crypto/47d3869a7291f085c1fb9fb1e6d3b97a793f45c6/NOTICE.txt) |
-| swift-osdi 1.2.0 | `e17d3bcca1224c8ab9ccfaddea7a47580b29b748` | [Archive](https://codeload.github.com/1amageek/swift-osdi/tar.gz/e17d3bcca1224c8ab9ccfaddea7a47580b29b748) | [GPL-3.0-only](https://raw.githubusercontent.com/1amageek/swift-osdi/e17d3bcca1224c8ab9ccfaddea7a47580b29b748/LICENSE), plus its retained [NOTICE](https://raw.githubusercontent.com/1amageek/swift-osdi/e17d3bcca1224c8ab9ccfaddea7a47580b29b748/NOTICE) |
-| ToolQualification 26.1018.0 | `601ff5933396be4ba62c77b8bb0502e2f601f159` | [Archive](https://codeload.github.com/1amageek/ToolQualification/tar.gz/601ff5933396be4ba62c77b8bb0502e2f601f159) | [MIT](https://raw.githubusercontent.com/1amageek/ToolQualification/601ff5933396be4ba62c77b8bb0502e2f601f159/LICENSE) |
+| swift-osdi 2.0.0 | `d8b79384183781efee4e91458e5d0ab71d837e43` | [Archive](https://codeload.github.com/1amageek/swift-osdi/tar.gz/d8b79384183781efee4e91458e5d0ab71d837e43) | [GPL-3.0-only](https://raw.githubusercontent.com/1amageek/swift-osdi/d8b79384183781efee4e91458e5d0ab71d837e43/LICENSE), plus its retained [NOTICE](https://raw.githubusercontent.com/1amageek/swift-osdi/d8b79384183781efee4e91458e5d0ab71d837e43/NOTICE) |
+| ToolQualification 26.1021.1 | `a89d4bec8fffd12125773588091290c20673202c` | [Archive](https://codeload.github.com/1amageek/ToolQualification/tar.gz/a89d4bec8fffd12125773588091290c20673202c) | [MIT](https://raw.githubusercontent.com/1amageek/ToolQualification/a89d4bec8fffd12125773588091290c20673202c/LICENSE) |
 
 The earlier 2026-10-19 inventory recorded swift-osdi 1.0.1 at
 `9e321b082d71528b64c7ca69d640389c0e144cbb`. Its six primary-license and six
 archive endpoint checks remain historical observations of that earlier inventory,
-not the current 1.2.0 source identity. Earlier source, license and execution
+not the current 2.0.0 source identity. Earlier source, license and execution
 receipts remain bound to their original revisions.
 
 ### Future binary releases
