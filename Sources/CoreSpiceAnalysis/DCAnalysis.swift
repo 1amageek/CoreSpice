@@ -13,6 +13,7 @@ import CoreSpiceEvent
 public struct DCAnalysis: Analysis, Sendable {
 
     public typealias Result = DCResult
+    package var independentSourceMode: IndependentSourceDCMode = .operatingPoint
     package var executionBudget: TransientExecutionBudget?
     package var resultStorage: (any AnalysisResultStorageAccounting)?
 
@@ -84,7 +85,7 @@ public struct DCAnalysis: Analysis, Sendable {
         do {
             let precision = try DCDevicePhysicalResidualEncloser.select(mode: precisionMode,
                 devices: devices, variableMap: variableMap, dimension: dim,
-                hasOptics: plan.opticalNetwork != nil, config: config, policy: equationPolicy)
+                hasOptics: plan.opticalNetwork != nil, config: config, policy: equationPolicy, sourceMode: independentSourceMode)
             let policy = precision?.policy ?? equationPolicy
             try policy?.validate(dimension: dim, variableMap: variableMap, config: config)
             if precision != nil { try executionBudget?.admitSavedScalars(dim) }
@@ -270,10 +271,10 @@ public struct DCAnalysis: Analysis, Sendable {
                 }
                 // 1b. Stamp all devices (type-checked dispatch)
                 for device in devices {
-                    if sourceScale != 1, let source = device as? BoundVoltageSource {
-                        source.stampDCScaled(into: &stamper, state: state, factor: sourceScale)
-                    } else if sourceScale != 1, let source = device as? BoundCurrentSource {
-                        source.stampDCScaled(into: &stamper, state: state, factor: sourceScale)
+                    if let source = device as? BoundVoltageSource {
+                        source.stampDC(into: &stamper, state: state, sourceScale: sourceScale, mode: independentSourceMode)
+                    } else if let source = device as? BoundCurrentSource {
+                        source.stampDC(into: &stamper, state: state, sourceScale: sourceScale, mode: independentSourceMode)
                     } else if let optoDevice = device as? OptoelectronicDevice {
                         optoDevice.stampDC(into: &stamper, state: state, opticalState: opticalState)
                     } else {
@@ -434,9 +435,9 @@ public struct DCAnalysis: Analysis, Sendable {
                     // Stamp each device, applying source scaling to independent sources
                     for device in devices {
                         if let vsource = device as? BoundVoltageSource {
-                            vsource.stampDCScaled(into: &stamper, state: state, factor: factor)
+                            vsource.stampDC(into: &stamper, state: state, sourceScale: factor, mode: independentSourceMode)
                         } else if let isource = device as? BoundCurrentSource {
-                            isource.stampDCScaled(into: &stamper, state: state, factor: factor)
+                            isource.stampDC(into: &stamper, state: state, sourceScale: factor, mode: independentSourceMode)
                         } else if let optoDevice = device as? OptoelectronicDevice {
                             optoDevice.stampDC(into: &stamper, state: state, opticalState: opticalState)
                         } else {

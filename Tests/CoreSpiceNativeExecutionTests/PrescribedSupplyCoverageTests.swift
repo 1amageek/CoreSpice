@@ -91,8 +91,14 @@ struct PrescribedSupplyCoverageTests {
         #expect(uic.configuration.prescribedSupplyCoverage.first?.timeDomain == 0...3e-6)
         let fourier = try await fixture.input(deck("PWL(0 2 1u 2)", analysis: ".tran 100n 3u\n.four 1meg V(out)"), supply: [binding], index: 1)
         #expect(fourier.configuration.prescribedSupplyCoverage.first?.timeDomain == 0...3e-6)
+        let constant = try await fixture.input(deck("SIN(2 0 1e200)", analysis: ".tran 1 1e200"), supply: [binding],
+            policy: .requireExactReference(temperatureCelsius: 27, supplyVoltage: 2))
+        let constantLaw = try #require(constant.configuration.prescribedSupplyCoverage.first)
+        #expect(constantLaw.timeDomain == 0...1e200)
+        #expect(try constantLaw.value(at: 0) == 2)
+        #expect(try constantLaw.value(at: 1e200) == 2)
         do {
-            _ = try await fixture.input(deck("SIN(2 0 1e200)", analysis: ".tran 1 1e200"), supply: [binding])
+            _ = try await fixture.input(deck("SIN(2 1 1e200)", analysis: ".tran 1 1e200"), supply: [binding])
             Issue.record("An overflowing source argument was admitted as full time coverage")
         } catch SPICESimulationPreparationError.lowering(let error) {
             #expect(error as? WaveformError == .invalidDomain)
@@ -205,4 +211,101 @@ struct PrescribedSupplyCoverageTests {
             }
         }
     }
+    @Test func explicitDCBiasAndCanonicalTransientSupplyRemainDistinct() async throws {
+        let fixture = PreparedNativeExecutionTests()
+        let law = "DC 2 SIN(3 1 1meg 0 0 90) AC 1"
+        for analysis in [".op", ".ac lin 2 1k 2k"] {
+            let input = try await fixture.input(deck(law, analysis: analysis), supply: [binding],
+                policy: .requireExactReference(temperatureCelsius: 27, supplyVoltage: 2))
+            let coverage = try #require(input.configuration.prescribedSupplyCoverage.first)
+            #expect(input.configuration.prescribedSupplies == [[2]])
+            #expect(coverage.timeDomain == 0...0)
+            #expect(try coverage.value(at: 0) == 2)
+            let native = SPICENativeSimulation()
+            let output = try await native.execute(native.prepare(input, limits: .init(maximumDeviceCount: 32,
+                maximumMatrixDimension: 32, maximumAllocationBytes: 16 * 1024 * 1024)), cancellation: .init())
+            #expect(abs(try #require(output.operatingPoint).voltage(at: binding.positiveNode) - 2) < 1e-8)
+        }
+        for analysis in [".tran 100n 3u", ".tran 100n 3u UIC", ".tran 100n 3u\n.four 1meg V(out)"] {
+            let input = try await fixture.input(deck(law, analysis: analysis), supply: [binding],
+                index: analysis.contains(".four") ? 1 : nil)
+            let coverage = try #require(input.configuration.prescribedSupplyCoverage.first)
+            #expect(coverage.timeDomain == 0...3e-6)
+            #expect(try coverage.value(at: 0) == 4)
+            #expect(input.configuration.prescribedSupplies == [[]])
+        }
+        let swept = "two supplies\nVDD out 0 2\nVBIAS bias 0 \(law)\nR1 out bias 1k\n.dc VDD 1 2 1\n.end\n"
+        let secondary = SPICESupplyBinding(sourceName: "vbias", positiveNode: .init(id: 2), negativeNode: .ground)
+        let input = try await fixture.input(swept, supply: [binding, secondary])
+        #expect(input.configuration.prescribedSupplies == [[1, 2], [2]])
+        #expect(try input.configuration.prescribedSupplyCoverage.first?.value(at: 0) == 2)
+    }
+
+    @Test func canonicalDampingChangesIdentityAndRetainsFiniteSignedGrowth() async throws {
+        let fixture = PreparedNativeExecutionTests()
+        let positive = try await fixture.input(deck("DC 2 SIN(3 1 1meg 1u 1meg 90)"), supply: [binding])
+        let growth = try await fixture.input(deck("DC 2 SIN(3 1 1meg 1u -1meg 90)"), supply: [binding])
+        #expect(positive.sourceInputIdentity != growth.sourceInputIdentity)
+        #expect(positive.configuration.identity != growth.configuration.identity)
+        let positiveLaw = try #require(positive.configuration.prescribedSupplyCoverage.first)
+        let growthLaw = try #require(growth.configuration.prescribedSupplyCoverage.first)
+        #expect(try positiveLaw.value(at: 0) == 4)
+        #expect(try growthLaw.value(at: 0.5e-6) == 4)
+        #expect(abs(try positiveLaw.value(at: 2e-6) - (3 + exp(-1))) < 1e-12)
+        #expect(abs(try growthLaw.value(at: 2e-6) - (3 + exp(1))) < 1e-12)
+        await #expect(throws: (any Error).self) {
+            _ = try await fixture.input(deck("SIN(3 1 1meg 0 -1e300 90)"), supply: [binding])
+        }
+    }
+
+    @Test func rawDCSweepAdmitsCanonicalSourceBeforeOverrideAndPreservesMetadata() async throws {
+        let fixture = PreparedNativeExecutionTests()
+        let laws = ["SIN(3 1 1meg 1u 200k 90)", "PULSE(3 4 1u 1n 1n 1u 2u)", "PWL(0 3 1u 4)"]
+        for current in [false, true] {
+            let name = current ? "IIN" : "VDD"
+            let terminals = current ? "0 out" : "out 0"
+            let sweep = current ? "1m 2m 1m" : "1 2 1"
+            for law in laws {
+                let text = "dc override\n\(name) \(terminals) DC 2 \(law) AC 1\nR1 out 0 1k\n.dc \(name) \(sweep)\n.end\n"
+                let input = try await fixture.input(text, supply: current ? [] : [binding])
+                let original = try #require(input.circuit.instances.first { $0.name.lowercased() == name.lowercased() })
+                guard case .real(let originalDC)? = original.parameters[current ? "i" : "v"] else {
+                    Issue.record("Source lost its explicit DC metadata"); return
+                }
+                #expect(originalDC == 2)
+                let admitted: Waveform
+                if current { admitted = try CurrentSourceDescriptor().prescribedWaveform(for: original) }
+                else { admitted = try VoltageSourceDescriptor().prescribedWaveform(for: original) }
+                #expect(admitted.value(at: 0) == (law.hasPrefix("SIN") ? 4 : 3))
+                if !current { #expect(input.configuration.prescribedSupplies == [[1, 2]]) }
+                let native = SPICENativeSimulation()
+                let output = try await native.execute(native.prepare(input, limits: .init(maximumDeviceCount: 32,
+                    maximumMatrixDimension: 32, maximumAllocationBytes: 16 * 1024 * 1024)), cancellation: .init())
+                let voltage = try #require(output.waveform.variables.firstIndex { $0.name.lowercased() == "v(out)" })
+                #expect(output.waveform.pointCount == 2)
+                for point in 0..<2 {
+                    #expect(abs(try #require(output.waveform.realValue(variable: voltage, point: point)) - Double(point + 1)) < 1e-8)
+                }
+                let retained = try #require(input.circuit.instances.first { $0.name == original.name })
+                #expect(Set(retained.parameters.keys) == Set(original.parameters.keys))
+                for (key, expected) in original.parameters {
+                    switch (expected, retained.parameters[key]) {
+                    case (.real(let expected), .some(.real(let actual))): #expect(actual.bitPattern == expected.bitPattern)
+                    case (.realVector(let expected), .some(.realVector(let actual))): #expect(actual == expected)
+                    default: Issue.record("DC override changed original source metadata")
+                    }
+                }
+            }
+            for law in ["SIN(3 1 0)", "SIN(3 1 1meg) mystery=1"] {
+                let text = "invalid dc override\n\(name) \(terminals) DC 2 \(law)\nR1 out 0 1k\n.dc \(name) \(sweep)\n.end\n"
+                do {
+                    _ = try await fixture.input(text)
+                    Issue.record("DC override bypassed canonical source admission")
+                } catch SPICESimulationPreparationError.lowering(let error) {
+                    #expect(error is DeviceBindingError)
+                }
+            }
+        }
+    }
+
 }

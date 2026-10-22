@@ -307,9 +307,16 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 guard source.typeName == "vsource" || source.typeName == "isource" else {
                     throw SPICESimulationPreparationError.unsupportedCapability("DC source must be independent")
                 }
-                guard source.parameters.keys.allSatisfy({ ["v", "i", "dc", "ac", "acphase"].contains($0) }) else {
-                    throw SPICESimulationPreparationError.unsupportedCapability("DC sweep of nonconstant source waveform")
-                }
+                do {
+                    let checkpoint = {
+                        try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+                    }
+                    if source.typeName == "vsource" {
+                        _ = try VoltageSourceDescriptor().prescribedDCValue(for: source, checkpoint: checkpoint)
+                    } else {
+                        _ = try CurrentSourceDescriptor().prescribedDCValue(for: source, checkpoint: checkpoint)
+                    }
+                } catch let error as DeviceBindingError { throw SPICESimulationPreparationError.lowering(error) }
                 let start = try numeric(spec.startValue), stop = try numeric(spec.stopValue), step = try numeric(spec.stepValue)
                 let values: [Double]
                 do {
@@ -647,8 +654,15 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             if case .dc(let name, let values, _) = analysis, name == source.name { schedules.append(values); continue }
             let waveform: Waveform
             do {
-                waveform = try VoltageSourceDescriptor().prescribedWaveform(for: source) {
-                    try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+                let descriptor = VoltageSourceDescriptor()
+                if stop == nil {
+                    waveform = .dc(try descriptor.prescribedDCValue(for: source) {
+                        try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+                    })
+                } else {
+                    waveform = try descriptor.prescribedWaveform(for: source) {
+                        try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+                    }
                 }
             } catch let error as DeviceBindingError { throw SPICESimulationPreparationError.lowering(error) }
             do { try waveform.validateTimeDomain(through: stop ?? 0) }
@@ -830,6 +844,9 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         case .sine(let offset, let amplitude, let frequency, let delay, let phase):
             try e.field("sine")
             for value in [offset, amplitude, frequency, delay, phase] { try e.number(value) }
+        case .dampedSine(let offset, let amplitude, let frequency, let delay, let damping, let phase):
+            try e.field("dampedSine")
+            for value in [offset, amplitude, frequency, delay, damping, phase] { try e.number(value) }
         case .pwl(let points):
             try e.field("pwl"); try e.integer(UInt64(points.count))
             for point in points { try e.number(point.time); try e.number(point.value) }
@@ -845,6 +862,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         return try SPICEPreparationEncoding.digest(domain: !externalMOSPreparations.isEmpty ? "CoreSpice.effective-settings.v1.external-mos-source-reexecution" : request.osdiInstances.isEmpty
             ? "CoreSpice.effective-settings.v8.source-reexecution" : "CoreSpice.effective-settings.v9.osdi-source-reexecution",
             maximumBytes: request.limits.maximumTransformBytes, resources: resources) { e in
+            try e.field(Waveform.sourceSemanticsIdentity)
             try e.field("newton.accurate-residual.factor-reuse-refinement.v1")
             if !externalMOSPreparations.isEmpty { try e.encodeExternalMOS(externalMOSPreparations) }
             if !request.osdiInstances.isEmpty {

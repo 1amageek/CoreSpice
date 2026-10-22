@@ -7,6 +7,7 @@ import CoreSpiceParsedIR
 
 /// Combines original device equations; Newton matrix/RHS never define physical acceptance.
 internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
+    let sourceMode: IndependentSourceDCMode
     let contributors: [any DCPhysicalResidualContributing]
     let rows: [DCEquationRowPolicy]
     let cancellation: CancellationToken
@@ -14,7 +15,9 @@ internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
     var prior: (any DCPhysicalResidualValidating)? = nil
 
     init(contributors: [any DCPhysicalResidualContributing], rows: [DCEquationRowPolicy],
-         cancellation: CancellationToken, prior: (any DCPhysicalResidualValidating)? = nil) {
+         cancellation: CancellationToken, prior: (any DCPhysicalResidualValidating)? = nil,
+         sourceMode: IndependentSourceDCMode = .operatingPoint) {
+        self.sourceMode = sourceMode
         self.contributors = contributors; self.rows = rows; self.cancellation = cancellation; self.prior = prior
         workspace = NativePhysicalResidualWorkspace(count: rows.count)
     }
@@ -22,7 +25,13 @@ internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
     func validate(state: SolutionState) throws {
         try prior?.validate(state: state)
         try Self.validate(state: state, rows: rows, cancellation: cancellation, workspace: workspace) { add in
-            for contributor in contributors { try contributor.accumulatePhysicalResidual(state: state, add: add) }
+            for contributor in contributors {
+                if let source = contributor as? BoundVoltageSource {
+                    try source.accumulatePhysicalResidual(state: state, mode: sourceMode, add: add)
+                } else if let source = contributor as? BoundCurrentSource {
+                    try source.accumulatePhysicalResidual(state: state, mode: sourceMode, add: add)
+                } else { try contributor.accumulatePhysicalResidual(state: state, add: add) }
+            }
         }
     }
 

@@ -46,7 +46,9 @@ public struct NativePrecisionConfigurationVerification: Sendable {
     }
 
     private static func encode(_ facts: NativePrecisionConfigurationFacts, into e: inout SPICEPreparationEncoding) throws {
-        guard facts.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3",
+        // Historical reconstruction preserves its encoded epoch; this creates no executable owner.
+        guard (facts.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3" ||
+               facts.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v4"),
               facts.solverIdentity == SparseLUSolver.implementationIdentity, !facts.coldModels.isEmpty,
               !facts.captures.isEmpty, !facts.occurrences.isEmpty, !facts.equationPolicy.isEmpty,
               facts.occurrences.first?.key == facts.rootKey else { throw Failure.invalidFacts("Missing precision configuration facts") }

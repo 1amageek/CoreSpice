@@ -132,7 +132,7 @@ extension PreparedNativeExecutionTests {
         var parameters = source.parameters
         let expected: String
         switch kind {
-        case "mixed": parameters["v"] = .real(0); expected = "waveform"
+        case "mixed": parameters["pwl"] = .realVector([0, 0, 1, 1]); expected = "waveform"
         case "malformed": parameters["freq"] = .real(0); expected = "sine"
         default: parameters["unsupported"] = .real(1); expected = "unsupported"
         }

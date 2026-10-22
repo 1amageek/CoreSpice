@@ -61,7 +61,20 @@ public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContribu
         self.stampBN = stampBN
     }
 
+    private func dcValue(for mode: IndependentSourceDCMode) -> Double {
+        switch mode {
+        case .operatingPoint: return dcVoltage
+        case .transientInitialization: return waveform.dcValue
+        }
+    }
+
     public func accumulatePhysicalResidual(state: SolutionState, add: (Int, Double) -> Void) throws {
+        try accumulatePhysicalResidual(state: state, mode: .operatingPoint, add: add)
+    }
+
+    package func accumulatePhysicalResidual(state: SolutionState, mode: IndependentSourceDCMode,
+        add: (Int, Double) -> Void) throws {
+        let dcVoltage = dcValue(for: mode)
         let values = try pointResidualValues(state: state, voltage: dcVoltage)
         if let index = posIdx { add(index, values.current) }
         if let index = negIdx { add(index, -values.current) }
@@ -102,6 +115,14 @@ public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContribu
     public func accumulatePhysicalResidualEnclosure(
         state: SolutionState, sourceScale: Double, add: (Int, CompensatedValue, Double) -> Void
     ) throws {
+        try accumulatePhysicalResidualEnclosure(state: state, sourceScale: sourceScale, mode: .operatingPoint, add: add)
+    }
+
+    package func accumulatePhysicalResidualEnclosure(
+        state: SolutionState, sourceScale: Double, mode: IndependentSourceDCMode,
+        add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        let dcVoltage = dcValue(for: mode)
         guard sourceScale.isFinite, (0...1).contains(sourceScale) else {
             throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "sourceScale",
                 message: "DC source scale must be finite and within zero and one")
@@ -129,15 +150,7 @@ public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContribu
     }
 
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {
-        if let sv = stamper.stampValue, let bIdx = branchIdx, stampPB != nil || stampBP != nil {
-            if let idx = stampPB { sv(idx, 1.0) }
-            if let idx = stampBP { sv(idx, 1.0) }
-            if let idx = stampNB { sv(idx, -1.0) }
-            if let idx = stampBN { sv(idx, -1.0) }
-            stamper.stampRHS(bIdx, dcVoltage)
-        } else {
-            stamper.stampVoltageSource(posNode: posNode, negNode: negNode, branch: branch, voltage: dcVoltage)
-        }
+        stampDC(into: &stamper, state: state, sourceScale: 1, mode: .operatingPoint)
     }
 
     public func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) {
@@ -182,7 +195,12 @@ public struct BoundVoltageSource: BoundDevice, TransientPhysicalResidualContribu
     ///   - state: The current solution state.
     ///   - factor: Scaling factor (0.0 to 1.0) applied to the source voltage.
     public func stampDCScaled(into stamper: inout MatrixStamper, state: SolutionState, factor: Double) {
-        let scaledVoltage = dcVoltage * factor
+        stampDC(into: &stamper, state: state, sourceScale: factor, mode: .operatingPoint)
+    }
+
+    package func stampDC(into stamper: inout MatrixStamper, state: SolutionState,
+        sourceScale: Double, mode: IndependentSourceDCMode) {
+        let scaledVoltage = dcValue(for: mode) * sourceScale
         if let sv = stamper.stampValue, let bIdx = branchIdx, stampPB != nil || stampBP != nil {
             if let idx = stampPB { sv(idx, 1.0) }
             if let idx = stampBP { sv(idx, 1.0) }

@@ -6,10 +6,11 @@ internal struct DCDevicePhysicalResidualEncloser: NonlinearPhysicalResidualEnclo
     let contributors: [any DCPhysicalResidualEnclosureContributing]
     let policy: DCEquationPolicy
     var sourceScale: Double = 1
+    var sourceMode: IndependentSourceDCMode = .operatingPoint
 
     static func select(mode: DCPrecisionMode, devices: [any BoundDevice],
                        variableMap: [MNAVariable: Int], dimension: Int, hasOptics: Bool,
-                       config: ConvergenceConfig, policy: DCEquationPolicy?) throws -> Self? {
+                       config: ConvergenceConfig, policy: DCEquationPolicy?, sourceMode: IndependentSourceDCMode = .operatingPoint) throws -> Self? {
         if case .binary64 = mode { return nil }
         let supported = dimension > 0 && !hasOptics
             && !devices.contains { $0 is any VoltageLimitingDevice }
@@ -45,7 +46,7 @@ internal struct DCDevicePhysicalResidualEncloser: NonlinearPhysicalResidualEnclo
                 return row
             })
         }
-        return Self(contributors: contributors, policy: selectedPolicy)
+        return Self(contributors: contributors, policy: selectedPolicy, sourceMode: sourceMode)
     }
 
     func scalingSources(by scale: Double) -> Self {
@@ -61,7 +62,13 @@ internal struct DCDevicePhysicalResidualEncloser: NonlinearPhysicalResidualEnclo
         }
         for contributor in contributors {
             if Task.isCancelled { throw AnalysisError.cancelled }
-            try contributor.accumulatePhysicalResidualEnclosure(state: state, sourceScale: sourceScale, add: add)
+            if let source = contributor as? BoundVoltageSource {
+                try source.accumulatePhysicalResidualEnclosure(state: state, sourceScale: sourceScale, mode: sourceMode, add: add)
+            } else if let source = contributor as? BoundCurrentSource {
+                try source.accumulatePhysicalResidualEnclosure(state: state, sourceScale: sourceScale, mode: sourceMode, add: add)
+            } else {
+                try contributor.accumulatePhysicalResidualEnclosure(state: state, sourceScale: sourceScale, add: add)
+            }
         }
     }
 }

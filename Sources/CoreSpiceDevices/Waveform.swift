@@ -13,6 +13,8 @@ public struct PWLPoint: Sendable {
 
 /// Time-varying source waveforms for transient analysis.
 public enum Waveform: Sendable {
+    package static let sourceSemanticsIdentity = "independent-source.standard-sin-theta-phase.explicit-dc.v2"
+
     /// Constant DC value.
     case dc(Double)
 
@@ -22,12 +24,15 @@ public enum Waveform: Sendable {
     /// Sinusoidal waveform.
     case sine(offset: Double, amplitude: Double, frequency: Double, delay: Double, phase: Double)
 
+    /// Standard SPICE sine law with phase-aware hold and damping in inverse seconds.
+    case dampedSine(offset: Double, amplitude: Double, frequency: Double, delay: Double, damping: Double, phase: Double)
+
     /// Piecewise-linear waveform.
     case pwl(points: [PWLPoint])
 
     /// The DC operating point value (value at time 0).
     ///
-    /// For DC analysis, this is the effective source value.
+    /// An explicit source DC bias is separate and does not change this value.
     public var dcValue: Double {
         value(at: 0.0)
     }
@@ -43,6 +48,9 @@ public enum Waveform: Sendable {
             if amplitude == 0 || end < delay { return offset }
             if end == delay, value(at: end) == offset { return offset }
             return nil
+        case .dampedSine(let offset, let amplitude, _, let delay, _, _):
+            if amplitude == 0 { return offset }
+            return end <= delay ? dcValue : nil
         case .pwl(let points):
             guard let first = points.first else { throw WaveformError.invalidDomain }
             for index in points.indices.dropFirst() {
@@ -65,6 +73,17 @@ public enum Waveform: Sendable {
     /// The monotone affine sine argument must remain finite over the full domain.
     package func validateTimeDomain(through end: Double) throws {
         guard end.isFinite, end >= 0 else { throw WaveformError.invalidDomain }
+        if case .dampedSine(let offset, let amplitude, let frequency, let delay, let damping, let phase) = self {
+            guard offset.isFinite, amplitude.isFinite, frequency.isFinite, frequency > 0,
+                  delay.isFinite, delay >= 0, damping.isFinite, phase.isFinite else { throw WaveformError.invalidDomain }
+            if amplitude == 0 { return }
+            let elapsed = max(0, end - delay)
+            let growth = damping < 0 ? exp(-damping * elapsed) : 1
+            let magnitude = abs(amplitude) * growth
+            guard (2.0 * .pi * frequency * elapsed + phase * .pi / 180.0).isFinite,
+                  growth.isFinite, magnitude.isFinite, (offset + magnitude).isFinite,
+                  (offset - magnitude).isFinite else { throw WaveformError.invalidDomain }
+        }
         if case .sine(_, _, let frequency, let delay, let phase) = self, end >= delay {
             guard (2.0 * .pi * frequency * (end - delay) + phase * .pi / 180.0).isFinite else {
                 throw WaveformError.invalidDomain
@@ -90,6 +109,13 @@ public enum Waveform: Sendable {
                 frequency: frequency, delay: delay, phase: phase
             )
 
+        case .dampedSine(let offset, let amplitude, let frequency, let delay, let damping, let phase):
+            if amplitude == 0 { return offset }
+            let phaseRadians = phase * .pi / 180.0
+            let elapsed = time - delay
+            if elapsed <= 0 { return offset + amplitude * sin(phaseRadians) }
+            return offset + amplitude * sin(2.0 * .pi * frequency * elapsed + phaseRadians) * exp(-damping * elapsed)
+
         case .pwl(let points):
             return Self.evaluatePWL(time: time, points: points)
         }
@@ -114,6 +140,9 @@ public enum Waveform: Sendable {
         switch self {
         case .dc, .sine:
             return []
+        case .dampedSine(_, _, _, let delay, _, _):
+            try validateTimeDomain(through: interval.upperBound)
+            if delay > 0 { try append(delay) }
         case .pwl(let points):
             for point in points { try append(point.time) }
         case .pulse(_, _, let delay, let rise, let fall, let width, let period):

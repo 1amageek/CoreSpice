@@ -140,8 +140,12 @@ public struct SPICESerializer: NetlistSerializer {
             parts.append(candidate)
         }
 
+        let sourceFields = serializeIndependentSourceParameters(component, options)
+        parts.append(contentsOf: sourceFields.parts)
+
         // Parameters
-        for (name, value) in sortedIfNeeded(component.parameters, options) {
+        for (name, value) in sortedIfNeeded(component.parameters, options)
+            where !sourceFields.excluded.contains(name) {
             if let candidate = component.passiveModelCandidate,
                name == (component.type == .capacitor ? "c" : "r"),
                value == .expression(.identifier(candidate)) { continue }
@@ -153,6 +157,55 @@ public struct SPICESerializer: NetlistSerializer {
         }
 
         return parts.joined(separator: " ")
+    }
+
+    private func serializeIndependentSourceParameters(
+        _ component: ParsedComponent, _ options: SerializerOptions
+    ) -> (parts: [String], excluded: Set<String>) {
+        guard component.type == .voltageSource || component.type == .currentSource else { return ([], []) }
+        let current = component.type == .currentSource
+        let dcKey = current ? "i" : "v"
+        var parts: [String] = []
+        var excluded: Set<String> = []
+        for (key, label) in [(dcKey, "DC"), ("ac", "AC")] {
+            if case .numeric(let value) = component.parameters[key], value.isFinite {
+                var field = "\(label) \(formatNumber(value, options))"
+                excluded.insert(key)
+                if key == "ac", case .numeric(let phase) = component.parameters["acphase"], phase.isFinite {
+                    field += " \(formatNumber(phase, options))"
+                    excluded.insert("acphase")
+                }
+                parts.append(field)
+            }
+        }
+
+        let pulseKeys = current ? ["i1", "i2", "td", "tr", "tf", "pw", "per"]
+            : ["v1", "v2", "td", "tr", "tf", "pw", "per"]
+        let sineKeys = current ? ["io", "ia", "freq", "td", "theta", "phase"]
+            : ["vo", "va", "freq", "td", "theta", "phase"]
+        let pulse = pulseKeys.enumerated().contains { $0.offset != 2 && component.parameters[$0.element] != nil }
+        let sine = sineKeys.enumerated().contains { $0.offset != 3 && component.parameters[$0.element] != nil }
+        let pwl = component.parameters["pwl"] != nil
+        guard [pulse, sine, pwl].filter({ $0 }).count == 1 else { return (parts, excluded) }
+        if pwl, case .numericVector(let values) = component.parameters["pwl"] {
+            parts.append("PWL(" + values.map { formatNumber($0, options) }.joined(separator: " ") + ")")
+            excluded.insert("pwl")
+        } else if pulse || sine {
+            let keys = pulse ? pulseKeys : sineKeys
+            let count = pulse ? keys.count : (keys.lastIndex { component.parameters[$0] != nil }.map { $0 + 1 } ?? 0)
+            guard count >= (pulse ? 7 : 3) else { return (parts, excluded) }
+            var values: [String] = []
+            for key in keys.prefix(count) {
+                guard case .numeric(let value) = component.parameters[key], value.isFinite else {
+                    // Preserve incomplete/programmatic parameter maps without inventing omitted source inputs.
+                    return (parts, excluded)
+                }
+                values.append(formatNumber(value, options))
+            }
+            parts.append((pulse ? "PULSE(" : "SIN(") + values.joined(separator: " ") + ")")
+            excluded.formUnion(keys.prefix(count))
+        }
+        return (parts, excluded)
     }
 
     private func serializeSourceReferencedComponent(
@@ -309,7 +362,12 @@ public struct SPICESerializer: NetlistSerializer {
             parts.append(serializeValue(spec.stopTime, options))
             if let start = spec.startTime {
                 parts.append(serializeValue(start, options))
+            } else if spec.maxStep != nil {
+                // Maximum step is the fourth numeric position, after an optional start time.
+                parts.append("0")
             }
+            if let maximum = spec.maxStep { parts.append(serializeValue(maximum, options)) }
+            if spec.useInitialConditions { parts.append("UIC") }
             return parts.joined(separator: " ")
 
         case .noise(let spec):
@@ -572,33 +630,41 @@ public struct SPICESerializer: NetlistSerializer {
 
     private func formatEngineering(_ n: Double) -> String {
         let absN = abs(n)
-        let sign = n < 0 ? "-" : ""
-
         if absN == 0 {
-            return "0"
-        } else if absN >= 1e12 {
-            return "\(sign)\(absN / 1e12)T"
-        } else if absN >= 1e9 {
-            return "\(sign)\(absN / 1e9)G"
-        } else if absN >= 1e6 {
-            return "\(sign)\(absN / 1e6)Meg"
-        } else if absN >= 1e3 {
-            return "\(sign)\(absN / 1e3)k"
-        } else if absN >= 1 {
-            return "\(sign)\(absN)"
-        } else if absN >= 1e-3 {
-            return "\(sign)\(absN * 1e3)m"
-        } else if absN >= 1e-6 {
-            return "\(sign)\(absN * 1e6)u"
-        } else if absN >= 1e-9 {
-            return "\(sign)\(absN * 1e9)n"
-        } else if absN >= 1e-12 {
-            return "\(sign)\(absN * 1e12)p"
-        } else if absN >= 1e-15 {
-            return "\(sign)\(absN * 1e15)f"
-        } else {
-            return String(format: "%g", n)
+            return n.sign == .minus ? "-0.0" : "0"
         }
+
+        let magnitude: Double
+        let suffix: String
+        let scale: Double
+        if absN >= 1e12 {
+            (magnitude, suffix, scale) = (absN / 1e12, "T", 1e12)
+        } else if absN >= 1e9 {
+            (magnitude, suffix, scale) = (absN / 1e9, "G", 1e9)
+        } else if absN >= 1e6 {
+            (magnitude, suffix, scale) = (absN / 1e6, "Meg", 1e6)
+        } else if absN >= 1e3 {
+            (magnitude, suffix, scale) = (absN / 1e3, "k", 1e3)
+        } else if absN >= 1 {
+            (magnitude, suffix, scale) = (absN, "", 1)
+        } else if absN >= 1e-3 {
+            (magnitude, suffix, scale) = (absN * 1e3, "m", 1e-3)
+        } else if absN >= 1e-6 {
+            (magnitude, suffix, scale) = (absN * 1e6, "u", 1e-6)
+        } else if absN >= 1e-9 {
+            (magnitude, suffix, scale) = (absN * 1e9, "n", 1e-9)
+        } else if absN >= 1e-12 {
+            (magnitude, suffix, scale) = (absN * 1e12, "p", 1e-12)
+        } else if absN >= 1e-15 {
+            (magnitude, suffix, scale) = (absN * 1e15, "f", 1e-15)
+        } else {
+            return String(n)
+        }
+
+        let signedMagnitude = n.sign == .minus ? -magnitude : magnitude
+        // The SPICE lexer applies this scale after decoding the mantissa.
+        guard (signedMagnitude * scale).bitPattern == n.bitPattern else { return String(n) }
+        return "\(signedMagnitude)\(suffix)"
     }
 
     private func sortedIfNeeded<T>(

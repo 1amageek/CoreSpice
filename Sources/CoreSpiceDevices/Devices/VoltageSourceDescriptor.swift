@@ -6,7 +6,7 @@ import CoreSpiceIR
 /// Waveform types:
 /// - DC: `v` parameter only
 /// - Pulse: `v1`, `v2`, `td`, `tr`, `tf`, `pw`, `per` parameters
-/// - Sine: `vo`, `va`, `freq`, `td`, `phase` parameters
+/// - Sine: `vo`, `va`, `freq`, `td`, `theta`, `phase` parameters
 /// - PWL: `pwl` parameter as array of time-value pairs
 public struct VoltageSourceDescriptor: DeviceDescriptor, Sendable {
 
@@ -30,6 +30,7 @@ public struct VoltageSourceDescriptor: DeviceDescriptor, Sendable {
         ParameterDescriptor(name: "vo", defaultValue: nil, description: "Offset voltage"),
         ParameterDescriptor(name: "va", defaultValue: nil, description: "Amplitude"),
         ParameterDescriptor(name: "freq", defaultValue: nil, description: "Frequency in Hz"),
+        ParameterDescriptor(name: "theta", defaultValue: .real(0.0), description: "Sine damping in inverse seconds"),
         ParameterDescriptor(name: "phase", defaultValue: .real(0.0), description: "Phase in degrees"),
     ]
 
@@ -40,6 +41,13 @@ public struct VoltageSourceDescriptor: DeviceDescriptor, Sendable {
         try IndependentSourceWaveformParser.parse(instance, current: false, checkpoint: checkpoint)
     }
 
+
+    /// Ordinary DC bias remains distinct from the transient value at zero.
+    package func prescribedDCValue(for instance: Instance, checkpoint: () throws -> Void = {}) throws -> Double {
+        let waveform = try prescribedWaveform(for: instance, checkpoint: checkpoint)
+        return try IndependentSourceWaveformParser.real("v", instance: instance, defaultValue: waveform.dcValue)
+    }
+
     public func bind(instance: Instance, context: inout BindingContext) throws -> any BoundDevice {
         guard instance.nodes.count == 2 else {
             throw DeviceBindingError.portCountMismatch(
@@ -48,7 +56,7 @@ public struct VoltageSourceDescriptor: DeviceDescriptor, Sendable {
         }
 
         let waveform = try prescribedWaveform(for: instance)
-        let dcVoltage = waveform.dcValue
+        let dcVoltage = try IndependentSourceWaveformParser.real("v", instance: instance, defaultValue: waveform.dcValue)
         let acMagnitude = try IndependentSourceWaveformParser.real("ac", instance: instance, defaultValue: 0)
 
         let branch = try context.claimBranch(for: instance)

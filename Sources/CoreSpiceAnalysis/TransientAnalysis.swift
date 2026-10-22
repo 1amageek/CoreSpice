@@ -153,6 +153,7 @@ public struct TransientAnalysis: Analysis, Sendable {
                     physicalResidualValidator: operatingPointValidator,
                     precisionMode: compensated ? .automatic : .binary64
                 )
+                dcAnalysis.independentSourceMode = .transientInitialization
                 dcAnalysis.executionBudget = budget
                 dcAnalysis.resultStorage = resultStorage
                 let dcResult = try await dcAnalysis.run(

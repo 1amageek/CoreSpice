@@ -172,7 +172,7 @@ internal enum NativeCircuitExecution {
         var parameters = instance.parameters
         // DC evaluation replaces the admitted waveform family without changing the original source or AC metadata.
         let waveformKeys = instance.typeName == "vsource" ? ["v1", "v2", "vo", "va"] : ["i1", "i2", "io", "ia"]
-        for key in waveformKeys + ["td", "tr", "tf", "pw", "per", "freq", "phase", "pwl"] {
+        for key in waveformKeys + ["td", "tr", "tf", "pw", "per", "freq", "theta", "phase", "pwl"] {
             parameters.removeValue(forKey: key)
         }
         parameters[instance.typeName == "vsource" ? "v" : "i"] = .real(value)

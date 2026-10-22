@@ -44,7 +44,20 @@ public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContribu
         self.negIdx = negIdx
     }
 
+    private func dcValue(for mode: IndependentSourceDCMode) -> Double {
+        switch mode {
+        case .operatingPoint: return dcCurrent
+        case .transientInitialization: return waveform.dcValue
+        }
+    }
+
     public func accumulatePhysicalResidual(state: SolutionState, add: (Int, Double) -> Void) throws {
+        try accumulatePhysicalResidual(state: state, mode: .operatingPoint, add: add)
+    }
+
+    package func accumulatePhysicalResidual(state: SolutionState, mode: IndependentSourceDCMode,
+        add: (Int, Double) -> Void) throws {
+        let dcCurrent = dcValue(for: mode)
         let positive = try state.checkedVoltage(at: posNode)
         let negative = try state.checkedVoltage(at: negNode)
         if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }
@@ -72,6 +85,14 @@ public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContribu
     public func accumulatePhysicalResidualEnclosure(
         state: SolutionState, sourceScale: Double, add: (Int, CompensatedValue, Double) -> Void
     ) throws {
+        try accumulatePhysicalResidualEnclosure(state: state, sourceScale: sourceScale, mode: .operatingPoint, add: add)
+    }
+
+    package func accumulatePhysicalResidualEnclosure(
+        state: SolutionState, sourceScale: Double, mode: IndependentSourceDCMode,
+        add: (Int, CompensatedValue, Double) -> Void
+    ) throws {
+        let dcCurrent = dcValue(for: mode)
         guard sourceScale.isFinite, (0...1).contains(sourceScale) else {
             throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "sourceScale",
                 message: "DC source scale must be finite and within zero and one")
@@ -92,15 +113,7 @@ public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContribu
     }
 
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) {
-        // SPICE convention: positive current flows from the positive node,
-        // through the source, to the negative node. Current is drawn from the
-        // positive node and injected into the negative node.
-        if let i = posIdx {
-            stamper.stampRHS(i, -dcCurrent)
-        }
-        if let j = negIdx {
-            stamper.stampRHS(j, dcCurrent)
-        }
+        stampDC(into: &stamper, state: state, sourceScale: 1, mode: .operatingPoint)
     }
 
     public func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) {
@@ -139,7 +152,12 @@ public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContribu
     ///   - state: The current solution state.
     ///   - factor: Scaling factor (0.0 to 1.0) applied to the source current.
     public func stampDCScaled(into stamper: inout MatrixStamper, state: SolutionState, factor: Double) {
-        let scaledCurrent = dcCurrent * factor
+        stampDC(into: &stamper, state: state, sourceScale: factor, mode: .operatingPoint)
+    }
+
+    package func stampDC(into stamper: inout MatrixStamper, state: SolutionState,
+        sourceScale: Double, mode: IndependentSourceDCMode) {
+        let scaledCurrent = dcValue(for: mode) * sourceScale
         if let i = posIdx {
             stamper.stampRHS(i, -scaledCurrent)
         }

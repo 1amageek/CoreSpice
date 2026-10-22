@@ -149,7 +149,7 @@ struct ContinuousEquationLinearLawTests {
             #expect(fact.dcVoltage.bitPattern == expectedDC[index].bitPattern)
             #expect(fact.waveform.value(at: 0.5) == expectedHalf[index])
             switch (index, fact.waveform) {
-            case (0, .dc), (1, .pulse), (2, .sine), (3, .pwl): break
+            case (0, .dc), (1, .pulse), (2, .dampedSine), (3, .pwl): break
             default: Issue.record("The stored symbolic source family was changed")
             }
             let values = [1.0, 0.5, 3, 99]

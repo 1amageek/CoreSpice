@@ -9,6 +9,7 @@ import CoreSpiceDiodeContracts
 
 /// Immutable evidence without prepared executable device owners; retains caller-supplied acquisition inputs for fresh setup.
 public struct NativeCircuitPreparationRecord: Sendable {
+    public let sourceSemanticsIdentity = Waveform.sourceSemanticsIdentity
     public let executionResources: AnalysisExecutionResources?
     public let plan: ExecutionPlan
     public let operatingConditions: OperatingConditions

@@ -1082,9 +1082,26 @@ law, complete effective time domain, source identity and effective-condition ide
 The completed analysis owns domain selection: transient/Fourier requires positive
 stop time; all other analyses use the native singleton DC bias domain `0...0`.
 The named DC-swept source remains the complete override schedule, while other
-bound supplies retain their own canonical time-zero law and ordered terminals.
-Reload validates that these identities match their completed owner and that the law
-is admitted by the same Devices parser. This remains inspection-only data, with no
-execution, initial-set, all-phase or history authority. CLI save/reload regressions
+bound supplies retain the Devices-owned actual DC bias as a constant singleton
+law and preserve their ordered terminals. Transient/Fourier records retain the full
+canonical law independently of explicit DC bias.
+Reload matches source-input and configuration identities to the outer completed
+record, checks the condition identity's digest shape, and admits the law through the
+same Devices parser. The saved condition identity is a descriptive claim: this
+record has no independent prepared-input configuration identity against which to
+join it, so source-authoritative replay must compare it with the freshly prepared
+run. This remains inspection-only data, with no execution, initial-set, all-phase or
+history authority; executable IO coverage independently rejects an expected-condition
+mismatch. CLI save/reload regressions
 exercise actual transient source voltages and gap/mismatch refusal through the same
 public IO coverage contract. Source files remain the replay authority.
+
+Canonical source SIN uses supply family `dampedSine` with six ordered values:
+offset, amplitude, frequency, delay, signed damping, phase. Reload admits all six
+through the shared Devices source descriptor and validates the complete saved time
+domain. Earlier `sine` records keep five values and their historic pre-delay offset
+hold; they remain readable inspection records and are never reinterpreted as new
+source execution evidence. Existing completion schema versions remain unchanged.
+
+Source-context precision algorithm epochs and historical inspection are owned by
+[Precision Evidence](PrecisionEvidence/DESIGN.md#contracts-and-invariants).

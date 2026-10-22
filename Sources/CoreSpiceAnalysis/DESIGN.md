@@ -808,3 +808,47 @@ block/tail and finite-coordinate regressions. Existing Newton
 limiting, compensated, physical-residual and refinement suites own composition.
 A controlled same-input microbenchmark reports time/allocation evidence
 separately; no speedup is claimed from source structure.
+
+## Independent-Source Transient Bias Selection
+
+Status: RL1.18.5.1 adopted contract at interface gate `050a52c`; focused runtime evidence is pending.
+[Devices source semantics](../CoreSpiceDevices/Devices/DESIGN.md#rl11851-source-semantics-contract)
+owns explicit DC, waveform-at-zero and source-mode selection. Analysis
+owns selecting transientInitialization mode only for a transient initial operating-point solve.
+
+| Execution phase | Selected independent-source bias | State/lifetime |
+|---|---|---|
+| OP, AC/noise/TF/PZ bias, ordinary DC and DC recovery | Descriptor explicit DC, otherwise waveform at zero | Existing bound owner and source scaling |
+| Transient/Fourier initial solve without UIC | Waveform at zero, ignoring explicit DC | Invocation-local source mode; same original devices and plan/instance identities |
+| UIC | Existing explicit initial-condition construction | No new DC solve or source projection substitutes for IC policy |
+| Transient trial and accepted equations | Original waveform at actual candidate time | Original bound devices and existing accepted/trial history |
+
+`TransientAnalysis.run` sets package `DCAnalysis.independentSourceMode` to
+transientInitialization for its existing initial DCAnalysis call, including automatic
+paired residual selection, source stepping and
+final original-equation certification. All non-source devices, including OSDI
+execution owners, retain their original object identity. The resulting initial
+solution seeds the existing original-device sessions; histories and shutdown order
+are unchanged. Caller-provided operatingPointValidator is required to validate this
+transient initial-bias state, not ordinary explicit-DC bias.
+
+```text
+TransientAnalysis -> source-owned transientInitialization mode
+    -> existing DCAnalysis / recovery / original-equation check
+        -> initial solution -> original sessions -> original transient devices
+```
+
+Existing Newton/recovery stamp loops and the existing
+DCDevicePhysicalResidualEncloser contributor array carry the same mode. They keep
+source scales and original physical certification consistent without materializing
+another device array or rebinding. Only a fixed number of enum fields is added to
+invocation-local value structs; there is no allocation proportional to device count.
+Result storage, accepted history, trial step admission, work/cancellation checkpoints,
+integration methods and numerical tolerances remain unchanged.
+
+Focused behavioral tests use explicit DC unequal to a phased waveform at zero for
+voltage and current sources: ordinary OP remains at explicit DC, non-UIC transient
+initial solution and first saved point match waveform zero, UIC remains distinct,
+and final physical/paired residual checks accept the correct candidate while
+rejecting the wrong bias. Cover source stepping, cancellation/storage refusal and
+original-owner reuse; Native owns the actual OSDI composition fixture.

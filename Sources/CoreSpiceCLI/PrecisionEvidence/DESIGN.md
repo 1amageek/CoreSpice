@@ -42,6 +42,11 @@ full canonical paired JSON trace + configuration digest + explicit compiled rows
 
 ## Contracts and Invariants
 
+Source-context precision records use algorithm epoch v4. CLI historical record
+validation accepts v3 and v4 as distinct retained identities for saved shape and
+configuration reconstruction only. Historical v3 inspection cannot create current
+checked numerical authority; fresh Native execution emits the current v4 epoch.
+
 The format starts with six fields: `corespice-paired-csv`, version `1`, the
 lowercase 64-character configuration SHA-256, full point count, canonical source
 row count and selected row count. The next record is `compiled_rows` followed by

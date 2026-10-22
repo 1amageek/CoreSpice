@@ -70,8 +70,9 @@ saved values -> same typed facts + base -> same Native verifier -> expected iden
 ```
 
 The precision-only final domain is
-`CoreSpice.native-configuration.v6.osdi-precision-binding`; the algorithm remains
-precision.v3. This v6 binding applies only to actual transient analysis. OP/AC/noise
+`CoreSpice.native-configuration.v6.osdi-precision-binding`; its current algorithm epoch
+is defined by the [source semantics join](#rl11851-transient-initial-source-join).
+This v6 binding applies only to actual transient analysis. OP/AC/noise
 with an explicitly admitted transient precision capability retain their previous
 binary64 analysis path and v5 precision-capability identity. The runtime capability
 is retained, not stripped. Other ordinary identities are unchanged. The binding exposes the legacy
@@ -884,7 +885,8 @@ automatic complete-circuit provider and is explicitly refused.
 Preparation identity includes the exact worker, program/setup and declared
 semantic/numeric profile digests, precision bits and every numeric resource
 limit through the [Native-owned precision configuration](#native-owned-precision-configuration).
-The algorithm identity is `CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3`.
+The current algorithm identity is defined by the
+[source semantics join](#rl11851-transient-initial-source-join).
 Full receipts survive owner closure and are not execution authority. Ordinary OP/AC/noise calculations retain their declared binary64
 representation even when preparation also admits the transient precision lane.
 Actual four-family Native/CLI execution, exact saved/reloaded paired evidence,
@@ -1063,9 +1065,9 @@ four-Int-slot Set envelope per row and the Set header. These are distinct from
 instance execution-fact bytes, so device population much larger than matrix
 dimension cannot consume an unrelated fact reservation as implicit capacity.
 
-The non-OSDI prepared analysis implementation is identified as
-`CoreSpice.NativeCPU.source-analyses.v3`, with configuration domain
-`CoreSpice.native-configuration.v3.diode`. OSDI algorithm/domain identities retain
+The non-OSDI prepared analysis implementation uses the current epoch in the
+[source semantics join](#rl11851-transient-initial-source-join), with configuration domain
+`CoreSpice.native-configuration.v3.diode`. OSDI configuration domain identities retain
 their existing binary64 and independently qualified transient contracts.
 
 Materialization accounting adds no target branch or new mutable owner. The same
@@ -1767,3 +1769,69 @@ inclusion, source-family nonemptiness and all-history composition remain open.
 The simulation-parameter qualifications described above belong to the incoming
 source's original dependency/fixture identities. This reconciled SDK 2.0 candidate
 requires fresh affected execution before claiming candidate qualification.
+
+## RL1.18.5.1 Transient Initial Source Join
+
+Status: adopted contract at interface gate `050a52c`; focused runtime evidence is pending. The
+[Devices source contract](../../CoreSpiceDevices/Devices/DESIGN.md#rl11851-source-semantics-contract)
+owns canonical waveform and O(1) source-mode selection; the
+[Analysis initialization contract](../../CoreSpiceAnalysis/DESIGN.md#independent-source-transient-bias-selection)
+owns the actual initial DC solve.
+
+The original Native non-UIC path configures an OSDI physical DC validator from the
+original bound device list before TransientAnalysis solves its initial DC state.
+Under explicit-DC-plus-waveform semantics this validator must instead capture the
+same source-owned transientInitialization mode as the initial solve. Merely changing the
+source descriptor would leave both initialization and its physical acceptance at
+the wrong ordinary-DC bias.
+
+```text
+original prepared owners
+    -> transientInitialization mode -> initial DC physical validator
+    -> Analysis same source mode -> initial DC solve
+        -> same initial solution
+            -> original OSDI beginTransientSession(transientInitialization)
+            -> original waveform / F+alpha*Q trial and accepted history
+```
+
+NativeOSDIPhysicalValidator retains an invocation-local source mode and selects
+mode-aware V/I residual methods in its existing contributor loop. Ordinary DC/AC
+validators default to operatingPoint mode. Native TransientAnalysis configuration
+selects transientInitialization only for its initial-DC validator, matching the
+Analysis initial solve. There is no new device/contributor array, bound-source
+copy, rebind or storage proportional to circuit size. Existing admission and
+checkpoints remain; the additional value-mode storage is O(1).
+
+No model source, OSDI program, SDK, model state, previous-state vector, owner lifetime
+or callback contract changes. OSDI DC kernel context during the initial nonlinear
+solve and subsequent explicit transientInitialization seeding retain their existing
+model-side behavior; this task corrects independent-source bias used by those
+existing phases. Ordinary OP/AC and named DC sweep overrides retain their actual
+explicit bias, scale, immutable source metadata and model owners.
+
+Native preparation records retain `Waveform.sourceSemanticsIdentity` as immutable
+evidence for direct Native consumers. Prepared Native algorithm epochs advance to
+source-analyses.v4, OSDI.op-ac-tran-noise.v3, precision.v4 and network.v2 for both
+Native/OSDI network branches; existing configuration framing already hashes the
+algorithm identity, so its outer domain is unchanged. The precision facts verifier
+and CLI inspection decoder recognize historical precision.v3 and new precision.v4
+as distinct encoded identities only during historical inspection/configuration
+reconstruction. Old facts are verified under their retained old identity and never
+emitted, relabelled as new execution, or converted into fresh checked authority.
+The source-semantic marker is defined once below Native and IO by Devices as
+`Waveform.sourceSemanticsIdentity`, exactly
+`independent-source.standard-sin-theta-phase.explicit-dc.v2`. IO encodes this shared
+Devices-owned marker in its effective-configuration domains. No numerical solver identity changes.
+
+Source override projection removes the complete admitted transient family including
+theta when replacing a named DC target, preserving all unrelated metadata. IO owns
+encoding source-semantic identities and recording descriptor DC values separately
+from transient time-domain laws. Parser/Serializer own the standard six-position
+sine grammar and explicit historical-dialect migration notice.
+
+Focused Native tests must execute a real existing OSDI fixture with explicit DC
+unequal to waveform-at-zero and verify both the initial operating-point value and
+the accepted original physical transient candidate, plus reuse/cancellation/cleanup.
+The independent-source tests cover binary64 and existing compensated paths. These
+finite fixtures grant no full input-family, global initial-set, phase or history
+proof and do not change existing conditional chart/root authority.

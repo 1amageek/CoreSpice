@@ -75,7 +75,7 @@ struct NativeVoltageSourceInspectionTests {
         #expect(try owner.withIndependentVoltageSources(cancellation: .init()) { $0.sources.count } == 3)
     }
 
-    @Test(arguments: ["0", "PULSE(.1 .2 1n 2n 3n 4n 10n)", "SIN(.1 .02 1meg 1n 30)", "PWL(1n .1 2n .2 3n .15)"])
+    @Test(arguments: ["0", "PULSE(.1 .2 1n 2n 3n 4n 10n)", "SIN(.1 .02 1meg 1n 0 30)", "PWL(1n .1 2n .2 3n .15)"])
     func nativeVoltageSourceInspectionPreservesExactPrivateWaveformAndSPICEBinding(waveform: String) async throws {
         let source = try await input("Actual waveform\nV1 out 0 \(waveform)\nR1 out 0 1k\nC1 out 0 1u\n.op\n.end\n")
         let original = try #require(source.circuit.instances.first { $0.typeName == "vsource" })
@@ -108,13 +108,17 @@ struct NativeVoltageSourceInspectionTests {
                 try checkScalar("pw", actual: width, expected: 4.0 * nanoScale)
                 try checkScalar("per", actual: period, expected: 10.0 * nanoScale)
                 #expect(fact.dcVoltage == 0.1 && fact.waveform.value(at: -1) == 0.1)
-            case .sine(let offset, let amplitude, let frequency, let delay, let phase):
+            case .sine:
+                Issue.record("A canonical source used the historical typed sine law")
+            case .dampedSine(let offset, let amplitude, let frequency, let delay, let damping, let phase):
                 try checkScalar("vo", actual: offset, expected: 0.1)
                 try checkScalar("va", actual: amplitude, expected: 0.02)
                 try checkScalar("freq", actual: frequency, expected: 1e6)
                 try checkScalar("td", actual: delay, expected: 1.0 * nanoScale)
                 try checkScalar("phase", actual: phase, expected: 30)
-                #expect(fact.dcVoltage == 0.1 && fact.waveform.value(at: -1) == 0.1)
+                try checkScalar("theta", actual: damping, expected: 0)
+                #expect(fact.dcVoltage == fact.waveform.value(at: 0))
+                #expect(fact.waveform.value(at: -1) == fact.dcVoltage)
             case .pwl(let points):
                 guard case .realVector(let represented) = try #require(original.parameters["pwl"]) else {
                     Issue.record("Original PWL source changed type"); return

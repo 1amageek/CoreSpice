@@ -593,6 +593,7 @@ private struct SPICEParserImpl {
         var params = SPICEParserMap<ParsedParameterValue>(resources: profileResources)
         var parameterAssignments = SPICEParserBuffer<ParsedParameterAssignment>(resources: profileResources)
         var capacitorSourceFields = SPICEParserBuffer<ParsedCapacitorSourceField>(resources: profileResources)
+        var sourceWaveformSeen = false
 
         // Parse nodes
         let nodeCount = type.standardNodeCount ?? 2
@@ -739,23 +740,44 @@ private struct SPICEParserImpl {
                     // "ac <value>" sets the AC magnitude
                     // Current sources carry their DC value under "i"; voltage sources under "v".
                     let dcKey = (type == .currentSource) ? "i" : "v"
-                    if let value = try parseSignedNumber() {
+                    if let value = try parseSignedNumber(), value.isFinite {
                         try params.set(.numeric(value), for: lower == "dc" ? dcKey : "ac")
                     } else {
-                        throw ParserDiagnostic.error("DC/AC source value must be numeric", at: currentLocation)
+                        throw ParserDiagnostic.error("DC/AC source value must be finite and numeric", at: currentLocation)
+                    }
+                    if lower == "ac", let phase = try parseSignedNumericTokenIfPresent() {
+                        guard phase.isFinite else {
+                            throw ParserDiagnostic.error("AC phase must be finite and numeric", at: currentLocation)
+                        }
+                        try params.set(.numeric(phase), for: "acphase")
                     }
                 } else if (type == .voltageSource || type == .currentSource),
                           lower == "pulse" {
                     // PULSE(v1 v2 td tr tf pw per)
+                    guard !sourceWaveformSeen else {
+                        throw ParserDiagnostic.error("Source requires at most one transient waveform", at: assignmentLocation)
+                    }
+                    sourceWaveformSeen = true
                     try parseSourcePulse(into: &params, current: type == .currentSource)
                 } else if (type == .voltageSource || type == .currentSource),
                           lower == "sin" || lower == "sine" {
-                    // SIN(vo va freq td theta)
+                    // SIN(vo va freq td theta phase)
+                    guard !sourceWaveformSeen else {
+                        throw ParserDiagnostic.error("Source requires at most one transient waveform", at: assignmentLocation)
+                    }
+                    sourceWaveformSeen = true
                     try parseSourceSine(into: &params, current: type == .currentSource)
                 } else if (type == .voltageSource || type == .currentSource), lower == "pwl" {
+                    guard !sourceWaveformSeen else {
+                        throw ParserDiagnostic.error("Source requires at most one transient waveform", at: assignmentLocation)
+                    }
+                    sourceWaveformSeen = true
                     try params.set(.numericVector(try parseSourceVector()), for: "pwl")
                 } else {
                     // Positional value (like resistance value for R, or gain for E)
+                    if (type == .voltageSource || type == .currentSource), !params.isEmpty {
+                        throw ParserDiagnostic.error("Unexpected extra positional source value", at: assignmentLocation)
+                    }
                     if let key = try positionalKey(for: type, existing: params) {
                         if let value = try parseNumberFromIdentifier(paramName) {
                             try params.set(.numeric(value), for: key)
@@ -802,12 +824,20 @@ private struct SPICEParserImpl {
                 throw ParserDiagnostic.error((profileResources == nil ? "Unknown numeric suffix '\(suffix)'" : "Unknown numeric suffix ''"), at: currentLocation)
             } else if isSignToken(currentToken) {
                 // Signed positional value, e.g. a negative source DC value (V1 n1 n2 -2).
+                if (type == .voltageSource || type == .currentSource), !params.isEmpty {
+                    throw ParserDiagnostic.error("Unexpected extra numeric source value", at: currentLocation)
+                }
                 if let value = try parseSignedNumber(), let key = try positionalKey(for: type, existing: params) {
                     try params.set(.numeric(value), for: key)
+                } else if type == .voltageSource || type == .currentSource {
+                    throw ParserDiagnostic.error("Expected numeric source value after sign", at: currentLocation)
                 } else if type == .resistor {
                     throw ParserDiagnostic.error("Unexpected signed resistor value", at: currentLocation)
                 }
             } else if case .leftBrace = currentToken {
+                if (type == .voltageSource || type == .currentSource), !params.isEmpty {
+                    throw ParserDiagnostic.error("Unexpected extra source expression", at: currentLocation)
+                }
                 if let key = try positionalKey(for: type, existing: params) {
                     try params.set(try parseExpressionValue(), for: key)
                 } else {
@@ -1314,7 +1344,7 @@ private struct SPICEParserImpl {
         }
     }
 
-    private mutating func parseSourceVector() throws -> [Double] {
+    private mutating func parseSourceVector(maximumCount: Int? = nil) throws -> [Double] {
         guard case .leftParen = currentToken else {
             throw ParserDiagnostic.error("Source waveform requires parentheses", at: currentLocation)
         }
@@ -1323,6 +1353,9 @@ private struct SPICEParserImpl {
         while !isAtEnd && !isNewline {
             if case .rightParen = currentToken { try advance(); return try values.export(storage: &profileStorage) }
             if case .comma = currentToken { try advance(); continue }
+            if let maximumCount, values.count >= maximumCount {
+                throw ParserDiagnostic.error("Too many source waveform values", at: currentLocation)
+            }
             guard let value = try parseSignedNumericTokenIfPresent(), value.isFinite else {
                 throw ParserDiagnostic.error("Source waveform requires finite numeric values", at: currentLocation)
             }
@@ -1332,7 +1365,7 @@ private struct SPICEParserImpl {
     }
 
     private mutating func parseSourcePulse(into params: inout SPICEParserMap<ParsedParameterValue>, current: Bool) throws {
-        let values = try parseSourceVector()
+        let values = try parseSourceVector(maximumCount: 7)
         let keys = try fixedStrings(count: 7) { current ? ["i1", "i2", "td", "tr", "tf", "pw", "per"] : ["v1", "v2", "td", "tr", "tf", "pw", "per"] }
         guard values.count == keys.count else {
             throw ParserDiagnostic.error("PULSE requires seven numeric values", at: currentLocation)
@@ -1341,10 +1374,10 @@ private struct SPICEParserImpl {
     }
 
     private mutating func parseSourceSine(into params: inout SPICEParserMap<ParsedParameterValue>, current: Bool) throws {
-        let values = try parseSourceVector()
-        let keys = try fixedStrings(count: 5) { current ? ["io", "ia", "freq", "td", "phase"] : ["vo", "va", "freq", "td", "phase"] }
-        guard (3...5).contains(values.count) else {
-            throw ParserDiagnostic.error("SIN requires three to five numeric values", at: currentLocation)
+        let values = try parseSourceVector(maximumCount: 6)
+        let keys = try fixedStrings(count: 6) { current ? ["io", "ia", "freq", "td", "theta", "phase"] : ["vo", "va", "freq", "td", "theta", "phase"] }
+        guard (3...6).contains(values.count) else {
+            throw ParserDiagnostic.error("SIN requires three to six numeric values", at: currentLocation)
         }
         for (key, value) in zip(keys, values) { try params.set(.numeric(value), for: key) }
     }

@@ -52,7 +52,8 @@ extension NativeCircuitExecution {
         // Fixed source-record initialization is charged once in addition to each subsequent use.
         try budget.chargeWork(admittedSourceFactWork)
         let validator = try physicalValidator(record: record, devices: devices,
-            config: analysis.convergenceConfig, cancellation: cancellation, prior: analysis.operatingPointValidator)
+            config: analysis.convergenceConfig, cancellation: cancellation, prior: analysis.operatingPointValidator,
+            sourceMode: .transientInitialization)
         let canonical = try NativeOSDICanonicalTransientValidator(devices: devices,
             precision: record.osdiRuntimeInputs?.transientPrecision != nil, rows: validator.rows,
             variableMap: record.plan.topology.variableMap, budget: budget, cancellation: cancellation,
@@ -189,7 +190,7 @@ extension NativeCircuitExecution {
     static func physicalValidator(record: NativeCircuitPreparationRecord, devices: [any BoundDevice],
                                   config: ConvergenceConfig, cancellation: CancellationToken,
                                   prior: (any DCPhysicalResidualValidating)? = nil,
-                                  policy: DCEquationPolicy? = nil) throws -> NativeOSDIPhysicalValidator {
+                                  policy: DCEquationPolicy? = nil, sourceMode: IndependentSourceDCMode = .operatingPoint) throws -> NativeOSDIPhysicalValidator {
         let policy = try policy ?? NativeOSDIPhysicalValidator.policy(record: record, config: config)
         let contributors = try devices.map { device -> any DCPhysicalResidualContributing in
             guard let contributor = device as? any DCPhysicalResidualContributing else {
@@ -197,7 +198,7 @@ extension NativeCircuitExecution {
             }
             return contributor
         }
-        return .init(contributors: contributors, rows: policy.rows, cancellation: cancellation, prior: prior)
+        return .init(contributors: contributors, rows: policy.rows, cancellation: cancellation, prior: prior, sourceMode: sourceMode)
     }
 
     static func phases(record: NativeCircuitPreparationRecord, operatingPoint: DCResult?,

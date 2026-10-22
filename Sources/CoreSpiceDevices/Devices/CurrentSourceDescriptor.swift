@@ -6,7 +6,7 @@ import CoreSpiceIR
 /// Waveform types:
 /// - DC: `i` parameter only
 /// - Pulse: `i1`, `i2`, `td`, `tr`, `tf`, `pw`, `per` parameters
-/// - Sine: `io`, `ia`, `freq`, `td`, `phase` parameters
+/// - Sine: `io`, `ia`, `freq`, `td`, `theta`, `phase` parameters
 public struct CurrentSourceDescriptor: DeviceDescriptor, Sendable {
 
     public let typeName = "isource"
@@ -29,10 +29,22 @@ public struct CurrentSourceDescriptor: DeviceDescriptor, Sendable {
         ParameterDescriptor(name: "io", defaultValue: nil, description: "Offset current"),
         ParameterDescriptor(name: "ia", defaultValue: nil, description: "Amplitude"),
         ParameterDescriptor(name: "freq", defaultValue: nil, description: "Frequency in Hz"),
+        ParameterDescriptor(name: "theta", defaultValue: .real(0.0), description: "Sine damping in inverse seconds"),
         ParameterDescriptor(name: "phase", defaultValue: .real(0.0), description: "Phase in degrees"),
     ]
 
     public init() {}
+
+    package func prescribedWaveform(for instance: Instance, checkpoint: () throws -> Void = {}) throws -> Waveform {
+        try IndependentSourceWaveformParser.parse(instance, current: true, checkpoint: checkpoint)
+    }
+
+
+    /// Ordinary DC bias remains distinct from the transient value at zero.
+    package func prescribedDCValue(for instance: Instance, checkpoint: () throws -> Void = {}) throws -> Double {
+        let waveform = try prescribedWaveform(for: instance, checkpoint: checkpoint)
+        return try IndependentSourceWaveformParser.real("i", instance: instance, defaultValue: waveform.dcValue)
+    }
 
     public func bind(instance: Instance, context: inout BindingContext) throws -> any BoundDevice {
         guard instance.nodes.count == 2 else {
@@ -41,8 +53,8 @@ public struct CurrentSourceDescriptor: DeviceDescriptor, Sendable {
             )
         }
 
-        let waveform = try IndependentSourceWaveformParser.parse(instance, current: true)
-        let dcCurrent = waveform.dcValue
+        let waveform = try prescribedWaveform(for: instance)
+        let dcCurrent = try IndependentSourceWaveformParser.real("i", instance: instance, defaultValue: waveform.dcValue)
         let acMagnitude = try IndependentSourceWaveformParser.real("ac", instance: instance, defaultValue: 0)
 
         return BoundCurrentSource(

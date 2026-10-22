@@ -35,13 +35,13 @@ public struct SPICENativeSimulationRecord: Sendable {
     internal static func algorithmIdentity(for record: NativeCircuitPreparationRecord,
                                            analysis: SPICEEffectiveSimulationConfiguration.Analysis? = nil) -> String {
         if case .network? = analysis {
-            return record.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.network.voltage-controlled.v1"
-                : "CoreSpice.NativeCPU.OSDI.network.voltage-controlled.v1"
+            return record.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.network.voltage-controlled.v2"
+                : "CoreSpice.NativeCPU.OSDI.network.voltage-controlled.v2"
         }
-        if record.osdiPreparationRecords.isEmpty { return "CoreSpice.NativeCPU.source-analyses.v3" }
+        if record.osdiPreparationRecords.isEmpty { return "CoreSpice.NativeCPU.source-analyses.v4" }
         return record.osdiRuntimeInputs?.transientPrecision == nil
-            ? "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.v2"
-            : "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3"
+            ? "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.v3"
+            : "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v4"
     }
 
     internal static func configurationDomain(for record: NativeCircuitPreparationRecord) -> String {

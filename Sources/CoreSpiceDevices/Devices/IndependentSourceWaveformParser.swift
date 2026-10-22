@@ -24,7 +24,7 @@ enum IndependentSourceWaveformParser {
         let offset = current ? "io" : "vo"
         let amplitude = current ? "ia" : "va"
         let pulseKeys = [first, second, "tr", "tf", "pw", "per"]
-        let sineKeys = [offset, amplitude, "freq", "phase"]
+        let sineKeys = [offset, amplitude, "freq", "theta", "phase"]
         let known = Set([dc, "ac", "acphase", "td", "pwl"] + pulseKeys + sineKeys)
         for key in instance.parameters.keys where !known.contains(key) {
             try checkpoint()
@@ -34,9 +34,10 @@ enum IndependentSourceWaveformParser {
         let sine = sineKeys.contains { instance.parameters[$0] != nil }
         let pwl = instance.parameters["pwl"] != nil
         let families = [pulse, sine, pwl].filter { $0 }.count
-        guard families <= 1, !(families > 0 && instance.parameters[dc] != nil) else {
+        guard families <= 1 else {
             throw invalid(instance, "waveform", "Source waveform families must be exclusive")
         }
+        if instance.parameters[dc] != nil { _ = try real(dc, instance: instance) }
         _ = try real("ac", instance: instance, defaultValue: 0)
         _ = try real("acphase", instance: instance, defaultValue: 0)
         if pwl {
@@ -87,12 +88,13 @@ enum IndependentSourceWaveformParser {
             let va = try real(amplitude, instance: instance)
             let frequency = try real("freq", instance: instance)
             let delay = try real("td", instance: instance, defaultValue: 0)
+            let damping = try real("theta", instance: instance, defaultValue: 0)
             let phase = try real("phase", instance: instance, defaultValue: 0)
             guard frequency > 0, delay >= 0, (frequency * 2 * .pi).isFinite,
                   (phase * .pi / 180).isFinite, (vo + abs(va)).isFinite, (vo - abs(va)).isFinite else {
                 throw invalid(instance, "sine", "Sine parameters must have a finite valid domain")
             }
-            return .sine(offset: vo, amplitude: va, frequency: frequency, delay: delay, phase: phase)
+            return .dampedSine(offset: vo, amplitude: va, frequency: frequency, delay: delay, damping: damping, phase: phase)
         }
         guard instance.parameters["td"] == nil else {
             throw invalid(instance, "td", "Delay requires a pulse or sine waveform")

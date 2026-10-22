@@ -2,7 +2,7 @@ import Testing
 @testable import CoreSpiceParsedIR
 @testable import CoreSpiceParserSPICE
 
-@Suite("Signed source waveform parsing")
+@Suite("Signed source waveform parsing", .timeLimit(.minutes(1)))
 struct SignedWaveformParserTests {
     @Test("PULSE preserves a negative first level")
     func parsesNegativePulseLevel() async throws {
@@ -29,7 +29,7 @@ struct SignedWaveformParserTests {
             source:
             """
             signed sine
-            V1 out 0 sin(-1 2 1k 0 -90)
+            V1 out 0 sin(-1 2 1k 0 0 -90)
             .end
             """,
             fileName: "signed-sine.cir"
@@ -39,6 +39,7 @@ struct SignedWaveformParserTests {
 
         #expect(numeric("vo", in: source) == -1)
         #expect(numeric("va", in: source) == 2)
+        #expect(numeric("theta", in: source) == 0)
         #expect(numeric("phase", in: source) == -90)
     }
 

@@ -117,7 +117,7 @@ struct NativePrecisionConfigurationTests {
             #expect(record.precisionConfigurationBinding == nil && record.precisionConfigurationFacts == nil)
             #expect(record.osdiRuntimeInputs?.transientPrecision != nil)
             #expect(record.osdiPreparationRecords.allSatisfy { $0.transientPrecision != nil })
-            #expect(record.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3")
+            #expect(record.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v4")
             #expect(SPICENativeSimulationRecord.configurationDomain(for: record.circuitPreparation) == "CoreSpice.native-configuration.v5.osdi-precision")
             try prepared.close(); try tracked.expectClosed()
         }

@@ -183,7 +183,9 @@ Voltage/current descriptors own DC, pulse, sine and PWL selection. `pwl` is a
 canonical real vector with at least two finite time/value pairs, nonnegative and
 strictly increasing times, and finite interpolation slopes. Waveform families are
 exclusive; partial, unknown and mistyped parameters fail binding rather than
-selecting DC or parameter defaults. DC plus transient parameters is ambiguous.
+selecting DC or parameter defaults. The proposed RL1.18.5.1 contract below replaces
+the former DC-plus-waveform refusal after the ROOT interface gate; the implemented
+baseline still refuses that combination until the coordinated change lands.
 PWL holds its first/last values outside its declared domain. Source breakpoint
 enumeration consumes an explicit count admission before appending each item.
 
@@ -738,8 +740,9 @@ time. Capacitors use immutable accepted voltage/current history during trials; o
 commit updates current. Inductors use admitted branch/terminal values and integration history.
 All residual reads validate bound indices, finite values and required previous-state width.
 No host reconstructs physical coefficients from source dictionaries. The initial waveform DC
-value remains its actual value at zero; explicit DC plus waveform syntax keeps its existing
-refusal. Component tests cover direct arithmetic, history and nonfinite failure.
+value remains its actual value at zero. The RL1.18.5.1 proposal below separates
+that value from the optional explicit DC analysis bias; the current implementation
+still refuses their coexistence pending the ROOT gate. Component tests cover direct arithmetic, history and nonfinite failure.
 
 Independent AC sources admit finite magnitude and phase in degrees and stamp the corresponding
 complex excitation. This preserves nonzero imaginary source semantics through source preparation
@@ -1025,3 +1028,87 @@ both native binding and IO condition coverage, with cooperative checkpoints befo
 parameter/point traversal. Complete-segment constant checks preserve the canonical
 DC/PULSE/SINE/PWL evaluation and endpoint-hold semantics; output samples cannot
 establish constancy. IO owns source/time/condition identity and its retained budget.
+
+## RL1.18.5.1 Source Semantics Contract
+
+Status: adopted contract at interface gate `050a52c`; focused runtime evidence is pending.
+This section owns canonical independent-source data
+and evaluation. Analysis owns selecting the initialization phase; IO owns coverage
+and identities; ParserSPICE owns source grammar and migration notices.
+
+The fixed compatibility reference is ngspice revision
+`ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6`,
+[voltage-source loading](https://raw.githubusercontent.com/imr/ngspice/ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6/src/spicelib/devices/vsrc/vsrcload.c)
+and [current-source loading](https://raw.githubusercontent.com/imr/ngspice/ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6/src/spicelib/devices/isrc/isrcload.c).
+It establishes separate explicit DC and transient laws, standard sine coefficient
+positions, and phase-aware delay behavior. The Swift implementation remains original.
+
+| Meaning | Canonical keys / typed interface | Owner guarantee |
+|---|---|---|
+| Optional explicit DC bias | `v` / `i`, finite when present | OP, small-signal bias and unswept DC use this value; absence uses waveform at zero |
+| One transient family | Existing PULSE / PWL or sine keys | DC and AC metadata can coexist with one family; multiple transient families still fail |
+| Sine coefficients | `vo/io`, `va/ia`, positive explicit `freq`, optional `td`, `theta`, `phase` | Delay defaults to zero; theta defaults to zero; phase remains degrees |
+| Existing public undamped case | `Waveform.sine(offset:amplitude:frequency:delay:phase:)` | Historical typed law is unchanged, including offset-only predelay hold |
+| Canonical source case | `Waveform.dampedSine(offset:amplitude:frequency:delay:damping:phase:)` | Every canonical source SIN uses this case, including theta zero; damping is theta in inverse seconds |
+| Descriptor DC query | Package `prescribedDCValue(for:checkpoint:) throws -> Double` on V/I descriptors | Same strict source admission as binding; no second dictionary interpretation in IO |
+| Descriptor time-law query | Package `prescribedWaveform(for:checkpoint:) throws -> Waveform` on V/I descriptors | Returns the waveform without replacing it by explicit DC |
+
+With elapsed time equal to time minus delay, the sine law holds its phase-aware
+initial value through the delay boundary. After the boundary, its oscillating term
+is multiplied by the exponential damping factor. `Waveform.dcValue` always means
+this law evaluated at time zero, never the explicit DC analysis value. Predelay
+constancy checks use that same phase-aware value. Positive frequency remains an
+explicit adopted-profile restriction; no EXP, FM or AM family is added.
+
+Every canonical Instance/source SIN selects dampedSine, including absent or zero
+theta. The legacy sine case is a distinct historical typed law and remains available
+for exact reading of old inspection records, without reinterpretation.
+Finite-domain admission bounds the phase argument and maximum output magnitude,
+including negative-theta growth, before publishing full time coverage. Nonfinite
+results and definite growth/output overflow fail explicitly; underflowing decay
+remains valid. Zero amplitude returns the exact offset without evaluating unused
+sine/exponential expressions, even when an unused exponential would overflow. A
+positive delay is a bounded waveform breakpoint. The same law owns direct point
+values, DC fallback, transient RHS, physical residual and enclosed residual values.
+
+The package enum `IndependentSourceDCMode` has `operatingPoint` and
+`transientInitialization` cases. It is immutable invocation-local selection data,
+not mutable device phase. Mode-aware package overloads on bound V/I sources select
+the admitted explicit DC bias or the original waveform at zero for DC stamping,
+source scaling, physical residual and paired residual operations. Existing public
+methods retain operatingPoint behavior. The selected value is independent of AC
+metadata and never changes waveform.dcValue or the source instance/axis.
+
+Analysis and Native pass this O(1) mode through their existing source dispatch loops
+and contributor arrays. No device array copy, source copy, rebind, source reparse,
+shared mutable flag or owner reset is required. The existing source stepping and
+storage/work/cancellation budgets remain authoritative; additional storage is a
+fixed number of invocation-local enum fields, independent of PEX device count.
+
+`Waveform.sourceSemanticsIdentity` is the package immutable semantic marker
+`independent-source.standard-sin-theta-phase.explicit-dc.v2`. IO reuses this marker in
+all effective-configuration domains. Direct Native preparation retains the marker
+in its immutable preparation record, and Native algorithm identities distinguish
+new execution from historical source-semantics epochs.
+
+```text
+canonical source
+    -> descriptor -> explicit DC bias -> ordinary DC / AC bias / DC scaling
+                  -> waveform at zero -> transient initial DC mode
+                  -> waveform at time -> transient stamps / physical equations
+```
+
+Compatibility correction: historical SPICE five-position SIN treated position five
+as phase and omitted phase from the delayed hold. New source syntax uses position
+five for theta and position six for phase. Existing typed Swift phase-labelled calls
+retain their full historical typed law. Historical source receipts remain evidence of their original
+dialect and are not relabelled as results of the corrected semantics; Parser/IO
+own migration notices and versioned semantic identities.
+
+Focused evidence must distinguish explicit DC from waveform at zero for both V and
+I in ordinary/paired/scaled DC and transient equations; test absent versus explicit
+zero DC, phase-aware hold at/before/after delay, undamped API compatibility, damping
+and growth, invalid mixed families, malformed theta and overflow, constant-domain
+checks, breakpoints, checkpoint failure and immutable original-owner preservation.
+The transient initial-solve and Native OSDI physical validator must consume the same
+mode selection before this contract is reported implemented.

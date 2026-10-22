@@ -368,7 +368,79 @@ Malformed version/numeric contexts and invalid IC arity are parser diagnostics; 
 
 Public behavioral tests verify marked/unmarked headers, numeric ports, continuation defaults, local conditional scope, malformed-field diagnostics and actual lowering/default override results. Integration tests use the actual parser for quoted/unquoted version, IC and OFF, invalid version, and malformed numeric input. [Parser tests](../../Tests/CoreSpiceParserSPICETests/) verify comment-interrupted continuations through parsed model/parameter values, ordinary statement separation and physical diagnostic locations. Revalidate Lowering when token semantics change; replay unchanged real PDK library inputs through the native CLI to distinguish parser admission from later numerical model support.
 
-## Canonical PWL Source Migration
+## Independent Source Grammar and Migration
+
+The shared ordinary/accounted parser admits one transient family alongside an
+optional explicit DC value and AC magnitude/phase. Source `SIN`/`SINE` requires
+three to six finite numeric inputs in the order `offset amplitude frequency delay
+theta phase`; current-source offset/amplitude use `io`/`ia`, voltage sources use
+`vo`/`va`. The fifth input is damping (`theta`), and the sixth is phase in degrees.
+The adopted numerical subset requires an explicit positive frequency; device
+admission owns that domain check and the standard delayed/damped value law.
+`DC` retains the supplied `v`/`i` independently of the transient law, and `AC`
+retains magnitude plus optional phase in `ac`/`acphase`.
+
+The previous five-input source spelling interpreted the fifth input as phase.
+It is not a retained source dialect: callers intending phase must migrate to six
+inputs with zero theta. Existing public typed Swift waveform APIs and historical
+result inspection are separate device/persistence contracts. Exact source-capture
+identity remains byte-based; [prepared simulation configuration](../CoreSpiceIO/SimulationPreparation/DESIGN.md)
+owns the semantic profile identity that prevents new execution from reusing an
+old source-meaning proof.
+
+```text
+Source DC / AC / one SIN, PULSE or PWL
+    -> shared located parser and accounted storage
+        -> supplied parameter keys (theta and phase remain distinct)
+            -> SPICE serializer-owned grammar -> same parsed values
+```
+
+Fixed-arity families refuse excess inputs before retaining an extra waveform
+value. Malformed/nonfinite numeric inputs, repeated transient declarations and
+extra signed/braced positional tails fail with located diagnostics; they cannot
+overwrite a previously parsed family or disappear. Generic non-source grammar is
+unchanged. Source serialization emits standard family syntax while preserving
+the supplied DC/AC fields and optional sine positions. `ParsedComponent.description`
+remains diagnostic text and does not become another grammar owner.
+
+Default engineering-number serialization preserves the original binary64 bits.
+It retains the existing suffixed spelling only when parsing that mantissa and
+applying the suffix scale reconstructs the original bits; otherwise it explicitly
+selects Swift's round-trip decimal `String(Double)` spelling. Values below the
+existing suffix range also use that decimal spelling. Negative zero retains its
+sign. Caller-selected scientific/fixed formatting keeps its existing rounding
+contract. This prevents suffix rescaling from changing `.tran 100n` or source
+coefficients and invalidating a raw-versus-serialized execution comparison.
+
+```text
+Double -> engineering candidate -> suffix reconstruction preserves bits?
+                               -> yes: existing engineering spelling
+                               -> no: round-trip decimal spelling
+```
+
+[EngineeringNumberRoundTripTests](../../Tests/CoreSpiceParserSPICETests/EngineeringNumberRoundTripTests.swift)
+owns actual default serializer/parser bit equality, the `.tran 100n` regression,
+source SIN/PULSE coefficient preservation and numeric boundary cases.
+
+Transient-control serialization preserves the supplied step, stop, start and
+maximum-step positions, followed by `UIC` exactly when requested. When a
+programmatic specification provides maximum step without start time, a numeric
+zero occupies the start position so maximum step retains its grammar role. This
+zero is a positional placeholder, not another requested control. An omitted
+maximum step or false UIC remains omitted; the separate programmatic case of
+missing step time keeps its existing contract.
+[TransientSerializationTests](../../Tests/CoreSpiceParserSPICETests/TransientSerializationTests.swift)
+owns actual parser/serializer preservation of the provided control bits, UIC and
+`.ic`, plus the maximum-step-only positional placeholder.
+
+[IndependentSourceParserTests](../../Tests/CoreSpiceParserSPICETests/IndependentSourceParserTests.swift)
+owns slot meanings, voltage/current source round trips, DC/AC preservation and
+malformed-input refusal. [IndependentSourceOwnedTests](../../Tests/CoreSpiceProfileGrammarTests/IndependentSourceOwnedTests.swift)
+owns ordinary/accounted parity, physical diagnostics and storage release on
+success/failure. The [native source owner](../CoreSpiceDevices/Devices/DESIGN.md)
+owns actual waveform evaluation and analysis-specific DC projection.
+
+### Canonical PWL Source Migration
 
 Parsed numeric vectors preserve alternating PWL time/value values. SPICE PWL syntax
 parses and serializes this vector, lowering retains `ParameterValue.realVector`,

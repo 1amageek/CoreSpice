@@ -513,7 +513,7 @@ before any network-specific materialization or unsigned identity encoding.
 ## Exact Prescribed Supply Waveform Coverage
 
 The shared strict Devices source admission owns canonical waveform selection. IO
-retains that same law with the ordered supply terminals, exact source-input identity
+retains the analysis-selected law with the ordered supply terminals, exact source-input identity
 and effective configuration identity. Transient and Fourier coverage is the complete
 effective `0...stopTime`, including UIC initialization; nonzero start windows remain
 refused by the existing options contract. Reads outside the domain or against another
@@ -525,9 +525,20 @@ prescribed source values. `requireExactReference` still means equality to one po
 reference voltage for every required time, rather than a new range policy. Canonical
 constant-segment checks establish equality; varying intervals fail conditionMismatch.
 The existing DC override schedule and source/orientation checks remain authoritative
-for every sweep point. Every nonswept binding uses the shared canonical parser.
+for every sweep point. Source-selected named DC sweeps first admit the original
+independent voltage/current source through its Devices descriptor under the same
+cooperative resource checkpoint. A valid DC-plus-SIN/PULSE/PWL source is retained
+unchanged in the captured/lowered input; the schedule replaces its value only for
+the selected analysis. Unknown parameters, malformed coefficients and mixed
+transient families fail before override execution. Every nonswept binding uses the
+shared canonical parser.
 Other analyses observe the actual native DC bias on the singleton domain `0...0`,
-including PULSE/SINE/PWL sources; they do not claim positive-time coverage. A law
+including explicit DC combined with PULSE/SINE/PWL. The Devices descriptor owns
+DC selection: an explicit scalar wins; otherwise the canonical time-zero value is
+used. IO stores that result as a constant singleton law and never interprets source
+coefficient dictionaries. Transient/Fourier retains the complete canonical waveform,
+including standard SIN damping and phase; an explicit DC scalar cannot replace its
+time-zero value. These singleton records do not claim positive-time coverage. A law
 retains its own ordered binding, so omitting the swept source from time-law coverage
 cannot shift later bindings. PWL preserves native first/last holds.
 
@@ -542,3 +553,10 @@ The reservation survives until the last coverage copy is released. Native/CLI te
 compare actual source voltages, complete-domain equality, gaps and identity mismatch,
 DC sweep overrides, capacity, cancellation and retained-copy release. CLI decoding
 validates canonical values and identities but cannot recreate executable authority.
+
+Independent-source effective configuration identities include the shared semantic
+Devices-owned `Waveform.sourceSemanticsIdentity` tag
+(`independent-source.standard-sin-theta-phase.explicit-dc.v2`), regardless of the
+selected external-MOS/OSDI identity domain. Canonical damped sine laws encode every
+coefficient, including signed damping and phase. Exact captured source identity
+continues to retain source spelling and unused source coefficients.

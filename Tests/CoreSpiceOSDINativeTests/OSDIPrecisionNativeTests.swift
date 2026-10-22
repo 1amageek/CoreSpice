@@ -34,7 +34,7 @@ struct OSDIPrecisionNativeTests {
             low = try #require(result.solutionLowTrace).rowMajorValues
             try checkEvidence(output, fixture: fixture, modelID: "compound")
             try checkOriginalCompound(result)
-            #expect(output.prepared.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3")
+            #expect(output.prepared.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v4")
         }
         try tracked.expectClosed()
         #expect(try fixture.digest(cold.program.programBytes) == cold.program.programDigest)
