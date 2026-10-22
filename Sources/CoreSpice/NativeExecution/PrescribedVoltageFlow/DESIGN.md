@@ -162,6 +162,22 @@ Before Picard, require all of the following using compensated containment:
 4. The entire Picard charge box is contained in the parameter box actually
    certified by the window chart.
 
+For item 2, the actual source voltage enclosures are immutable finite
+`CompensatedEnclosure` values from the same bound source law. Their synthesized
+equality compares the normalized finite twofold center and finite nonnegative
+radius, so equal values denote exactly the same enclosed set. Preserve the
+existing window `A.bounds` computation and its fallible validation before any
+identity shortcut. If the initial and window voltage CEs are exactly equal,
+accept their set containment by identity rather than subtracting two independently
+rounded interval expressions. For unequal CEs, retain the existing conservative
+subtraction-based containment unchanged. This changes neither source assumptions,
+rail/time normalization, actual law/query identity nor any arithmetic primitive.
+Finite CE components alone do not justify skipping the existing outer-bound
+overflow checks. The regression must execute the complete public conditional
+flow with the same full normalized [0,1] initial/window family, and must retain a
+real unequal outside-window refusal; initial-set coverage and family nonemptiness
+remain upper obligations.
+
 For item 4, derive exact represented Picard endpoints from the request's CE
 charge box, then outward-enclose those endpoints for the lower chart's CE charge
 parameters BEFORE certification. The hull constructor chooses a represented
@@ -722,3 +738,19 @@ retain their original stronger numerical-owner lifetime contracts.
 Durable axis projection allocates two admitted n-slot output arrays and fills
 them in one map pass, with row-range, duplicate, namespace and completeness checks.
 Its cancellation-checked work is linear in the compiled dimension.
+
+### Effective simulation facts in durable model inspection
+
+Each durable model stores the actual prepared receipt's ordered simulation
+parameters as exact UTF-8 name/value bytes, explicit scalar kind and binary64
+real bits. These are actual effective setup facts, including inherited runtime
+selection, rather than the optional caller selection. The setup/configuration
+identities retain the same facts; fresh replay compares both the identities and
+complete model inspection. Empty legacy setup remains an empty array. DTO decode
+is inspection only and does not create setup or numerical authority.
+
+For schema-1 transport compatibility, a missing model `simulationParameters`
+field decodes as the legacy empty array; a present field must be a nonnull typed
+array. Actual construction always writes the actual receipt array. Missing data
+therefore cannot match a fresh nonempty preparation during full replay, and
+this decode rule grants no model setup or checked numerical authority.

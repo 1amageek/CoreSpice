@@ -20,6 +20,14 @@ public struct NativePrescribedVoltageFlowInspection: Codable, Sendable, Equatabl
         public let dcVoltageBits: UInt64
         public let internalSlopeBits: [UInt64]
     }
+    /// Exact effective setup facts; decoding these values grants no execution authority.
+    public struct SimulationParameter: Codable, Sendable, Equatable {
+        public enum ScalarKind: String, Codable, Sendable { case real, string }
+        public let nameUTF8: [UInt8]
+        public let kind: ScalarKind
+        public let realValueBits: UInt64?
+        public let stringValueUTF8: [UInt8]?
+    }
     public struct Model: Codable, Sendable, Equatable {
         public let deviceIndex: Int
         public let instanceName: String
@@ -38,6 +46,49 @@ public struct NativePrescribedVoltageFlowInspection: Codable, Sendable, Equatabl
         public let numericProfile: ContentDigest
         public let requestedPrecisionBits: UInt32
         public let executionPolicy: [UInt64]
+        public let simulationParameters: [SimulationParameter]
+
+        private enum CodingKeys: String, CodingKey {
+            case deviceIndex, instanceName, modelReference, descriptorIndex, bindingIdentities
+            case initialQuotient, windowQuotient, rawNodeGlobalRows, rawNodeNames, rawNodeUnits, rawResidualUnits
+            case activeCoordinates, workerReference, numericProfile, requestedPrecisionBits, executionPolicy, simulationParameters
+        }
+        internal init(deviceIndex: Int, instanceName: String, modelReference: ArtifactReference,
+            descriptorIndex: UInt32, bindingIdentities: [ContentDigest], initialQuotient: [UInt32], windowQuotient: [UInt32],
+            rawNodeGlobalRows: [Int?], rawNodeNames: [String], rawNodeUnits: [String], rawResidualUnits: [String],
+            activeCoordinates: [Int?], workerReference: ArtifactReference, numericProfile: ContentDigest,
+            requestedPrecisionBits: UInt32, executionPolicy: [UInt64], simulationParameters: [SimulationParameter]) {
+            self.deviceIndex = deviceIndex; self.instanceName = instanceName; self.modelReference = modelReference
+            self.descriptorIndex = descriptorIndex; self.bindingIdentities = bindingIdentities
+            self.initialQuotient = initialQuotient; self.windowQuotient = windowQuotient
+            self.rawNodeGlobalRows = rawNodeGlobalRows; self.rawNodeNames = rawNodeNames
+            self.rawNodeUnits = rawNodeUnits; self.rawResidualUnits = rawResidualUnits; self.activeCoordinates = activeCoordinates
+            self.workerReference = workerReference; self.numericProfile = numericProfile
+            self.requestedPrecisionBits = requestedPrecisionBits; self.executionPolicy = executionPolicy
+            self.simulationParameters = simulationParameters
+        }
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            deviceIndex = try c.decode(Int.self, forKey: .deviceIndex)
+            instanceName = try c.decode(String.self, forKey: .instanceName)
+            modelReference = try c.decode(ArtifactReference.self, forKey: .modelReference)
+            descriptorIndex = try c.decode(UInt32.self, forKey: .descriptorIndex)
+            bindingIdentities = try c.decode([ContentDigest].self, forKey: .bindingIdentities)
+            initialQuotient = try c.decode([UInt32].self, forKey: .initialQuotient)
+            windowQuotient = try c.decode([UInt32].self, forKey: .windowQuotient)
+            rawNodeGlobalRows = try c.decode([Int?].self, forKey: .rawNodeGlobalRows)
+            rawNodeNames = try c.decode([String].self, forKey: .rawNodeNames)
+            rawNodeUnits = try c.decode([String].self, forKey: .rawNodeUnits)
+            rawResidualUnits = try c.decode([String].self, forKey: .rawResidualUnits)
+            activeCoordinates = try c.decode([Int?].self, forKey: .activeCoordinates)
+            workerReference = try c.decode(ArtifactReference.self, forKey: .workerReference)
+            numericProfile = try c.decode(ContentDigest.self, forKey: .numericProfile)
+            requestedPrecisionBits = try c.decode(UInt32.self, forKey: .requestedPrecisionBits)
+            executionPolicy = try c.decode([UInt64].self, forKey: .executionPolicy)
+            // Legacy transport records omit this field; fresh replay still compares actual setup facts.
+            simulationParameters = try c.contains(.simulationParameters)
+                ? c.decode([SimulationParameter].self, forKey: .simulationParameters) : []
+        }
     }
     public struct Values: Codable, Sendable, Equatable {
         public let schemaVersion: Int
@@ -128,6 +179,15 @@ extension NativePrescribedVoltageFlow {
         for source in owner.sources { try tick(); try add(source.fact.instance.name.utf8.count, 1) }
         for model in owner.models {
             try tick(); try add(1, 4096); try add(model.preparation.instanceName.utf8.count, 1)
+            for parameter in model.preparation.receipt.simulationParameters {
+                try tick(); try add(1, MemoryLayout<NativePrescribedVoltageFlowInspection.SimulationParameter>.stride)
+                try add(parameter.name.utf8.count, 1)
+                switch parameter.value {
+                case .real: break
+                case .string(let value): try add(value.utf8.count, 1)
+                case .integer: throw NativePrescribedVoltageFlowFailure.invalidBinding
+                }
+            }
             for node in model.smoothBinding.topology.nodes {
                 try tick(); try add(1, 256)
                 try add(node.name.utf8.count, 1); try add(node.units.utf8.count, 1); try add(node.residualUnits.utf8.count, 1)
@@ -186,7 +246,19 @@ extension NativePrescribedVoltageFlow {
                     options.pollNanoseconds, cover.maximumSteps, cover.maximumGuardRecords, cover.maximumCopiedBytes,
                     cover.maximumCells, UInt64(cover.maximumNodes), UInt64(cover.maximumLeaves), UInt64(cover.maximumPending),
                     UInt64(cover.maximumDepth), UInt64(cover.maximumIntegerBits), UInt64(limits.maximumNodes), UInt64(limits.maximumAtoms),
-                    limits.maximumCoefficientBits, limits.maximumWorkspaceBytes])
+                    limits.maximumCoefficientBits, limits.maximumWorkspaceBytes],
+                simulationParameters: try model.preparation.receipt.simulationParameters.map { parameter in
+                    try tick()
+                    switch parameter.value {
+                    case .real(let value):
+                        return .init(nameUTF8: Array(parameter.name.utf8), kind: .real,
+                            realValueBits: value.bitPattern, stringValueUTF8: nil)
+                    case .string(let value):
+                        return .init(nameUTF8: Array(parameter.name.utf8), kind: .string,
+                            realValueBits: nil, stringValueUTF8: Array(value.utf8))
+                    case .integer: throw NativePrescribedVoltageFlowFailure.invalidBinding
+                    }
+                })
         }
         typealias V = NativePrescribedVoltageFlowStoredRequest.Value
         typealias E = NativePrescribedVoltageFlowStoredRequest.Enclosure
