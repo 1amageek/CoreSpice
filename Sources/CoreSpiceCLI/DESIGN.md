@@ -1006,3 +1006,19 @@ does not add an unaccounted second stability calculation.
 Touchstone token admission uses the full admitted ASCII wire-byte envelope, which
 bounds all header/reference/data/End tokens rather than counting data pairs alone.
 This applies to both a single output and each immutable family member.
+
+## Prescribed Supply Coverage Persistence
+
+The prepared command accepts explicit source and ordered node-ID supply bindings.
+An optional exact reference temperature/voltage selects the existing equality policy;
+otherwise recordActual applies. The completion record retains the canonical source
+law, complete effective time domain, source identity and effective-condition identity.
+The completed analysis owns domain selection: transient/Fourier requires positive
+stop time; all other analyses use the native singleton DC bias domain `0...0`.
+The named DC-swept source remains the complete override schedule, while other
+bound supplies retain their own canonical time-zero law and ordered terminals.
+Reload validates that these identities match their completed owner and that the law
+is admitted by the same Devices parser. This remains inspection-only data, with no
+execution, initial-set, all-phase or history authority. CLI save/reload regressions
+exercise actual transient source voltages and gap/mismatch refusal through the same
+public IO coverage contract. Source files remain the replay authority.

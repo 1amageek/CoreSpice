@@ -10,6 +10,8 @@ import Foundation
 
 /// Inspection-only completed summary; decoding cannot authorize executable state.
 struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
+    let prescribedSupplyCoverage: [CoreSpiceCLISupplyCoverage]?
+    let prescribedSupplyAnalysis: AnalysisKind?
     let network: CoreSpiceCLINetworkRecord?
     let transferFunction: CoreSpiceCLITransferFunctionRecord?
     let sensitivityEvidence: CoreSpiceCLISensitivityEvidence?
@@ -37,13 +39,19 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     let points: Int
     let newtonIterations: Int
     private enum CodingKeys: String, CodingKey {
-        case network, transferFunction, sensitivityEvidence, fourierTransientExecution, generalMOSModels, sourceReexecutions, numericalUsage, cases, expectedCaseCount, temperatureCount, analysis, savedWaveform, executionProfile, executionProfileReference, solverIdentity, nativeDCResult, schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
+        case prescribedSupplyCoverage, prescribedSupplyAnalysis, network, transferFunction, sensitivityEvidence, fourierTransientExecution, generalMOSModels, sourceReexecutions, numericalUsage, cases, expectedCaseCount, temperatureCount, analysis, savedWaveform, executionProfile, executionProfileReference, solverIdentity, nativeDCResult, schemaVersion, status, sourceInputIdentity, configurationIdentity, osdiExecution, osdiModels, osdiVariables, diodeModels, points, newtonIterations
     }
     init(_ output: SPICENativeSimulationOutput, budget: CoreSpiceCLIPrecisionExecutionBudget? = nil,
          executionProfile: CoreSpiceCLIExecutionProfile? = nil, executionProfileReference: ArtifactReference? = nil) throws {
         try CoreSpiceCLIExecutionProfile.validateSaved(executionProfile, reference: executionProfileReference, hasPrecisionBudget: budget != nil)
         self.executionProfile = executionProfile; self.executionProfileReference = executionProfileReference
         guard (budget != nil) == (output.prepared.osdiRuntimeInputs?.transientPrecision != nil) else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Explicit completed precision budget is missing or spurious") }
+        let coverage = output.prepared.input.configuration.prescribedSupplyCoverage
+        prescribedSupplyAnalysis = coverage.isEmpty ? nil : output.waveform.metadata.analysisType
+        prescribedSupplyCoverage = coverage.isEmpty ? nil : try coverage.map {
+            try .init($0, configurationIdentity: output.configurationIdentity.hexadecimalValue,
+                resources: output.prepared.input.resources)
+        }
         numericalUsage = nil
         cases = nil; expectedCaseCount = nil; temperatureCount = nil
         let phase = output.waveform.metadata.analysisType.rawValue
@@ -132,6 +140,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     init(cases: [CoreSpiceCLIPreparedCase], expectedCaseCount: Int, temperatureCount: Int,
          numericalUsage: CoreSpiceCLINumericalUsage, resources: any SPICESourceResourceAccounting) throws {
         guard let first = cases.first else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Empty prepared family") }
+        prescribedSupplyCoverage = nil; prescribedSupplyAnalysis = nil
         self.numericalUsage = numericalUsage
         self.cases = cases; self.expectedCaseCount = expectedCaseCount; self.temperatureCount = temperatureCount
         network = nil; transferFunction = nil; sensitivityEvidence = nil; fourierTransientExecution = nil
@@ -245,6 +254,8 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         guard [2, 3, 4, 5, 6, 7, 8, 9].contains(schemaVersion), status=="succeeded" else {
             throw DecodingError.dataCorruptedError(forKey: .schemaVersion,in: c,debugDescription: "Unsupported prepared completion schema/status")
         }
+        prescribedSupplyAnalysis = try c.decodeIfPresent(AnalysisKind.self, forKey: .prescribedSupplyAnalysis)
+        prescribedSupplyCoverage = try c.decodeIfPresent([CoreSpiceCLISupplyCoverage].self, forKey: .prescribedSupplyCoverage)
         network = try c.decodeIfPresent(CoreSpiceCLINetworkRecord.self, forKey: .network)
         transferFunction = try c.decodeIfPresent(CoreSpiceCLITransferFunctionRecord.self, forKey: .transferFunction)
         sensitivityEvidence = try c.decodeIfPresent(CoreSpiceCLISensitivityEvidence.self, forKey: .sensitivityEvidence)
@@ -269,12 +280,33 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         guard [sourceInputIdentity, configurationIdentity].allSatisfy({ value in
             value.utf8.count == 64 && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
         }) else { throw CoreSpiceCLIOSDIError.incompleteReceipt("Malformed prepared content identity") }
+        if let prescribedSupplyCoverage {
+            guard !prescribedSupplyCoverage.isEmpty, schemaVersion != 6, let prescribedSupplyAnalysis,
+                  prescribedSupplyAnalysis != .monteCarlo else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Spurious prescribed supply coverage")
+            }
+            for coverage in prescribedSupplyCoverage {
+                try coverage.validate(sourceInputIdentity: sourceInputIdentity, configurationIdentity: configurationIdentity, analysis: prescribedSupplyAnalysis)
+            }
+            guard Set(prescribedSupplyCoverage.map { $0.sourceName.lowercased() }).count == prescribedSupplyCoverage.count else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Duplicate prescribed supply coverage")
+            }
+        } else if prescribedSupplyAnalysis != nil {
+            throw CoreSpiceCLIOSDIError.incompleteReceipt("Spurious prescribed supply analysis")
+        }
         osdiVariables=try c.decodeIfPresent([CoreSpiceCLIOSDIVariableRecord].self,forKey: .osdiVariables)
         osdiModels=try c.decodeIfPresent([CoreSpiceCLIOSDIRecord].self,forKey: .osdiModels)
         diodeModels=try c.decode([CoreSpiceCLIDiodeRecord].self,forKey: .diodeModels)
         points=try c.decode(Int.self,forKey: .points); newtonIterations=try c.decode(Int.self,forKey: .newtonIterations)
         nativeDCResult = try c.decodeIfPresent(SPICENativeStoredDCResult.self, forKey: .nativeDCResult)
         osdiExecution = try c.decodeIfPresent(CoreSpiceCLIOSDIExecutionRecord.self, forKey: .osdiExecution)
+        if let prescribedSupplyAnalysis {
+            for expected in [analysis, nativeDCResult?.analysis, osdiExecution?.analysis, savedWaveform?.analysis.rawValue].compactMap({ $0 }) {
+                guard prescribedSupplyAnalysis.rawValue == expected else {
+                    throw CoreSpiceCLIOSDIError.incompleteReceipt("Prescribed supply domain belongs to another completed analysis")
+                }
+            }
+        }
         if schemaVersion == 6 {
             try validateFamily()
             return

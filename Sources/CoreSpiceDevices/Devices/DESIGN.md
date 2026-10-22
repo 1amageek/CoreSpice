@@ -1017,3 +1017,11 @@ The selected source BJT profile is absent/level-1 GP only. Other parsed BJT
 levels fail in frontend admission before level metadata could be lost; capacitor
 models admit no level selector. Neither level selection nor numerical physics is
 inferred from declaration parsing alone.
+
+## Shared Prescribed Supply Admission
+
+The package voltage-source waveform entry reuses the strict descriptor parser for
+both native binding and IO condition coverage, with cooperative checkpoints before
+parameter/point traversal. Complete-segment constant checks preserve the canonical
+DC/PULSE/SINE/PWL evaluation and endpoint-hold semantics; output samples cannot
+establish constancy. IO owns source/time/condition identity and its retained budget.

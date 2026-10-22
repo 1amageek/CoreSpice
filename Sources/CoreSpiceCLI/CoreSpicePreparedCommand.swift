@@ -4,6 +4,7 @@ import CoreSpice
 import CoreSpiceDevices
 import CoreSpiceAnalysis
 import CoreSpiceIO
+import CoreSpiceIR
 import CoreSpiceMOSContracts
 import CoreSpiceDiodeContracts
 import Foundation
@@ -34,6 +35,9 @@ struct CoreSpicePreparedCommand {
         var csvPath: String?
         var pairedCSVPath: String?
         var analysisIndex: Int?
+        var supplyBindings: [SPICESupplyBinding] = []
+        var operatingPolicy: SPICEOperatingConditionPolicy = .recordActual
+        var hasReferenceCondition = false
         var networkPorts: [NetworkPort] = []
         var networkTolerance: Double?
         var touchstonePath: String?
@@ -41,6 +45,25 @@ struct CoreSpicePreparedCommand {
         var index = 1
         while index < arguments.count {
             let flag = arguments[index]; index += 1
+            if flag == "--supply-binding" {
+                guard index + 2 < arguments.count,
+                      let positive = Int(arguments[index + 1]), positive >= 0,
+                      let negative = Int(arguments[index + 2]), negative >= 0 else {
+                    throw CLIError.invalidArguments("--supply-binding requires a voltage-source name and ordered nonnegative positive/negative node IDs")
+                }
+                supplyBindings.append(.init(sourceName: arguments[index], positiveNode: .init(id: positive), negativeNode: .init(id: negative)))
+                index += 3; continue
+            }
+            if flag == "--reference-condition" {
+                guard !hasReferenceCondition, index + 1 < arguments.count,
+                      let temperature = Double(arguments[index]), temperature.isFinite, temperature > -273.15,
+                      let voltage = Double(arguments[index + 1]), voltage.isFinite, voltage > 0 else {
+                    throw CLIError.invalidArguments("--reference-condition requires one finite Celsius temperature and one positive finite supply voltage")
+                }
+                hasReferenceCondition = true
+                operatingPolicy = .requireExactReference(temperatureCelsius: temperature, supplyVoltage: voltage)
+                index += 2; continue
+            }
             if flag == "--analysis-index" {
                 guard analysisIndex == nil, index < arguments.count, let selected = Int(arguments[index]), selected >= 0 else {
                     throw CLIError.invalidArguments("--analysis-index requires one nonnegative source index")
@@ -178,7 +201,8 @@ struct CoreSpicePreparedCommand {
         }
         let request = try await Self.request(sources: sources, routes: routes, policy: policy,
             osdiCatalog: osdiCatalog, resources: resources, monteCarloSeedOverride: hasSeed ? seed : nil,
-            analysisIndex: analysisIndex, networkSelection: try network?.selection(policy: policy))
+            analysisIndex: analysisIndex, networkSelection: try network?.selection(policy: policy),
+            supplyBindings: supplyBindings, operatingPolicy: operatingPolicy)
         let family = try await SPICESimulationPreparer().prepareRuns(request, resources: resources)
         if pairedCSVPath != nil && family.selections.count != 1 {
             throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires exactly one prepared case")
@@ -309,7 +333,8 @@ struct CoreSpicePreparedCommand {
                                 policy: CoreSpiceCLIExecutionPolicy, osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?,
                                 resources: SPICESimulationResources, monteCarloSeedOverride: UInt64? = nil,
                                 analysisIndex: Int? = nil, seed: UInt64? = nil,
-                                networkSelection: SPICENetworkParameterSelection? = nil) async throws -> SPICESimulationPreparationRequest {
+                                networkSelection: SPICENetworkParameterSelection? = nil,
+                                supplyBindings: [SPICESupplyBinding] = [], operatingPolicy: SPICEOperatingConditionPolicy = .recordActual) async throws -> SPICESimulationPreparationRequest {
         guard !sources.isEmpty else { throw CLIError.state("No captured root source") }
         let parser = ParserConfiguration(resolveIncludes:true)
         let environment = try SPICEPreprocessingEnvironment.empty(policyIdentity:"corespice-cli-prepared-v1",
@@ -317,7 +342,7 @@ struct CoreSpicePreparedCommand {
         let limits = policy.numericalLimits
         return .init(root:sources[0],environment:environment,
             catalog:sources.map(\.binding),routes:routes,provider:Provider(sources:sources),configuration:parser,analysisIndex:analysisIndex,
-            operatingPolicy:.recordActual,limits:.init(maximumElements:policy.maximumElements,maximumTransformBytes:policy.maximumTemporaryBytes,
+            supplyBindings:supplyBindings,operatingPolicy:operatingPolicy,limits:.init(maximumElements:policy.maximumElements,maximumTransformBytes:policy.maximumTemporaryBytes,
                 maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:policy.profile,seed:seed ?? policy.seed,resolutionLimits:policy.resolutionLimits,diodeProfile:policy.diodeProfile,osdiInstances:osdiCatalog?.instances ?? [:],monteCarloSeedOverride:monteCarloSeedOverride,networkSelection:networkSelection)
     }
 

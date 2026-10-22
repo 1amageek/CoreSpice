@@ -130,10 +130,11 @@ node measurements do not redefine nominal supply.
 `SPICEOperatingConditionPolicy` has two cases: `recordActual` records actual
 conditions without nominal-match assurance; `requireExactReference` carries finite
 reference temperature, positive supply voltage and nonempty explicit supply bindings.
-The latter requires actual effective temperature and every prescribed supply point
-to equal the reference before execution. An unbound supply, nonconstant transient
-supply or unavailable bounded schedule proof is typed unsupported/missing coverage,
-not a passed comparison. Neither policy asserts a process operating range or
+The latter requires actual effective temperature and every prescribed supply value
+over the complete required domain to equal the reference before execution. An
+unbound supply or unavailable full-domain law is missing condition coverage; a
+canonical varying law fails conditionMismatch. See Exact Prescribed Supply Waveform
+Coverage for the owned time-domain and source-identity contract. Neither policy asserts a process operating range or
 qualification; no guessed operating envelope is introduced. Host policy choice is
 explicit and enters configuration identity. It cannot be inferred from corner names.
 
@@ -508,3 +509,36 @@ Network policy validation is shared by initial capture and retained-source
 resolution. `prepare`, `prepareRuns`, each `prepareRun` and `reprepare` enforce
 the same explicit-index, nonempty bounded ports and valid signed RF policy checks
 before any network-specific materialization or unsigned identity encoding.
+
+## Exact Prescribed Supply Waveform Coverage
+
+The shared strict Devices source admission owns canonical waveform selection. IO
+retains that same law with the ordered supply terminals, exact source-input identity
+and effective configuration identity. Transient and Fourier coverage is the complete
+effective `0...stopTime`, including UIC initialization; nonzero start windows remain
+refused by the existing options contract. Reads outside the domain or against another
+source/condition identity fail explicitly. Finite samples grant no input-family,
+initial-set, all-phase or continuation/history proof authority.
+
+`recordActual` accepts varying canonical DC/PULSE/SINE/PWL laws and records them as
+prescribed source values. `requireExactReference` still means equality to one positive
+reference voltage for every required time, rather than a new range policy. Canonical
+constant-segment checks establish equality; varying intervals fail conditionMismatch.
+The existing DC override schedule and source/orientation checks remain authoritative
+for every sweep point. Every nonswept binding uses the shared canonical parser.
+Other analyses observe the actual native DC bias on the singleton domain `0...0`,
+including PULSE/SINE/PWL sources; they do not claim positive-time coverage. A law
+retains its own ordered binding, so omitting the swept source from time-law coverage
+cannot shift later bindings. PWL preserves native first/last holds.
+
+```text
+exact source + ordered terminals -> shared strict waveform admission
+    -> full time domain + source/configuration identity
+        -> bounded reads / native execution / saved inspection record
+```
+
+Point counts, retained bytes and cooperative work are admitted before construction.
+The reservation survives until the last coverage copy is released. Native/CLI tests
+compare actual source voltages, complete-domain equality, gaps and identity mismatch,
+DC sweep overrides, capacity, cancellation and retained-copy release. CLI decoding
+validates canonical values and identities but cannot recreate executable authority.

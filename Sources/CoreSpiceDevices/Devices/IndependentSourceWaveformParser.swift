@@ -16,7 +16,8 @@ enum IndependentSourceWaveformParser {
         return value
     }
 
-    static func parse(_ instance: Instance, current: Bool) throws -> Waveform {
+    static func parse(_ instance: Instance, current: Bool, checkpoint: () throws -> Void = {}) throws -> Waveform {
+        try checkpoint()
         let dc = current ? "i" : "v"
         let first = current ? "i1" : "v1"
         let second = current ? "i2" : "v2"
@@ -26,6 +27,7 @@ enum IndependentSourceWaveformParser {
         let sineKeys = [offset, amplitude, "freq", "phase"]
         let known = Set([dc, "ac", "acphase", "td", "pwl"] + pulseKeys + sineKeys)
         for key in instance.parameters.keys where !known.contains(key) {
+            try checkpoint()
             throw invalid(instance, key, "Unsupported independent source parameter")
         }
         let pulse = pulseKeys.contains { instance.parameters[$0] != nil }
@@ -50,6 +52,7 @@ enum IndependentSourceWaveformParser {
             var points: [PWLPoint] = []
             points.reserveCapacity(values.count / 2)
             for index in stride(from: 0, to: values.count, by: 2) {
+                try checkpoint()
                 let time = values[index]
                 let value = values[index + 1]
                 guard time.isFinite, time >= 0, value.isFinite else {

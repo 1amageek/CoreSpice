@@ -35,6 +35,11 @@ public struct VoltageSourceDescriptor: DeviceDescriptor, Sendable {
 
     public init() {}
 
+    /// The same canonical law used by binding; callers own admission for retained points.
+    package func prescribedWaveform(for instance: Instance, checkpoint: () throws -> Void = {}) throws -> Waveform {
+        try IndependentSourceWaveformParser.parse(instance, current: false, checkpoint: checkpoint)
+    }
+
     public func bind(instance: Instance, context: inout BindingContext) throws -> any BoundDevice {
         guard instance.nodes.count == 2 else {
             throw DeviceBindingError.portCountMismatch(
@@ -42,7 +47,7 @@ public struct VoltageSourceDescriptor: DeviceDescriptor, Sendable {
             )
         }
 
-        let waveform = try IndependentSourceWaveformParser.parse(instance, current: false)
+        let waveform = try prescribedWaveform(for: instance)
         let dcVoltage = waveform.dcValue
         let acMagnitude = try IndependentSourceWaveformParser.real("ac", instance: instance, defaultValue: 0)
 

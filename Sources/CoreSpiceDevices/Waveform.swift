@@ -32,6 +32,46 @@ public enum Waveform: Sendable {
         value(at: 0.0)
     }
 
+    /// Proves constancy on every canonical segment of 0...end, never from samples.
+    package func constantValue(through end: Double, checkpoint: () throws -> Void = {}) throws -> Double? {
+        try validateTimeDomain(through: end)
+        try checkpoint()
+        if end == 0 { return dcValue }
+        switch self {
+        case .dc(let value): return value
+        case .sine(let offset, let amplitude, _, let delay, _):
+            if amplitude == 0 || end < delay { return offset }
+            if end == delay, value(at: end) == offset { return offset }
+            return nil
+        case .pwl(let points):
+            guard let first = points.first else { throw WaveformError.invalidDomain }
+            for index in points.indices.dropFirst() {
+                try checkpoint()
+                let previous = points[index - 1], next = points[index]
+                if previous.time >= end { break }
+                if previous.value != next.value { return nil }
+            }
+            return first.value
+        case .pulse(let low, let high, let delay, let rise, let fall, let width, let period):
+            if low == high || end < delay || (rise == 0 && width == 0 && fall == 0) { return low }
+            if end == delay { return value(at: end) == low ? low : nil }
+            if delay > 0 || rise > 0 { return nil }
+            // Starting at a zero-rise high plateau has no preceding low interval.
+            if width == period || end < width || (end == width && fall > 0) { return high }
+            return nil
+        }
+    }
+
+    /// The monotone affine sine argument must remain finite over the full domain.
+    package func validateTimeDomain(through end: Double) throws {
+        guard end.isFinite, end >= 0 else { throw WaveformError.invalidDomain }
+        if case .sine(_, _, let frequency, let delay, let phase) = self, end >= delay {
+            guard (2.0 * .pi * frequency * (end - delay) + phase * .pi / 180.0).isFinite else {
+                throw WaveformError.invalidDomain
+            }
+        }
+    }
+
     /// Evaluate the waveform at the given time.
     public func value(at time: Double) -> Double {
         switch self {

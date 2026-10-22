@@ -25,7 +25,9 @@ public struct SPICEEffectiveSimulationConfiguration: Sendable {
     public let nominalTemperatureOrigin: String
     public let instanceOperatingConditions: [SPICEInstanceOperatingConditions]
     public let supplyBindings: [SPICESupplyBinding]
+    /// Discrete DC schedules; dynamic laws are retained in prescribedSupplyCoverage.
     public let prescribedSupplies: [[Double]]
+    public let prescribedSupplyCoverage: [SPICEPrescribedSupplyCoverage]
     public let operatingPolicy: SPICEOperatingConditionPolicy
     public let numericalLimits: TransientExecutionLimits
     public let seed: UInt64

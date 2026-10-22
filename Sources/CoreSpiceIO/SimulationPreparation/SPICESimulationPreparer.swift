@@ -2,6 +2,7 @@ import CoreSpiceOSDIContracts
 import CoreSpiceEvaluationContracts
 import CircuiteFoundation
 import CoreSpiceAnalysis
+import CoreSpiceDevices
 import CoreSpiceIR
 import CoreSpiceLowering
 import CoreSpiceMOSContracts
@@ -441,8 +442,17 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             }
             let conditions = try instanceConditions(circuit: circuit, options: effectiveOptions,
                 temperatureDefaulted: options.temperatureProvenance?.ambient == .callerDefault, resources: resources)
-            let supplies = try prescribedSupplies(request.supplyBindings, circuit: circuit, analysis: analysis,
-                                                  resources: resources)
+            let supplyLaws = try prescribedSupplies(request.supplyBindings, circuit: circuit, analysis: analysis,
+                limits: limits, resources: resources)
+            let supplies = supplyLaws.values
+            let priorRetained = retained
+            let supplyBytes = try checkedAdd(retained.byteCount, supplyLaws.reservation.byteCount)
+            guard supplyBytes <= limits.maximumTransformBytes else {
+                throw SPICESimulationCapacityError.transformBytes(limit: limits.maximumTransformBytes, requested: supplyBytes)
+            }
+            retained = .init(kind: .liveOwnedBytes, byteCount: supplyBytes) {
+                withExtendedLifetime((priorRetained, supplyLaws.reservation)) {}
+            }
             switch request.operatingPolicy {
             case .recordActual: break
             case .requireExactReference(let temperature, let voltage):
@@ -455,19 +465,32 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                       supplies.allSatisfy({ $0.allSatisfy { $0 == voltage } }) else {
                     throw SPICESimulationPreparationError.conditionMismatch
                 }
+                for law in supplyLaws.waveforms {
+                    guard try law.waveform.constantValue(through: supplyLaws.timeDomain.upperBound, checkpoint: {
+                        try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+                    }) == voltage else { throw SPICESimulationPreparationError.conditionMismatch }
+                }
             }
             let lowered = try session.finish()
             let inputDigest = try inputIdentity(parsed: parsed, sources: sources, request: request, resources: resources)
             let identity = try configurationIdentity(analysis: analysis, circuit: circuit, index: index, options: effectiveOptions,
-                initial: initial, nodeset: nodeset, request: request, supplies: supplies,
+                initial: initial, nodeset: nodeset, request: request, supplies: supplies, supplyWaveforms: supplyLaws.waveforms,
                 conditions: conditions, temperatureDefaulted: options.temperatureProvenance?.ambient == .callerDefault,
                 provenance: lowered.evaluationProvenance, externalMOSPreparations: lowered.externalMOSPreparations, resources: resources)
+            var coverage: [SPICEPrescribedSupplyCoverage] = []
+            coverage.reserveCapacity(supplyLaws.waveforms.count)
+            for law in supplyLaws.waveforms {
+                try resources.checkCancellation()
+                coverage.append(.init(binding: law.binding, timeDomain: supplyLaws.timeDomain,
+                    sourceInputIdentity: inputDigest, conditionIdentity: identity, waveform: law.waveform,
+                    reservation: supplyLaws.reservation))
+            }
             let configuration = SPICEEffectiveSimulationConfiguration(runSelection: request.runSelection ?? .init(seed: request.seed, temperatureSelection: request.temperatureSelection), analysis: analysis, analysisIndex: index,
                 options: effectiveOptions, temperatureCelsius: effectiveOptions.temperatureCelsius!,
                 temperatureOrigin: options.temperatureProvenance?.ambient == .callerDefault ? "caller-default-v1" : (options.temperatureProvenance?.ambient.description ?? "source"),
                 nominalTemperatureCelsius: options.nominalTemperatureCelsius ?? 27,
                 nominalTemperatureOrigin: options.temperatureProvenance?.nominal.description ?? "caller-default-v1",
-                instanceOperatingConditions: conditions, supplyBindings: request.supplyBindings, prescribedSupplies: supplies,
+                instanceOperatingConditions: conditions, supplyBindings: request.supplyBindings, prescribedSupplies: supplies, prescribedSupplyCoverage: coverage,
                 operatingPolicy: request.operatingPolicy, numericalLimits: numerical, seed: request.seed, identity: identity)
             withExtendedLifetime(operating) {}
             try resources.checkCancellation()
@@ -585,8 +608,32 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         return selected
     }
     private func prescribedSupplies(_ bindings: [SPICESupplyBinding], circuit: CircuitIR,
-        analysis: SPICEEffectiveSimulationConfiguration.Analysis, resources: any SPICESourceResourceAccounting) throws -> [[Double]] {
-        var schedules: [[Double]] = []; schedules.reserveCapacity(bindings.count)
+        analysis: SPICEEffectiveSimulationConfiguration.Analysis, limits: SPICESimulationPreparationLimits,
+        resources: any SPICESourceResourceAccounting) throws
+        -> (values: [[Double]], waveforms: [(binding: SPICESupplyBinding, waveform: Waveform)], timeDomain: ClosedRange<Double>, reservation: SPICESourceStorageReservation) {
+        let stop: Double?
+        switch analysis {
+        case .transient(let config), .fourier(_, _, let config): stop = config.stopTime
+        default: stop = nil
+        }
+        var points = 0
+        for binding in bindings {
+            try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+            let source = try sourceInstance(binding.sourceName, circuit: circuit)
+            if case .realVector(let values) = source.parameters["pwl"] { points = try checkedAdd(points, values.count) }
+        }
+        guard bindings.count <= limits.maximumElements, points <= limits.maximumElements else {
+            throw SPICESimulationCapacityError.elements(boundary: .prescribedSupplyPoints,
+                limit: limits.maximumElements, requested: max(bindings.count, points))
+        }
+        let bytes = try checkedAdd(checkedMultiply(UInt64(bindings.count), 512),
+            checkedMultiply(UInt64(points), UInt64(MemoryLayout<Double>.stride * 2)))
+        guard bytes <= limits.maximumTransformBytes else {
+            throw SPICESimulationCapacityError.transformBytes(limit: limits.maximumTransformBytes, requested: bytes)
+        }
+        let reservation = try resources.reserveStorage(kind: .liveOwnedBytes, byteCount: bytes)
+        var schedules: [[Double]] = [], waveforms: [(binding: SPICESupplyBinding, waveform: Waveform)] = []
+        schedules.reserveCapacity(bindings.count); waveforms.reserveCapacity(bindings.count)
         for (index, binding) in bindings.enumerated() {
             try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
             guard !bindings[..<index].contains(where: { $0.sourceName.lowercased() == binding.sourceName.lowercased() }) else {
@@ -598,14 +645,20 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
                 throw SPICESimulationPreparationError.invalidSupplyBinding(binding.sourceName)
             }
             if case .dc(let name, let values, _) = analysis, name == source.name { schedules.append(values); continue }
-            // FIXME(INCOMPLETE_IMPLEMENTATION): Nonconstant supply waveform observation lacks a bounded schedule proof. Profile preparation refuses it until exact prescribed time/value coverage is implemented.
-            guard source.parameters.keys.allSatisfy({ ["v", "dc", "ac", "acphase"].contains($0) }),
-                  case .real(let value) = source.parameters["v"], value.isFinite else {
-                throw SPICESimulationPreparationError.missingConditionCoverage
-            }
-            schedules.append([value])
+            let waveform: Waveform
+            do {
+                waveform = try VoltageSourceDescriptor().prescribedWaveform(for: source) {
+                    try resources.checkCancellation(); try resources.charge(.retainedElements, units: 1)
+                }
+            } catch let error as DeviceBindingError { throw SPICESimulationPreparationError.lowering(error) }
+            do { try waveform.validateTimeDomain(through: stop ?? 0) }
+            catch { throw SPICESimulationPreparationError.lowering(error) }
+            waveforms.append((binding, waveform))
+            if stop == nil { schedules.append([waveform.dcValue]) }
+            else if case .dc(let value) = waveform { schedules.append([value]) }
+            else { schedules.append([]) }
         }
-        return schedules
+        return (schedules, waveforms, 0...(stop ?? 0), reservation)
     }
     private func instanceConditions(circuit: CircuitIR, options: SPICEAnalysisOptions, temperatureDefaulted: Bool,
         resources: any SPICESourceResourceAccounting) throws -> [SPICEInstanceOperatingConditions] {
@@ -768,9 +821,24 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
         for value in [t.maxTimeStepReductions, t.gminSteppingThreshold, t.gminStepping.maxSteps] { try e.integer(UInt64(value)) }
     }
 
+    private func encodeWaveform(_ waveform: Waveform, encoding e: inout SPICEPreparationEncoding) throws {
+        switch waveform {
+        case .dc(let value): try e.field("dc"); try e.number(value)
+        case .pulse(let first, let second, let delay, let rise, let fall, let width, let period):
+            try e.field("pulse")
+            for value in [first, second, delay, rise, fall, width, period] { try e.number(value) }
+        case .sine(let offset, let amplitude, let frequency, let delay, let phase):
+            try e.field("sine")
+            for value in [offset, amplitude, frequency, delay, phase] { try e.number(value) }
+        case .pwl(let points):
+            try e.field("pwl"); try e.integer(UInt64(points.count))
+            for point in points { try e.number(point.time); try e.number(point.value) }
+        }
+    }
+
     private func configurationIdentity(analysis: SPICEEffectiveSimulationConfiguration.Analysis, circuit: CircuitIR, index: Int,
         options: SPICEAnalysisOptions, initial: SPICEOwnedNodeVoltages, nodeset: SPICEOwnedNodeVoltages,
-        request: SPICESimulationPreparationRequest, supplies: [[Double]],
+        request: SPICESimulationPreparationRequest, supplies: [[Double]], supplyWaveforms: [(binding: SPICESupplyBinding, waveform: Waveform)],
         conditions: [SPICEInstanceOperatingConditions], temperatureDefaulted: Bool,
         provenance: NetlistEvaluationProvenance, externalMOSPreparations: [CheckedExternalMOSPreparation],
         resources: any SPICESourceResourceAccounting) throws -> ContentDigest {
@@ -911,6 +979,14 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             for (index, binding) in request.supplyBindings.enumerated() {
                 try e.field(binding.sourceName.lowercased()); try e.integer(UInt64(binding.positiveNode.id)); try e.integer(UInt64(binding.negativeNode.id))
                 try e.integer(UInt64(supplies[index].count)); for value in supplies[index] { try e.number(value) }
+            }
+            if !supplyWaveforms.isEmpty {
+                try e.field("prescribed-supply.full-time-domain.v1")
+                for law in supplyWaveforms {
+                    try e.field(law.binding.sourceName.lowercased())
+                    try e.integer(UInt64(law.binding.positiveNode.id)); try e.integer(UInt64(law.binding.negativeNode.id))
+                    try encodeWaveform(law.waveform, encoding: &e)
+                }
             }
             switch request.operatingPolicy {
             case .recordActual: try e.field("recordActual")

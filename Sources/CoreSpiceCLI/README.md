@@ -710,3 +710,13 @@ nonemptiness, initial-set coverage, continuation, history/corner coverage and
 external qualification require their own evidence. Existing output paths are
 refused; cancellation, numerical/resource refusal and cleanup failure publish no
 partial record. `--json` prints a small completion or structured failure record.
+
+Prepared execution accepts `--supply-binding <source-name> <positive-node-ID>
+<negative-node-ID>` for each explicit independent voltage supply. Node IDs refer to
+the lowered circuit and preserve terminal orientation. `--reference-condition
+<Celsius> <voltage>` requires exact equality for every bound supply over the complete
+executed domain; otherwise actual source laws are recorded. Completion JSON retains
+canonical DC/PULSE/SINE/PWL laws, full transient/Fourier time coverage and exact source
+and condition identities. Other analyses retain the actual DC bias on `0...0`;
+the named DC sweep source keeps its complete override schedule. These inspection
+records grant no phase, initial-set or history guarantee.
