@@ -231,12 +231,20 @@ owns parameter-versus-model selection.
 
 ## Charge Capacitor Source Role
 
-A supported unambiguous charge capacitor stores one complete `q` expression in
-`ParsedComponent.parameters`, independently of `c`. It has no provisional primary
-value or model candidate. Q is charge, not capacitance, and cannot be converted to
-an ideal C value. The parser owns supported source combinations; selected lowering
-and direct IR binding own explicit numerical refusal until charge execution is
-implemented. Exact captured bytes remain available for unsupported source forms.
+`ParsedComponent.capacitorSourceFields` preserves capacitor positional values,
+model/candidate symbols and named assignments in source order, with source location,
+origin and the expression entrance role. Its immutable values use the existing
+accounted parser storage. `parameterAssignments` also retains the supplied named
+assignments; the dictionary remains the ordinary last-value projection and cannot
+decide a mixed behavioral law. An explicit numeric expression retains its braces
+role independently from an unquoted numeric scalar.
+
+Q denotes total charge; C denotes differential capacitance. Neither law is converted
+to the other. [ParserSPICE](../CoreSpiceParserSPICE/DESIGN.md#charge-capacitor-intake)
+owns source intake and serialization; [Frontend](../CoreSpiceLowering/Frontend/DESIGN.md#charge-and-runtime-capacitance-source-admission)
+owns ordered source selection and the executable projection. Programmatically
+constructed components without ordered metadata keep the existing single-law
+contract and explicitly refuse mixed laws or behavioral model combinations.
 
 ## D3 Change Impact
 

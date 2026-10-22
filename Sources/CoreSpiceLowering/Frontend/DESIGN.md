@@ -490,9 +490,30 @@ constant. Its numerical meaning is total charge. Runtime `c` is retained under
 its distinct key as differential capacitance; it is not converted to `C*V` charge.
 The existing behavioral lowerer retains lexical parameter values, AST structure,
 canonical referenced nodes/branches, temperature binding and resource limits.
-Unselected subcircuit bodies remain unevaluated. Mixed Q/C or Q/model inputs fail;
-runtime C plus a model fails because that combined reference semantics is not
-admitted. Static model C follows the source model contract above.
+Unselected subcircuit bodies remain unevaluated. Ordered source metadata follows
+the pinned ngspice `inpcom.c` capacitor rewrite (commit
+`ebdaf58ec76a06ffaac7e0f138360dd1cf5ee4b6`, original lines 6841–6901): Q presence
+selects total charge; otherwise a runtime expression selects differential C. The
+first expression entrance after the terminals supplies the law, even when it
+belongs to another named/positional field. The first supplied m/tc1/tc2 assignments
+survive the rewrite; model symbols, other values and attributes remain source
+metadata and do not select/evaluate a model or become executable settings. A
+selected constant C is forced to the behavioral C role when another source field
+triggered rewriting. Static model C follows the source model contract above.
+
+| Input responsibility | Owner | Executable guarantee |
+|---|---|---|
+| Ordered fields and expression entrance | ParsedIR / ParserSPICE | Preserve positional, named and model roles through serialization |
+| First expression and first m/tc1/tc2 programs | Frontend compiler | Account source storage and compile immutable alternatives |
+| Q/runtime detection, including scoped functions | Evaluation session | Select exactly one law before model lookup or numeric evaluation |
+| Q/C physical meaning and history | Devices | Existing dQ/dt and C*dV/dt contracts remain distinct |
+
+An unordered programmatic mixed Q/C or behavioral/model component still fails
+explicitly: missing source order cannot be invented. Source tests cover both Q/C
+orders, earlier positional/attribute expressions, model removal, numeric versus
+braced multiplicity, duplicate/malformed refusal, bounded parity/owner release and
+serialize/lower/stamp numerical agreement. This is source-profile compatibility,
+not arbitrary ngspice text rewriting or foundry qualification.
 
 Inherited capacitor multiplicity uses the same admitted source expansion as
 resistors. Instance L/W uses document scale before Devices preparation. Functional

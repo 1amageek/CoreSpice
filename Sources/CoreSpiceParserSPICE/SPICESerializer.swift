@@ -118,6 +118,21 @@ public struct SPICESerializer: NetlistSerializer {
         // Nodes
         parts.append(contentsOf: component.nodes.map { $0.name })
 
+        if component.type == .capacitor, !component.capacitorSourceFields.isEmpty {
+            for field in component.capacitorSourceFields {
+                switch field.role {
+                case .model, .modelCandidate:
+                    if case .string(let name) = field.value { parts.append(name) }
+                    else { parts.append(serializeValue(field.value, options)) }
+                case .positionalValue:
+                    parts.append(serializeValue(field.value, options))
+                case .parameter(let name):
+                    parts.append("\(name)=\(serializeValue(field.value, options))")
+                }
+            }
+            return parts.joined(separator: " ")
+        }
+
         // Model name
         if let model = component.modelName {
             parts.append(model)

@@ -592,6 +592,7 @@ private struct SPICEParserImpl {
         var passiveModelCandidate: String?
         var params = SPICEParserMap<ParsedParameterValue>(resources: profileResources)
         var parameterAssignments = SPICEParserBuffer<ParsedParameterAssignment>(resources: profileResources)
+        var capacitorSourceFields = SPICEParserBuffer<ParsedCapacitorSourceField>(resources: profileResources)
 
         // Parse nodes
         let nodeCount = type.standardNodeCount ?? 2
@@ -653,7 +654,8 @@ private struct SPICEParserImpl {
         }
 
         if type == .capacitor {
-            try parseCapacitorParameters(modelName: &modelName, candidate: &passiveModelCandidate, params: &params)
+            try parseCapacitorParameters(modelName: &modelName, candidate: &passiveModelCandidate,
+                params: &params, assignments: &parameterAssignments, fields: &capacitorSourceFields, origin: origin)
         }
 
         // Parse parameters
@@ -840,17 +842,33 @@ private struct SPICEParserImpl {
             parameters: try params.export(storage: &profileStorage),
             location: loc,
             origin: origin,
-            parameterAssignments: try parameterAssignments.export(storage: &profileStorage)
+            parameterAssignments: try parameterAssignments.export(storage: &profileStorage),
+            capacitorSourceFields: try capacitorSourceFields.export(storage: &profileStorage)
         ))
     }
 
     private mutating func parseCapacitorParameters(
         modelName: inout String?,
         candidate: inout String?,
-        params: inout SPICEParserMap<ParsedParameterValue>
+        params: inout SPICEParserMap<ParsedParameterValue>,
+        assignments: inout SPICEParserBuffer<ParsedParameterAssignment>,
+        fields: inout SPICEParserBuffer<ParsedCapacitorSourceField>,
+        origin: ParsedStatementOrigin?
     ) throws {
         var hasNamedCapacitance = false
         var hasPostModelValue = false
+        var hasCharge = false
+        var hasExpressionEntrance = false
+        var index = current
+        while index < tokens.count, tokens[index].token != .newline, tokens[index].token != .endOfFile {
+            try profileResources?.charge(.retainedElements, units: 1)
+            try profileResources?.checkCancellation()
+            if case .identifier(let name) = tokens[index].token,
+               (name == "q" || name == "Q"), index + 1 < tokens.count, tokens[index + 1].token == .equals {
+                hasCharge = true
+            }
+            index += 1
+        }
         while !isAtEnd && !isNewline {
             if case .identifier(let firstName) = currentToken {
                 let location = currentLocation
@@ -860,75 +878,91 @@ private struct SPICEParserImpl {
                 let lower = try normalized(name)
                 if case .equals = currentToken {
                     try advance()
-                    if lower == "q" {
-                        guard params.isEmpty, modelName == nil, candidate == nil else {
-                            throw unsupportedMixedChargeCapacitor(at: location)
-                        }
-                        let value = try parseNamedPassiveValue()
-                        guard case .expression = value else {
-                            throw ParserDiagnostic.error("Numeric charge requires quotes or braces", at: location)
-                        }
-                        try params.set(value, for: lower)
-                        guard isAtEnd || isNewline else {
-                            if case .identifier(let next) = currentToken, try normalized(next) == "q",
-                               current + 1 < tokens.count, tokens[current + 1].token == .equals {
-                                throw ParserDiagnostic.error("Duplicate capacitor charge expression", at: currentLocation)
-                            }
-                            throw unsupportedMixedChargeCapacitor(at: currentLocation)
-                        }
-                    } else if lower == "c" {
+                    if lower == "q", try params["q"] != nil {
+                        throw ParserDiagnostic.error("Duplicate capacitor charge expression", at: location)
+                    }
+                    if lower == "c" {
                         if let symbol = candidate {
                             modelName = symbol
                             candidate = nil
                             try params.removeValue(forKey: "c")
                         }
-                        try params.set(try parseNamedPassiveValue(), for: lower)
                         hasNamedCapacitance = true
-                    } else {
-                        try params.set(try parseParameterValue(), for: lower)
                     }
+                    let value = lower == "c" || lower == "q"
+                        ? try parseNamedPassiveValue() : try parseParameterValue()
+                    try params.set(value, for: lower)
+                    try assignments.append(.init(name: name, value: value, location: location, origin: origin))
+                    let expression: Bool
+                    if case .expression = value { expression = true } else { expression = false }
+                    hasExpressionEntrance = hasExpressionEntrance || expression
+                    try fields.append(.init(role: .parameter(lower), value: value, isExpression: expression,
+                        location: location, origin: origin))
                 } else {
-                    guard !hasNamedCapacitance, modelName == nil, candidate == nil else {
+                    let mayRewriteCapacitance: Bool
+                    if case .expression(let expression) = try params["c"] {
+                        if case .identifier(let name) = expression {
+                            switch try normalized(name) {
+                            case "time", "temper", "hertz": mayRewriteCapacitance = true
+                            default: mayRewriteCapacitance = false
+                            }
+                        } else { mayRewriteCapacitance = true }
+                    } else { mayRewriteCapacitance = false }
+                    guard hasCharge || ((!hasNamedCapacitance || mayRewriteCapacitance)
+                          && modelName == nil && candidate == nil) else {
                         throw ParserDiagnostic.error("Unexpected capacitor model or positional token", at: location)
                     }
                     if try params["c"] == nil {
                         if let value = try parseNumberFromIdentifier(name) {
                             try params.set(.numeric(value), for: "c")
+                            try fields.append(.init(role: .positionalValue, value: .numeric(value),
+                                location: location, origin: origin))
                         } else {
                             // Preserve ambiguity until lowering can see the complete parameter scope.
                             candidate = name
+                            hasExpressionEntrance = true
                             try params.set(.expression(try identifierExpression(name)), for: "c")
+                            try fields.append(.init(role: .modelCandidate, value: .string(name),
+                                location: location, origin: origin))
                         }
                     } else {
+                        guard modelName == nil, candidate == nil else {
+                            throw ParserDiagnostic.error("Unexpected extra capacitor model", at: location)
+                        }
                         modelName = name
+                        try fields.append(.init(role: .model, value: .string(name), location: location, origin: origin))
                     }
                 }
                 continue
             }
             switch currentToken {
             case .number, .plus, .minus, .leftBrace, .quotedExpression:
+                let location = currentLocation
                 if let symbol = candidate {
                     modelName = symbol
                     candidate = nil
                     try params.removeValue(forKey: "c")
                 }
-                guard !hasNamedCapacitance, !hasPostModelValue,
-                      try modelName != nil || params["c"] == nil else {
+                let hasValue = try params["c"] != nil
+                guard hasCharge || (!hasNamedCapacitance && !hasPostModelValue
+                      && (modelName != nil || !hasValue)) else {
                     throw ParserDiagnostic.error("Unexpected extra capacitor value", at: currentLocation)
                 }
-                try params.set(try parseParameterValue(), for: "c")
+                let value = try parseParameterValue()
+                try params.set(value, for: "c")
+                let expression: Bool
+                if case .expression = value { expression = true } else { expression = false }
+                hasExpressionEntrance = hasExpressionEntrance || expression
+                try fields.append(.init(role: .positionalValue, value: value, isExpression: expression,
+                    location: location, origin: origin))
                 if modelName != nil { hasPostModelValue = true }
             default:
                 throw ParserDiagnostic.error("Unexpected capacitor token", at: currentLocation)
             }
         }
-    }
-
-    // FIXME(INCOMPLETE_IMPLEMENTATION): Mixed charge/capacitance/model/attribute source forms are unsupported.
-    // Ordinary and bounded public SPICE parsing reach this source-profile refusal.
-    // Admit these forms only after ordered source roles preserve the verified frontend selection semantics.
-    private func unsupportedMixedChargeCapacitor(at location: SourceLocation?) -> ParserDiagnostic {
-        .error("Mixed capacitor charge/value/model/attribute source forms are not implemented", at: location)
+        if hasCharge, !hasExpressionEntrance {
+            throw ParserDiagnostic.error("Charge capacitor requires an expression entrance", at: fields.first?.location)
+        }
     }
 
     private mutating func parseCurrentControlledSourceComponent(

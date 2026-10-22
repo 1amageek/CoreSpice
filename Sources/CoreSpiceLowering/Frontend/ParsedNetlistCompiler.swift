@@ -304,8 +304,37 @@ struct ParsedNetlistCompiler: ~Copyable {
             try storage.reserveExclusiveComponents(&components, components.count + 1)
             let diodeAssignments = component.type == .diode ? try compileDiodeAssignments(component.parameterAssignments) : []
             let diodeReference = try component.modelName.map { try builder.intern($0) }
+            var capacitorPrograms: [MOSProgramID?] = []
+            try storage.retain(component.capacitorSourceFields)
+            for field in component.capacitorSourceFields {
+                try storage.spend(); try storage.location(field.location); try storage.origin(field.origin)
+                try storage.value(field.value)
+                let value: ParsedParameterValue
+                switch field.role {
+                case .model:
+                    try storage.reserve(&capacitorPrograms, capacitorPrograms.count + 1)
+                    capacitorPrograms.append(nil); continue
+                case .modelCandidate:
+                    guard case .string(let name) = field.value else { throw MOSResolutionFailure.invalidRequest }
+                    value = .expression(.identifier(name))
+                case .parameter(let name):
+                    try storage.text(name)
+                    value = field.value
+                case .positionalValue: value = field.value
+                }
+                guard isScalar(value) else {
+                    throw LoweringError.invalidComponent(name: component.name, reason: "Capacitor source field must be scalar")
+                }
+                let program: MOSProgramID
+                if case .parameter(let name) = field.role, component.parameters[name] == value,
+                   let existing = programs[name] { program = existing }
+                else { program = try compileValue(value) }
+                try storage.reserve(&capacitorPrograms, capacitorPrograms.count + 1)
+                capacitorPrograms.append(program)
+            }
             components.append(.init(ordinal: components.count, diodeAssignments: diodeAssignments, diodeReference: diodeReference, component: component, scope: scope, programs: programs, assignments: bindings,
-                mosAssignmentFailure: mosFailure, hasMOSInitialConditionVector: hasInitialVector))
+                mosAssignmentFailure: mosFailure, hasMOSInitialConditionVector: hasInitialVector,
+                capacitorSourcePrograms: capacitorPrograms))
         }
         var children: [String: MOSScopeID] = [:]
         try storage.retain(body.subcircuits)

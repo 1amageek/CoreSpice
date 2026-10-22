@@ -26,6 +26,8 @@ public struct ParsedComponent: Sendable, Hashable {
     public let location: SourceLocation?
     public let origin: ParsedStatementOrigin?
     public let parameterAssignments: [ParsedParameterAssignment]
+    /// Ordered capacitor fields; the parameter map alone cannot select mixed source laws.
+    public let capacitorSourceFields: [ParsedCapacitorSourceField]
 
     public init(
         name: String,
@@ -36,7 +38,8 @@ public struct ParsedComponent: Sendable, Hashable {
         parameters: [String: ParsedParameterValue] = [:],
         location: SourceLocation? = nil,
         origin: ParsedStatementOrigin? = nil,
-        parameterAssignments: [ParsedParameterAssignment] = []
+        parameterAssignments: [ParsedParameterAssignment] = [],
+        capacitorSourceFields: [ParsedCapacitorSourceField] = []
     ) {
         self.name = name
         self.type = type
@@ -47,12 +50,25 @@ public struct ParsedComponent: Sendable, Hashable {
         self.location = location
         self.origin = origin
         self.parameterAssignments = parameterAssignments
+        self.capacitorSourceFields = capacitorSourceFields
     }
 }
 
 extension ParsedComponent: CustomStringConvertible {
     public var description: String {
         var result = "\(name) \(nodes.map { $0.name }.joined(separator: " "))"
+        if type == .capacitor, !capacitorSourceFields.isEmpty {
+            for field in capacitorSourceFields {
+                switch field.role {
+                case .model, .modelCandidate:
+                    if case .string(let name) = field.value { result += " \(name)" }
+                    else { result += " \(field.value)" }
+                case .positionalValue: result += " \(field.value)"
+                case .parameter(let name): result += " \(name)=\(field.value)"
+                }
+            }
+            return result
+        }
         if let model = modelName {
             result += " \(model)"
         } else if let candidate = passiveModelCandidate {

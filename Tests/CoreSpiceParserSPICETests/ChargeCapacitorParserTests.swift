@@ -59,22 +59,35 @@ struct ChargeCapacitorParserTests {
         }
     }
 
-    @Test func mixedChargeRolesAreExplicitlyUnsupportedInEveryOrdering() async {
+    @Test func mixedChargeRolesPreserveSourceOrderAndSerializeWithoutMapReordering() async throws {
         for tail in ["q={v(a)} c=1p", "c=1p q={v(a)}", "q={v(a)} 1p", "1p q={v(a)}",
                      "cm q={v(a)}", "1p cm q={v(a)}", "q={v(a)} cm", "q={v(a)} m=2",
-                     "m=2 q={v(a)}", "q={v(a)} tc1=.01", "tc1=.01 q={v(a)}"] {
-            let result = await SPICEParser().parse(source: "mixed charge\ncq a 0 \(tail)\n.model cm C cap=2p\n.end\n",
-                fileName: "mixed-charge.cir")
-            #expect(!result.isSuccess)
-            #expect(result.diagnostics.contains {
-                $0.severity == .error && $0.message.contains("not implemented") && $0.location?.line == 2
+                     "m=2 q={v(a)}", "q={v(a)} tc1=.01", "tc1=.01 q={v(a)}",
+                     "c={2*v(a)} q={3*v(a)}", "m={2} q={v(a)}", "c={v(a)} q=2p"] {
+            let result = try await SPICEParser().parse(source: "mixed charge\ncq a 0 \(tail)\n.model cm C cap=2p\n.end\n",
+                fileName: "mixed-charge.cir").get()
+            let component = try #require(result.components.first)
+            let fields = component.capacitorSourceFields
+            #expect(fields.count >= 2)
+            #expect(fields.allSatisfy { $0.location?.line == 2 && $0.location?.file == "mixed-charge.cir" })
+            let again = try await SPICEParser().parse(source: SPICESerializer().serialize(result)).get()
+            let roundTrip = try #require(again.components.first)
+            #expect(roundTrip.capacitorSourceFields.map(\.role) == fields.map(\.role))
+            #expect(roundTrip.capacitorSourceFields.map(\.value) == fields.map(\.value))
+            #expect(roundTrip.capacitorSourceFields.map(\.isExpression) == fields.map(\.isExpression))
+            #expect(roundTrip.parameters == component.parameters)
+            let described = try await SPICEParser().parse(source: "description\n\(component.description)\n.end\n").get()
+            #expect(described.components.first?.capacitorSourceFields.map(\.role) == fields.map(\.role))
+            #expect(described.components.first?.capacitorSourceFields.map(\.value) == fields.map(\.value))
+            #expect(component.parameterAssignments.map(\.value) == fields.compactMap {
+                if case .parameter = $0.role { return $0.value }; return nil
             })
         }
     }
 
     @Test func missingNumericDuplicateAndTrailingChargeValuesFail() async {
         for card in ["cq a q={v(a)}", "cq a 0 q=", "cq a 0 q=2p", "cq a 0 q=-2p", "cq a 0 q=+2p",
-                     "cq a 0 q={v(a)} q={v(a)}", "cq a 0 q=q0 stray", "cq a 0 q={v(a)} stray",
+                     "cq a 0 q={v(a)} q={v(a)}", "cq a 0 q=q0 stray", "cq a 0 q={v(a)} cm extra",
                      "cq a 0 q=q0*", "cq a 0 q={}"] {
             let result = await SPICEParser().parse(source: "invalid charge\n\(card)\n.end\n", fileName: "invalid-charge.cir")
             #expect(!result.isSuccess)

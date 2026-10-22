@@ -11,4 +11,5 @@ struct FrontendComponentTemplate: Sendable {
     let assignments: [MOSExpressionBinding]
     let mosAssignmentFailure: String?
     let hasMOSInitialConditionVector: Bool
+    var capacitorSourcePrograms: [MOSProgramID?] = []
 }

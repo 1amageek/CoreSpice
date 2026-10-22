@@ -467,7 +467,8 @@ public struct NetlistLoweringSession: ~Copyable {
     }
     private mutating func resolveNonMOS(_ job: FrontendComponentJob, scale: Double, expandModels: Bool,
         into builder: inout BoundedFrontendNetlist) throws -> FrontendResolvedComponent {
-        let component = job.template.component, name = fullName(job)
+        let (component, componentPrograms, capacitorLaw) = try capacitorSourceProjection(job)
+        let name = fullName(job)
         let emitter = NonMOSComponentEmitter()
         // FIXME(INCOMPLETE_IMPLEMENTATION): Other non-MOS devices lack an admitted parallel multiplier contract.
         // Pinned hierarchical X expansion reaches this before scalar evaluation or circuit publication.
@@ -557,7 +558,7 @@ public struct NetlistLoweringSession: ~Copyable {
             try storage.reserve(&parameters, parameters.count + 1)
             if let override = overrides.first(where: { $0.source.role == .instance && $0.name == key.lowercased() }) {
                 guard key != "ic", try retainedRuntimeExpression(value, key: key, component: component,
-                    scope: job.template.scope) == nil else {
+                    scope: job.template.scope, forceCapacitance: capacitorLaw == "c") == nil else {
                     throw LoweringError.invalidComponent(name: name, reason: "Functional and initial-condition fields cannot use scalar perturbations")
                 }
                 parameters[key] = .real(override.source.value)
@@ -567,9 +568,9 @@ public struct NetlistLoweringSession: ~Copyable {
                 component.type == .voltageSource || component.type == .currentSource {
                 parameters[key] = .realVector(vector)
             } else if let expression = try retainedRuntimeExpression(value, key: key,
-                component: component, scope: job.template.scope) {
+                component: component, scope: job.template.scope, forceCapacitance: capacitorLaw == "c") {
                 let values = try runtimeParameters(invocation: job.invocation)
-                guard let program = job.template.programs[key.lowercased()] else { throw MOSResolutionFailure.invalidRequest }
+                guard let program = componentPrograms[key.lowercased()] else { throw MOSResolutionFailure.invalidRequest }
                 evaluator.recordExpression(binding: nil, program: program, invocation: job.invocation, scope: job.template.scope)
                 try evaluator.recordRootVisit(.program(program, invocation: job.invocation, lexicalScope: job.template.scope))
                 let result = try BehavioralExpressionLowerer(parameters: values, compiled: compiled,
@@ -581,7 +582,7 @@ public struct NetlistLoweringSession: ~Copyable {
                 try storage.reserve(&readBranches, readBranches.count + result.referencedBranchNames.count)
                 readBranches.append(contentsOf: result.referencedBranchNames)
             } else {
-                guard let program = job.template.programs[key.lowercased()] else {
+                guard let program = componentPrograms[key.lowercased()] else {
                     throw LoweringError.invalidComponent(name: name, reason: "Parameter '\(key)' must be scalar")
                 }
                 parameters[key] = .real(try evaluateMOSProgram(program, invocation: job.invocation,
@@ -613,8 +614,74 @@ public struct NetlistLoweringSession: ~Copyable {
         return .init(typeName: type, parameters: parameters, model: model, consumption: consumption,
             readNodes: readNodes, readBranches: readBranches)
     }
+    private func capacitorSourceProjection(_ job: FrontendComponentJob) throws
+        -> (ParsedComponent, [String: MOSProgramID], String?) {
+        let original = job.template.component
+        guard original.type == .capacitor, !original.capacitorSourceFields.isEmpty else {
+            if original.type == .capacitor, original.parameters["q"] != nil, original.parameters["c"] != nil {
+                throw LoweringError.invalidComponent(name: fullName(job), reason: "Mixed capacitor laws require ordered source fields")
+            }
+            return (original, job.template.programs, nil)
+        }
+        guard job.template.capacitorSourcePrograms.count == original.capacitorSourceFields.count else {
+            throw MOSResolutionFailure.invalidRequest
+        }
+        var charge = false, runtime = false
+        var firstExpression: Int?
+        for (index, field) in original.capacitorSourceFields.enumerated() {
+            try storage.spend()
+            if case .parameter("q") = field.role { charge = true }
+            if case .expression(let expression) = field.value,
+               try hasRuntime(expression, scope: job.template.scope) { runtime = true }
+            if firstExpression == nil {
+                if field.isExpression { firstExpression = index }
+                else if case .modelCandidate = field.role, case .string(let name) = field.value,
+                        let symbol = compiled.snapshot.symbol(named: name.lowercased()),
+                        try graph.numericBinding(symbol, in: job.invocation) != nil {
+                    // The pinned auto-brace pass quotes visible parameter symbols before rewriting.
+                    firstExpression = index
+                }
+            }
+        }
+        guard charge || runtime else {
+            var namedCapacitance = false
+            for field in original.capacitorSourceFields {
+                try storage.spend()
+                if case .parameter("c") = field.role { namedCapacitance = true }
+                if field.role == .model, namedCapacitance {
+                    throw LoweringError.invalidComponent(name: fullName(job), reason: "Static named capacitance cannot precede a model")
+                }
+            }
+            return (original, job.template.programs, nil)
+        }
+        guard let index = firstExpression, let program = job.template.capacitorSourcePrograms[index] else {
+            throw LoweringError.invalidComponent(name: fullName(job), reason: "Behavioral capacitor requires an ordered expression entrance")
+        }
+        let selected = original.capacitorSourceFields[index]
+        let expression: ParsedExpression
+        switch selected.value {
+        case .expression(let value): expression = value
+        case .string(let name) where selected.role == .modelCandidate: expression = .identifier(name)
+        default: throw LoweringError.invalidComponent(name: fullName(job), reason: "Capacitor expression entrance is malformed")
+        }
+        let key = charge ? "q" : "c"
+        var parameters: [String: ParsedParameterValue] = [:]
+        var programs: [String: MOSProgramID] = [:]
+        try storage.reserve(&parameters, 4); try storage.reserve(&programs, 4)
+        parameters[key] = .expression(expression); programs[key] = program
+        for (index, field) in original.capacitorSourceFields.enumerated() {
+            try storage.spend()
+            guard case .parameter(let name) = field.role, ["m", "tc1", "tc2"].contains(name),
+                  parameters[name] == nil else { continue }
+            guard let program = job.template.capacitorSourcePrograms[index] else { throw MOSResolutionFailure.invalidRequest }
+            parameters[name] = field.value; programs[name] = program
+        }
+        let component = ParsedComponent(name: original.name, type: original.type, nodes: original.nodes,
+            parameters: parameters, location: original.location, origin: original.origin)
+        return (component, programs, key)
+    }
     private func retainedRuntimeExpression(_ value: ParsedParameterValue, key: String,
-        component: ParsedComponent, scope: MOSScopeID) throws -> ParsedExpression? {
+        component: ParsedComponent, scope: MOSScopeID, forceCapacitance: Bool = false) throws -> ParsedExpression? {
         if component.type == .capacitor, key == "q" {
             switch value {
             case .expression(let expression): return expression
@@ -623,6 +690,7 @@ public struct NetlistLoweringSession: ~Copyable {
             }
         }
         guard case .expression(let expression) = value else { return nil }
+        if forceCapacitance, component.type == .capacitor, key == "c" { return expression }
         if component.type == .behavioral { return expression }
         if (component.type == .resistor && (key == "r" || key == "resistance"))
             || (component.type == .capacitor && key == "c") {

@@ -48,10 +48,43 @@ struct ChargeCapacitorOwnedTests {
         #expect(resources.used(.temporaryBytes) == 0)
     }
 
-    @Test func malformedAndMixedChargeFormsRefusePublicationAndReleaseOwners() async throws {
-        for tail in ["q=2p", "q=", "q={v(a)} q={v(a)}", "q={v(a)} c=1p", "c=1p q={v(a)}",
-                     "q={v(a)} 1p", "1p q={v(a)}", "cm q={v(a)}", "q={v(a)} cm",
-                     "m=2 q={v(a)}", "q={v(a)} m=2", "q=q0 stray", "q=q0*\n+ (v(a)-)"] {
+    @Test func mixedChargeFieldsMatchOrdinaryRolesAndReleaseOwners() async throws {
+        let text = """
+        mixed owned charge
+        c1 a 0 c={2*v(a)} q={3*v(a)} m=2
+        c2 a 0 q={3*v(a)} c={2*v(a)}
+        c3 a 0 1p cm q={v(a)} tc1=.01
+        c4 a 0 m={2} q={v(a)}
+        c5 a 0 q={v(a)} cm
+        .model cm C cap=2p
+        .end
+        """
+        let ordinary = try await SPICEParser().parse(source: text, fileName: "charge-profile").get()
+        let resources = GrammarTestResources()
+        do {
+            let document = try source(text, resources: resources)
+            let configuration = ParserConfiguration(resolveIncludes: true)
+            let environment = try SPICEPreprocessingEnvironment.empty(policyIdentity: "charge-policy",
+                configuration: configuration, resources: resources, maximumPageByteCount: 256)
+            let result = try await SPICEParser().parseProfile(document: document, configuration: configuration,
+                environment: environment, resolver: ChargeNoDependencyResolver(), resources: resources)
+            expectComponentSemanticParity(owned: result.netlist.components, ordinary: ordinary.components)
+            for (owned, normal) in zip(result.netlist.components, ordinary.components) {
+                #expect(owned.capacitorSourceFields.map(\.role) == normal.capacitorSourceFields.map(\.role))
+                #expect(owned.capacitorSourceFields.map(\.value) == normal.capacitorSourceFields.map(\.value))
+                #expect(owned.capacitorSourceFields.map(\.isExpression) == normal.capacitorSourceFields.map(\.isExpression))
+                #expect(owned.capacitorSourceFields.allSatisfy { $0.origin?.occurrenceID == .init(0) })
+            }
+            #expect(resources.used(.liveOwnedBytes) > 0)
+            #expect(resources.used(.temporaryBytes) == 0)
+        }
+        #expect(resources.used(.liveOwnedBytes) == 0)
+        #expect(resources.used(.temporaryBytes) == 0)
+    }
+
+    @Test func malformedChargeFormsRefusePublicationAndReleaseOwners() async throws {
+        for tail in ["q=2p", "q=", "q={v(a)} q={v(a)}", "q={v(a)} cm extra",
+                     "q=q0 stray", "q=q0*\n+ (v(a)-)"] {
             let text = "bad owned charge\ncq a 0 \(tail)\n.model cm C cap=2p\n.end\n"
             let ordinary = await SPICEParser().parse(source: text, fileName: "charge-profile")
             #expect(!ordinary.isSuccess)

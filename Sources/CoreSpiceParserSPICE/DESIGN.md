@@ -628,7 +628,8 @@ admission. The [pinned INP2C grammar](https://github.com/imr/ngspice/blob/ebdaf5
 separates optional leading capacitance, model reference and optional post-model
 capacitance. A post-model value replaces an earlier leading value. Named `c=`
 accepts the complete expression and cannot silently discard its remaining tokens.
-`model c=value` retains both roles; `c=value model` is rejected. Extra positional
+`model c=value` retains both roles; static `c=value model` is rejected. Behavioral
+rewriting follows the ordered charge/runtime contract below. Extra positional
 values/tokens are rejected rather than ignored. Model-free ideal C is unchanged.
 
 Bare C symbols retain `passiveModelCandidate` until fully scoped lowering because
@@ -649,21 +650,36 @@ declarations execute independently of model-backed C refusal.
 The parser accepts two nodes and a single Q expression in quoted, braced or full
 named-expression form. It retains the complete AST and serializer round trip in
 ordinary and bounded parsing, using the existing accounted token stream. A bare
-numeric Q value requires quotes/braces. Q-only syntax does not create a `c` value
-or a model candidate. Missing values, duplicate Q and extra tokens are errors.
+numeric Q-only value requires quotes/braces. Q-only syntax does not create a `c` value
+or a model candidate. Missing values, duplicate Q and malformed trailing tokens
+are errors.
 
-Mixed Q/C, positional values, model candidates/references and additional instance
-attributes are explicitly unsupported source combinations. The fixed ngspice
-frontend chooses its first braced expression and discards/rewrites other fields;
-current unordered parameter storage cannot preserve that order-dependent meaning.
-The parser refuses such forms instead of inventing precedence or silently dropping
-fields. This incomplete mixed-form capability must remain marked and cannot be
-reported as complete native source support. The unchanged Sky130 varactor card is
-an unambiguous Q-only expression.
+Mixed Q/C, positional values, model references and instance attributes retain
+ordered `capacitorSourceFields`. The pinned frontend's `inp_fix_for_numparam`,
+`inp_fix_param_values` and `inp_compat` select the first expression after the
+terminals, and the presence of Q selects the total-charge law regardless of which
+field supplied that expression. Numeric literals are not expression entrances;
+braces, single quotes and admitted complete unquoted named expressions are. The
+existing complete unquoted-expression entrance remains a CoreSpice extension.
+Source metadata preserves discarded fields for serialization and inspection;
+the [Frontend projection](../CoreSpiceLowering/Frontend/DESIGN.md#charge-and-runtime-capacitance-source-admission)
+alone owns numerical selection. A numeric Q is accepted only when the card has
+an expression entrance. Duplicate Q and malformed tails remain failures.
+
+```text
+ordered source fields -> exact semantic serialization -> ordered source fields
+                     -> Frontend selection -> one Q or C law + retained m/tc1/tc2
+```
+
+Static C keeps the existing leading/model/post-model grammar and parameter/model
+ambiguity. Q and runtime C admit model symbols in either order. A possible scoped
+function expression may defer the static-versus-runtime decision to lowering;
+static named `c=value model` remains an explicit failure. No source field is
+inferred from unordered dictionary iteration.
 
 Parser/profile tests own complete named expressions, nested functions, malformed
 and mixed forms, serialization, ordinary/bounded parity, origins and owner release.
-The [Lowering charge contract](../CoreSpiceLowering/DESIGN.md#charge-capacitor-numerical-admission)
+The [Lowering charge contract](../CoreSpiceLowering/Frontend/DESIGN.md#charge-and-runtime-capacitance-source-admission)
 owns execution admission. The pinned source/probe evidence is retained in the
 workspace charge-source verification run; the installed ngspice binary's exact
 commit is not independently established.
