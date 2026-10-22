@@ -1031,7 +1031,15 @@ establish constancy. IO owns source/time/condition identity and its retained bud
 
 ## RL1.18.5.1 Source Semantics Contract
 
-Status: adopted contract at interface gate `050a52c`; focused runtime evidence is pending.
+Status: implemented and qualified for the finite Native CPU input/source profile
+at source commit `dd56aa517add9bd699cdb115681c4c4345b3951b`. The existing
+[qualification manifest](../../../../.worktrees/corespice-source-waveforms-20261023/.verification/source-waveform-qualification-20261023/verification-manifest.json)
+(SHA-256 `6205e3a0a586381f832fae63f5621940f8b0da84cb6b917a594e7dec4a1cbf5c`)
+and [main-tree adoption receipt](../../../.verification/source-waveform-adoption-20261023.json)
+(SHA-256 `33e4f024444cd8dafb732cc13e8071759212c1ce610196451c5f2627f461bb01`)
+retain actual API/CLI, serialization and save/cold-inspection/fresh-rerun evidence.
+They do not qualify the final release candidate or complete initial-set,
+all-phase, history or corner guarantees.
 This section owns canonical independent-source data
 and evaluation. Analysis owns selecting the initialization phase; IO owns coverage
 and identities; ParserSPICE owns source grammar and migration notices.

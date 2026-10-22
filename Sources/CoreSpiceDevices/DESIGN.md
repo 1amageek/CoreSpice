@@ -55,11 +55,13 @@ selected integration companion, and commits history only after acceptance.
 
 The [resistor execution contract](Devices/DESIGN.md#resistor-execution-contract)
 is the authority for the implemented ideal and static model-backed R boundary
-and the target runtime resistor profile in B8.6.5.4. This module composes that child through the existing
-registry and BoundDevice/noise interfaces. Declaration parsing, device admission,
-and process-model qualification are separate completion claims. The target
-runtime contract is not a statement that the current implementation supports
-voltage-dependent R; that binding path remains an explicit refusal.
+and the [admitted runtime resistor profile](Devices/DESIGN.md#complete-admitted-runtime-resistor-profile).
+`ResistorDescriptor.bind` selects `BoundRuntimeResistor` for a canonical behavioral
+resistance expression through the existing BoundDevice/noise interfaces.
+[RuntimeResistorTests](../../Tests/CoreSpiceDevicesTests/RuntimeResistorTests.swift)
+checks the finite current/Jacobian, DC/AC/transient and refusal paths. Declaration
+parsing, device admission and process-model qualification remain separate claims;
+this path does not imply arbitrary runtime-function or whole-product support.
 
 L3 parameters and topology are immutable after binding. The bound device owns a
 `TransientCapacitanceStore` whose accepted currents use `Mutex`; its read and
