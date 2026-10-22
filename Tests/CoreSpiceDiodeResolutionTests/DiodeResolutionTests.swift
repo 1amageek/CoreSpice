@@ -138,12 +138,65 @@ struct DiodeResolutionTests {
         _ = a.model.input.value(for: .saturationCurrent)
         #expect(first.evaluationProvenance.evaluation.randomDraws == 3)
     }
-    @Test func explicitCallerMultiplicityAndImplicitRefusal() async throws {
+    @Test func explicitCallerMultiplicityAndPinnedImplicitReplacement() async throws {
         let explicit = try await raw("* D3\n.model dm D\n.subckt child a m=1\nD1 a 0 dm m={m}\n.ends\nX1 a child m=3\n.end\n")
         #expect(try lower(explicit).circuit.instances[0].diode?.resolved.input.multiplicity.value == 3)
         let implicit = try await raw("* D3\n.model dm D\n.subckt child a\nD1 a 0 dm\n.ends\nX1 a child m=3\n.end\n")
-        do { _ = try lower(implicit, mos: .pinnedNgspiceNormalV1); Issue.record("Accepted implicit multiplier") }
-        catch let failure as DiodeResolutionFailure { #expect(failure.cause == .implicitMultiplicity) }
+        #expect(try lower(implicit, mos: .pinnedNgspiceNormalV1).circuit.instances[0].diode?.resolved.input.multiplicity.value == 3)
+        #expect(try lower(implicit).circuit.instances[0].diode?.resolved.input.multiplicity.value == 1)
+    }
+
+    @Test func inheritedDiodeMultiplicityReplacesDiscardedInputsAndKeepsModelGrading() async throws {
+        let source = try await raw("""
+        inherited diode roles
+        .model dm D(m=.4)
+        .subckt leaf a
+        D1 a 0 dm m={missing} m={rand()}
+        D2 a 0 dm
+        .ends
+        .subckt outer a
+        Xinner a leaf m=99
+        .ends
+        Xfirst a outer m={2+rand()}
+        Xsecond b outer
+        .end
+        """)
+        let result = try lower(source, mos: .pinnedNgspiceNormalV1)
+        let ds = try result.circuit.instances.map { try #require($0.diode?.resolved) }
+        #expect(ds.count == 4)
+        #expect(ds[0].input.multiplicity.value == ds[1].input.multiplicity.value)
+        #expect(ds[0].input.multiplicity.value > 2 && ds[0].input.multiplicity.value < 3)
+        #expect(ds[2].input.multiplicity.value == 1 && ds[3].input.multiplicity.value == 1)
+        #expect(ds.allSatisfy { $0.model.input.value(for: .gradingCoefficient) == 0.4 })
+        #expect(result.evaluationProvenance.randomDraws == 1)
+        #expect(ds[0].invocation != ds[2].invocation)
+    }
+
+    @Test(arguments: ["0", "-1", "1e308*1e308"])
+    func invalidInheritedDiodeMultiplicityCannotPublish(value: String) async throws {
+        let source = try await raw("* D3\n.model dm D\n.subckt leaf a\nD1 a 0 dm\n.ends\nX1 a leaf m={\(value)}\n.end\n")
+        #expect(throws: (any Error).self) { _ = try lower(source, mos: .pinnedNgspiceNormalV1) }
+    }
+
+    @Test func bodyOwnedMAndInheritedScalarInspectionKeepTheirDifferentAuthorities() async throws {
+        let authored = try await raw("* D3\n.model dm D(m=.4)\n.subckt cell a\n.param m=5\nD1 a 0 dm m={m*2}\n.ends\nX1 a cell\nX2 b cell m=7\n.end\n")
+        let result = try lower(authored, mos: .pinnedNgspiceNormalV1)
+        #expect(result.circuit.instances.map { $0.diode?.resolved.input.multiplicity.value } == [10, 14])
+
+        let source = try await raw("* D3\n.model dm D(m=.4)\n.subckt cell a\nD1 a 0 dm m={rand()}\n.ends\nX1 a cell m=3\n.end\n")
+        let limits = try limits()
+        let compiled = try NetlistLowering.compile(source, captureSourceScalars: true, limits: limits)
+        var session = try NetlistLowering.beginEvaluation(compiled, profile: .pinnedNgspiceNormalV1, limits: limits, seed: 4)
+        try session.lower(diodeProfile: .coreDiodeV1)
+        let inspected = try session.finish()
+        #expect(inspected.evaluationProvenance.randomDraws == 0)
+        #expect(!inspected.evaluationProvenance.sourceScalars.contains { $0.role == .instance && $0.parameterName == "m" })
+        #expect(inspected.evaluationProvenance.sourceScalars.contains { $0.role == .model && $0.parameterName == "m" && $0.value == 0.4 })
+        let overridden = try NetlistLowering.compile(source, sourceOverrides: [
+            .init(instanceName: "x1.d1", parameterName: "m", value: 7)], limits: limits)
+        var refused = try NetlistLowering.beginEvaluation(overridden, profile: .pinnedNgspiceNormalV1, limits: limits, seed: 4)
+        #expect(throws: LoweringError.self) { try refused.lower(diodeProfile: .coreDiodeV1) }
+        #expect(refused.circuit == nil)
     }
     @Test func environmentMismatchAndNormalizationBounds() throws {
         let d = try #require(lower(circuit(instance: [assignment("dtemp", 5)])).circuit.instances[0].diode?.resolved)

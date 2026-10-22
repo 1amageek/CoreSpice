@@ -469,6 +469,8 @@ public struct NetlistLoweringSession: ~Copyable {
         into builder: inout BoundedFrontendNetlist) throws -> FrontendResolvedComponent {
         let (component, componentPrograms, capacitorLaw) = try capacitorSourceProjection(job)
         let name = fullName(job)
+        let usesInheritedMultiplier = job.inheritedMultiplier != nil
+            && !(capacitorLaw != nil && component.parameters["m"] != nil)
         let emitter = NonMOSComponentEmitter()
         // FIXME(INCOMPLETE_IMPLEMENTATION): Other non-MOS devices lack an admitted parallel multiplier contract.
         // Pinned hierarchical X expansion reaches this before scalar evaluation or circuit publication.
@@ -553,7 +555,7 @@ public struct NetlistLoweringSession: ~Copyable {
         var readNodes: [String] = [], readBranches: [String] = []
         for (key, value) in try storage.entries(component.parameters) {
             try storage.spend()
-            if key.lowercased() == "m", job.inheritedMultiplier != nil { continue }
+            if key.lowercased() == "m", usesInheritedMultiplier { continue }
             if passiveUsesModel && key == (component.type == .resistor ? "r" : "c") { continue }
             try storage.reserve(&parameters, parameters.count + 1)
             if let override = overrides.first(where: { $0.source.role == .instance && $0.name == key.lowercased() }) {
@@ -595,7 +597,7 @@ public struct NetlistLoweringSession: ~Copyable {
                 if case .real(let value) = value { try recordSourceScalar(instance: name, name: parameter, role: .instance, value: value) }
             }
         }
-        if let inherited = job.inheritedMultiplier {
+        if usesInheritedMultiplier, let inherited = job.inheritedMultiplier {
             try storage.reserve(&parameters, parameters.count + 1)
             parameters["m"] = .real(try evaluateMOSProgram(inherited.program, invocation: job.invocation,
                 lexicalScope: job.template.scope, from: compiled.snapshot, session: &evaluator))

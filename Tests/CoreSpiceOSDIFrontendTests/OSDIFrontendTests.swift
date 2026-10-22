@@ -105,9 +105,14 @@ struct OSDIFrontendTests {
         let n = try await SPICEParser().parse(source: "OSDI\n.model foreign nmos\nN1 p 0 foreign\n.end\n").get()
         #expect(throws: LoweringError.self) { try lower(n, catalog: ["n1": input()]) }
     }
-    @Test func implicitHierarchicalMultiplierCannotDisappear() async throws {
+    @Test func pinnedNExclusionPreservesCatalogParametersAndPreviousState() async throws {
         let parsed = try await SPICEParser().parse(source: "OSDI\n.subckt cell p n\n.model foreign osdi\nN1 p n foreign\n.ends\nX1 out 0 cell m=2\n.end\n").get()
-        #expect(throws: LoweringError.self) { try lower(parsed, catalog: ["x1.n1": input()]) }
+        let selected = try input()
+        let result = try lower(parsed, catalog: ["x1.n1": selected])
+        let instance = try #require(result.circuit.instances.first)
+        #expect(instance.osdi?.resolved == selected)
+        #expect(instance.parameters.isEmpty)
+        #expect(instance.osdi?.resolved.previousState == [1, 2])
     }
     @Test func typedCatalogRetentionIsBounded() async throws {
         let parsed = try await SPICEParser().parse(source: "OSDI\n.model foreign osdi\nN1 p 0 foreign\n.end\n").get()

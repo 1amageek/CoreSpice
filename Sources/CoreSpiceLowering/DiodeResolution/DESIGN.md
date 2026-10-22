@@ -76,13 +76,28 @@ order; final binding-graph dependency/operand visits follow evaluator-V2. Proven
 and diagnostics borrow the already evaluated values. Reject node/time/frequency
 expressions for diode model/geometry inputs rather than substituting ambient values.
 
-Direct instance m and explicit m={callerParameter} are supported. coreDiodeV1 adds
-no automatic X multiplication: an X formal named m is an ordinary scoped parameter.
-If an existing pinned expansion plan supplies an implicit inherited multiplier,
-initial diode resolution refuses it explicitly before publication. Do not multiply
-an already effective expression by m again. Extending that separate expansion
-contract requires a checked factor-chain receipt and nested explicit/implicit X
-counterexamples; it is not needed to implement the direct diode boundary.
+Direct instance m and explicit m={callerParameter} are supported. The selected MOS
+source profile, independently from the diode law/profile, owns X expansion. In the
+pinned normal profile an inherited binding replaces every original instance m;
+it does not multiply by a discarded device m. Original ordered source/projection
+consistency is still checked. Overridden m occurrences are removed before instance
+shape/duplicate admission and evaluation, while every other supplied assignment
+retains strict schema admission. Model m remains the grading coefficient.
+
+The existing checked invocation graph is the expansion receipt: the effective m
+program, lexical scope and invocation identify its actual/default chain. Resolution
+evaluates that program once through the shared evaluator, appends one checked
+parallelMultiplicity input, and retains scope/invocation/environment/evaluator
+identity in ResolvedDiodeInstance. No new source occurrence or factor multiplication
+is invented. A header/body-owned m remains an ordinary author-controlled parameter;
+strict mode performs no implicit expansion. Existing nested activation/refusal
+semantics remain owned by Frontend.
+
+Inherited m is not an independent D source scalar override and is not reported as
+one; overrides targeting a replaced instance m fail explicitly. Other scalar
+inspection remains unchanged. Devices consumes the effective typed multiplicity
+through its existing area/M current, charge, derivative and shot-noise contracts;
+this change does not introduce a second physical scaling layer.
 
 ## Runtime Flows
 
@@ -118,7 +133,8 @@ external SPICE or GPU. Cover exact scope/duplicates/wrong type, case and include
 reappearance; unknown/non-scalar/positional/flag fields; both m roles; geometry units;
 model memo sharing within vs across X invocations; sibling failure isolation; random
 draw counts and reporting without reevaluation; temper/local temperature; implicit
-X refusal; work/storage/diagnostic limits and poisoned session. ParserSPICE tests own
+X replacement/default/header/strict/nested behavior, discarded-random and invalid
+effective m; work/storage/diagnostic limits and poisoned session. ParserSPICE tests own
 lost-token counterexamples; CoreSpiceIO tests own public raw-source preservation.
 Changes to the shared evaluator additionally revalidate MOS and resistor consumers.
 

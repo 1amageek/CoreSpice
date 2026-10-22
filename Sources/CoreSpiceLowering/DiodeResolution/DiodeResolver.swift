@@ -22,7 +22,6 @@ struct DiodeResolver {
             guard let profile else { throw DiodeResolutionFailure.Cause.profileRequired }
             guard let environment = session.environment else { throw MOSResolutionFailure.environmentUnavailable }
             guard job.nodes.count == 2 else { throw DiodeResolutionFailure.Cause.invalidPorts }
-            guard job.inheritedMultiplier == nil else { throw DiodeResolutionFailure.Cause.implicitMultiplicity }
             guard let symbol = job.template.diodeReference else { throw DiodeResolutionFailure.Cause.undefinedModel }
             var scope: MOSScopeID? = job.template.scope
             while let current = scope {
@@ -42,6 +41,9 @@ struct DiodeResolver {
                                                   maximumParameterNameBytes: Int(min(limits.maximumRetainedBytes, UInt64(Int.max))))
             let overrides = compiled.scalarOverrides[fullName.lowercased()] ?? []
             for override in overrides {
+                if job.inheritedMultiplier != nil, override.source.role == .instance, override.name == "m" {
+                    throw LoweringError.invalidComponent(name: fullName, reason: "Inherited multiplicity is not an independent source scalar")
+                }
                 let assignments = override.source.role == .model ? declaration.diodeAssignments : job.template.diodeAssignments
                 guard override.name != "level", override.name != "version",
                       assignments.contains(where: { $0.source.name.lowercased() == override.name && $0.program != nil }) else {
@@ -122,15 +124,26 @@ struct DiodeResolver {
             let assignments = job.template.diodeAssignments
             try validateProjection(assignments, projection: job.template.component.parameters, level: nil)
             let schema = try schemas.schema(for: model.input.schemaIdentity.law)
-            try admit(assignments, schema: schema, role: .instance, inputLimits: inputLimits)
+            try admit(assignments, schema: schema, role: .instance, inputLimits: inputLimits,
+                      replacingMultiplicity: job.inheritedMultiplier != nil)
             var values: [DiodeScalarAssignment] = []
             defer { storage.budget.release(UInt64(values.capacity) * UInt64(MemoryLayout<DiodeScalarAssignment>.stride)) }
             for (offset, assignment) in assignments.enumerated() {
                 assignmentIndex = offset
+                if job.inheritedMultiplier != nil,
+                   try schema.parameter(named: assignment.source.name, role: .instance, limits: inputLimits).id
+                        == .instance(.parallelMultiplicity) { continue }
                 let value = try evaluate(assignment, invocation: job.invocation, scope: job.template.scope, session: &session)
                 try storage.reserve(&values, values.count + 1)
                 values.append(.init(name: assignment.source.name, value: value))
                 try recordScalar(.init(name: assignment.source.name, value: value), role: .instance, into: &sourceScalars)
+            }
+            if let inherited = job.inheritedMultiplier {
+                assignmentIndex = nil
+                let value = try evaluateMOSProgram(inherited.program, invocation: job.invocation,
+                    lexicalScope: job.template.scope, from: compiled.snapshot, session: &session)
+                try storage.reserve(&values, values.count + 1)
+                values.append(.init(name: "m", value: value))
             }
             let input = try DiodeInstanceInput(schema: schema, assignments: values.span,
                 environment: environment, scale: DiodeGeometryScale(scale), limits: inputLimits)
@@ -209,13 +222,15 @@ struct DiodeResolver {
     }
 
     private mutating func admit(_ assignments: [DiodeCompiledAssignment], schema: DiodeModelSchema,
-                                 role: DiodeParameterRole, inputLimits: DiodeInputLimits) throws {
+                                 role: DiodeParameterRole, inputLimits: DiodeInputLimits,
+                                 replacingMultiplicity: Bool = false) throws {
         guard assignments.count <= inputLimits.maximumAssignments else { throw DiodeSchemaFailure.assignmentLimit }
         var mask: UInt16 = 0
         for (offset, assignment) in assignments.enumerated() {
             try storage.spend(); assignmentIndex = offset
             if role == .model && assignment.source.name.lowercased() == "level" { continue }
             let definition = try schema.parameter(named: assignment.source.name, role: role, limits: inputLimits)
+            if replacingMultiplicity, definition.id == .instance(.parallelMultiplicity) { continue }
             let bit: UInt16
             switch definition.id {
             case .model(let id): bit = 1 << id.rawValue

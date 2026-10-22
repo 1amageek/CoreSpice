@@ -145,11 +145,17 @@ Evaluation-free planning owns a bounded reachability/activation worklist and
 records effective component bindings. Ordinary mode's appended `m={m}` replaces an existing device
 `m`, rather than multiplying it as HSPICE mode would; discarded expressions are
 not evaluated. The reference excludes V/E/H/A/K/N/O/P/S/T/U/W/Y devices and voltage
-behavioral sources. Eligible resistors receive the same effective scalar through
-their existing parallel-multiplicity contract. Other eligible non-MOS families are refused before
+behavioral sources. N OSDI instances obey this exclusion: their caller-owned typed
+catalog assignments and previous state are unchanged by an enclosing implicit X m.
+OSDI-backed M instances follow the existing MOS source binding and normalization
+profile, which supplies the model's declared multiplicity setter before setup.
+Eligible resistors/capacitors receive the same effective scalar through
+their existing parallel-multiplicity contract. Diodes consume it through the
+[typed resolution owner](../DiodeResolution/DESIGN.md), independently of model m.
+Other eligible non-MOS families are refused before
 scalar evaluation: their existing flattened `m` may be ignored or denote a model
 grading coefficient, so propagating it would silently change or lose meaning.
-Their physical multiplicity implementation is outside this MOS boundary change.
+Their physical multiplicity implementation is outside this adopted family scope.
 Nested inherited X arguments require the child to declare `m` or already be activated
 by a reachable explicit X actual. Otherwise planning refuses the path: the fixed
 source's one-pass rewrite has order-dependent nested success/refusal, which the
@@ -160,6 +166,21 @@ MOS resolution, schema validation and normalization consume the effective progra
 before publishing ResolvedMOSInstance. Devices only consume its immutable `m`.
 No execution-stage multiplier injection, geometry alteration or re-preparation is
 permitted. Synthetic binding/program identities do not fabricate source positions.
+
+```text
+X actual/default -> checked invocation m binding
+                  -> native M / external M source request -> existing model preparation
+                  -> D effective parallelMultiplicity -> existing diode preparation
+                  -> R/C effective instance m -> existing passive preparation
+N typed catalog ----------------------------------------> unchanged OSDI preparation
+```
+
+Source parameter m and model coefficients with the same spelling remain distinct.
+For ordered behavioral capacitors, the later source rewrite chooses the first m:
+an original instance m precedes the X pass's appended m and therefore survives;
+an absent original m uses the appended inherited binding. Static C still uses the
+ordinary appended/last m. Raw last-map values must not replace ordered source
+programs. No residual/Jacobian/charge/noise-wide scaling is added at execution.
 
 Activation storage, visits, default actuals and effective binding arrays are charged
 to FrontendStorage under existing caller limits. Reachability/activation scratch

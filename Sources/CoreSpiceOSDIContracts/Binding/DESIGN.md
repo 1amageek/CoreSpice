@@ -50,6 +50,10 @@ participate in exact receipt equality.
 Initial source admission uses explicit N instances and `.model name osdi` without
 source parameters. The caller's typed catalog supplies all assignments. Source
 parameters are rejected by the frontend rather than silently dropped or inferred.
+The pinned normal source profile excludes N from implicit X multiplier rewriting.
+An enclosing X m neither mutates this typed catalog input nor injects a simulator
+residual multiplier. OSDI-backed M source normalization is a separate Frontend /
+MOSBinPreparation contract and supplies explicit descriptor-owned instance setters.
 
 ## State, Ownership, and Lifecycle
 
