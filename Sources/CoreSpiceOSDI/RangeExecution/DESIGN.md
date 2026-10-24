@@ -114,6 +114,54 @@ deck, physical rail, ambient temperature and distinct explicit TNOM facts. The
 old Sky130 NFET 98 / PFET HVT 89 BSIM4.5 cards captured in `.verification` are input
 captures; they do not calibrate official BSIM-BULK 107.2.1 or admit TT/SS/FF.
 
+### Bounded Entire-Response Contract
+
+This section is CoreSpice's canonical PR20 history contract and owns its
+assume-guarantee relation to the existing public finite flow. Core explicitly
+adopts the bounded entire-response interpretation of the
+[existing Timing operating-history profile](../../../../TimingEngine/Sources/STAEngine/NativeExecution/ConservativeCoupling/DESIGN.md#responsibilities-and-boundaries).
+For each exact model/setup/PVT condition and allowed complete input history, an
+admissible response is defined over the entire real operating-time axis, obeys
+the complete original circuit equations and causal branch/continuation law, and
+remains bounded over that axis in its physical state. Boundedness is a property
+of each response; the definition supplies no common bound over all responses.
+The guarantee covers every such response and every admitted continuation, not
+a selected root, phase, settled initial state or finite warm-up result.
+
+The response class excludes backward-unbounded homogeneous modes by this
+explicit contract, not by an inferred physical voltage clamp. For a passive RC
+with zero forcing, `v(t) = K * exp(-t/(R*C))` with nonzero K is not a bounded
+entire response even though it is finite at every finite mathematical time.
+Model-validity or power-domain restrictions must separately follow from exact
+model/source authority. A caller's finite constitutive query box D, finite
+arithmetic capacity, source value bound or observed trace supplies no such
+physical restriction.
+
+Individual boundedness does not establish a uniform initial enclosure. An
+isolated ideal capacitor with zero current has `v(t) = K` for every real K;
+each response is bounded, but their initial values have no finite common box.
+Core must derive any uniform initial containment from the bound model/PVT/input
+conditions, using a justified dissipation/storage theorem or complete model-domain
+and outside-state evidence. An invariant inner box alone is insufficient.
+Likewise, forward absorption from each finite initial state does not imply a
+uniform bound at the requested initial time. An outside ranking or noncompact
+proof must cover every admissible outside response and justify the entire-history
+conclusion; it cannot discard outside states because a finite cover omits them.
+If the admissible initial family is noncompact, retain that fact and its full
+coverage obligation rather than inventing a finite enclosure.
+
+| Composition boundary | Assumption or guarantee owned here |
+|---|---|
+| Existing [public finite flow](../../CoreSpice/NativeExecution/PrescribedVoltageFlow/DESIGN.md) | Retains its conditional finite initial-root, same-source window-chart, full current/rate reconstruction and Picard guarantees on its checked domains. Optional input-family admission supplies only its declared finite-slab input evidence. |
+| Core entire-history composition | Binds the actual full circuit, source/model/setup/worker identities, exact PVT and allowed input histories; derives complete initial containment; and establishes circuit-root existence, gap-free continuation and coverage of all admissible branches and source seams. |
+| Complete response admission | Proves a nonempty complete bounded response family for every allowed input history and requested condition, together with forward completeness and no-Zeno or complete limit-flow evidence. Nonuniqueness requires coverage of all admitted choices. |
+| Promotion to PR20 evidence | Requires every preceding premise and full original-equation replay. Finite Flow success, complete cover of a caller-specified finite target, saved inspection data or a finite trace does not establish entire-history admission. |
+
+This contract changes no finite-flow API, numerical algorithm or model semantics.
+Its adoption resolves the admissible-history meaning; uniform initial containment,
+existence/continuation and all-branch proofs for the requested actual circuits and
+corners remain implementation and qualification obligations.
+
 ### Equation Transformation Is Not a Physical Chart
 
 Exact null-charge rows L and an invertible equation-row transformation [B; L]

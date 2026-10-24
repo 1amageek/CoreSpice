@@ -1012,14 +1012,11 @@ and its inventory by the [distribution contract](docs/distribution-licensing.md)
 A working-tree SDK revision or historical worker is not substituted for that pin
 or relabeled as evidence for the final candidate.
 
-The [range-composition child](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md)
-owns the assume-guarantee boundary for the unresolved numerical composition.
-Existing [finite-flow composition](Sources/CoreSpice/NativeExecution/PrescribedVoltageFlow/DESIGN.md)
-already joins actual raw/global mappings, prescribed-source derivatives, full
-current reconstruction, checked conditional roots/charts and Picard slabs.
-Its remaining composition obligations are a nonempty complete input-function
-family, complete admissible initial-set authority, and continuation across every
-required slab/chart. These existing numerical mechanisms are retained.
+The [bounded entire-response contract](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md#bounded-entire-response-contract)
+is CoreSpice's explicitly adopted PR20 history semantics. That child is the sole
+authority for admissible responses, initial-set and continuation obligations, and
+the assume-guarantee relation to the existing public finite-flow implementation.
+Adopting this contract does not qualify its unresolved numerical composition.
 The [official-source precision tool](../tools/OfficialBSIM4Provider/SourcePrecision/DESIGN.md)
 is one source-authority dependency, including its open full-program checking,
 differentiation and export obligations. Its component results do not establish a
