@@ -6,6 +6,10 @@ This SwiftPM module owns solver and analysis execution. Parent: [CoreSpice](../.
 
 Children: [ValidatedParametricRoot](ValidatedParametricRoot/DESIGN.md), [ValidatedMatrixRegularity](ValidatedMatrixRegularity/DESIGN.md), [PrescribedVoltageReduction](PrescribedVoltageReduction/DESIGN.md), [ExactRowAlgebra](ExactRowAlgebra/DESIGN.md), [GeneralizedSchur](GeneralizedSchur/DESIGN.md), [ValidatedTransient](ValidatedTransient/DESIGN.md), [NewtonVoltageLimiting](NewtonVoltageLimiting/DESIGN.md), [CompensatedDC](CompensatedDC/DESIGN.md), [Completion](Completion/DESIGN.md), [TransientValidation](TransientValidation/DESIGN.md), and proposed S4D [CompensatedTransient](CompensatedTransient/DESIGN.md).
 
+The selected execution redesign adds the proposed child
+[PreparedExecution](PreparedExecution/DESIGN.md); the existing
+[SparseExecution](SparseExecution/DESIGN.md) child owns its solver-control bridge.
+
 ## Responsibilities and Boundaries
 
 Analyses own Newton iteration, timestep acceptance, and the lifetime of explicit transient device sessions. Device implementations own their physics/history.
@@ -22,6 +26,8 @@ Analyses own Newton iteration, timestep acceptance, and the lifetime of explicit
 | [Transient device lifecycle](../CoreSpiceDevices/TransientLifecycle/DESIGN.md) | depends on | Throwing stamps and accepted/trial session boundary | Native solver composition | All run exits must end acquired sessions |
 | [OSDI adapter](../CoreSpiceOSDI/DESIGN.md) | coordinates with | Official-model prepared owners and circuit stamps | Sole compact-model boundary | OSDI physics is external to the Swift analysis algorithms |
 | [CompensatedTransient](CompensatedTransient/DESIGN.md) | child | Proposed compensated numerical state and bounded original equations | S4D design gate | Cross-owner D1 freeze precedes implementation |
+| [PreparedExecution](PreparedExecution/DESIGN.md) | child, planned | Ordered same-owner capabilities and sealed-frame composition | Measured hot-path redesign | Not implemented or performance-qualified |
+| [SparseExecution](SparseExecution/DESIGN.md) | child | Cumulative solver work/storage and invocation lifetime | Controlled LU composition | Cache hits and restart still consume work |
 ## Architecture
 
 ```mermaid
@@ -65,6 +71,131 @@ PreparedCircuit validates physical and auxiliary identities. Sessions remain com
 ## Verification and Change Impact
 
 Analysis and transient lifecycle tests cover repeated run reset, rejected trial history, concurrent admission, cancellation and failure release. The OSDI Native/CLI suites separately exercise the actual four official-model families; classic L1/L2/L3 and affected analysis regressions retain their own numerical scope. Retired native-BSIM integration tests are not current evidence.
+
+## Measured Execution Redesign
+
+Status (2026-10-24): selected design for implementation; no production change or
+new release qualification is claimed by this document update. The responsibility
+split is below; child documents are the contract authorities, not duplicated
+implementation specifications here.
+
+| Boundary | Authority | Analysis guarantee after composition |
+|---|---|---|
+| Coordinate representation | [NumericalState](../CoreSpiceDevices/NumericalState/DESIGN.md#validated-history-reference-design) | Only sealed frames bypass repeated whole-history scans |
+| Device dispatch/session tables | [PreparedExecution](PreparedExecution/DESIGN.md) | Same bound owners, invocation order and trial/accepted lifetime |
+| Pivot/fill and factors | [SparseFactorization](../CoreSpiceCompile/SparseFactorization/DESIGN.md#checked-lu-reuse-design) | Only checked factor generations reach solve |
+| Work/storage/control lifetime | [SparseExecution](SparseExecution/DESIGN.md#planned-reuse-composition) | One cumulative invocation owner through preparation, nested solves and cleanup |
+| Physical and continuous validity | Existing convergence/validation and OSDI range owners | No representation/cache result replaces an equation or proof check |
+
+### Confirmed observations and their scope
+
+The current-source component assessment binds source commit
+`fd145c149204ff8d11a6fcd28d2df88a4a6699af`, Swift 6.4.0 and Native arm64 macOS.
+Its 90-file diagnostic freeze was unchanged after execution. Local retained
+receipts are [DA2](../../.verification/design-factors-20261024-r1/assessment.json)
+and [DA1](../../.verification/design-direction-20261024-r1/assessment.json).
+These local qualification artifacts are not new public distribution assets.
+
+| Observed behavior | Design consequence | Limit of the evidence |
+|---|---|---|
+| Fourfold vector length and history-read count produced 15.85 times validation time | Validate each immutable frame once; preserve local identity checks | Test-only once-validated reference is not product acceleration |
+| Snapshot initially shares Array backing; later mutation preserves old high/low values | Retain COW ownership before considering unsafe storage | No measured zero-allocation claim |
+| One retained-binary transient sample attributed 29.23% of active-worker stacks to casts and 12.92% to snapshots | Prepare ordered capability witnesses and carry sealed references | One eight-second sample of the 2026-10-19 executable, not full-run percentages |
+| Same CSR can change pivot; same pivot can change fill | Separate structural, guarded-plan and exact-factor authority | Manufactured G+alpha*C matrices do not measure nonlinear hit rates |
+| Current ordering gave 22,558 factor entries versus 483,769 without ordering | Preserve ordering baseline and measure amortized total work | Does not demonstrate a new AMD implementation |
+| API run took 52.77 seconds, including 8.82 export and 4.49 reload seconds | Include persistence in performance acceptance | One retained-binary run, not an A/B improvement |
+
+Read concrete production `SolutionState.checkedPreviousSnapshot`,
+`PhysicalResidualState.previous`, `PreparedCircuit.validate`, the actual
+TransientAnalysis loops and `SparseLUFactorization.factorize` alongside these
+observations. Device struct copies can share a Mutex history owner. The design
+must preserve that owner instead of manufacturing independently initialized
+capability wrappers. Current CSV export already writes row by row; this design
+does not assume whole-file materialization or prescribe an unrelated exporter
+rewrite.
+
+### Required accuracy and proof boundaries
+
+No sprint changes source waveforms, initial conditions, accepted time endpoints,
+integration formula/order, tolerances, compensated low components, physical
+residual/enclosure gates, compiler/model identity, PVT domain or proof scope.
+Preserve original FMA-based CSR residuals and iterative refinement. Compare
+accepted/rejected steps, Newton/recovery behavior and all saved coordinates,
+not only a final voltage or successful exit.
+
+| Guarantee | Owner and required evidence | State after this design work |
+|---|---|---|
+| Finite point accuracy | NumericalState, Compile, EquationConvergence and physical validators; independent references and original-equation checks | Existing scoped evidence retained; new implementation needs regression |
+| All admissible phases and histories | [OSDI range composition](../CoreSpiceOSDI/RangeExecution/DESIGN.md), actual circuit-flow proof owners | Full initial-set inclusion, actual roots, continuation and complete allowed histories remain mandatory and unclosed |
+| All required corners | Exact source/model/setup/PVT-bound circuit proof composition | Each requested corner must be covered; finite corner samples cannot establish a continuous PVT domain |
+| Proof replay/persistence | Existing independent source/checker stages and Native evidence binding | Original complete three-stage replay remains required; bounded fixtures cannot replace it |
+
+The history in a `ValidatedSolutionFrame` is a retained numerical trajectory
+sample. It is not the quantified set of all physical histories. LU-plan validation
+is point-algorithm validation; an interval/root checker must independently check
+any proposed inverse or preconditioner against its original equations/domain.
+An execution optimization cannot narrow phase, history, branch or corner coverage,
+drop a failing proof leaf, loosen precision, or certify an unproved result.
+Cache/plan status is process-local, not a serializable proof token. Decoded data
+must re-enter the applicable validators with exact source and condition bindings.
+
+### Implementation sequence and completion evidence
+
+These are future implementation sprints, not authorizations inferred from this
+design-only task. Fix each sprint's source before one combined review and focused
+verification. Subsequent integration tests belong to the final composition.
+
+| Sprint | One responsibility and scope | Prerequisites | Completion evidence |
+|---|---|---|---|
+| E1 | Sealed layout/frame and all affected history wrappers, including Native/OSDI reconstruction | Current baseline and validated-history contract | Compile proposed Span/ownership boundary on fixed targets; malformed input, paired histories, COW/lifetime/refusal and O(N*F+R) operation counts |
+| E2 | Prepared device capability tables and existing session flow | E1 frame contract | Same call order and owners, partial acquisition/commit failure, concurrent session refusal, actual native/OSDI residuals; discovery proportional to preparation only |
+| E3 | Exact-value factor reuse and one root solver-control epoch | Existing solver contracts; independent of E1/E2 | Real/complex exact misses/hits, original residuals, nested DC handoff, capacity/cancel/copy/release; unchanged dynamic mode |
+| E4 | Guarded reach/pivot/fill reuse with full dynamic restart | E3 control/cache lifetime | Pivot/fill counterexamples, per-column guard tests, fault injection, identical dynamic arithmetic, actual nonlinear hit/restart costs |
+| E5 | One fixed-candidate API/CLI qualification and proof replay | E1–E4; existing independent proof prerequisites | Complete artifacts/reload/re-execution, independent accuracy, resource/performance evidence and full required proof checks |
+
+E1/E2 and E3/E4 may be implemented in parallel only with separate file ownership:
+the state/device lane owns PreparedExecution and transient state composition;
+the LU lane owns Compile and SparseExecution. `TransientAnalysis` and
+`NewtonRaphsonSolver` are shared integration owners and are edited serially.
+Any lower-level contract change reopens its dependent composition tests; a new
+reviewer or repeated unchanged test does not substitute for new evidence.
+
+### Fixed-candidate measurement and release gate
+
+Freeze repository/dependency revisions, exact model/compiler/image identities,
+toolchain/target, source decks, PEX data, PVT, tolerances, output formats and
+resource policies. Compare baseline and candidate with the same audit settings,
+threading, input supply and persistence conditions. Include fresh-process startup
+and warm execution; record unrelated load. Determine repetition count from pilot
+variance, then fix it before comparison. Report spread as well as median and
+distinguish diagnostic sampling from measured phase time.
+
+Required measurements are preparation, model/stamp, validation, factor/guard/
+restart, solve/refinement, export, full reload and total wall time; accepted/
+rejected steps and iterations; actual allocator/copy instrumentation where a
+zero-copy claim is made; managed peak versus process RSS; cancellation response
+and final-owner release. Instrumentation overhead is measured under the same
+configuration. No stack percentage is multiplied into a promised speedup.
+
+Use actual large PEX and all four required BSIM families with nonlinear matrix
+changes, alongside small independent numerical oracles. Disconnected replication
+is labeled as such, not presented as a separately extracted large chip. Exercise
+API and an actual CLI executable from source through complete save, cold reload
+and rerun. Verify all required values, paired state where persisted, identities,
+time axis, structured failure and original proof bindings. Preserve each format's
+existing documented rounding contract; formatted CSV is not a lossless internal
+checkpoint. Test bounded capacity/work refusal, mid-operation cancellation,
+interrupted save without partial publication, retry and final resource release.
+
+Adopt a new default only when the fixed required workload set demonstrates lower
+whole-run time with no accuracy/behavior regression or unexplained resource
+increase, and cache-miss workloads remain bounded. If guards or retention cost
+erase the benefit, keep the existing default and report the result. Numerical
+proof completion remains an independent release requirement: successful E1–E4
+or faster finite traces cannot close the open all-phase/history/corner obligations.
+The standalone release gate still requires those proofs and one reproducible
+public dependency/source candidate; it does not add placement/routing or STA
+implementation to CoreSpice's responsibility.
 
 ## Execution backend impact
 

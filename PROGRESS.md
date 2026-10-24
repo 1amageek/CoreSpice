@@ -880,4 +880,10 @@
 - [ ] RL3 Publish the verified CoreSpice repository revision, stable tag, release notes and validated distribution artifacts `depends:RL2` `parallel:none`
 
 
-- [ ] I13 Verify the published exact tag, clean external consumer resolution/build/execution and retained release evidence; remove obsolete task builds `depends:CP1,S3A,S3B,S3C,I3,S4A,S4B,S4D,S4C,I4,A0,A1,A2,I5,R0,R1,I6,E0,I7,CS0,CS1,CS2,I8,SP0,SP1,SP2,I9,SR0,SR1,SR2,I10,TR0,TR1,TR2,I11,PF0,PF1,PF2,I12,RL0,SDK20.1,SDK20.2,RL1,RL2,RL3` `parallel:none`
+- [x] DA1 Completed bounded read-only design assessment: nine original-CSR runs pass residual/release checks; one 52.77s retained-binary PEX transient preserves all 6,965,104 output values and API reload. Eight-second sampling identifies factorization, repeated capability casts and whole-history validation; evidence `.verification/design-direction-20261024-r1/assessment.json`. No production-source changes or current-release/global-guarantee promotion. `depends:none` `parallel:none`
+
+- [x] DA2 Completed current-source bounded component assessment: history scan scaling and seven invalid-input cases, paired backing/COW retention, changing-value PEX pivot/fill, current ordering comparison, factor copy and refusal/retry/release. Seven design factors recorded in `.verification/design-factors-20261024-r1/assessment.json`; no production edits, package qualification or global proof promotion. `depends:DA1` `parallel:none`
+
+- [x] DA3 Defined sealed validated history, ordered same-owner prepared execution and prefix-guarded LU reuse in canonical child designs; one combined contract review and finding-only correction covers generation marks, history composition and lease transfer. Fixed Swift6.4 proposed Span interface syntax passes; links and documentation-only scope checked. E1-E5 implementation/evidence gates retain numerical and all-phase/history/corner obligations as unclosed; no production or release qualification claimed. `depends:DA2` `parallel:none`
+
+- [ ] I13 Verify the published exact tag, clean external consumer resolution/build/execution and retained release evidence; remove obsolete task builds `depends:CP1,S3A,S3B,S3C,I3,S4A,S4B,S4D,S4C,I4,A0,A1,A2,I5,R0,R1,I6,E0,I7,CS0,CS1,CS2,I8,SP0,SP1,SP2,I9,SR0,SR1,SR2,I10,TR0,TR1,TR2,I11,PF0,PF1,PF2,I12,RL0,SDK20.1,SDK20.2,RL1,RL2,RL3,DA1,DA2,DA3` `parallel:none`

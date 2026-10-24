@@ -149,6 +149,14 @@ circuit solver becomes the native default through this separation.
 The request-to-domain-to-evidence diagram above describes package composition.
 Native devices depend on IR and event types; analyses consume their stamps.
 
+The selected 2026-10-24 performance design is composed through the direct child
+[Analysis](Sources/CoreSpiceAnalysis/DESIGN.md#measured-execution-redesign), with
+representation owned by Devices and checked sparse reuse owned by Compile. It
+defines future implementation/qualification gates for validated history,
+prepared device execution and guarded LU reuse. No production acceleration or
+full-phase/history/corner completion is claimed by the design update. Existing
+numerical proof and standalone distribution requirements remain in force.
+
 ## Contracts and Invariants
 
 PDK declaration intake, semantic model/geometry admission, numerical execution

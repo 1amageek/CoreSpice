@@ -109,3 +109,37 @@ finite-bias device stamp contains a nonfinite CSR coefficient and that the actua
 production DC path preserves SparseSolverError.nonFiniteMatrixValue with that
 coefficient's index. It must not wrap this failure into singularity or convergence
 recovery; an early solver diagnostic is a valid explicit numerical failure.
+
+## Planned Reuse Composition
+
+The current per-Newton `configureExecution` call above is replaced only as part
+of the selected [checked LU design](../../CoreSpiceCompile/SparseFactorization/DESIGN.md#checked-lu-reuse-design).
+This change is not implemented. Analysis installs control once at the root
+invocation, retains the same solver by exclusive `inout` ownership through nested
+DC initialization, recovery and transient trials, and retires it at run exit.
+Public standalone DC/Newton entries still install their own control; internal
+prepared entries receive the already-configured solver through package-only
+composition. They cannot install a fresh budget or reconfigure on each iteration.
+The current value-copy handoff from transient initialization into DC must be
+reviewed in this migration so completed preparation/factors are actually returned
+to the caller rather than discarded. Custom solver protocol behavior is retained.
+
+Reuse charges comparison, guard, restart and substitution work, even when it
+avoids elimination. Resource admission includes both old/new plans and factors,
+shared immutable owners, COW replacements and failed speculative work. No
+performance path receives an independent work counter. A new root invocation
+does not inherit numeric cache authority or leases from an old invocation.
+The root policy and solver reuse mode are part of execution provenance.
+
+The same invocation control supplies the proposed NumericalState validation
+adapter and PreparedExecution table admission. Their narrow interfaces do not
+introduce a second mutable ledger. Source errors preserve their typed cause;
+callbacks remain outside ledger locks. Temporary leases follow retained owners
+through success, failure and cancellation.
+
+Regressions count root/nested configuration calls and verify factor generations
+survive intended within-run handoffs. Inject refusal/cancellation on both cache
+hits and dynamic restarts, retain a solver copy across run teardown, then drop
+the final copy and verify release. Separate invocation accounting must remain
+independent. Existing original-CSR residual, refinement, physical equation and
+continuous-proof consumers retain their gates without tolerance changes.

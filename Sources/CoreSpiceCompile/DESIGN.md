@@ -51,6 +51,11 @@ Compilation returns typed CompileError for missing or resolved MOS stage, mismat
 
 The sparse child owns the additional cancellation capability contract; its
 Native consumer retains the original ledger and supplies operation-local tokens.
+Its [checked LU reuse design](SparseFactorization/DESIGN.md#checked-lu-reuse-design)
+adds proposed solver policies and private guarded plans while retaining the
+existing real/complex solver protocols and numerical pivot rules. That extension
+is not implemented. Analysis owns one control epoch and original-system checks;
+no structural match or cached factor is a continuous-domain proof.
 
 ## Verification and Change Impact
 

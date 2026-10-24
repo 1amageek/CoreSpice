@@ -15,6 +15,7 @@ The state represents an unknown without losing an update smaller than the spacin
 | [Devices](../DESIGN.md) | parent | SolutionState and bound-device lifecycle | Public state boundary | Existing Double access remains a rounded view |
 | [Compensated transient](../../CoreSpiceAnalysis/CompensatedTransient/DESIGN.md) | used by | Normalized pairs and immutable accepted references | Newton and integration retain low components | A low component must survive every history wrapper |
 | [Transient lifecycle](../TransientLifecycle/DESIGN.md) | coordinates with | Session initialization and accepted commit | State is published only on acceptance | A trial view never changes accepted native history |
+| [Prepared execution](../../CoreSpiceAnalysis/PreparedExecution/DESIGN.md) | used by | Proposed sealed frames and scoped state composition | Owns trial/accepted rotation and resource adapters | Numerical validity is not step acceptance or full-history proof |
 
 ## Architecture
 
@@ -90,3 +91,163 @@ typed identities and use this operation for every non-ground active input.
 Compensated iterate arithmetic may round a new iterate to two components; its original equations are independently evaluated at that represented point. Physical arithmetic uses `CompensatedEnclosure`. Addition retains large cancellation with a TwoSum expansion and bounds only discarded tails. Multiplication sums all four high/low FMA TwoProducts; one least-subnormal per nonzero product encloses FMA residual underflow, and input radii propagate outward. Division computes a twofold quotient q and encloses its error from `(A-B*q)/B` using a proven nonzero denominator lower magnitude. Nonnegative radius additions/products and final bounds use outward `nextUp`; nonfinite/overflow/domain failures are typed. Absolute-coordinate pairs are never projected to binary64 intervals before subtraction. `bounds` is used only for final magnitude bounds and denominator nonzero proofs, where its conservative projection does not discard a small coordinate difference.
 
 The arithmetic assumes IEEE binary64 round-to-nearest with gradual underflow and an actual fused `addingProduct`. Focused runtime tests exercise subnormal loss and the exact `.5 + 2^-56` charge-difference counterexample; unsupported arithmetic environments cannot claim this contract from syntax alone.
+
+## Validated History Reference Design
+
+Status: selected design for the next implementation, not an implemented fast path.
+The existing `SolutionState.checkedPreviousSnapshot` scans the complete previous
+high vector for every call. The earlier once-per-admission intent above is not yet
+met by this path. DA2 measured approximately dimension-times-read-count work;
+increasing both by four increased time 15.85 times. Its scoped backing observation
+also showed existing Array sharing followed by correct COW isolation. Remove
+repeated validation before considering a new unsafe allocator.
+
+### Values and interfaces
+
+The following are proposed additive APIs. Names and visibility are fixed for the
+implementation sprint; signatures are design contracts, not compiler evidence.
+
+```swift
+public protocol NumericalStateValidationControlling: Sendable {
+    func checkpoint(workUnits: Int) throws
+    func reserveStorage(byteCount: Int) throws -> any Sendable
+}
+
+public struct ValidatedSolutionLayout: Sendable {
+    public static func validate(
+        variableMap: [MNAVariable: Int],
+        dimension: Int,
+        control: any NumericalStateValidationControlling
+    ) throws -> Self
+
+    public func validateFrame(
+        high: [Double], low: [Double]?,
+        control: any NumericalStateValidationControlling
+    ) throws -> ValidatedSolutionFrame
+}
+
+public struct ValidatedSolutionFrame: Sendable {
+    public var count: Int { get }
+    public var hasLowComponents: Bool { get }
+    public borrowing func withHighValues<Result>(
+        _ body: (borrowing Span<Double>) throws -> Result
+    ) rethrows -> Result
+    public borrowing func withLowValues<Result>(
+        _ body: (borrowing Span<Double>?) throws -> Result
+    ) rethrows -> Result
+}
+
+extension SolutionState {
+    public init(
+        current: ValidatedSolutionFrame,
+        previous: ValidatedSolutionFrame? = nil,
+        twoPrevious: ValidatedSolutionFrame? = nil
+    ) throws
+}
+```
+
+Validation is a concrete, non-overridable factory. The control protocol supplies
+only accounting/cancellation, never a validity decision. No public memberwise
+initializer, mutable array, boolean certificate, decoded token or independently
+attachable validation receipt can construct a frame. A private immutable final
+storage owner retains its layout, high/optional-low arrays and storage leases.
+Layout construction checks dimension, unique dense indices and typed variable
+identity; ground retains the existing implicit exact-zero rule. A frame checks
+dimensions, finite components and every normalized pair before publication.
+Nil low means exactly zero; it is not an uninitialized low vector.
+
+Frames composed into one `SolutionState` must retain the same validated layout
+owner; two-previous history also requires previous history. Equal dimensions or
+a caller-selected string ID do not establish that
+identity. A separately constructed layout is explicitly incompatible with this
+fast composition even if its map is equal; callers validate frames under the
+prepared layout. Raw legacy construction remains available with its existing
+checks and failure behavior. It never acquires the sealed fast path implicitly.
+No device protocol signature changes: its existing `SolutionState` argument
+retains the private frames. `checkedPreviousSnapshot` selects the retained
+previous frame in O(1); current identity/index and scalar reads remain checked.
+Reconstruction helpers in Analysis and Native must preserve these owners instead
+of unpacking arrays and rebuilding unvalidated wrappers.
+
+The whole-frame proof covers representation only. It proves neither that a frame
+is accepted, that it is the latest frame, that the equations hold, nor that it
+covers all admissible physical histories. Those decisions remain with Analysis
+and the numerical proof owners.
+
+### Ownership and lifetime
+
+| Object | Owner and lifetime | Mutation or replacement |
+|---|---|---|
+| Validated layout | Prepared run, retained by each frame | Rebinding topology creates a new owner |
+| Validated frame | Immutable value retaining private backing and lease | New coordinates require a new validated frame |
+| Trial vector | One Newton iteration | Mutable only before publication or after obtaining separately admitted COW storage |
+| Accepted/two-previous references | Analysis run | Rotate only after all acceptance and device commit operations succeed |
+| Borrowed Span | Frame method closure; strong local storage/array retained through callback | Cannot escape, be saved or cross `await` |
+
+An old frame remains valid while retained; replacing the run's current reference
+does not invalidate the old data. Failed or rejected trials do not replace
+accepted references. Analysis owns a monotonic acceptance sequence independently
+of the frame's representation validity. It does not use an Array address or
+floating-value hash as generation identity.
+
+Array arguments initially share backing through Swift value semantics. Mutation
+of a caller alias must detach without changing the frame. No per-device array
+conversion is allowed on this path. The implementation must measure detachment,
+allocation and reference-retention costs; sharing alone is not a zero-copy claim.
+Owned frame leases cover retained buffers, map and metadata; aliases under the
+same admitted owner are charged once. Old frame, new trial and any COW replacement
+coexistence are admitted before allocation. Existing raw Array exports are
+caller-owned compatibility storage, not scoped borrowed views; product paths
+must keep the frame/lease rather than export an unaccounted backing reference.
+The public raw constructor does not claim bounded ownership of caller storage.
+
+For already admitted Analysis vectors, publication transfers the existing
+storage retention into the frame through a package-only construction path after
+the same validation. That path takes the existing owned buffer/lease together,
+not a public free-standing receipt that can be attached to arbitrary arrays.
+The public array-taking factory admits newly retained caller storage. Both paths
+admit frame metadata, and neither reserves the same backing again merely because
+it becomes previous or two-previous history. Analysis must not release a vector's
+reservation while a frame still retains that vector. Conservative preallocation
+or COW reservations are reported separately from measured allocated payload.
+
+All state declarations and Sendable contracts are common across Native, WASM and
+Embedded. Immutable owners need no mutable validation cache. Run counters and
+session state retain their existing Mutex owners. No lazy shared validation flag
+or target-specific lock removal is permitted.
+
+### Failure and validation cost
+
+Add typed layout/dimension incompatibility cases to `SolutionStateAccessError`;
+retain existing `NumericalStateError` pair failures and legacy missing-history
+failure identity. Do not manufacture missing previous/two-previous history.
+Cancellation, work and storage refusal propagate their original typed causes;
+the control requirements use `throws` to preserve those distinct owner errors.
+A failed factory publishes no frame, and a failed composition changes no owner.
+
+Let N be dimension, F newly published frames and R scalar/history reads.
+The target is O(N * F + R) validation work, plus one layout validation per prepared
+binding, rather than O(N * R). This is an operation-count goal, not a speed claim.
+Full validation charges work in bounded batches with cancellation checks, reserves
+retained metadata/storage before allocation, and performs a final checkpoint
+before publishing. O(1) reads retain bounds/identity checks and do not poll or
+scan entire history arrays on each access; the enclosing execution loop still
+owns its bounded cancellation checkpoints.
+
+### Falsification and migration
+
+| Requirement | Component evidence and affected consumers |
+|---|---|
+| Sealed validation | Refuse NaN/Inf high or low, unnormalized pairs, missing history, wrong lengths, duplicate/out-of-range layout and same-width swapped bindings |
+| Exact paired history | Previous and two-previous sub-ULP differences survive native and OSDI residual/decomposition paths; nil lows remain exact zero |
+| Immutable lifetime | Mutate original arrays after construction, retain old frames across accepted rotation, throw from a borrow, release caller/layout before frame |
+| Failed trial isolation | Retry/cancel/commit failure leaves accepted reference unchanged and releases candidate leases; Native cleanup ends sessions |
+| Bounded cost | Instrument full-vector visits; N/F/R sweeps must fit the stated count, including compatibility bridges and Native validators |
+| Resource accounting | Capacity failure before retention/COW, work refusal inside validation, final checkpoint cancellation and final-owner lease release |
+
+Tests belong to `CoreSpiceDevicesTests` (NumericalState), with consumer regressions
+in `CoreSpiceAnalysisTests` and Native/OSDI tests. Revisit all raw reconstruction
+sites in `TransientAnalysis`, `TransientStepPhysicalResidualEvaluator`,
+`TransientStepPhysicalResidualEncloser`, and Native transient validators. Preserve
+their independent physical checks; replacing representation scans must not remove
+original-equation evaluation or turn an unvalidated raw argument into a fast one.

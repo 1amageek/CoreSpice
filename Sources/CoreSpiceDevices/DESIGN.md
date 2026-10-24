@@ -25,7 +25,7 @@ typed numerical failures; devices never label an analysis successful.
 | [Diode](Diode/DESIGN.md) | child | Checked exact/generic input and consuming preparation | Diode ownership boundary | Generic numerical graduation remains separate |
 | [MOSPreparation](MOSPreparation/DESIGN.md) | child | Single-owner preparation and consuming binding | Approved S3 boundary | Runtime evidence remains migration-owned |
 | [Output-referred noise](OutputReferredNoise/DESIGN.md) | child | Correlated spectrum composition | Full-node gain input | Success does not imply qualification |
-| [NumericalState](NumericalState/DESIGN.md) | child | Proposed compensated SolutionState views | S4D numerical representation | Cross-owner D1 freeze precedes implementation |
+| [NumericalState](NumericalState/DESIGN.md) | child | Compensated SolutionState and proposed sealed history references | Numerical representation and validation authority | Sealed reference optimization is not yet implemented; representation validity is not physical proof |
 | [TransientLifecycle](TransientLifecycle/DESIGN.md) | child | Sessions and original F / alphaDeltaQ capabilities | Accepted history and independent equation contribution | Complete-circuit composition owns admission and bounded row buffers |
 | [ParsedIR](../CoreSpiceParsedIR/DESIGN.md) | coordinates with | Original model and instance source roles | Resistor declaration provenance | Unused declaration acceptance is not execution admission |
 | [Lowering](../CoreSpiceLowering/DESIGN.md) | used by | Device preparation and supported parameter roles | Canonical model/instance values and runtime dependencies | Model values must not be flattened into instance overrides |
