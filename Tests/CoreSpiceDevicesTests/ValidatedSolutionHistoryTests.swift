@@ -176,11 +176,7 @@ struct ValidatedSolutionHistoryTests {
         let control = ValidationControl()
         do {
             let layout = try layout(control)
-            let owned = try NumericalStateOwnedVector.allocating(count: 1, hasLowComponents: true, control: control) {
-                high, low in
-                high[0] = 0.5
-                low?[0] = 0x1p-56
-            }
+            let owned = try NumericalStateOwnedVector.retaining(high: [0.5], low: [0x1p-56], control: control)
             let baseline = control.snapshot
             let frame = try layout.validateFrame(owned: owned, control: control)
             #expect(control.snapshot.reservations == baseline.reservations + 1)
@@ -190,6 +186,31 @@ struct ValidatedSolutionHistoryTests {
         }
         #expect(control.snapshot.liveBytes == 0)
         #expect(control.snapshot.releases == control.snapshot.reservations)
+    }
+
+    @Test
+    func ownedRetentionAdmitsActualSpareCapacityAndRefusalPublishesNothing() throws {
+        var high = [Double](repeating: 0.5, count: 1_025)
+        var low = [Double](repeating: 0, count: high.count)
+        high.reserveCapacity(high.count + 1)
+        low.reserveCapacity(low.count + 17)
+        let capacityBytes = (high.capacity + low.capacity) * MemoryLayout<Double>.stride
+        let control = ValidationControl()
+        control.configure(maximumBytes: capacityBytes - 1)
+        #expect(throws: ValidationFailure.storage) {
+            _ = try NumericalStateOwnedVector.retaining(high: high, low: low, control: control)
+        }
+        #expect(control.snapshot.liveBytes == 0)
+        #expect(control.snapshot.reservations == 0)
+        control.configure(maximumBytes: .max)
+        do {
+            let owned = try NumericalStateOwnedVector.retaining(high: high, low: low, control: control)
+            #expect(control.snapshot.liveBytes >= capacityBytes)
+            #expect(owned.withHighValues { $0.count } == high.count)
+            #expect(owned.withLowValues { $0?[0] } == 0)
+        }
+        #expect(control.snapshot.liveBytes == 0)
+        #expect(control.snapshot.reservations == control.snapshot.releases)
     }
 
     @Test

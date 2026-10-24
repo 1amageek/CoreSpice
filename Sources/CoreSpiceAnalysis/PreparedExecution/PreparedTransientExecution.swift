@@ -66,60 +66,57 @@ package struct PreparedTransientExecution: Sendable {
     }
 
     package let circuit: PreparedCircuit
-    package let entries: [Entry]
-    package let opticalEntries: [OpticalEntry]
-    package let voltageLimiters: [any VoltageLimitingDevice]
-    private let storageLease: any Sendable
+    package let entries: PreparedExecutionTable<Entry>
+    package let opticalEntries: PreparedExecutionTable<OpticalEntry>
+    package let voltageLimiters: PreparedExecutionTable<any VoltageLimitingDevice>
 
     package init(circuit: PreparedCircuit, control: any NumericalStateValidationControlling) throws {
         try control.checkpoint(workUnits: 0)
         let deviceCount = circuit.devices.count
         let opticalCount = circuit.plan.opticalNetwork?.evaluationOrder.count ?? 0
-        let entryBytes = try TransientExecutionBudget.multiply(deviceCount,
-            MemoryLayout<Entry>.stride + MemoryLayout<any VoltageLimitingDevice>.stride
-                + MemoryLayout<any TransientSessionDevice>.stride, "prepared transient device tables")
-        let opticalBytes = try TransientExecutionBudget.multiply(opticalCount,
-            MemoryLayout<OpticalEntry>.stride, "prepared transient optical table")
-        let lease = try control.reserveStorage(byteCount:
-            TransientExecutionBudget.add(entryBytes, opticalBytes, "prepared transient tables"))
-        var entries: [Entry] = []
-        var opticalEntries: [OpticalEntry] = []
-        var voltageLimiters: [any VoltageLimitingDevice] = []
-        entries.reserveCapacity(deviceCount)
-        opticalEntries.reserveCapacity(opticalCount)
-        voltageLimiters.reserveCapacity(deviceCount)
-        for (ordinal, device) in circuit.devices.enumerated() {
-            if ordinal % 128 == 0 { try control.checkpoint(workUnits: min(128, deviceCount - ordinal)) }
-            let opto = device as? any OptoelectronicDevice
-            let optical: Optical
-            if let emitter = device as? any OpticalEmitter { optical = .emitter(emitter) }
-            else if let opto { optical = .receiver(opto) }
-            else if let passive = device as? any OpticalDevice { optical = .passive(passive) }
-            else { optical = .none }
-            let limiter = device as? any VoltageLimitingDevice
-            if let limiter { voltageLimiters.append(limiter) }
-            let stamp: Stamp
-            if let source = device as? BoundVoltageSource { stamp = .voltageSource(source) }
-            else if let source = device as? BoundCurrentSource { stamp = .currentSource(source) }
-            else if let opto { stamp = .optical(opto) }
-            else { stamp = .electrical(device) }
-            entries.append(Entry(ordinal: ordinal,
-                stamp: stamp, optical: optical,
-                session: device as? any TransientSessionDevice,
-                commit: device as? any TransientStateCommittingDevice,
-                dcCommit: device as? any AcceptedStateCommittingDevice,
-                acceptedConstraint: device as? any TransientTimeStepConstraintDevice,
-                trialConstraint: device as? any TransientTrialTimeStepConstraintDevice,
-                residual: device as? any TransientPhysicalResidualContributing,
-                enclosure: device as? any TransientPhysicalResidualEnclosureContributing,
-                decomposition: device as? any TransientPhysicalEquationDecomposing,
-                enclosedDecomposition: device as? any TransientPhysicalEquationEnclosureDecomposing,
-                limiter: limiter))
+        let entries = try PreparedExecutionTable<Entry>(capacity: deviceCount, control: control) { entries in
+            for (ordinal, device) in circuit.devices.enumerated() {
+                if ordinal % 128 == 0 { try control.checkpoint(workUnits: min(128, deviceCount - ordinal)) }
+                let opto = device as? any OptoelectronicDevice
+                let optical: Optical
+                if let emitter = device as? any OpticalEmitter { optical = .emitter(emitter) }
+                else if let opto { optical = .receiver(opto) }
+                else if let passive = device as? any OpticalDevice { optical = .passive(passive) }
+                else { optical = .none }
+                let limiter = device as? any VoltageLimitingDevice
+                let stamp: Stamp
+                if let source = device as? BoundVoltageSource { stamp = .voltageSource(source) }
+                else if let source = device as? BoundCurrentSource { stamp = .currentSource(source) }
+                else if let opto { stamp = .optical(opto) }
+                else { stamp = .electrical(device) }
+                entries.append(Entry(ordinal: ordinal,
+                    stamp: stamp, optical: optical,
+                    session: device as? any TransientSessionDevice,
+                    commit: device as? any TransientStateCommittingDevice,
+                    dcCommit: device as? any AcceptedStateCommittingDevice,
+                    acceptedConstraint: device as? any TransientTimeStepConstraintDevice,
+                    trialConstraint: device as? any TransientTrialTimeStepConstraintDevice,
+                    residual: device as? any TransientPhysicalResidualContributing,
+                    enclosure: device as? any TransientPhysicalResidualEnclosureContributing,
+                    decomposition: device as? any TransientPhysicalEquationDecomposing,
+                    enclosedDecomposition: device as? any TransientPhysicalEquationEnclosureDecomposing,
+                    limiter: limiter))
+            }
         }
-        if let graph = circuit.plan.opticalNetwork {
-            for (index, entry) in graph.evaluationOrder.enumerated() {
-                if index % 128 == 0 { try control.checkpoint(workUnits: min(128, opticalCount - index)) }
-                opticalEntries.append(OpticalEntry(graphEntry: entry, optical: entries[entry.deviceIndex].optical))
+        let voltageLimiters = try PreparedExecutionTable<any VoltageLimitingDevice>(
+            capacity: deviceCount, control: control) { limiters in
+            for entry in entries {
+                if entry.ordinal % 128 == 0 { try control.checkpoint(workUnits: min(128, deviceCount - entry.ordinal)) }
+                if let limiter = entry.limiter { limiters.append(limiter) }
+            }
+        }
+        let opticalEntries = try PreparedExecutionTable<OpticalEntry>(
+            capacity: opticalCount, control: control) { opticalEntries in
+            if let graph = circuit.plan.opticalNetwork {
+                for (index, entry) in graph.evaluationOrder.enumerated() {
+                    if index % 128 == 0 { try control.checkpoint(workUnits: min(128, opticalCount - index)) }
+                    opticalEntries.append(OpticalEntry(graphEntry: entry, optical: entries[entry.deviceIndex].optical))
+                }
             }
         }
         try control.checkpoint(workUnits: 0)
@@ -127,7 +124,6 @@ package struct PreparedTransientExecution: Sendable {
         self.entries = entries
         self.opticalEntries = opticalEntries
         self.voltageLimiters = voltageLimiters
-        self.storageLease = lease
     }
 
     package func stampTransient(into stamper: inout MatrixStamper, state: SolutionState,

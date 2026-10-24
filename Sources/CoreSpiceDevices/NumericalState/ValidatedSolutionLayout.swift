@@ -36,24 +36,27 @@ public struct ValidatedSolutionLayout: Sendable {
         let lease = try control.reserveStorage(byteCount: retainedBytes)
         let scratchLease = try control.reserveStorage(byteCount:
             NumericalStateValidationStorage.byteCount(count: dimension, stride: MemoryLayout<Bool>.stride,
-                overhead: MemoryLayout<[Bool]>.stride + 16))
+                overhead: MemoryLayout<UniqueArray<Bool>>.stride + 16))
         defer { withExtendedLifetime(scratchLease) {} }
-        var seen = [Bool](repeating: false, count: dimension)
-        var processed = 0
-        for (variable, index) in variableMap {
-            if processed % NumericalStateValidationStorage.batchSize == 0 {
-                try control.checkpoint(workUnits: min(NumericalStateValidationStorage.batchSize,
-                    dimension - processed))
+        do {
+            // UniqueArray preserves the admitted exact capacity; its scope owns initialized Bool storage.
+            var seen = UniqueArray(repeating: false, count: dimension)
+            var processed = 0
+            for (variable, index) in variableMap {
+                if processed % NumericalStateValidationStorage.batchSize == 0 {
+                    try control.checkpoint(workUnits: min(NumericalStateValidationStorage.batchSize,
+                        dimension - processed))
+                }
+                guard index >= 0, index < dimension else {
+                    throw SolutionStateAccessError.valueIndexOutOfBounds(index: index, count: dimension)
+                }
+                if case .nodeVoltage(let node) = variable, node == .ground {
+                    throw SolutionStateAccessError.groundVariableInLayout
+                }
+                guard !seen[index] else { throw SolutionStateAccessError.duplicateLayoutIndex(index) }
+                seen[index] = true
+                processed += 1
             }
-            guard index >= 0, index < dimension else {
-                throw SolutionStateAccessError.valueIndexOutOfBounds(index: index, count: dimension)
-            }
-            if case .nodeVoltage(let node) = variable, node == .ground {
-                throw SolutionStateAccessError.groundVariableInLayout
-            }
-            guard !seen[index] else { throw SolutionStateAccessError.duplicateLayoutIndex(index) }
-            seen[index] = true
-            processed += 1
         }
         try control.checkpoint(workUnits: 0)
         return Self(storage: Storage(variableMap: variableMap, dimension: dimension, lease: lease))

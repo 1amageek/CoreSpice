@@ -215,14 +215,32 @@ or COW reservations are reported separately from measured allocated payload.
 
 The implemented package primitive is `NumericalStateOwnedVector`. Its concrete
 `retaining(high:low:control:)` factory admits the retained Array capacities before
-retaining them. `allocating(count:hasLowComponents:control:initialize:)` admits
-fixed-size backing before creating it and lends mutable spans only during
-initialization. The immutable owner keeps its backing lease; it is not a validity
+retaining them. The immutable owner keeps its backing lease; it is not a validity
 certificate. `ValidatedSolutionLayout.validateFrame(owned:control:)` checks the
 same dimensions and every pair, reserves frame metadata, and retains that owner
 without reserving its payload again. This path never accepts an independent
 receipt beside arbitrary arrays. Run adapters must replace overlapping aggregate
 vector reservations when moving their actual storage into this owner.
+
+Managed storage means language-visible buffer capacity times element stride plus
+the explicit owner metadata charged by each factory. Incoming Array retention
+uses its actual capacity, including uninitialized spare slots. Allocator-internal
+headers/alignment slack and process RSS are separate measurements; unrelated
+Analysis workspace/COW headroom cannot substitute for this owner's reservation.
+The component provides no package Array-allocating factory: Swift Array may
+expose more capacity than its requested count, so a count-only reservation cannot
+prove admission before allocation.
+
+Layout uniqueness tracking uses public `UniqueArray<Bool>(repeating:count:)` after
+admitting exactly `dimension` Bool slots and its metadata. The fixed Swift 6.4.0
+implementation initializes through exact-capacity storage, and UniqueArray owns
+initialization, Bool alignment, bounds, initialized-count destruction and scoped
+deallocation. The local buffer never grows, escapes, crosses an await, or becomes
+shared state. No manual pointer/unsafe implementation is introduced. The owner
+lease remains alive through buffer destruction on success and throw. Native
+capacity probes distinguish this exact managed capacity from Swift Array's
+allocator-rounded capacity; they do not establish physical heap/RSS limits or
+other-platform runtime evidence.
 
 `SolutionState` exposes package-only retained frame/layout accessors and
 `replacingCurrent(with:)` / `replacingCurrent(high:low:control:)`. The latter
@@ -274,7 +292,7 @@ their independent physical checks; replacing representation scans must not remov
 original-equation evaluation or turn an unvalidated raw argument into a fast one.
 
 [`ValidatedSolutionHistoryTests`](../../../Tests/CoreSpiceDevicesTests/ValidatedSolutionHistoryTests.swift)
-contains nine focused native tests. They reject malformed maps/pairs/history,
+contains focused native tests. They reject malformed maps/pairs/history,
 preserve sub-ULP previous/two-previous components, isolate caller COW mutation,
 retain backing across throwing borrows and layout release, detect controller
 work/storage/final-checkpoint failures with reservation release, and verify that
@@ -283,3 +301,9 @@ work/storage/final-checkpoint failures with reservation release, and verify that
 all leases release with their final owners. These checks cover representation
 and scoped accounting, not accepted-step physics, full-phase/history/corner
 proofs, allocation performance, or WASM/Embedded runtime semantics.
+
+The capacity regression gives caller-owned high/low Arrays deliberate spare
+capacity, refuses a limit below their combined capacity payload before ownership
+publication, then admits the same arrays and verifies scoped reads and final
+lease release. This rejects count-only retention accounting without depending on
+one allocator bucket size.

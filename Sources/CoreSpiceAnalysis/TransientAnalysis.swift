@@ -182,9 +182,12 @@ public struct TransientAnalysis: Analysis, Sendable {
             if let index = initialSolution.firstIndex(where: { !$0.isFinite }) {
                 throw AnalysisError.nonFiniteSolution(iteration: 0, variableIndex: index, value: initialSolution[index])
             }
-            var acquiredSessions: [any TransientSessionDevice] = []
-            acquiredSessions.reserveCapacity(devices.count)
-            defer { for device in acquiredSessions.reversed() { device.endTransientSession() } }
+            var acquiredEntryCount = 0
+            defer {
+                for ordinal in (0..<acquiredEntryCount).reversed() {
+                    execution.entries[ordinal].session?.endTransientSession()
+                }
+            }
             var currentLow = compensated ? (operatingPoint?.variableLowComponents ?? [Double](repeating: 0, count: dim)) : []
             var currentFrame = try statePreparation.makeFrame(high: initialSolution, low: compensated ? currentLow : nil)
             var previousFrame = currentFrame
@@ -195,8 +198,8 @@ public struct TransientAnalysis: Analysis, Sendable {
                     if let session = entry.session {
                         try session.beginTransientSession(initialState: initialState,
                             initialization: config.useInitialConditions ? .initialConditions : .operatingPoint)
-                        acquiredSessions.append(session)
                     }
+                    acquiredEntryCount = entry.ordinal + 1
                 }
             }
 
@@ -637,8 +640,10 @@ public struct TransientAnalysis: Analysis, Sendable {
                 operatingPoint: operatingPoint, acceptedSteps: integrationRecords, solutionLowTrace: solutionLowTrace
             )
 
-            for device in acquiredSessions.reversed() { device.endTransientSession() }
-            acquiredSessions.removeAll(keepingCapacity: true)
+            for ordinal in (0..<acquiredEntryCount).reversed() {
+                execution.entries[ordinal].session?.endTransientSession()
+            }
+            acquiredEntryCount = 0
             try completionFinalizer?.finalizeCompletion()
 
             await observer?.emit(.analysisFinished(AnalysisFinishedInfo(

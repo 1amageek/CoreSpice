@@ -26,7 +26,7 @@ public struct NewtonRaphsonSolver: Sendable {
     package var resultStorage: (any AnalysisResultStorageAccounting)?
     package var linearSolverExecutionPrepared = false
     package var numericalStatePreparation: AnalysisSolutionStatePreparation?
-    package var preparedVoltageLimiters: [any VoltageLimitingDevice]?
+    package var preparedVoltageLimiters: PreparedExecutionTable<any VoltageLimitingDevice>?
 
     public init(config: ConvergenceConfig = ConvergenceConfig(), equationPolicy: DCEquationPolicy? = nil,
                 physicalResidualEvaluator: (any NonlinearPhysicalResidualEvaluating)? = nil,

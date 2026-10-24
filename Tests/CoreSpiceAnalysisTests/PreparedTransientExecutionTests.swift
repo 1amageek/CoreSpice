@@ -18,7 +18,7 @@ struct PreparedTransientExecutionTests {
         let execution = try PreparedTransientExecution(circuit: circuit, control: control)
         #expect(log.values.isEmpty)
         let discovery = control.work
-        #expect(discovery == devices.count)
+        #expect(discovery == 2 * devices.count)
         var matrix = SparseMatrix(structure: fixture.plan.matrixStructure)
         var rhs = [Double](repeating: 0, count: fixture.plan.topology.dimension)
         var stamper = MatrixStamper(variableMap: fixture.plan.topology.variableMap,
@@ -104,6 +104,138 @@ struct PreparedTransientExecutionTests {
         #expect(log.values.suffix(2) == devices.reversed().map { "end:\($0.instance.name)" })
     }
 
+    @Test
+    func exactTableStorageIsAdmittedBeforeInitializationAndSharedUntilLastRelease() throws {
+        let capacity = 4746
+        let bytes = try PreparedExecutionTable<Int>.retainedByteCount(capacity: capacity)
+        let control = PreparedTableControl(maximumBytes: bytes)
+        var table: PreparedExecutionTable<Int>? = try .init(capacity: capacity, control: control) { output in
+            #expect(control.liveBytes == bytes)
+            for index in 0..<capacity { output.append(index) }
+        }
+        #expect(table?.capacity == capacity && table?.count == capacity)
+        #expect(control.reservationCount == 1 && control.peakBytes == bytes)
+        var retained = table
+        table = nil
+        #expect(retained?.last == capacity - 1 && control.liveBytes == bytes)
+        withExtendedLifetime(retained) {}
+        retained = nil
+        #expect(control.liveBytes == 0)
+
+        let refused = PreparedTableControl(maximumBytes: bytes - 1)
+        #expect(throws: PreparedTableFailure.capacity) {
+            _ = try PreparedExecutionTable<Int>(capacity: capacity, control: refused) { _ in
+                Issue.record("Rejected capacity reached initialization")
+            }
+        }
+        #expect(refused.liveBytes == 0 && refused.reservationCount == 0)
+
+        let log = PreparedCallLog()
+        var elements: PreparedExecutionTable<PreparedElement>? = try .init(capacity: 2, control: control) { output in
+            output.append(PreparedElement(index: 0, log: log, control: control))
+            output.append(PreparedElement(index: 1, log: log, control: control))
+        }
+        var retainedElements = elements
+        elements = nil
+        #expect(log.values.isEmpty)
+        withExtendedLifetime(retainedElements) {}
+        retainedElements = nil
+        #expect(log.values.sorted() == ["release:0:admitted:true", "release:1:admitted:true"])
+        #expect(control.liveBytes == 0)
+    }
+
+    @Test
+    func partiallyInitializedTableReleasesOnlyInitializedElementsAndReservation() throws {
+        let log = PreparedCallLog(), control = PreparedTableControl()
+        #expect(throws: PreparedTableFailure.work) {
+            _ = try PreparedExecutionTable<PreparedElement>(capacity: 3, control: control) { output in
+                output.append(PreparedElement(index: 0, log: log, control: control))
+                output.append(PreparedElement(index: 1, log: log, control: control))
+                throw PreparedTableFailure.work
+            }
+        }
+        #expect(log.values.sorted() == ["release:0:admitted:true", "release:1:admitted:true"])
+        #expect(control.liveBytes == 0 && control.reservationCount == 1)
+    }
+
+    @Test
+    func actualLargePreparedTablesKeepExactCapacityWithinPriorAdmission() throws {
+        let count = 4746
+        let circuit = try makeResistorCircuit(deviceCount: count)
+        let entryBytes = try PreparedExecutionTable<PreparedTransientExecution.Entry>.retainedByteCount(capacity: count)
+        let bytes = try entryBytes
+            + PreparedExecutionTable<any VoltageLimitingDevice>.retainedByteCount(capacity: count)
+            + PreparedExecutionTable<PreparedTransientExecution.OpticalEntry>.retainedByteCount(capacity: 0)
+        let control = PreparedTableControl(maximumBytes: bytes)
+        var execution: PreparedTransientExecution? = try .init(circuit: circuit, control: control)
+        #expect(execution?.entries.capacity == count && execution?.entries.count == count)
+        #expect(execution?.voltageLimiters.capacity == count && execution?.voltageLimiters.count == 0)
+        #expect(execution?.opticalEntries.capacity == 0)
+        #expect(control.peakBytes == bytes && control.liveBytes == bytes)
+        var extracted = execution?.entries
+        execution = nil
+        #expect(extracted?.last?.ordinal == count - 1 && control.liveBytes == entryBytes)
+        withExtendedLifetime(extracted) {}
+        extracted = nil
+        #expect(control.liveBytes == 0)
+        let refused = PreparedTableControl(maximumBytes: bytes - 1)
+        #expect(throws: PreparedTableFailure.capacity) {
+            _ = try PreparedTransientExecution(circuit: circuit, control: refused)
+        }
+        #expect(refused.liveBytes == 0)
+    }
+
+    @Test
+    func failedBeginCleansOnlySuccessfulPrefixAcrossNilSessionEntries() async throws {
+        let circuit = try makeResistorCircuit(deviceCount: 5)
+        let log = PreparedCallLog()
+        let devices: [any BoundDevice] = circuit.devices.enumerated().map { ordinal, device in
+            if ordinal == 1 { return device }
+            return RecordingPreparedDevice(original: device, log: log, failBegin: ordinal == 3)
+        }
+        let analysis = TransientAnalysis(config: TransientConfig(stopTime: 1, executionLimits: .validationFixture,
+            maxTimeStep: 1, initialTimeStep: 1, useInitialConditions: true))
+        await #expect(throws: PreparedTableFailure.begin) {
+            _ = try await analysis.run(plan: circuit.plan, devices: devices, solver: SparseLUSolver(),
+                observer: nil, cancellation: CancellationToken())
+        }
+        #expect(log.values == ["begin:R1", "begin:R3", "begin:R4", "end:R3", "end:R1"])
+    }
+
+    @Test
+    func successfulCleanupPrecedesFinalizerAndIsNotRepeatedAfterReturnOrThrow() async throws {
+        let circuit = try makeResistorCircuit(deviceCount: 3)
+        for shouldFail in [false, true] {
+            let log = PreparedCallLog()
+            let devices: [any BoundDevice] = circuit.devices.enumerated().map { ordinal, device in
+                if ordinal == 1 { return device }
+                return RecordingPreparedDevice(original: device, log: log)
+            }
+            let analysis = TransientAnalysis(config: TransientConfig(stopTime: 1, executionLimits: .validationFixture,
+                maxTimeStep: 1, initialTimeStep: 1, useInitialConditions: true),
+                completionFinalizer: PreparedFinalizer(log: log, shouldFail: shouldFail))
+            do {
+                let result = try await analysis.run(plan: circuit.plan, devices: devices, solver: SparseLUSolver(),
+                    observer: nil, cancellation: CancellationToken())
+                #expect(!shouldFail && result.timePoints == [0, 1])
+            } catch let failure as PreparedTableFailure {
+                #expect(shouldFail && failure == .finalizer)
+            }
+            let terminalCalls = log.values.filter { $0.hasPrefix("end:") || $0 == "finalize" }
+            #expect(terminalCalls == ["end:R3", "end:R1", "finalize"])
+        }
+    }
+
+    private func makeResistorCircuit(deviceCount: Int) throws -> PreparedCircuit {
+        var netlist = Netlist()
+        for index in 0..<deviceCount {
+            try netlist.addInstance(name: "R\(index + 1)", typeName: "resistor", nodes: ["out", "0"],
+                parameters: ["r": .real(1)])
+        }
+        let plan = try StandardCompiler().compile(ir: netlist.build())
+        return try StandardCircuitDeviceBinding().bind(plan: plan, instances: plan.ir.instances)
+    }
+
     private func makeCircuit() throws -> PreparedCircuit {
         var netlist = Netlist()
         try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["out", "0"], parameters: ["r": .real(1)])
@@ -113,24 +245,50 @@ struct PreparedTransientExecutionTests {
     }
 }
 
-private enum PreparedTableFailure: Error, Equatable { case capacity, work, commit }
+private enum PreparedTableFailure: Error, Equatable { case capacity, work, commit, begin, finalizer }
+
+private struct PreparedFinalizer: AnalysisCompletionFinalizing {
+    let log: PreparedCallLog
+    let shouldFail: Bool
+    func finalizeCompletion() throws {
+        log.record("finalize")
+        if shouldFail { throw PreparedTableFailure.finalizer }
+    }
+}
 
 private final class PreparedTableControl: NumericalStateValidationControlling {
-    private let units = Mutex(0)
+    private struct State { var work = 0; var liveBytes = 0; var peakBytes = 0; var reservations = 0 }
+    private let state = Mutex(State())
     private let refuseStorage: Bool
     private let refuseWork: Bool
-    var work: Int { units.withLock { $0 } }
-    init(refuseStorage: Bool = false, refuseWork: Bool = false) {
+    private let maximumBytes: Int
+    var work: Int { state.withLock { $0.work } }
+    var liveBytes: Int { state.withLock { $0.liveBytes } }
+    var peakBytes: Int { state.withLock { $0.peakBytes } }
+    var reservationCount: Int { state.withLock { $0.reservations } }
+    init(refuseStorage: Bool = false, refuseWork: Bool = false, maximumBytes: Int = .max) {
         self.refuseStorage = refuseStorage
         self.refuseWork = refuseWork
+        self.maximumBytes = maximumBytes
     }
     func checkpoint(workUnits: Int) throws {
         if refuseWork && workUnits > 0 { throw PreparedTableFailure.work }
-        units.withLock { $0 += workUnits }
+        state.withLock { $0.work += workUnits }
     }
     func reserveStorage(byteCount: Int) throws -> any Sendable {
-        if refuseStorage { throw PreparedTableFailure.capacity }
-        return byteCount
+        try state.withLock {
+            guard !refuseStorage, byteCount <= maximumBytes - $0.liveBytes else { throw PreparedTableFailure.capacity }
+            $0.liveBytes += byteCount
+            $0.peakBytes = max($0.peakBytes, $0.liveBytes)
+            $0.reservations += 1
+        }
+        return Lease(owner: self, bytes: byteCount)
+    }
+    private final class Lease: Sendable {
+        let owner: PreparedTableControl
+        let bytes: Int
+        init(owner: PreparedTableControl, bytes: Int) { self.owner = owner; self.bytes = bytes }
+        deinit { owner.state.withLock { $0.liveBytes -= bytes } }
     }
 }
 
@@ -144,6 +302,7 @@ private struct RecordingPreparedDevice: TransientSessionDevice {
     let original: any BoundDevice
     let log: PreparedCallLog
     var failCommit = false
+    var failBegin = false
     var instance: Instance { original.instance }
     func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws {
         try original.stampDC(into: &stamper, state: state)
@@ -158,10 +317,26 @@ private struct RecordingPreparedDevice: TransientSessionDevice {
     func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult {
         original.checkConvergence(state: state, previousState: previousState)
     }
-    func beginTransientSession(initialState: SolutionState) throws { log.record("begin:\(instance.name)") }
+    func beginTransientSession(initialState: SolutionState) throws {
+        log.record("begin:\(instance.name)")
+        if failBegin { throw PreparedTableFailure.begin }
+    }
     func endTransientSession() { log.record("end:\(instance.name)") }
     func commitTransientStep(state: SolutionState, integration: IntegrationState) throws {
         log.record("commit:\(instance.name)")
         if failCommit { throw PreparedTableFailure.commit }
+    }
+}
+
+private final class PreparedElement: Sendable {
+    let index: Int
+    let log: PreparedCallLog
+    let control: PreparedTableControl?
+    init(index: Int, log: PreparedCallLog, control: PreparedTableControl? = nil) {
+        self.index = index; self.log = log; self.control = control
+    }
+    deinit {
+        if let control { log.record("release:\(index):admitted:\(control.liveBytes > 0)") }
+        else { log.record("release:\(index)") }
     }
 }

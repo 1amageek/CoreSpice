@@ -7,7 +7,7 @@ enum NewtonVoltageLimiting {
     static func apply(
         raw: borrowing [Double], previous: borrowing [Double],
         candidate: inout [Double], scratch: inout [Double],
-        devices: [any BoundDevice], preparedLimiters: [any VoltageLimitingDevice]? = nil,
+        devices: [any BoundDevice], preparedLimiters: PreparedExecutionTable<any VoltageLimitingDevice>? = nil,
         firstIteration: Bool, damping: Double,
         maxProbes: Int, executionBudget: TransientExecutionBudget?,
         cancellation: CancellationToken, iteration: Int = 0

@@ -65,6 +65,24 @@ entries before allocation. Precision admission runs before device session
 acquisition. External users continue to call existing analysis APIs;
 their raw plan/device entry points first pass `PreparedCircuit.validate`.
 
+`PreparedExecutionTable` is an immutable `RandomAccessCollection` view of one
+checked-Sendable reference owner. That owner stores a `let UniqueArray<Element>`
+and the same run's storage lease. Swift 6.4.0's public `UniqueArray(capacity:)`
+uses exact logical capacity rather than allocator-rounded `Array.capacity`.
+Before constructing each table, admit `capacity * Element.stride`, its unique
+buffer handle, lease field and reference-owner metadata with overflow checks.
+Construction receives only the fixed-capacity safe `OutputSpan`; append cannot
+grow its storage. Only its initialized prefix is published and read. Throwing
+construction destroys that initialized prefix and refunds its lease. Immutable
+view copies retain the one owner and reservation until the final copy releases
+it. No raw pointer, custom unsafe Sendable conformance or post-allocation
+capacity adjustment is introduced. Allocator/RSS rounding is distinct from the
+exact logical buffer capacity owned by this contract.
+
+Entries are prepared in original device order. The limiter table reads the
+already selected witnesses in a second bounded, work-charged entry pass; it
+does not repeat capability discovery. Optical ordering is unchanged.
+
 | Prepared entry | Stored view and invocation |
 |---|---|
 | Stamp entry, one per device ordinal | Enum selecting the existing electrical or optical protocol witness; invoke in original device order |
@@ -117,7 +135,9 @@ from separately admitted saved output and deliberate caller retention.
 1. Validate circuit identities and selected profile, reserve tables/layout and
    charge discovery work through the existing invocation controls.
 2. Compute the existing initial state. Validate its representation. Acquire
-   sessions in ordinal order and append each entry only after begin succeeds.
+   sessions in ordinal order and advance an invocation-local successful-entry
+   prefix only after the optional session begin succeeds; nil-session entries
+   advance that prefix without acquiring a resource.
 3. Evaluate trial stamps, original residuals, enclosures and timestep constraints
    using the prepared witnesses and original invocation order.
 4. On numerical rejection, discard trial frames and use the existing device
@@ -126,8 +146,13 @@ from separately admitted saved output and deliberate caller retention.
    references and publish the output only after all required commits succeed.
 6. On every exit, end only acquired sessions in reverse order, exactly once.
 
-Session cleanup is registered immediately after acquisition becomes owned by the
-run. A failed begin cannot enter the acquired list or reset another active run.
+Session cleanup is registered before acquisition begins. It traverses only the
+successful-entry prefix in reverse order, ending nonnil sessions exactly once.
+A failed begin cannot enter the prefix or reset another active run. No separate
+session array or capacity proportional to device count is allocated.
+Successful numerical completion ends that prefix before invoking the completion
+finalizer and resets it to zero. A finalizer throw or normal return therefore
+leaves the scope defer with no sessions to end again.
 If commit fails after an earlier device committed, the run terminates and cleans
 up all acquired sessions; it cannot retry or resume from that partially committed
 state. This preserves the existing failure boundary without claiming a new
@@ -138,7 +163,7 @@ transactional rollback capability. No partially accepted output is published.
 | State | Owner/isolation | Lifetime and release |
 |---|---|---|
 | Circuit and capability tables | Immutable prepared value | Invocation; retain original devices, library and existing storage owners |
-| Mutable acquisition list | One run, exclusive access | Scope cleanup; reverse exactly-once end |
+| Successful-entry prefix | One run, exclusive integer | Scope cleanup through immutable entries; reverse exactly-once end |
 | Device history | Existing concrete Mutex/session owner | Begin through end; table copies do not create independent sessions |
 | Trial/accepted frame references | One run, exclusive rotation | Old references remain valid; trial failure releases only trial ownership |
 | Validation and preparation counters | Existing budget/capacity owner | Shared with DC, recovery, Newton, LU, output and cleanup |
@@ -199,3 +224,12 @@ and all four required OSDI families must then execute through API and CLI at the
 same fixed candidate with the parent accuracy, persistence and resource gates.
 The device-call order and original physical equations must agree with the
 baseline; a mock recording test alone cannot establish numerical correctness.
+
+The exact-capacity regression uses 4,746 actual bound devices, where rounded
+Array storage previously exceeded its prior reservation. It checks table
+capacity, exact admission and one-byte-short refusal, then extracts an entry
+table and releases the enclosing execution to prove that its lease survives.
+Separate construction tests observe admission before initializing elements and
+prove initialized-prefix destruction/refund on a thrown initializer. Session
+tests include nil-session gaps followed by a failed begin, requiring only the
+successful prefix to end in reverse order.
