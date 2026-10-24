@@ -61,7 +61,7 @@ struct CoreSpiceConditionalFlowCommand {
             + (catalog?.protectedInputPaths ?? [])
         var publication = try CoreSpiceCLIPrecisionPublication(inputs: protected, outputs: [outputPath])
         let input = try await CoreSpicePreparedCommand.prepareInput(sources: captured.sources, routes: captured.routes,
-            policy: policy, osdiCatalog: catalog, resources: resources)
+            policy: policy, osdiCatalog: catalog, resources: resources, cancellation: cancellation)
         let nativeLimits = SPICENativeExecutionLimits(maximumDeviceCount: policy.maximumElements,
             maximumMatrixDimension: input.configuration.numericalLimits.maximumMatrixDimension,
             maximumAllocationBytes: policy.maximumAllocationBytes)

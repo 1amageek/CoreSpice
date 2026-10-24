@@ -4,6 +4,7 @@ import CoreSpice
 import CoreSpiceDevices
 import CoreSpiceAnalysis
 import CoreSpiceIO
+import CoreSpiceLowering
 import CoreSpiceIR
 import CoreSpiceMOSContracts
 import CoreSpiceDiodeContracts
@@ -202,7 +203,7 @@ struct CoreSpicePreparedCommand {
         let request = try await Self.request(sources: sources, routes: routes, policy: policy,
             osdiCatalog: osdiCatalog, resources: resources, monteCarloSeedOverride: hasSeed ? seed : nil,
             analysisIndex: analysisIndex, networkSelection: try network?.selection(policy: policy),
-            supplyBindings: supplyBindings, operatingPolicy: operatingPolicy)
+            supplyBindings: supplyBindings, operatingPolicy: operatingPolicy, cancellation: cancellation)
         let family = try await SPICESimulationPreparer().prepareRuns(request, resources: resources)
         if pairedCSVPath != nil && family.selections.count != 1 {
             throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires exactly one prepared case")
@@ -315,7 +316,7 @@ struct CoreSpicePreparedCommand {
                         analysisIndex: Int? = nil, seed: UInt64? = nil,
                         executionResources: AnalysisExecutionResources? = nil) async throws -> SPICENativeSimulationOutput {
         let input = try await prepareInput(sources: sources, routes: routes, policy: policy,
-            osdiCatalog: osdiCatalog, resources: resources, analysisIndex: analysisIndex, seed: seed)
+            osdiCatalog: osdiCatalog, resources: resources, analysisIndex: analysisIndex, seed: seed, cancellation: cancellation)
         return try await execute(input: input, policy: policy, osdiCatalog: osdiCatalog, cancellation: cancellation,
             executionResources: executionResources)
     }
@@ -323,9 +324,11 @@ struct CoreSpicePreparedCommand {
     static func prepareInput(sources: [SPICECheckedSource], routes: [SPICESourceCatalogRoute],
                              policy: CoreSpiceCLIExecutionPolicy, osdiCatalog: CoreSpiceCLIOSDICatalog.Loaded?,
                              resources: SPICESimulationResources, analysisIndex: Int? = nil,
-                             seed: UInt64? = nil, networkSelection: SPICENetworkParameterSelection? = nil) async throws -> PreparedSPICESimulation {
+                             seed: UInt64? = nil, networkSelection: SPICENetworkParameterSelection? = nil,
+                             cancellation: CancellationToken = .init()) async throws -> PreparedSPICESimulation {
         let request = try await Self.request(sources: sources, routes: routes, policy: policy,
-            osdiCatalog: osdiCatalog, resources: resources, analysisIndex: analysisIndex, seed: seed, networkSelection: networkSelection)
+            osdiCatalog: osdiCatalog, resources: resources, analysisIndex: analysisIndex, seed: seed, networkSelection: networkSelection,
+            cancellation: cancellation)
         return try await SPICESimulationPreparer().prepare(request, resources: resources)
     }
 
@@ -334,16 +337,21 @@ struct CoreSpicePreparedCommand {
                                 resources: SPICESimulationResources, monteCarloSeedOverride: UInt64? = nil,
                                 analysisIndex: Int? = nil, seed: UInt64? = nil,
                                 networkSelection: SPICENetworkParameterSelection? = nil,
-                                supplyBindings: [SPICESupplyBinding] = [], operatingPolicy: SPICEOperatingConditionPolicy = .recordActual) async throws -> SPICESimulationPreparationRequest {
+                                supplyBindings: [SPICESupplyBinding] = [], operatingPolicy: SPICEOperatingConditionPolicy = .recordActual,
+                                cancellation: CancellationToken = .init()) async throws -> SPICESimulationPreparationRequest {
         guard !sources.isEmpty else { throw CLIError.state("No captured root source") }
         let parser = ParserConfiguration(resolveIncludes:true)
         let environment = try SPICEPreprocessingEnvironment.empty(policyIdentity:"corespice-cli-prepared-v1",
             configuration:parser,resources:resources,maximumPageByteCount:4096)
         let limits = policy.numericalLimits
+        let external: [String: any ExternalMOSPreparing]
+        if let osdiCatalog {
+            external = try await CoreSpiceCLIExternalMOSLoader.prepare(catalog: osdiCatalog, resources: resources, cancellation: cancellation)
+        } else { external = [:] }
         return .init(root:sources[0],environment:environment,
             catalog:sources.map(\.binding),routes:routes,provider:Provider(sources:sources),configuration:parser,analysisIndex:analysisIndex,
             supplyBindings:supplyBindings,operatingPolicy:operatingPolicy,limits:.init(maximumElements:policy.maximumElements,maximumTransformBytes:policy.maximumTemporaryBytes,
-                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:policy.profile,seed:seed ?? policy.seed,resolutionLimits:policy.resolutionLimits,diodeProfile:policy.diodeProfile,osdiInstances:osdiCatalog?.instances ?? [:],monteCarloSeedOverride:monteCarloSeedOverride,networkSelection:networkSelection)
+                maximumSweepPoints:1000,maximumPageByteCount:4096,numerical:limits),profile:policy.profile,seed:seed ?? policy.seed,resolutionLimits:policy.resolutionLimits,diodeProfile:policy.diodeProfile,osdiInstances:osdiCatalog?.instances ?? [:],monteCarloSeedOverride:monteCarloSeedOverride,networkSelection:networkSelection,externalMOSPreparers:external)
     }
 
     static func execute(input: PreparedSPICESimulation, policy: CoreSpiceCLIExecutionPolicy,

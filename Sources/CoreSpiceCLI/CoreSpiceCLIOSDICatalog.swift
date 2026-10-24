@@ -16,6 +16,8 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
     let schemaVersion: Int
     let baseCatalogSchemaVersion: Int?
     let simulationParameters: [CoreSpiceCLIOSDISimulationParameterRecord]?
+    let externalMOSProfiles: [CoreSpiceCLIExternalMOSProfile]
+    let externalMOSSelections: [CoreSpiceCLIExternalMOSProfile.Selection]
     let libraryRootPath: String
     let stagingParentDirectory: String
     let artifacts: [Artifact]
@@ -30,16 +32,19 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         case transientPrecision, executionBudget, schemaVersion, baseCatalogSchemaVersion, simulationParameters
         case libraryRootPath, stagingParentDirectory, artifacts, instances, loadLimits, evaluationLimits
         case maximumInstanceCount, maximumAdapterBytes, tolerances
+        case externalMOSProfiles, externalMOSSelections
     }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
-        if schemaVersion == 3 {
+        if schemaVersion == 3 || schemaVersion == 4 {
             let base = try c.decode(Int.self, forKey: .baseCatalogSchemaVersion)
-            let parameters = try c.decode([CoreSpiceCLIOSDISimulationParameterRecord].self, forKey: .simulationParameters)
-            guard [1, 2].contains(base), !parameters.isEmpty,
-                  Set(parameters.map(\.name)).count == parameters.count else {
+            let parameters: [CoreSpiceCLIOSDISimulationParameterRecord]?
+            if schemaVersion == 3 || c.contains(.simulationParameters) {
+                parameters = try c.decode([CoreSpiceCLIOSDISimulationParameterRecord].self, forKey: .simulationParameters)
+            } else { parameters = nil }
+            guard [1, 2].contains(base), parameters.map({ !$0.isEmpty && Set($0.map(\.name)).count == $0.count }) ?? true else {
                 throw CoreSpiceCLIOSDIError.invalidCatalog("Invalid explicit simulation catalog base or parameters")
             }
             baseCatalogSchemaVersion = base; simulationParameters = parameters
@@ -48,6 +53,18 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
                 throw CoreSpiceCLIOSDIError.invalidCatalog("Simulation parameters require catalog schema 3")
             }
             baseCatalogSchemaVersion = nil; simulationParameters = nil
+        }
+        if schemaVersion == 4 {
+            externalMOSProfiles = try c.decode([CoreSpiceCLIExternalMOSProfile].self, forKey: .externalMOSProfiles)
+            externalMOSSelections = try c.decode([CoreSpiceCLIExternalMOSProfile.Selection].self, forKey: .externalMOSSelections)
+            guard !externalMOSProfiles.isEmpty, !externalMOSSelections.isEmpty else {
+                throw CoreSpiceCLIOSDIError.invalidCatalog("Schema4 requires external MOS profiles and selections")
+            }
+        } else {
+            guard !c.contains(.externalMOSProfiles), !c.contains(.externalMOSSelections) else {
+                throw CoreSpiceCLIOSDIError.invalidCatalog("External MOS profiles require catalog schema 4")
+            }
+            externalMOSProfiles = []; externalMOSSelections = []
         }
         transientPrecision = try c.decodeIfPresent(PrecisionInput.self, forKey: .transientPrecision)
         executionBudget = try c.decodeIfPresent(CoreSpiceCLIPrecisionExecutionBudget.self, forKey: .executionBudget)
@@ -155,6 +172,8 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         let executionBudget: CoreSpiceCLIPrecisionExecutionBudget?
         let sourceReference: ArtifactReference
         let instances: [String: OSDIResolvedInstance]
+        let externalMOSProfiles: [CoreSpiceCLIExternalMOSProfile]
+        let externalMOSSelections: [CoreSpiceCLIExternalMOSProfile.Selection]
         let runtime: SPICEOSDIRuntimeInputs
     }
     static func load(path: String) throws -> Loaded {
@@ -166,10 +185,11 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         // CLI developer catalog policy v1 bounds UTF-8 decoding and all JSON collection materialization.
         let bytes = try LocalSPICESourceReader().read(at: path, maximumByteCount: 4 * 1024 * 1024, maximumPageByteCount: 4096)
         let catalog = try JSONDecoder().decode(Self.self, from: bytes)
-        guard [1, 2, 3].contains(catalog.schemaVersion), catalog.libraryRootPath.hasPrefix("/"),
-              catalog.stagingParentDirectory.hasPrefix("/"), !catalog.instances.isEmpty,
-              catalog.instances.count <= catalog.maximumInstanceCount, !catalog.artifacts.isEmpty,
-              catalog.artifacts.count <= catalog.instances.count else {
+        let (selectionCount, selectionOverflow) = catalog.instances.count.addingReportingOverflow(catalog.externalMOSSelections.count)
+        guard !selectionOverflow, [1, 2, 3, 4].contains(catalog.schemaVersion), catalog.libraryRootPath.hasPrefix("/"),
+              catalog.stagingParentDirectory.hasPrefix("/"), selectionCount > 0,
+              selectionCount <= catalog.maximumInstanceCount, !catalog.artifacts.isEmpty,
+              catalog.artifacts.count <= selectionCount else {
             throw CoreSpiceCLIOSDIError.invalidCatalog("Invalid catalog schema, root paths, counts or explicit bounds")
         }
         let baseSchema = catalog.baseCatalogSchemaVersion ?? catalog.schemaVersion
@@ -196,12 +216,29 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
         var selected: [String: OSDIResolvedInstance] = [:]
         for instance in catalog.instances {
             guard !instance.instanceName.isEmpty, selected[instance.instanceName] == nil,
+                  !catalog.externalMOSSelections.contains(where: { $0.instanceName == instance.instanceName.lowercased() }),
                   intents.contains(where: { $0.expectedReference == instance.artifact }) else {
                 throw CoreSpiceCLIOSDIError.invalidCatalog("Duplicate instance name or unavailable exact artifact")
             }
             selected[instance.instanceName] = try instance.checked()
         }
-        guard intents.allSatisfy({ intent in selected.values.contains { $0.binding.artifact == intent.expectedReference } }) else {
+        var profileIDs = Set<String>(), selectionNames = Set<String>()
+        for profile in catalog.externalMOSProfiles {
+            guard !profile.id.isEmpty, !profile.id.utf8.contains(0), profileIDs.insert(profile.id).inserted,
+                  intents.contains(where: { $0.expectedReference == profile.artifact }),
+                  catalog.externalMOSSelections.contains(where: { $0.profileID == profile.id }) else {
+                throw CoreSpiceCLIOSDIError.invalidCatalog("Duplicate/unused external MOS profile or unavailable artifact")
+            }
+        }
+        for selection in catalog.externalMOSSelections {
+            guard !selection.instanceName.isEmpty, selection.instanceName == selection.instanceName.lowercased(),
+                  !selection.instanceName.utf8.contains(0), selectionNames.insert(selection.instanceName).inserted,
+                  profileIDs.contains(selection.profileID) else {
+                throw CoreSpiceCLIOSDIError.invalidCatalog("Duplicate/invalid external MOS selection or unknown profile")
+            }
+        }
+        guard intents.allSatisfy({ intent in selected.values.contains { $0.binding.artifact == intent.expectedReference }
+            || catalog.externalMOSProfiles.contains { $0.artifact == intent.expectedReference } }) else {
             throw CoreSpiceCLIOSDIError.invalidCatalog("Unused artifact catalog entry")
         }
         let provider = try SPICEOSDILocalLibraryProvider(rootID: rootID,
@@ -237,6 +274,6 @@ struct CoreSpiceCLIOSDICatalog: Decodable, Sendable {
             let workerPath = precision.worker.relativePath.reduce(URL(fileURLWithPath: precision.workerRootPath)) { $0.appendingPathComponent($1) }.path
             evidenceInputPaths[workerPath] = precision.worker.reference
         }
-        return Loaded(precisionInput: catalog.transientPrecision, stagingParentDirectory: catalog.stagingParentDirectory, sourcePath: path, sourceBytes: bytes, evidenceInputPaths: evidenceInputPaths, protectedInputPaths: protectedPaths, executionBudget: catalog.executionBudget, sourceReference: reference, instances: selected, runtime: runtime)
+        return Loaded(precisionInput: catalog.transientPrecision, stagingParentDirectory: catalog.stagingParentDirectory, sourcePath: path, sourceBytes: bytes, evidenceInputPaths: evidenceInputPaths, protectedInputPaths: protectedPaths, executionBudget: catalog.executionBudget, sourceReference: reference, instances: selected, externalMOSProfiles: catalog.externalMOSProfiles, externalMOSSelections: catalog.externalMOSSelections, runtime: runtime)
     }
 }

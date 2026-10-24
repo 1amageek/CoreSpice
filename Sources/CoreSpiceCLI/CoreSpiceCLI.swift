@@ -181,6 +181,9 @@ struct CLI {
       throw CLIError.invalidArguments("batch profile differs from the explicit Session policy")
     }
     let osdiCatalog = try options.osdiCatalogPath.map { try CoreSpiceCLIOSDICatalog.load(path: $0) }
+    guard osdiCatalog?.externalMOSProfiles.isEmpty != false else {
+      throw CoreSpiceCLIOSDIError.unsupportedAnalysis("External MOS source profiles require the prepared command")
+    }
     if options.pairedCSVPath != nil && osdiCatalog?.executionBudget == nil {
       throw CoreSpiceCLIOSDIError.unsupportedAnalysis("paired CSV requires explicit precision transient input")
     }

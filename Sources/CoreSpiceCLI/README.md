@@ -689,6 +689,22 @@ metadata. Column absence alone does not establish an open circuit: use canonical
 JSON or the typed API. Ordinary declared TF uses batch schema 7 with the same
 bounded source-completion bytes retained in canonical case output.
 
+### External MOS source catalog
+
+The existing `prepared --osdi-catalog` command accepts catalog schema 4 for
+original M source routed to an external MOS provider. `baseCatalogSchemaVersion`
+is 1 for ordinary execution or 2 for explicit precision execution. Nonempty
+`externalMOSProfiles` describe the public source-level/version, rule aliases,
+geometry scaling, bin order, polarity/version setters and width conventions;
+`externalMOSSelections` maps canonical expanded instance names to profile IDs.
+Each profile binds an exact artifact, descriptor index/name, explicit metadata
+bootstrap temperature/parameters and identity-byte ceiling. Native loads and
+validates actual descriptor metadata after invocation resource admission.
+Bootstrap defaults/Given/TNOM never replace the original source's evaluated facts.
+Duplicate, unused, conflicting or unavailable selections and invalid metadata
+fail explicitly. Schemas 1/2/3 retain their contract and refuse these extension
+keys. Batch execution requires the existing prepared path for this input profile.
+
 ### Finite conditional flow
 
 `corespice conditional-flow input.cir --request flow-request.json --output flow.json`
