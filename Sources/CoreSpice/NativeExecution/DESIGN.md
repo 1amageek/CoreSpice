@@ -146,27 +146,41 @@ receipt proves intended bound inputs; executed-model coverage requires run recei
 
 ### Ordinary Solver Policy
 
-Native composition explicitly selects `SparseLUReusePolicy.disabled` for its
-invocation-local real solver. This preserves structural preparation while using
-the existing dynamic numeric factorization. The source-to-Native API and CLI
-share this selection; they do not enable unqualified reuse implicitly.
+The Native composition selects `SparseLUReusePolicy.identicalValues`
+for its invocation-local real solver. Reuse requires the same structure, ordering,
+execution epoch and bit-identical values, including signed zero. A miss uses the
+existing dynamic numeric factorization. The immutable value snapshot and its
+lease remain owned by that solver; admission failure is propagated, not converted
+to an unaccounted fallback. Configure the cumulative execution control once per
+run, including its nested operating point. No numeric reach plan is retained.
 
-The three policies remain available through the existing Analysis solver
-injection contract. `identicalValues` and `checkedRefactorization` are explicit
-qualification candidates until the [Analysis default-adoption gate](../../CoreSpiceAnalysis/DESIGN.md#fixed-candidate-measurement-and-release-gate)
-passes. This selection does not change arithmetic, ordering, tolerances,
+The source-to-Native API, prepared CLI and precision CLI share this selection.
+Ordinary batch CLI analysis directly injects its existing default-disabled solver;
+its performance is measured separately and is not attributed to this selection.
+All three policies remain available through the existing Analysis solver injection
+contract. The exact-value selection satisfies the finite
+[Analysis default-adoption gate](../../CoreSpiceAnalysis/DESIGN.md#fixed-candidate-measurement-and-release-gate)
+under the recorded [fixed-candidate qualification](../../../docs/execution-reuse-qualification.md#ex9-fixed-candidate-qualification).
+That qualification retains all timing/RSS variation and does not claim uniform
+model speedup or improved mean RSS. Checked refactorization remains opt-in: the fixed PEX diagnostic
+found most of its benefit already available from exact hits, while its additional
+plan retention, guards and restarts require separate qualification. The local
+policy comparison is diagnostic evidence, not the Native API/CLI adoption result.
+This selection does not change arithmetic, ordering, tolerances,
 physical validators, accepted history, cumulative resource control or output
 schema. The semantic solver identity remains the same dynamic algorithm;
 qualification records bind the exact source/binary and selected policy.
 
 Historical `1daa040` and fixed r3 remain comparison references. The verified
 `cee6102` prepared-storage/borrow changes are retained; restoring the ordinary
-LU policy does not revert them. Their [PreparedExecution contract](../../CoreSpiceAnalysis/PreparedExecution/DESIGN.md)
+LU reuse does not revert them. Their [PreparedExecution contract](../../CoreSpiceAnalysis/PreparedExecution/DESIGN.md)
 remains the authority for owner identity, ordering and reservation lifetime.
 Existing Native source-execution, sparse PEX, refusal/cancellation and fresh-retry
-regressions verify the changed dispatch; later full candidate measurements include
-API/CLI persistence and all originally required proof stages. This policy decision
-alone does not qualify the candidate or discharge global physical guarantees.
+regressions verify the changed dispatch. Fixed-candidate measurements cover
+API/CLI persistence, repeated performance, refusal/cancel/retry and final-owner
+release. The original three-stage source proof remains bound to its unchanged
+mathematical inputs and original scope. This policy decision does not discharge
+global physical guarantees or standalone release qualification.
 
 ## Runtime Flows
 

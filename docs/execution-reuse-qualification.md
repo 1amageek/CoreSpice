@@ -4,7 +4,7 @@ This records the finite Native CPU implementation and qualification of E1–E5. 
 
 The [fixed r5 stabilization outcome](../.verification/execution-reuse-repair-20261024/stabilization-outcome-r5.json) binds the candidate, completed source projection, API/CLI persistence and performance receipts without merging their qualification scopes. Its release decision is negative.
 
-The prepared-storage repair is `cee61027feaf573a0ef3e16ebdc6d29dc3cf12c7` (r4). The current r5 stabilization retains that repair and selects disabled LU reuse in ordinary Native execution. Its focused evidence and completed same-backend comparisons are recorded separately below; historical r4 performance is not r5 performance. The r5 disabled policy is slower than the r4 checked policy on this PEX workload. Direct r3/r5 measurements now cover twelve completed PEX workflows with one retained interrupted attempt and twenty-four four-family CLI invocations. Numerical persistence passes, but performance adoption remains unqualified. R76 completes the original three-stage source projection within the original limits; the earlier failed checkers remain recorded. The [previous r3 index](../.verification/execution-reuse-20261024/e5/final-evidence-r3.json) retains the pre-repair observations.
+The prepared-storage repair is `cee61027feaf573a0ef3e16ebdc6d29dc3cf12c7` (r4). The r5 stabilization retains that repair and selects disabled LU reuse in ordinary Native execution. Its focused evidence and completed same-backend comparisons are recorded separately below; historical r4 performance is not r5 performance. The r5 disabled policy is slower than the r4 checked policy on this PEX workload. Direct r3/r5 measurements now cover twelve completed PEX workflows with one retained interrupted attempt and twenty-four four-family CLI invocations. At r5, numerical persistence passed while performance adoption remained unqualified. The later EX.9 decision below adopts exact-value Native reuse on its own fixed evidence. R76 completes the original three-stage source projection within the original limits; the earlier failed checkers remain recorded. The [previous r3 index](../.verification/execution-reuse-20261024/e5/final-evidence-r3.json) retains the pre-repair observations.
 
 ## Fixed implementation and inputs
 
@@ -12,7 +12,7 @@ The prepared-storage repair is `cee61027feaf573a0ef3e16ebdc6d29dc3cf12c7` (r4). 
 |---|---|
 | Historical pre-reuse control for r4 measurements | `95245b19d7da41364f8bc62d368409218c42e914` |
 | User-selected r3 comparison baseline | `1daa0409ade2dbc8f4f1952fbc310d12946918c0` |
-| Current ordinary-policy commit (r5) | `873e498942dea1d480b2ffbbd18d2871d0b6ee4c` |
+| Disabled-policy control commit (r5) | `873e498942dea1d480b2ffbbd18d2871d0b6ee4c` |
 | Prepared-storage repair (r4) | `cee61027feaf573a0ef3e16ebdc6d29dc3cf12c7` |
 | Fixed r4 source manifest SHA-256 | `bd31f37c924ee6f8b21deebf5a68c5f9e428125278e7654e57420bb6a187760b` |
 | Fixed r4 API qualification executable SHA-256 | `12b6c4fc5c849feed97fa12eda027a930eb3fd4be4058623fbc41099cb3802f9` |
@@ -26,7 +26,7 @@ The component owners remain [NumericalState](../Sources/CoreSpiceDevices/Numeric
 
 ## Ordinary Native policy stabilization (r5)
 
-The [Native contract](../Sources/CoreSpice/NativeExecution/DESIGN.md#ordinary-solver-policy) selects `disabled` until workload adoption passes. Historical `1daa040` and fixed r3 remain references; r5 retains all verified r4 prepared-storage changes. No automatic policy selection, numerical algorithm, tolerance, arithmetic order, state semantics, output schema or dependency changes are introduced.
+At r5, [Native composition](../Sources/CoreSpice/NativeExecution/DESIGN.md#ordinary-solver-policy) selected `disabled` pending workload adoption. The EX.9 exact-value selection and its separate finite adoption decision are recorded below. Historical `1daa040` and fixed r3 remain references; r5 retains all verified r4 prepared-storage changes. No automatic policy selection, numerical algorithm, tolerance, arithmetic order, state semantics, output schema or dependency changes are introduced.
 
 The [fixed-source focused qualification](../.verification/execution-reuse-repair-20261024/native-default-r5/qualification-summary.json) binds source manifest `117749dd420acef833bd84d8086c65dfcda1b0a89b287b2ba06676c1acdb87e4`, new Native test bundle `43c02af4e3affeb2551894abe6e573d8db53b6e6078d9bc5b8e89ce9e3cc4e9b`, and actual CLI `befbf5c7e74d9b5207846bcc5595e0dcfe5ec8531655f6ad8d3a77db6681d195`. Both use Swift 6.4.0 release optimization; the test bundle additionally enables testing, while CLI flags match the original product build.
 
@@ -289,6 +289,170 @@ All 110,746 numerical JSON leaves, display CSV cells, paired CSV cells, accepted
 
 The pre-repair measurements did not meet the adoption gate. The repaired PEX and four-family comparisons are complete above. The user required unrelated work to remain running; each sample records that load, CPU time and process RSS. Failed numerical or deadline checks remain failures rather than being averaged away. Faster PEX observations do not establish workload-wide adoption.
 
+### EX.9 worker attribution and exact-value Native candidate
+
+The [policy diagnostic](../.verification/execution-cost-20261024/lu-policy/summary.json)
+uses the original 1,766-variable PEX deck, one fresh process per policy, the same
+execution control and complete 3,944-point output. It injects the existing solver
+through `TransientAnalysis`; it is not the Native composition adoption benchmark.
+
+| Policy | Analysis seconds | Numeric factorizations | Exact hits | Maximum managed solver bytes |
+|---|---:|---:|---:|---:|
+| Disabled | 43.615 | 7,923 | 0 | 773,768 |
+| Identical values | 21.504 | 3,907 | 4,016 | 832,800 |
+| Checked refactorization | 19.817 | 3,907 | 4,016 | 1,284,832 |
+
+All trajectory bits, the original CSV digest, cold reload, iteration/step history
+and final zero resource balances agree. Checked mode additionally performs 3,906
+plan attempts and 30 dynamic restarts. Exact-value reuse recovers most of this
+observed improvement with 59,032 additional managed bytes and no numeric plan.
+The candidate therefore changes only Native's explicit policy selection to
+`identicalValues`. The factorization implementation, arithmetic, ordering and
+failure/resource contracts are unchanged. Prepared/precision CLI shares Native;
+ordinary batch CLI directly selects its existing disabled solver and must not be
+used to attribute a Native policy speedup. The fixed-candidate gate and its
+finite adoption decision are recorded below.
+
+The [SOI worker attribution](../.verification/execution-cost-20261024/soi-worker/r2/attribution-summary.json)
+completes six original full schedules: two opposite-order r3/r5 pairs with phase
+clocks and two outer controls without phase clocks. All use the same mathematical
+source. CPU and hardware counters belong to the worker itself. Their endpoint is
+the completion of evaluation 7,941 before response publication; the final
+response, idle and cleanup suffix are outside this measurement. The SDK closes
+the worker with SIGKILL, so an initial EOF-finalization diagnostic could not
+produce terminal counters. That failed attempt remains preserved. The corrected
+boundary is verified with actual worker requests, SIGKILL and rejection of a
+snapshot followed by another request. No product termination contract changes.
+
+| Instrumented pair mean | r3 | r5 |
+|---|---:|---:|
+| CLI wall seconds | 65.356 | 65.278 |
+| Worker checkpoint CPU seconds | 64.452 | 64.379 |
+| Numerical evaluation CPU seconds | 64.327 | 64.255 |
+| Request-wait wall seconds | 0.329 | 0.313 |
+
+Every run completes 7,941 requests and 43,932,508,608 mathematical work units.
+Worker instruction means differ by 0.0073%; no current increase in model work or
+IPC wait explains the historical 16.86% regression. Complete JSON/CSV/history
+comparisons and 42 identity mutation refusals pass; owned processes and staging
+are empty. Equal aggregate work and saved results do not prove byte-identical
+request payloads. The historical runs lack worker-local hardware/phase counters,
+so their exact cause remains unproven, rather than assigned to a code defect.
+The two timer-off controls themselves vary by 3.28 seconds wall and 2.38 seconds
+CPU; whole-load timer overhead cannot be isolated from that variation. The
+separate 10,000-pair clock calibration is about 4.27 ms, not a full-run overhead
+guarantee. No model algorithm change or universal SOI speedup is claimed.
+
+### EX.9 fixed-candidate qualification
+
+The [completion binding](../.verification/execution-cost-20261024/integration/qualification-completion.json)
+records the adopted `identicalValues` Native selection. The only production delta
+from r5 is that explicit policy argument. Arithmetic, solver implementation,
+ordering, tolerances, model programs, dependencies and artifact schema remain
+unchanged. The fixed source manifest is `e8abd41d738c9b4a136a743cd0fc820753e3cd691d551f5ab7ed46b786b7f5e0`;
+the frozen API executable is `91789a2d29b7fb3a5a006f4422a6faf51ff19ac6a8e08205cad89511b4735453`
+and CLI is `58f8bdda6512d074f9903159f83e424a1a75da8c11771f60555c4c504e5eb043`.
+The completion binding checks the current production/test/package file projection
+against that source; subsequent documentation edits are outside that projection.
+
+Four targeted builds use the existing Swift 6.4.0 release toolchain, ordinary
+product flags and exact public dependencies without overrides. The [focused
+receipt](../.verification/execution-cost-20261024/integration/build-focused-final.json)
+records 50 passing functions: 48 Native preparation/execution tests, one original
+four-family API test (44 independently checked convergences and two required
+refusals), and one external CLI success/failure test. The failed complex test
+selector and bounded debugger attempt are retained; the existing suite-prefix
+selector executes the same unchanged bundle successfully.
+
+| Whole process measurement | Disabled r5 | Exact-value candidate | Repetitions per variant |
+|---|---:|---:|---:|
+| PEX API mean seconds | 45.280 | 38.536 | 3 |
+| PEX API range seconds | 40.865–49.488 | 35.114–45.220 | 3 |
+| PEX ordinary batch CLI mean seconds | 42.556 | 40.194 | 3 |
+| PEX prepared CLI mean seconds | 40.935 | 32.805 | 3 |
+| BULK precision CLI mean seconds | 36.115 | 34.151 | 2 |
+| CMG precision CLI mean seconds | 7.719 | 6.538 | 2 |
+| IMG precision CLI mean seconds | 14.363 | 15.107 | 2 |
+| SOI precision CLI mean seconds | 76.253 | 87.097 | 2 |
+
+[PEX](../.verification/execution-cost-20261024/integration/runtime-pex/summary.json),
+[models](../.verification/execution-cost-20261024/integration/runtime-models/summary.json),
+and [all prepared samples](../.verification/execution-cost-20261024/integration/runtime-prepared-additional/run-r1/summary.json)
+retain every sample, order, CPU, RSS, hardware counters and machine-load record.
+The original paired schedules and limits are unchanged. PEX API improves in all
+three adjacent comparisons (mean 14.9%), and prepared CLI in all three (mean
+19.9%). Ordinary batch still uses its existing disabled solver; its observed
+time difference is not attributed to this Native selection. IMG is 5.2% slower
+in these two formal pairs, and SOI is 14.2% slower, including the retained
+97.061-second candidate invocation. These finite measurements do not establish
+uniform model speedup or statistical latency guarantees under other load.
+
+All PEX runs preserve 3,944 points, 1,766 variables and every one of the 6,965,104
+stored waveform scalars, the original CSV digest, coordinates and complete cold
+reload. All 16 formal model CLI runs pass complete JSON, paired/display CSV and
+accepted-history comparison. Prepared runs compare every CSV byte/cell and the
+complete B/C metadata without exclusions. API and prepared CLI producer-specific
+source/configuration namespaces remain distinct; they are not falsely required
+to have equal identities. Original relative/ULP readback bounds are retained.
+The correction of the comparison harness's metadata/schema assumptions is
+recorded separately from product results; no numerical tolerance was relaxed.
+
+| Prepared CLI memory, MiB | Disabled mean (range) | Candidate mean (range) |
+|---|---:|---:|
+| Maximum RSS per process | 231.1 (209.9–250.9) | 243.8 (240.3–250.7) |
+| Peak memory footprint | 233.9 (222.4–240.7) | 233.7 (230.2–240.5) |
+
+The original single prepared pair had an 8 MiB RSS increase. The bounded
+opposite-order continuation retained that pair and added two pairs, with no
+sample discarded. Candidate mean RSS is still higher and is explicitly retained;
+its maximum remains within the control envelope. Mean and maximum footprint do
+not increase. These metrics do not prove the OS residency mechanism or equal
+average RSS. They also do not show an additional owned-memory peak. API mean RSS
+is 529.0/526.7 MiB, with its candidate maximum below the control maximum. The
+separate solver diagnostic accounts for 59,032 extra managed snapshot bytes;
+managed payload, footprint and RSS are different quantities and are not equated.
+No zero-allocation/copy claim is made.
+
+The [candidate-specific SOI attribution](../.verification/execution-cost-20261024/soi-worker/candidate-identicalvalues-r1/attribution-summary.json)
+adds exactly two instrumented pairs in B,C / C,B order using the already checked
+worker, with no recompilation or mathematical change. Mean CLI time is
+66.152/66.747 seconds and worker checkpoint CPU is 65.194/65.921 seconds. The
+observed cumulative CPU difference of 0.715 seconds occurs in the worker prefix
+(0.727 seconds); parent self instructions decrease by 0.019%, and the conservative
+parent CPU upper bound is below 0.816 seconds in every run. Worker instructions
+differ by -0.00086% with equal 7,941 requests and 43,932,508,608 work units.
+This localizes the current small difference to worker execution cost rather than
+increased model work or parent CPU. The historical 18.54-second CPU difference
+has no equivalent worker counters and its owner/physical cause remains unproven.
+Instrumented observations are separate from formal product timings and exclude
+the final worker response/cleanup suffix. They do not erase the slow formal run.
+
+The [adjudicated receipt](../.verification/execution-cost-20261024/soi-worker/candidate-identicalvalues-r1/run-r1/adjudicated-final-receipt.json)
+passes three complete saved-data comparisons and 44 authentication refusals.
+The initial comparison incorrectly assigned fixed worker/catalog array slots.
+The actual producer appends evidence paths in sorted path order; the record
+contract validates membership. The correction authenticates unique complete
+identity/descriptor pairs, preserving raw order and rejecting missing, duplicate
+or altered entries. The original failure is retained and no CLI is rerun.
+
+The [candidate resource execution](../.verification/execution-cost-20261024/integration/runtime-resource/summary.json)
+links the fixed candidate's actual object subset and executes capacity refusal,
+cancellation after eight accepted steps, then a fresh full 3,944-point retry.
+Every scope releases its owners; final live/temporary bytes are zero, all 729,661
+reservations have corresponding releases, and no invalid release occurs. The
+original 4 GiB native/temporary, 8 GiB live and cumulative work limits remain.
+All formal and diagnostic lanes terminate with no owned process or staging
+residue and unchanged input/product identities.
+
+The finite adoption decision uses the recovered Native API/prepared CLI time,
+identical numerical/persistence behavior, explicitly admitted snapshot retention,
+control-bounded observed footprint/RSS maxima and successful failure/release
+paths. It does not assert improved mean prepared RSS, a universal model speedup,
+or a recovered causal explanation for an uninstrumented historical run. Checked
+refactorization remains opt-in. The unchanged R76 source projection retains only
+its original scope; continuous-time existence/continuation, admissible initial
+sets, all histories/phases/PVT and standalone release obligations remain open.
+
 ## Selector and cleanup measurement
 
 The [focused qualification](../.verification/execution-reuse-repair-20261024/checker/selector-cost-r2-qualification.json) validates stage-owned timing at existing scalar, finite, paired and context-close boundaries. A fixed 42-cell aggregate records inclusive wall/CPU time and separate close counters; overlapping inclusive groups must not be summed. No per-partition timer, producer cache authority or mathematical predicate is introduced. The original full three-stage run remains a separate obligation.
@@ -334,7 +498,7 @@ The [R76 terminal record](../.verification/compensated-norm-followup-20261019/pr
 
 The [post-run binding](../.verification/compensated-norm-followup-20261019/provider/source-precision-stage-r1/actual-v5-r76-target-visited-post-source.json) confirms all sixty source/control facts unchanged and no surviving owned process. There is no full-run retry. A preparer bound assertion and a later terminal-metadata JSON/literal conversion error are retained as control failures; neither is hidden, rerun as a mathematical test, or used to alter the successful worker result. R76 carries the previous 2,490,154,797,516 work units and explicitly selects a supplemental cumulative ceiling of 2,731,789,787,580, retaining all historical and conservative consumption without reset or refund. This is an increased operating work allowance, not unchanged cumulative capacity; per-run time, RSS, managed storage and proof coverage remain fixed.
 
-The raw R76 qualification has `status=passed` and `sourceProjectionQualified=true`. It explicitly retains `ADQualified=false`, `SDKExportQualified=false`, `historyQualified=false`, `runtimeDomainQualified=false`, `rawCOSDIQualified=false`, and source-artifact-composition `globalQualification=false` / `releaseQualified=false`. R75 still has no final qualification file; its absent flags remain distinct from R76's explicit fields. The open product obligations include inclusion of physically admissible initial states, the complete input/phase family, branch continuation and infinite-history composition, original DAE constraints, and exact PVT authority. Finite point/trajectory evidence, this conditional source-projection success and LU guards do not discharge them. Performance adoption remains unqualified. The EX.8 follow-up above does not reproduce the prior PEX RSS growth, but the historical SOI timing cause and the cross-workload adoption gate remain unclosed.
+The raw R76 qualification has `status=passed` and `sourceProjectionQualified=true`. It explicitly retains `ADQualified=false`, `SDKExportQualified=false`, `historyQualified=false`, `runtimeDomainQualified=false`, `rawCOSDIQualified=false`, and source-artifact-composition `globalQualification=false` / `releaseQualified=false`. R75 still has no final qualification file; its absent flags remain distinct from R76's explicit fields. The open product obligations include inclusion of physically admissible initial states, the complete input/phase family, branch continuation and infinite-history composition, original DAE constraints, and exact PVT authority. Finite point/trajectory evidence, this conditional source-projection success and LU guards do not discharge them. That source-projection receipt does not assess performance adoption. EX.9 separately qualifies the exact-value Native selection above; it does not identify the physical cause of the uninstrumented historical SOI slowdown or close these product proof obligations.
 
 ## Reproduction and retained artifacts
 
