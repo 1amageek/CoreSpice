@@ -72,6 +72,7 @@ internal enum NativePrescribedVoltageFlowAssembly {
             try tick(A.add(A.multiply(m, 3), A.add(foreign, A.multiply(l, 4))))
             var initialSources: [NativePrescribedVoltageSource] = [], windowSources = initialSources
             var sources: [NativePrescribedVoltageFlowSourceScope] = []
+            var remainingCorners = limits.maximumNativeTerms
             initialSources.reserveCapacity(m); windowSources.reserveCapacity(m); sources.reserveCapacity(m)
             for index in request.sources.indices {
                 try tick()
@@ -98,8 +99,15 @@ internal enum NativePrescribedVoltageFlowAssembly {
                 windowSources.append(.init(deviceIndex: input.deviceIndex, zeroVoltage: input.zeroVoltage, oneVoltage: input.oneVoltage,
                     timeOrigin: input.timeOrigin, timeScale: input.timeScale, normalized: input.normalized,
                     leftSlope: slope, rightSlope: slope))
-                sources.append(.init(deviceIndex: input.deviceIndex,
-                    fact: NativeVoltageSourceFact(fact, preparation: record, storage: lease), assumptions: input, internalNormalizedSlope: slope))
+                let checkedFact = NativeVoltageSourceFact(fact, preparation: record, storage: lease)
+                let admission = try input.family.map { family in
+                    try NativePrescribedVoltageInputFamilyAdmission.admit(family: family, fact: checkedFact,
+                        source: input, startTime: request.startTime, duration: request.duration,
+                        maximumCorners: remainingCorners, checkpoint: { try tick() })
+                }
+                if let admission { remainingCorners -= admission.maximumExternalCorners }
+                sources.append(.init(deviceIndex: input.deviceIndex, fact: checkedFact, assumptions: input,
+                    internalNormalizedSlope: slope, familyAdmission: admission))
             }
             try tick(3)
             let end = try E(center: request.startTime).adding(E(center: request.duration))

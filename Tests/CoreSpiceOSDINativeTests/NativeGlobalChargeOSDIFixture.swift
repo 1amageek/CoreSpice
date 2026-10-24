@@ -15,7 +15,7 @@ import OSDIRuntime
 import Testing
 @testable import CoreSpice
 
-/// Test-only acquisition of the already qualified original source images and public worker.
+/// Test-only acquisition of original source images and the current exact public SDK worker candidate.
 struct NativeGlobalChargeOSDIFixture {
     let directory: URL
     let root: ArtifactRootCapability
@@ -37,7 +37,7 @@ struct NativeGlobalChargeOSDIFixture {
         let semantic = try value("CORESPICE_GLOBAL_CHARGE_SEMANTIC_SHA256")
         let numeric = try value("OSDI_PRECISION_NUMERIC_PROFILE_SHA256")
         try #require(semantic == "a85f38191b22ccf3b084f0892ee0fa51752d37f0defa6b62dee929935be35104")
-        try #require(numeric == "9aa1a0cf67ead02c06ef5fdbd10ffa78ec79a2937c5b9a6d12612569fd879e59")
+        try #require(numeric == "dc61e3ffb7a93a6d63f84782317ecb19db9c5a68b72a5ae1323d74ed374e5043")
         let stagingDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("global-charge-\(UUID().uuidString)")
         directory = stagingDirectory
         try FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: false)
@@ -58,7 +58,7 @@ struct NativeGlobalChargeOSDIFixture {
         let b = try stage(value("CORESPICE_GLOBAL_CHARGE_PARABOLA_LIBRARY"), name: "parabola.osdi",
             digest: "364a8156c02330c7fe710cadcc468617f6fa4c7f0183db1da6cf30806f08a927")
         worker = try stage(value("OSDI_PRECISION_WORKER"), name: "worker",
-            digest: "94e44eb3aa87677877ae792fbf285f8f1ea70da3dac57446d0ec11d39df05187")
+            digest: "8a3f8c831c761906df967092ffe338e8573d3d3635a70b469087755bf08e05fb")
         linear = a.expectedReference; parabola = b.expectedReference
         provider = try .init(rootID: rootID, directoryURL: directory, intents: [a, b],
             stagingParentDirectory: directory, digester: SHA256ContentDigester())

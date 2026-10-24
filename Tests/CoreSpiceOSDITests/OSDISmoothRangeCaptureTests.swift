@@ -54,7 +54,7 @@ struct OSDISmoothRangeCaptureTests {
             let worker = try LocalArtifactReferencer(digester: SHA256ContentDigester()).reference(
                 .init(location: ArtifactLocation(workspaceRelativePath: "worker"), role: .input, kind: .model, format: .raw),
                 relativeTo: fixture.directory)
-            try #require(worker.digest.hexadecimalValue == "94e44eb3aa87677877ae792fbf285f8f1ea70da3dac57446d0ec11d39df05187")
+            try #require(worker.digest.hexadecimalValue == "8a3f8c831c761906df967092ffe338e8573d3d3635a70b469087755bf08e05fb")
             let intent = try ArtifactAccessIntent(expectedReference: worker,
                 availability: .local(artifactID: worker.id, rootID: fixture.provider.root.rootID,
                     relativePath: ArtifactRelativePath(segments: ["worker"])), operation: .read,
@@ -68,7 +68,7 @@ struct OSDISmoothRangeCaptureTests {
             let semantic = try ContentDigest(algorithm: .sha256, hexadecimalValue: external("CORESPICE_GLOBAL_CHARGE_SEMANTIC_SHA256"))
             let numeric = try ContentDigest(algorithm: .sha256, hexadecimalValue: external("OSDI_PRECISION_NUMERIC_PROFILE_SHA256"))
             try #require(semantic.hexadecimalValue == "a85f38191b22ccf3b084f0892ee0fa51752d37f0defa6b62dee929935be35104")
-            try #require(numeric.hexadecimalValue == "9aa1a0cf67ead02c06ef5fdbd10ffa78ec79a2937c5b9a6d12612569fd879e59")
+            try #require(numeric.hexadecimalValue == "dc61e3ffb7a93a6d63f84782317ecb19db9c5a68b72a5ae1323d74ed374e5043")
             let inputs = OSDISmoothRangeCaptureInputs(preparer: native, worker: intent,
                 source: fixture.provider.root, numericProfile: numeric, options: policy)
             let instances = try (0..<count).map { index in

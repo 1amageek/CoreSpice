@@ -3,7 +3,7 @@
 ## Purpose and Scope
 
 Status: implemented Native CPU capability; see supported domain below. Parent: [CoreSpice module](../DESIGN.md).
-Children: [GlobalChargeKernel](GlobalChargeKernel/DESIGN.md), [PrescribedVoltageValues](PrescribedVoltageValues/DESIGN.md), [PrescribedVoltageReconstruction](PrescribedVoltageReconstruction/DESIGN.md), [PrescribedVoltageMass](PrescribedVoltageMass/DESIGN.md), [PrescribedVoltageChart](PrescribedVoltageChart/DESIGN.md), [PrescribedVoltageInitialCover](PrescribedVoltageInitialCover/DESIGN.md), [PrescribedVoltageEvolution](PrescribedVoltageEvolution/DESIGN.md), [PrescribedVoltageFlow](PrescribedVoltageFlow/DESIGN.md). Own compilation, actual model/device binding and numerical dispatch
+Children: [GlobalChargeKernel](GlobalChargeKernel/DESIGN.md), [PrescribedVoltageValues](PrescribedVoltageValues/DESIGN.md), [PrescribedVoltageReconstruction](PrescribedVoltageReconstruction/DESIGN.md), [PrescribedVoltageMass](PrescribedVoltageMass/DESIGN.md), [PrescribedVoltageChart](PrescribedVoltageChart/DESIGN.md), [PrescribedVoltageInitialCover](PrescribedVoltageInitialCover/DESIGN.md), [PrescribedVoltageEvolution](PrescribedVoltageEvolution/DESIGN.md), [PrescribedVoltageFlow](PrescribedVoltageFlow/DESIGN.md), [PrescribedVoltageInputFamily](PrescribedVoltageInputFamily/DESIGN.md). Own compilation, actual model/device binding and numerical dispatch
 for a retained IO preparation; prepared analysis coverage follows the source dispatch contract below.
 
 ## Responsibilities and Boundaries
@@ -26,6 +26,7 @@ measurement acceptance and ledger. No new universal Engine or AgentHarness wrapp
 | [SDK controlled snapshots](../../../../swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Concrete checked preparation comparison, bounded construction and immutable backing leases | Same-model source/setup capture | Arbitrary preparer conformance is not setup authority |
 | [OSDI RangeExecution](../../CoreSpiceOSDI/RangeExecution/DESIGN.md) | depends on | Actual-bound conditional capture and cleanup | Internal source-proof execution on the retained snapshot | A point, local identity or callback value supplies no circuit-flow authority |
 | [PrescribedVoltageFlow](PrescribedVoltageFlow/DESIGN.md) | child | Conditional finite same-family slab composition | Uses this owner's controlled preparation and retained inputs | Its physical-family and initial-root obligations are not granted by preparation |
+| [PrescribedVoltageInputFamily](PrescribedVoltageInputFamily/DESIGN.md) | child | Constructive normalized source families bound to actual source and SI window | Supplies nonempty all-phase input projections to finite Flow | Does not establish circuit initial sets, continuation or entire-history existence |
 | [Host](../../../../Xcircuite/Sources/Xcircuite/ProfileExecution/DESIGN.md) | used by | Prepared plan, observations and output | PDK-before-execution match | Evidence is not release approval |
 
 ## Architecture
@@ -1801,8 +1802,11 @@ No shared mutable production storage or synchronization implementation is change
 
 The [Conditional Initial Cover](PrescribedVoltageInitialCover/DESIGN.md) child
 checks explicit finite-domain inclusion/exclusion/unresolved evidence using the
-actual strong initial plane. It remains package-only. Global physical initial-set
-inclusion, source-family nonemptiness and all-history composition remain open.
+actual strong initial plane. It remains package-only and grants no global physical
+initial-set inclusion or all-history composition. Nonempty finite-slab input
+families are separately owned by
+[Prescribed Voltage Input Family](PrescribedVoltageInputFamily/DESIGN.md);
+their admission does not complete those initial-set or history obligations.
 
 The simulation-parameter qualifications described above belong to the incoming
 source's original dependency/fixture identities. This reconciled SDK 2.0 candidate

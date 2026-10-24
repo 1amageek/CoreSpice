@@ -7,6 +7,7 @@ public struct NativePrescribedVoltageFlowLimits: Codable, Sendable, Equatable {
             self.maximumRetainedBytes = maximumRetainedBytes; self.maximumWorkspaceBytes = maximumWorkspaceBytes
         }
     }
+    /// Also bounds aggregate external ramp corners when constructive input families are requested.
     public let maximumNativeTerms: Int
     public let maximumTriplets: Int
     public let maximumPreconditionerNonzeros: Int

@@ -45,8 +45,10 @@ public struct NativePrescribedVoltageFlowStoredRequest: Codable, Sendable, Equat
         public let deviceIndex: Int
         /// Rail values, affine time law, initial/window U and almost-everywhere SI derivative endpoints.
         public let bits: [UInt64]
+        public let family: NativePrescribedVoltageInputFamily?
         init(_ value: NativePrescribedVoltageFlowSource) {
             deviceIndex = value.deviceIndex
+            family = value.family
             bits = [value.zeroVoltage, value.oneVoltage, value.timeOrigin, value.timeScale,
                 value.initialNormalized.lowerBound, value.initialNormalized.upperBound,
                 value.normalized.lowerBound, value.normalized.upperBound,
@@ -59,7 +61,7 @@ public struct NativePrescribedVoltageFlowStoredRequest: Codable, Sendable, Equat
                 throw NativePrescribedVoltageFlowFailure.invalidInput
             }
             return .init(deviceIndex: deviceIndex, zeroVoltage: x[0], oneVoltage: x[1], timeOrigin: x[2], timeScale: x[3],
-                initialNormalized: x[4]...x[5], normalized: x[6]...x[7], normalizedDerivativePerSecond: x[8]...x[9])
+                initialNormalized: x[4]...x[5], normalized: x[6]...x[7], normalizedDerivativePerSecond: x[8]...x[9], family: family)
         }
     }
     public let schemaVersion: Int

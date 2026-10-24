@@ -153,6 +153,27 @@ conditional domain only and cannot be moved to another preparation or history.
 
 ## Verification and Change Impact
 
+Current-candidate requalification uses the exact public swift-osdi 2.0.0 revision
+`d8b79384183781efee4e91458e5d0ab71d837e43` worker built by that revision's
+`tools/OSDIPrecisionVerification/build_worker.py`. The test fixture requires its
+new worker and numeric-profile identities through explicit environment selection;
+it does not fall back to the vanished historical `/private/tmp` worker.
+The original linear/parabola source, image, program and semantic-profile pins
+remain unchanged. Historical worker receipts and historical successful runs below
+retain their original identities. Current-candidate completion requires fresh
+behavioral execution and cannot inherit those old worker qualifications.
+The current worker is `8a3f8c831c761906df967092ffe338e8573d3d3635a70b469087755bf08e05fb`
+and numeric profile is `dc61e3ffb7a93a6d63f84782317ecb19db9c5a68b72a5ae1323d74ed374e5043`.
+The exact source/build/library identities are retained in
+`.verification/guarantee-completion-20261025/native-family/worker-build/completion.json`
+and `numeric/receipt.json`; the build receipt alone is not circuit qualification.
+`NativePrescribedVoltageFlowOSDITests` compares retained worker/profile facts
+against that fixture's actual checked artifact/profile, including the complete
+artifact reference. `OSDISmoothRangeCaptureTests` independently acquires the same
+explicit environment and enforces the same current pins. Both suites require
+fresh execution for this identity migration; source/image/program assertions,
+numerical criteria, failure expectations and resource checks remain unchanged.
+
 New Native owner tests exercise actual prepared floating C and the qualified
 actual OSDI capacitive fixture, with original source/program/worker pins. They
 cover alias sums and ground-zero pullback, all axes, r=0, illegal anchors and

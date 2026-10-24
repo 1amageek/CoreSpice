@@ -19,6 +19,10 @@ public struct NativePrescribedVoltageFlowInspection: Codable, Sendable, Equatabl
         public let branchRow: Int
         public let dcVoltageBits: UInt64
         public let internalSlopeBits: [UInt64]
+        /// Derived data only; fresh execution must reconstruct the admission.
+        public let familyWitness: String?
+        public let familyCornerBound: Int?
+        public let familyDerivativeBits: [UInt64]?
     }
     /// Exact effective setup facts; decoding these values grants no execution authority.
     public struct SimulationParameter: Codable, Sendable, Equatable {
@@ -176,7 +180,7 @@ extension NativePrescribedVoltageFlow {
         let request = owner.request
         try add(dimension, 1024); try add(request.initial.inverseValues.count, 64)
         try add(request.window.inverseValues.count, 64)
-        for source in owner.sources { try tick(); try add(source.fact.instance.name.utf8.count, 1) }
+        for source in owner.sources { try tick(); try add(source.fact.instance.name.utf8.count, 1); try add(1, 512) }
         for model in owner.models {
             try tick(); try add(1, 4096); try add(model.preparation.instanceName.utf8.count, 1)
             for parameter in model.preparation.receipt.simulationParameters {
@@ -221,7 +225,12 @@ extension NativePrescribedVoltageFlow {
                 positiveNode: fact.positiveNode.id, negativeNode: fact.negativeNode.id, positiveRow: fact.positiveRow,
                 negativeRow: fact.negativeRow, branch: fact.branch.id, branchRow: fact.branchRow,
                 dcVoltageBits: fact.dcVoltage.bitPattern,
-                internalSlopeBits: [source.internalNormalizedSlope.lowerBound.bitPattern, source.internalNormalizedSlope.upperBound.bitPattern])
+                internalSlopeBits: [source.internalNormalizedSlope.lowerBound.bitPattern, source.internalNormalizedSlope.upperBound.bitPattern],
+                familyWitness: source.familyAdmission.map { $0.witness == .constantZero ? "constant-zero" : "exact-root-relative-clock" },
+                familyCornerBound: source.familyAdmission?.maximumExternalCorners,
+                familyDerivativeBits: source.familyAdmission.map {
+                    [$0.normalizedDerivativePerSecond.lowerBound.bitPattern, $0.normalizedDerivativePerSecond.upperBound.bitPattern]
+                })
         }
         let models = try owner.models.map { model in
             try tick()

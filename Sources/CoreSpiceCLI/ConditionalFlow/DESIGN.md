@@ -36,9 +36,13 @@ phase ceilings, finite input/output byte ceilings and OSDI cover/identity ceilin
 when needed. JSON transport is bounded before decoding; admitted decoded storage
 and serialization remain on the invocation ledger. Counts and multiplication are
 checked. Exact CV/CE bits, all source/configuration identities and actual binding
-projections survive save/reload. Status is always `conditional`; common-family
-nonemptiness, full initial-set, continuation, history/corner and downstream
-qualification remain open. A forged replay, identity drift, resource refusal or
+projections survive save/reload. Status is always `conditional`. Optional typed
+source-family descriptors pass unchanged into the numerical owner; complete
+selected-source admission is retained in inspection alongside constructive
+witnesses and finite external-corner ceilings. Descriptor kind and exact binary
+scalars survive replay; unknown/malformed kinds refuse decoding. This finite-slab
+input evidence leaves full initial-set, continuation, global history and downstream
+qualification open. A forged replay, identity drift, resource refusal or
 cancellation fails without output.
 
 ## State, Ownership, and Lifecycle

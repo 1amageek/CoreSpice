@@ -12,6 +12,8 @@ public final class NativePrescribedVoltageFlow: Sendable {
     public var dimension: Int { payload.preparation.plan.topology.dimension }
     public var chargeCoordinateCount: Int { payload.initialRoot.chargeCoordinateCount }
     public var selectedSourceCount: Int { payload.sources.count }
+    /// All selected input families are nonempty on this slab; initial/history premises remain conditional.
+    public var hasAdmittedSourceFamilies: Bool { !payload.sources.isEmpty && payload.sources.allSatisfy { $0.familyAdmission != nil } }
     public var duration: CompensatedValue { payload.request.duration }
     public var contractionUpperBound: Double { payload.picard.contractionUpperBound }
     public func endpointCharge(at index: Int) throws(NativePrescribedVoltageFlowFailure) -> CompensatedEnclosure {

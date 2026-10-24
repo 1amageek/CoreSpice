@@ -5,13 +5,17 @@
 Child of [NativeExecution](../DESIGN.md), with no children. Own one finite,
 source-bound conditional charge-flow operation on an actual exclusively prepared
 Native circuit. Compose the existing initial-root, coordinate-algebraic charge
-chart, evolution and Picard checks; do not implement another solver or source
-family. The finite conditional profile is implemented and behaviorally qualified;
+chart, evolution and Picard checks; use the separate
+[input-family owner](../PrescribedVoltageInputFamily/DESIGN.md) for optional
+nonempty numerical family admission. The finite conditional profile is implemented and behaviorally qualified;
 its one scoped review is closed without remaining findings.
 
-The public result is a conditional numerical result. It neither certifies that
-the supplied source enclosures describe a nonempty common function family nor
-binds a Physical candidate to the circuit. Complete initial-set coverage,
+The public result retains its conditional numerical premises. Without explicit
+constructive family descriptors it does not certify that the supplied source
+enclosures describe a nonempty common function family. With a descriptor for
+every selected source, checked source-family admissions establish a nonempty
+finite-slab input product family only. Neither path binds a Physical candidate
+to the circuit. Complete initial-set coverage,
 continuation between slabs, all-root/chart coverage and all-history/corner
 composition remain separate obligations.
 
@@ -36,6 +40,7 @@ correspondence.
 | Design | Relationship | Contract Used | Caution |
 |---|---|---|---|
 | [NativeExecution](../DESIGN.md) | parent | Controlled preparation and actual exclusive device owner | Ordinary uncontrolled preparation refuses this operation |
+| [PrescribedVoltageInputFamily](../PrescribedVoltageInputFamily/DESIGN.md) | depends on | Nonempty constructive family and complete conservative projections | Finite input semantics grant no initial/history authority |
 | [PrescribedVoltageValues](../PrescribedVoltageValues/DESIGN.md) | depends on | Original domain, actual F0/Q, checked source laws and forest | Source interval data are conditional assumptions, not common-function evidence |
 | [PrescribedVoltageChart](../PrescribedVoltageChart/DESIGN.md) | depends on | Actual initial root/Q and uniform implicit window chart | Initial and window time queries are different and must be joined explicitly |
 | [PrescribedVoltageEvolution](../PrescribedVoltageEvolution/DESIGN.md) | depends on | Same-chart charge field, rates/currents and charge-state Lipschitz bound | The public AC derivative bound has an almost-everywhere meaning |
@@ -124,7 +129,20 @@ internal side slots. This is a numerical use of the existing reconstruction,
 not a claim that every AC member has either one-sided derivative everywhere.
 Retain both the original SI assumption and its admitted internal enclosure.
 Voltages and charges hold throughout the interval; rate/current enclosures hold
-almost everywhere. No new constant/clock/ramp implementation is introduced.
+almost everywhere.
+
+An optional `NativePrescribedVoltageInputFamily` on each source invokes the
+separate numerical family owner before the numerical queries. The owner binds
+the exact supplied descriptor, SI slab, affine source-time law and rails to the
+actual checked source fact. Its complete projections must fit the caller's
+interval assumptions; it cannot repair insufficient assumptions. Family admission
+uses the original shared control and flow result lease. The existing
+`maximumNativeTerms` also bounds aggregate external ramp corners for this optional
+profile. All selected sources must have admissions for
+`hasAdmittedSourceFamilies` to be true; `withScope` exposes the actual retained
+admissions, witnesses and ceilings. Conditional-only requests remain conditional.
+Known clock descriptors retain exact root-relative waveform/period inputs; the
+phase-independent projection hull is never an exact phase result.
 
 In particular, U identically 0.5 together with derivative identically 1 over
 positive h is not established as a nonempty family. CoreSpice's standalone

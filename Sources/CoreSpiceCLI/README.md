@@ -705,8 +705,16 @@ checks again and compares the complete inspection before saving to a new output.
 Saved JSON is inspection data; decoding never restores checked proof authority.
 Every successful record states `status: conditional`. It preserves compensated
 high/low bits, enclosure radius bits, source/configuration identities, actual
-source incidence, compiled axes and model bindings. Full source-family
-nonemptiness, initial-set coverage, continuation, history/corner coverage and
+source incidence, compiled axes and model bindings. A source may additionally
+provide a typed `family` descriptor encoded by `kind` and exact `scalarBits`.
+`all-phase-linear-transitions` has rising/falling full-rail duration endpoints;
+`root-relative-clock` has root-relative rise start and rise/high/fall/low SI
+durations. Native validates positive transition durations, nonempty semantics,
+complete conservative U0/U/AE-derivative hulls and finite external-corner ceilings
+against the actual source and retained projections. Inspection preserves the
+derived witness/corner evidence; replay reconstructs it from fresh execution.
+Unknown family kinds fail decoding. Omission preserves conditional-only behavior.
+This finite-slab source admission leaves initial-set coverage, continuation, global history and
 external qualification require their own evidence. Existing output paths are
 refused; cancellation, numerical/resource refusal and cleanup failure publish no
 partial record. `--json` prints a small completion or structured failure record.
