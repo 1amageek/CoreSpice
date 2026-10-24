@@ -91,6 +91,15 @@ source and element refusal, actual batch/prepared execution above the developer
 element ceiling, saved/reloaded exact values/reference, and cumulative owner
 identity. Native and Analysis tests continue to own numerical semantics.
 
+The large-deck regression separates a caller ceiling from a historical operation
+count: reduced accounted preparation work may turn a former refusal into a valid
+success. It retains that successful caller profile and complete saved results.
+Deterministic work refusal uses a positive fixture ceiling below the captured
+source byte count, exercising the real pre-read charge and preserving the typed
+`workLimit` cause and `invocation.work-limit` diagnostic. The same-owner test
+separately verifies cumulative charges across repeated resource access; neither
+test requires obsolete COW-capacity work or a particular internal resolver phase.
+
 `ResolutionResourceCauseTests` selects actual temperature bootstrap and diode
 model-storage admission boundaries with a test-only MOS control. Both forward
 real evaluation charges to the existing shared invocation owner, prove original

@@ -69,7 +69,13 @@ struct ExecutionProfileTests {
         let first = try policy.resources(), second = try policy.resources()
         #expect(first === second)
         try first.charge(.retainedElements, units: 6)
-        #expect(throws: SPICESimulationResources.ResourceError.self) { try second.charge(.retainedElements, units: 5) }
+        do {
+            try second.charge(.retainedElements, units: 5)
+            Issue.record("The shared invocation owner reset cumulative work")
+        } catch let failure as SPICESimulationResources.ResourceError {
+            guard case .workLimit = failure else { throw failure }
+            #expect(CoreSpiceCLIFailure(error: failure).code == "invocation.work-limit")
+        }
         #expect(policy.numericalLimits == defaultPolicy.numericalLimits)
         #expect(policy.executionProfile == selected.profile)
         let precision = CoreSpiceCLIPrecisionExecutionBudget(maximumNativeAllocationBytes: 1024,
@@ -140,22 +146,43 @@ struct ExecutionProfileTests {
                 Issue.record("Batch large deck exceeded selected element ceiling")
             } catch { #expect(!(error is CancellationError)) }
         }
-        // MOS construction charges each admitted COW-capacity copy to cumulative work.
-        // The prior 10b fixture ceiling must remain an observable work refusal.
+        let historicalProfile = directory.appendingPathComponent("historical-work.json")
+        var historicalWork = fields(); historicalWork["maximumPreparationWorkUnits"] = 10_000_000_000
+        try JSONSerialization.data(withJSONObject: historicalWork).write(to: historicalProfile)
+        let historicalSelection = try CoreSpiceCLIExecutionProfile.load(path: historicalProfile.path)
+        let historicalArguments = ["-b", deck.path, "--json", "--execution-profile", historicalProfile.path]
+        var historicalSession = try Session(policy: .developerV1())
+        let historical = try await CLI(arguments: historicalArguments).executeBatch(
+            options: .init(arguments: historicalArguments), session: &historicalSession)
+        let historicalRestored = try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self,
+            from: Data(try CoreSpiceCLIJSON.encode(historical).utf8))
+        #expect(historicalRestored.executionProfile == historicalSelection.profile)
+        #expect(historicalRestored.executionProfileReference == historicalSelection.reference)
+        #expect(historicalRestored.inputArtifacts.contains(historicalSelection.reference))
+        #expect(historicalRestored.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v3")
+        let historicalWaveform = try #require(historicalSession.lastWaveform)
+        #expect(historicalWaveform.variables.count == 4500 && historicalWaveform.pointCount == 1)
+        for variable in historicalWaveform.variables.indices {
+            #expect(abs(try #require(historicalWaveform.realValue(variable: variable, point: 0)) - 1) < 1e-8)
+        }
+
+        // Pre-read source-byte admission exceeds this ceiling independently of frontend capacity growth.
         let workProfile = directory.appendingPathComponent("work-limited.json")
-        var limitedWork = fields(); limitedWork["maximumPreparationWorkUnits"] = 10_000_000_000
+        var limitedWork = fields(); limitedWork["maximumPreparationWorkUnits"] = 1
+        #expect(text.utf8.count > 1)
         try JSONSerialization.data(withJSONObject: limitedWork).write(to: workProfile)
-        let limitedArguments = ["-b", deck.path, "--json", "--execution-profile", workProfile.path]
+        let refusedCSV = directory.appendingPathComponent("refused.csv")
+        let limitedArguments = ["-b", deck.path, "--json", "--csv", refusedCSV.path, "--execution-profile", workProfile.path]
         var limitedSession = try Session(policy: .developerV1())
         do {
             _ = try await CLI(arguments: limitedArguments).executeBatch(options: .init(arguments: limitedArguments), session: &limitedSession)
             Issue.record("Large source ignored the cumulative preparation-work ceiling")
-        } catch let failure as SPICESimulationPreparationError {
-            guard case .resolution(let resolution, let cause) = failure,
-                  let cause, case SPICESimulationResources.ResourceError.workLimit = cause else { throw failure }
-            #expect(resolution == .limitExceeded(.retainedBytes))
+        } catch let failure as SPICESimulationResources.ResourceError {
+            guard case .workLimit = failure else { throw failure }
             #expect(CoreSpiceCLIFailure(error: failure).code == "invocation.work-limit")
+            #expect(CoreSpiceCLIFailure(error: failure).stage == "admission")
         }
+        #expect(!FileManager.default.fileExists(atPath: refusedCSV.path))
         let selected = try CoreSpiceCLIExecutionProfile.load(path: profile.path)
         let arguments = ["-b", deck.path, "--json", "--execution-profile", profile.path]
         var session = try Session(policy: .developerV1())
@@ -165,7 +192,7 @@ struct ExecutionProfileTests {
         #expect(restored.executionProfile == selected.profile)
         #expect(restored.executionProfileReference == selected.reference)
         #expect(restored.inputArtifacts.contains(selected.reference))
-        #expect(restored.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v2")
+        #expect(restored.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v3")
         let prepared = try await CoreSpicePreparedCommand(arguments: [deck.path, "--execution-profile", profile.path]).executeWithRecord()
         let saved = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self,
             from: Data(try CoreSpiceCLIJSON.encode(prepared.record).utf8))
