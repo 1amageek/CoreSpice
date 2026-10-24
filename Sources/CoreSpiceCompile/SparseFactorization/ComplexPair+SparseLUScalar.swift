@@ -4,6 +4,10 @@ extension ComplexPair: SparseLUScalar {
     var luIsFinite: Bool { real.isFinite && imag.isFinite }
     var luMagnitude: Double { max(abs(real), abs(imag)) }
 
+    func luHasIdenticalBits(to other: ComplexPair) -> Bool {
+        real.bitPattern == other.real.bitPattern && imag.bitPattern == other.imag.bitPattern
+    }
+
     static func luSubtractProduct(
         _ accumulator: ComplexPair, _ lhs: ComplexPair, _ rhs: ComplexPair
     ) -> ComplexPair {

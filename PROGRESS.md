@@ -888,7 +888,7 @@
 
 - [ ] EX Implement E1-E5 from design commit95245b1 with unchanged arithmetic, physical proof scope and cumulative resources; qualify one fixed source through actual API/CLI persistence, precision, performance and failure/release paths `depends:DA3` `parallel:none`
   - [x] EX.1 Implement E1 sealed layout/history representation; nine fixed Swift 6.4 native contract tests pass for malformed pairs, identity, lifetime, capacity/cancel and repeated-scan work; consumer integration is EX.5 `depends:DA3` `parallel:ExecutionOwners`
-  - [ ] EX.2 Implement E3 real/complex exact-value factor reuse with bounded comparisons, private generation and copied-owner failure/release tests `depends:DA3` `parallel:ExecutionOwners`
+  - [x] EX.2 Implement E3 real/complex exact-value factor reuse; six fixed-source native tests pass for bounded comparisons, generations, refusal and copied-owner release; root epoch integration is EX.5 `depends:DA3` `parallel:ExecutionOwners`
   - [ ] EX.3 Implement E2 prepared same-owner ordered device capability tables and session lifecycle; preserve trial/accepted semantics and typed failures `depends:EX.1` `parallel:ExecutionOwners`
   - [ ] EX.4 Implement E4 prefix-guarded reach/pivot/fill reuse and budget-preserving dynamic restart; verify independent residuals, changed pivots/fill and failure injection `depends:EX.2` `parallel:ExecutionOwners`
   - [ ] EX.5 Integrate sealed frames, prepared dispatch and one root solver epoch through Newton/DC/transient/Native; combined review and focused contract regressions, then coherent commits `depends:EX.1,EX.2,EX.3,EX.4` `parallel:none`

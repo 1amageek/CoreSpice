@@ -3,7 +3,9 @@
 /// Structure and ordering are cached; numerical pivots and fill are recomputed
 /// for each matrix. Storage follows input and factor nonzeros at every dimension.
 public struct ComplexSparseLUSolver: ComplexLinearSolver {
-    private var factorization = SparseLUFactorization<ComplexPair>()
+    public static let implementationIdentity = "CoreSpice.ComplexSparseLU.SwiftCSC.v3"
+    private let reusePolicy: SparseLUReusePolicy
+    private var factorization: SparseLUFactorization<ComplexPair>
     private var factorized = false
 
     /// Whether to use AMD ordering for fill reduction.
@@ -12,15 +14,16 @@ public struct ComplexSparseLUSolver: ComplexLinearSolver {
     /// Managed storage and work observed by the shared sparse factorization.
     public var statistics: SparseFactorizationStatistics { factorization.statistics }
 
-    public init() {}
-
-    /// Creates a solver with explicit fill-reducing ordering control.
-    public init(useAMDOrdering: Bool) {
+    /// Creates a solver with explicit ordering and epoch-local reuse authority.
+    public init(useAMDOrdering: Bool = true, reusePolicy: SparseLUReusePolicy = .disabled) {
         self.useAMDOrdering = useAMDOrdering
+        self.reusePolicy = reusePolicy
+        factorization = SparseLUFactorization(reusePolicy: reusePolicy)
     }
 
     /// Installs the caller's work, cancellation and storage admission policy.
     public mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws {
+        if reusePolicy != .disabled { factorized = false }
         try factorization.configureExecution(control)
     }
 

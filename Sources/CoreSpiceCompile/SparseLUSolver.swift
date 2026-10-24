@@ -1,14 +1,19 @@
 /// Pure Swift sparse CSC LU with complete numeric fill and partial row pivoting.
 public struct SparseLUSolver: LinearSolver {
-    public static let implementationIdentity = "CoreSpice.SparseLU.SwiftCSC.v2"
+    public static let implementationIdentity = "CoreSpice.SparseLU.SwiftCSC.v3"
     public var useAMDOrdering = true
-    private var kernel = SparseLUFactorization<Double>()
+    private let reusePolicy: SparseLUReusePolicy
+    private var kernel: SparseLUFactorization<Double>
     private var factorized = false
 
-    public init() {}
-    public init(useAMDOrdering: Bool) { self.useAMDOrdering = useAMDOrdering }
+    public init(useAMDOrdering: Bool = true, reusePolicy: SparseLUReusePolicy = .disabled) {
+        self.useAMDOrdering = useAMDOrdering
+        self.reusePolicy = reusePolicy
+        kernel = SparseLUFactorization(reusePolicy: reusePolicy)
+    }
     public var statistics: SparseFactorizationStatistics { kernel.statistics }
     public mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws {
+        if reusePolicy != .disabled { factorized = false }
         try kernel.configureExecution(control)
     }
     public mutating func factorize(matrix: SparseMatrix) throws {

@@ -1,5 +1,10 @@
 /// Left-looking column LU; factors store all nonzero numeric fill, without a dense fallback.
 struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
+    private let reusePolicy: SparseLUReusePolicy
+    private var completedValues: [Scalar]?
+    private var completedSnapshotLease: (any Sendable)?
+    private var snapshotBytes = 0
+    private var exactHits = 0, comparedScalars = 0
     private var control: (any LinearSolverExecutionControlling)?
     private var structure: SparseStructure?
     private var orderingMode = false
@@ -21,15 +26,20 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
     private var lastWork = 0, lastCharge = 0, swaps = 0
     private var analyses = 0, factorizations = 0, allocations = 0
 
+    init(reusePolicy: SparseLUReusePolicy = .disabled) { self.reusePolicy = reusePolicy }
+
     var statistics: SparseFactorizationStatistics {
         .init(dimension: n, inputNonZeroCount: structure?.nonZeroCount ?? 0,
             lowerNonZeroCount: lnz, upperNonZeroCount: unz, factorCapacity: li.count + ui.count,
-            managedBytes: baseBytes + factorBytes, peakManagedBytes: peakBytes,
+            managedBytes: baseBytes + factorBytes + snapshotBytes, peakManagedBytes: peakBytes,
             workUnits: lastWork, chargedWorkUnits: lastCharge, pivotInterchanges: swaps,
-            structuralAnalyses: analyses, numericFactorizations: factorizations, bufferAllocations: allocations)
+            structuralAnalyses: analyses, numericFactorizations: factorizations, bufferAllocations: allocations,
+            exactFactorHits: exactHits, comparedScalarCount: comparedScalars,
+            numericFactorGenerations: factorizations)
     }
 
     mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws {
+        if reusePolicy != .disabled { self = Self(reusePolicy: reusePolicy) }
         self.control = control
     }
 
@@ -46,8 +56,25 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
             try meter.spend()
             guard values[i].luIsFinite else { throw SparseSolverError.nonFiniteMatrixValue(index: i) }
         }
+        let matchingStructure = try matchesStructure(input, useAMDOrdering: useAMDOrdering, meter: &meter)
+        if reusePolicy != .disabled, matchingStructure,
+           let completedValues {
+            var identical = true
+            for index in values.indices {
+                try meter.spend()
+                comparedScalars = try Self.add(comparedScalars, 1)
+                if !values[index].luHasIdenticalBits(to: completedValues[index]) { identical = false }
+            }
+            if identical {
+                try control?.checkpoint(workUnits: 0)
+                exactHits = try Self.add(exactHits, 1)
+                ready = true
+                return
+            }
+        }
         // Admission precedes possible COW detachment. Copies keep the old buffers and leases.
         let previous = leases
+        let previousSnapshotLease = completedSnapshotLease
         let oldBytes = leaseBytes
         let payload = try Self.add(baseBytes, factorBytes)
         let replacement = try control?.reserveStorage(byteCount: payload)
@@ -56,12 +83,21 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
         leaseBytes = payload
         coexistingBytes = oldBytes
         peakBytes = max(peakBytes, try Self.add(oldBytes, payload))
-        defer { coexistingBytes = 0; withExtendedLifetime(previous) {} }
-        if structure != input || orderingMode != useAMDOrdering {
+        defer {
+            coexistingBytes = 0
+            withExtendedLifetime((previous, previousSnapshotLease)) {}
+        }
+        completedValues = nil
+        completedSnapshotLease = nil
+        snapshotBytes = 0
+        if !matchingStructure {
             // A refused partial rebuild must never match the previous structure on retry.
             structure = nil
             try prepare(input, useAMDOrdering: useAMDOrdering, meter: &meter)
         }
+        // FIXME(INCOMPLETE_IMPLEMENTATION): Checked plan reuse still recomputes numeric factors.
+        // Both public solvers reach this path under checkedRefactorization; complete
+        // prefix-guard equivalence and fault tests before reporting checked-plan reuse.
         lnz = 0; unz = 0; swaps = 0
         for i in 0..<n { try meter.spend(); pinv[i] = -1; marks[i] = -1 }
         for k in 0..<n {
@@ -121,9 +157,41 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
             lp[k + 1] = lnz; up[k + 1] = unz
         }
         for p in 0..<lnz { try meter.spend(); li[p] = pinv[li[p]] }
+        var nextSnapshot: [Scalar]?
+        var nextSnapshotLease: (any Sendable)?
+        var nextSnapshotBytes = 0
+        if reusePolicy != .disabled {
+            let bytes = try Self.add(Self.multiply(values.count, MemoryLayout<Scalar>.stride), Self.add(MemoryLayout<Array<Scalar>>.stride, MemoryLayout<(any Sendable)?>.stride))
+            nextSnapshotLease = try reserve(bytes, retainInWorkspace: false)
+            try meter.spend(values.count)
+            var snapshot = Array(repeating: Scalar.luZero, count: values.count)
+            for index in values.indices { try meter.spend(); snapshot[index] = values[index] }
+            nextSnapshot = snapshot
+            nextSnapshotBytes = bytes
+            allocations = try Self.add(allocations, 1)
+        }
         try control?.checkpoint(workUnits: 0)
         factorizations = try Self.add(factorizations, 1)
+        completedValues = nextSnapshot
+        completedSnapshotLease = nextSnapshotLease
+        snapshotBytes = nextSnapshotBytes
         ready = true
+    }
+
+    private func matchesStructure(_ input: SparseStructure, useAMDOrdering: Bool,
+                                  meter: inout SparseLUWorkMeter) throws -> Bool {
+        guard let structure, orderingMode == useAMDOrdering,
+              structure.dimension == input.dimension,
+              structure.nonZeroCount == input.nonZeroCount else { return false }
+        for index in input.rowPointers.indices {
+            try meter.spend()
+            if structure.rowPointers[index] != input.rowPointers[index] { return false }
+        }
+        for index in input.columnIndices.indices {
+            try meter.spend()
+            if structure.columnIndices[index] != input.columnIndices[index] { return false }
+        }
+        return true
     }
 
     /// Factors remain immutable; the caller-owned output is the only solve work vector.
@@ -303,11 +371,14 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
         }
         factorBytes = updated; allocations = try Self.add(allocations, 2)
     }
-    private mutating func reserve(_ bytes: Int) throws {
+    @discardableResult
+    private mutating func reserve(_ bytes: Int, retainInWorkspace: Bool = true) throws -> (any Sendable)? {
         let total = try Self.add(leaseBytes, bytes), peak = try Self.add(coexistingBytes, total)
         try control?.checkpoint(workUnits: 0)
-        if let lease = try control?.reserveStorage(byteCount: bytes) { leases.append(lease) }
+        let lease = try control?.reserveStorage(byteCount: bytes)
+        if let lease, retainInWorkspace { leases.append(lease) }
         leaseBytes = total; peakBytes = max(peakBytes, peak)
+        return lease
     }
     private static func add(_ a: Int, _ b: Int) throws -> Int {
         let (value, overflow) = a.addingReportingOverflow(b)

@@ -13,6 +13,9 @@ public struct SparseFactorizationStatistics: Sendable, Equatable {
     public let structuralAnalyses: Int
     public let numericFactorizations: Int
     public let bufferAllocations: Int
+    public let exactFactorHits: Int
+    public let comparedScalarCount: Int
+    public let numericFactorGenerations: Int
 
     public var factorNonZeroCount: Int { lowerNonZeroCount + upperNonZeroCount }
 }
