@@ -78,6 +78,7 @@ swift run corespice --help
 - [Design](DESIGN.md)
 - [Requirements](REQUIREMENTS.md)
 - [Current work](REMAINING_TASKS.md)
+- [Execution reuse qualification and remaining proof limits](docs/execution-reuse-qualification.md)
 
 ## License
 
