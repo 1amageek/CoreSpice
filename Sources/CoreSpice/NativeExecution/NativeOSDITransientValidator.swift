@@ -27,8 +27,11 @@ internal struct NativeOSDITransientValidator: TransientPhysicalResidualEvaluatin
         var completed = false
         defer { if !completed { canonical?.invalidateSourceFacts() } }
         try sourceFactBudget?.chargeWork(sourceFactWork)
-        guard state.variables.count == rows.count, state.variables.allSatisfy(\.isFinite) else {
+        guard state.variables.count == rows.count else {
             throw OSDIAdapterFailure.nonfiniteEvaluation
+        }
+        if state.validatedCurrentFrame == nil {
+            guard state.variables.allSatisfy(\.isFinite) else { throw OSDIAdapterFailure.nonfiniteEvaluation }
         }
         for contributor in contributors {
             try NativeCircuitExecution.check(cancellation)

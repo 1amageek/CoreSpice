@@ -42,6 +42,12 @@ extension NativeCircuitExecution {
         cancellation: CancellationToken, budget: TransientExecutionBudget,
         finalizeOnCompletion: Bool = true) throws -> TransientAnalysis {
         guard let lifetime = record.osdiLifetime else { return analysis }
+        // DC, canonical and transient views retain the original ordinal order and existing storage admission.
+        let discoveryWork = try capacityProduct(UInt64(devices.count), 3)
+        guard let admittedDiscoveryWork = Int(exactly: discoveryWork) else {
+            throw SPICENativeExecutionError.resource(TransientExecutionError.arithmeticOverflow("physical witness preparation work"))
+        }
+        try budget.chargeWork(admittedDiscoveryWork)
         var sourceFactWork: UInt64 = 0
         for owner in lifetime.owners {
             sourceFactWork = try capacitySum(sourceFactWork, UInt64(owner.transientSourceFactWork()))
@@ -56,7 +62,7 @@ extension NativeCircuitExecution {
             sourceMode: .transientInitialization)
         let canonical = try NativeOSDICanonicalTransientValidator(devices: devices,
             precision: record.osdiRuntimeInputs?.transientPrecision != nil, rows: validator.rows,
-            variableMap: record.plan.topology.variableMap, budget: budget, cancellation: cancellation,
+            budget: budget, cancellation: cancellation,
             sourceFactWork: admittedSourceFactWork, osdiOwners: lifetime.owners)
         let selectedEncloser: (any TransientPhysicalResidualEnclosing)?
         let selectedValidator: (any TransientPhysicalResidualValidating)?
@@ -65,6 +71,7 @@ extension NativeCircuitExecution {
                 throw SPICENativeExecutionError.unsupportedCapability("Multiple complete transient precision providers")
             }
             let contributors = try devices.map { device -> any TransientPhysicalResidualEnclosureContributing in
+                try check(cancellation)
                 guard let contributor = device as? any TransientPhysicalResidualEnclosureContributing else {
                     throw SPICENativeExecutionError.unsupportedCapability("Missing paired original transient equation")
                 }
@@ -76,6 +83,7 @@ extension NativeCircuitExecution {
             selectedValidator = nil
         } else {
             let contributors = try devices.map { device -> any TransientPhysicalResidualContributing in
+                try check(cancellation)
                 guard let contributor = device as? any TransientPhysicalResidualContributing else {
                     throw SPICENativeExecutionError.unsupportedCapability("Missing original physical transient equation")
                 }
@@ -95,6 +103,7 @@ extension NativeCircuitExecution {
             selectedVariables = requested
         }
         let priorAccepted = analysis.onStepAccepted
+        try check(cancellation)
         return TransientAnalysis(config: analysis.config, convergenceConfig: analysis.convergenceConfig,
             onStepAccepted: { time, values in
                 canonical.promote(time: time)
@@ -180,7 +189,7 @@ extension NativeCircuitExecution {
             ? MemoryLayout<any TransientPhysicalResidualContributing>.stride
             : MemoryLayout<any TransientPhysicalResidualEnclosureContributing>.stride
         let devices = try capacityProduct(UInt64(record.plan.ir.instances.count),
-            UInt64(MemoryLayout<any DCPhysicalResidualContributing>.stride + transientStride
+            UInt64(MemoryLayout<NativeOSDIPhysicalValidator.Entry>.stride + transientStride
                 + max(MemoryLayout<any TransientPhysicalEquationDecomposing>.stride,
                     MemoryLayout<any TransientPhysicalEquationEnclosureDecomposing>.stride)))
         return try capacitySum(capacitySum(rows, devices), UInt64(NativeOSDICanonicalTransientValidator.logicalStateByteCount
@@ -192,11 +201,9 @@ extension NativeCircuitExecution {
                                   prior: (any DCPhysicalResidualValidating)? = nil,
                                   policy: DCEquationPolicy? = nil, sourceMode: IndependentSourceDCMode = .operatingPoint) throws -> NativeOSDIPhysicalValidator {
         let policy = try policy ?? NativeOSDIPhysicalValidator.policy(record: record, config: config)
-        let contributors = try devices.map { device -> any DCPhysicalResidualContributing in
-            guard let contributor = device as? any DCPhysicalResidualContributing else {
-                throw SPICENativeExecutionError.unsupportedCapability("Missing original physical DC equation")
-            }
-            return contributor
+        let contributors = try devices.map { device in
+            try check(cancellation)
+            return try NativeOSDIPhysicalValidator.Entry(device: device)
         }
         return .init(contributors: contributors, rows: policy.rows, cancellation: cancellation, prior: prior, sourceMode: sourceMode)
     }

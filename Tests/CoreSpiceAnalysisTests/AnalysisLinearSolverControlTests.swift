@@ -4,6 +4,7 @@ import Synchronization
 @testable import CoreSpiceCompile
 import CoreSpiceEvent
 import CoreSpiceIR
+import CoreSpiceDevices
 
 @Suite("Analysis Sparse Execution Control", .timeLimit(.minutes(1)))
 struct AnalysisLinearSolverControlTests {
@@ -228,5 +229,90 @@ struct AnalysisLinearSolverControlTests {
         withExtendedLifetime(retained) {}
         retained = nil
         #expect(storage.state.withLock { $0.liveBytes } == 0)
+    }
+
+    @Test("Initial DC and every transient trial share one configured solver value")
+    func dcAndTransientShareSolverEpoch() async throws {
+        let circuit = try epochCircuit()
+        let probe = SolverEpochProbe()
+        let config = TransientConfig(stopTime: 1, executionLimits: .validationFixture,
+            maxTimeStep: 1, initialTimeStep: 1)
+        let result = try await TransientAnalysis(config: config)
+            .run(plan: circuit.plan, devices: circuit.devices,
+                solver: EpochRecordingSolver(probe: probe), observer: nil, cancellation: CancellationToken())
+        #expect(result.operatingPoint != nil)
+        #expect(result.timePoints == [0, 1])
+        let snapshot = probe.snapshot
+        #expect(snapshot.configurations == 1)
+        #expect(snapshot.factorGenerations.count >= 4)
+        #expect(snapshot.factorGenerations == Array(0..<snapshot.factorGenerations.count))
+    }
+
+    @Test("Prepared DC returns solver mutations and preserves the enclosing epoch")
+    func preparedDCPreservesSolverMutation() async throws {
+        let circuit = try epochCircuit()
+        let probe = SolverEpochProbe()
+        var solver: any LinearSolver = EpochRecordingSolver(probe: probe)
+        try solver.configureExecution(nil)
+        let dc = DCAnalysis(precisionMode: .binary64)
+        for _ in 0..<2 {
+            _ = try await dc.runPrepared(plan: circuit.plan, devices: circuit.devices,
+                solver: &solver, observer: nil, cancellation: CancellationToken())
+        }
+        let snapshot = probe.snapshot
+        #expect(snapshot.configurations == 1)
+        #expect(snapshot.factorGenerations == Array(0..<snapshot.factorGenerations.count))
+        #expect((solver as? EpochRecordingSolver)?.generation == snapshot.factorGenerations.count)
+    }
+
+    @Test("Standalone Newton keeps optional legacy configuration behavior")
+    func standaloneNewtonConfigurationRemainsOptional() async throws {
+        for bounded in [false, true] {
+            let probe = SolverEpochProbe()
+            var solver: any LinearSolver = EpochRecordingSolver(probe: probe)
+            try await runNewton(solver: &solver, budget: bounded ? budget() : nil)
+            #expect(probe.snapshot.configurations == (bounded ? 1 : 0))
+            #expect(!probe.snapshot.factorGenerations.isEmpty)
+        }
+    }
+
+    private func epochCircuit() throws -> PreparedCircuit {
+        var netlist = Netlist()
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["out", "0"], parameters: ["r": .real(1)])
+        try netlist.addInstance(name: "I1", typeName: "isource", nodes: ["0", "out"], parameters: ["i": .real(1)])
+        let plan = try StandardCompiler().compile(ir: netlist.build())
+        return try StandardCircuitDeviceBinding().bind(plan: plan, instances: plan.ir.instances)
+    }
+
+    private final class SolverEpochProbe: Sendable {
+        struct State: Sendable {
+            var configurations = 0
+            var factorGenerations: [Int] = []
+        }
+        private let state = Mutex(State())
+        var snapshot: State { state.withLock { $0 } }
+        func configured() { state.withLock { $0.configurations += 1 } }
+        func factored(generation: Int) { state.withLock { $0.factorGenerations.append(generation) } }
+    }
+
+    private struct EpochRecordingSolver: LinearSolver {
+        let probe: SolverEpochProbe
+        private var underlying = SparseLUSolver()
+        private(set) var generation = 0
+        init(probe: SolverEpochProbe) { self.probe = probe }
+        mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws {
+            probe.configured()
+            generation = 0
+            try underlying.configureExecution(control)
+        }
+        mutating func factorize(matrix: SparseMatrix) throws {
+            probe.factored(generation: generation)
+            generation += 1
+            try underlying.factorize(matrix: matrix)
+        }
+        func solve(rhs: [Double]) throws -> [Double] { try underlying.solve(rhs: rhs) }
+        mutating func solve(rhs: [Double], into result: inout [Double]) throws {
+            try underlying.solve(rhs: rhs, into: &result)
+        }
     }
 }

@@ -24,7 +24,7 @@ struct NativePrecisionConfigurationTests {
         let binding = try #require(output.prepared.precisionConfigurationBinding)
         let expected = output.configurationIdentity
         try verify(facts, binding: binding, expected: expected)
-        #expect(facts.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v2")
+        #expect(facts.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v3")
         let legacySolverFacts = NativePrecisionConfigurationFacts(sourceInputIdentity: facts.sourceInputIdentity,
             algorithmIdentity: facts.algorithmIdentity, solverIdentity: "CoreSpice.SparseLU.Accelerate.v1",
             settings: facts.settings, rootKey: facts.rootKey, captures: facts.captures, occurrences: facts.occurrences,

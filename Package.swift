@@ -96,7 +96,7 @@ let package = Package(
                 dependencies: ["CoreSpiceIR", "CoreSpiceDevices", "CoreSpiceCompile",
                                "CoreSpiceDiodeContracts", "CoreSpiceEvaluationContracts",
                                "CoreSpiceEvent"],
-                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "SparseExecution/DESIGN.md", "ValidatedTransient/DESIGN.md", "ValidatedMatrixRegularity/DESIGN.md", "ValidatedParametricRoot/DESIGN.md", "NetworkParameters/DESIGN.md", "ExactRowAlgebra/DESIGN.md", "PrescribedVoltageReduction/DESIGN.md", "GeneralizedSchur/DESIGN.md", "GeneralizedSchur/THIRD_PARTY_NOTICES.txt"]),
+                exclude: ["README.md", "DESIGN.md", "EquationConvergence/DESIGN.md", "Completion/DESIGN.md", "TransientValidation/DESIGN.md", "FrequencyNoise/DESIGN.md", "CompensatedTransient/DESIGN.md", "CompensatedDC/DESIGN.md", "NewtonVoltageLimiting/DESIGN.md", "PreparedExecution/DESIGN.md", "SparseExecution/DESIGN.md", "ValidatedTransient/DESIGN.md", "ValidatedMatrixRegularity/DESIGN.md", "ValidatedParametricRoot/DESIGN.md", "NetworkParameters/DESIGN.md", "ExactRowAlgebra/DESIGN.md", "PrescribedVoltageReduction/DESIGN.md", "GeneralizedSchur/DESIGN.md", "GeneralizedSchur/THIRD_PARTY_NOTICES.txt"]),
 
         // --- Photonic Plugin ---
         // Note: Photonic shaders are provided by CoreSpiceBackend

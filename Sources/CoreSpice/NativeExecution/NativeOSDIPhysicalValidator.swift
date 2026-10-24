@@ -7,14 +7,38 @@ import CoreSpiceParsedIR
 
 /// Combines original device equations; Newton matrix/RHS never define physical acceptance.
 internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
+    enum Entry: Sendable {
+        case voltage(BoundVoltageSource)
+        case current(BoundCurrentSource)
+        case physical(any DCPhysicalResidualContributing)
+
+        init(device: any BoundDevice) throws {
+            if let source = device as? BoundVoltageSource { self = .voltage(source) }
+            else if let source = device as? BoundCurrentSource { self = .current(source) }
+            else if let contributor = device as? any DCPhysicalResidualContributing {
+                self = .physical(contributor)
+            } else {
+                throw SPICENativeExecutionError.unsupportedCapability("Missing original physical DC equation")
+            }
+        }
+
+        func accumulate(state: SolutionState, mode: IndependentSourceDCMode, add: (Int, Double) -> Void) throws {
+            switch self {
+            case .voltage(let source): try source.accumulatePhysicalResidual(state: state, mode: mode, add: add)
+            case .current(let source): try source.accumulatePhysicalResidual(state: state, mode: mode, add: add)
+            case .physical(let contributor): try contributor.accumulatePhysicalResidual(state: state, add: add)
+            }
+        }
+    }
+
     let sourceMode: IndependentSourceDCMode
-    let contributors: [any DCPhysicalResidualContributing]
+    let contributors: [Entry]
     let rows: [DCEquationRowPolicy]
     let cancellation: CancellationToken
     let workspace: NativePhysicalResidualWorkspace
     var prior: (any DCPhysicalResidualValidating)? = nil
 
-    init(contributors: [any DCPhysicalResidualContributing], rows: [DCEquationRowPolicy],
+    init(contributors: [Entry], rows: [DCEquationRowPolicy],
          cancellation: CancellationToken, prior: (any DCPhysicalResidualValidating)? = nil,
          sourceMode: IndependentSourceDCMode = .operatingPoint) {
         self.sourceMode = sourceMode
@@ -26,11 +50,8 @@ internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
         try prior?.validate(state: state)
         try Self.validate(state: state, rows: rows, cancellation: cancellation, workspace: workspace) { add in
             for contributor in contributors {
-                if let source = contributor as? BoundVoltageSource {
-                    try source.accumulatePhysicalResidual(state: state, mode: sourceMode, add: add)
-                } else if let source = contributor as? BoundCurrentSource {
-                    try source.accumulatePhysicalResidual(state: state, mode: sourceMode, add: add)
-                } else { try contributor.accumulatePhysicalResidual(state: state, add: add) }
+                try NativeCircuitExecution.check(cancellation)
+                try contributor.accumulate(state: state, mode: sourceMode, add: add)
             }
         }
     }
@@ -38,7 +59,10 @@ internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
     static func validate(state: SolutionState, rows: [DCEquationRowPolicy], cancellation: CancellationToken,
                          workspace: NativePhysicalResidualWorkspace, accumulate: ((Int, Double) -> Void) throws -> Void) throws {
         try NativeCircuitExecution.check(cancellation)
-        guard state.variables.count == rows.count, state.variables.allSatisfy(\.isFinite) else { throw OSDIAdapterFailure.nonfiniteEvaluation }
+        guard state.variables.count == rows.count else { throw OSDIAdapterFailure.nonfiniteEvaluation }
+        if state.validatedCurrentFrame == nil {
+            guard state.variables.allSatisfy(\.isFinite) else { throw OSDIAdapterFailure.nonfiniteEvaluation }
+        }
         try workspace.withBuffers { buffers in
             var invalid = false
             try accumulate { row, value in

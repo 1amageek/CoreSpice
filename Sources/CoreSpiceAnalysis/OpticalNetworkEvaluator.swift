@@ -79,6 +79,26 @@ public struct OpticalNetworkEvaluator: Sendable {
 
     // MARK: - Private Evaluation Methods
 
+    /// Uses the invocation's original-order witnesses without rediscovering capabilities.
+    package func evaluate(prepared: PreparedTransientExecution, electricalState: SolutionState,
+        previousOpticalState: OpticalState) -> OpticalState {
+        var state = OpticalState(nodeCount: prepared.circuit.plan.opticalNetwork?.opticalNodeCount ?? 0)
+        for entry in prepared.opticalEntries {
+            switch entry.optical {
+            case .emitter(let emitter):
+                evaluateEmitter(emitter, entry: entry.graphEntry, electricalState: electricalState, opticalState: &state)
+            case .receiver(let receiver):
+                evaluateOptoelectronicReceiver(receiver, entry: entry.graphEntry,
+                    electricalState: electricalState, opticalState: &state)
+            case .passive(let passive):
+                evaluatePassiveOptical(passive, entry: entry.graphEntry, opticalState: &state)
+            case .none:
+                break
+            }
+        }
+        return state
+    }
+
     private func evaluateEmitter(
         _ emitter: OpticalEmitter,
         entry: OpticalNetworkGraph.EvaluationEntry,

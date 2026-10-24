@@ -20,7 +20,7 @@ internal final class NativeOSDICanonicalTransientValidator: Sendable {
         2 * MemoryLayout<Int>.stride + MemoryLayout<Mutex<Buffers?>>.stride + MemoryLayout<Buffers>.stride
             + MemoryLayout<Array<any TransientPhysicalEquationDecomposing>>.stride
             + MemoryLayout<Array<any TransientPhysicalEquationEnclosureDecomposing>>.stride
-            + MemoryLayout<Array<DCEquationRowPolicy>>.stride + MemoryLayout<Dictionary<MNAVariable, Int>>.stride
+            + MemoryLayout<Array<DCEquationRowPolicy>>.stride
             + MemoryLayout<TransientExecutionBudget>.stride + MemoryLayout<CancellationToken>.stride
             + MemoryLayout<CompensatedEnclosure>.stride + MemoryLayout<Int>.stride
             + MemoryLayout<Array<OSDIExecutionOwner>>.stride
@@ -29,7 +29,6 @@ internal final class NativeOSDICanonicalTransientValidator: Sendable {
     private let ordinary: [any TransientPhysicalEquationDecomposing]
     private let enclosed: [any TransientPhysicalEquationEnclosureDecomposing]
     private let rows: [DCEquationRowPolicy]
-    private let variableMap: [MNAVariable: Int]
     private let budget: TransientExecutionBudget
     private let cancellation: CancellationToken
     private let zero: CompensatedEnclosure
@@ -37,10 +36,10 @@ internal final class NativeOSDICanonicalTransientValidator: Sendable {
     private let osdiOwners: [OSDIExecutionOwner]
 
     init(devices: [any BoundDevice], precision: Bool, rows: [DCEquationRowPolicy],
-         variableMap: [MNAVariable: Int], budget: TransientExecutionBudget,
+         budget: TransientExecutionBudget,
          cancellation: CancellationToken, sourceFactWork: Int = 0, osdiOwners: [OSDIExecutionOwner] = []) throws {
         self.osdiOwners = osdiOwners
-        self.rows = rows; self.variableMap = variableMap; self.budget = budget; self.cancellation = cancellation
+        self.rows = rows; self.budget = budget; self.cancellation = cancellation
         let empty = try CompensatedEnclosure(center: .zero)
         zero = empty
         storage = Mutex(Buffers(accepted: Array(repeating: empty, count: rows.count),
@@ -55,6 +54,7 @@ internal final class NativeOSDICanonicalTransientValidator: Sendable {
         if precision {
             ordinary = []
             enclosed = try devices.map {
+                try NativeCircuitExecution.check(cancellation)
                 guard let provider = $0 as? any TransientPhysicalEquationEnclosureDecomposing else {
                     throw SPICENativeExecutionError.unsupportedCapability("Missing enclosed original equation decomposition")
                 }
@@ -64,6 +64,7 @@ internal final class NativeOSDICanonicalTransientValidator: Sendable {
         } else {
             enclosed = []
             ordinary = try devices.map {
+                try NativeCircuitExecution.check(cancellation)
                 guard let provider = $0 as? any TransientPhysicalEquationDecomposing else {
                     throw SPICENativeExecutionError.unsupportedCapability("Missing original equation decomposition")
                 }
@@ -100,11 +101,9 @@ internal final class NativeOSDICanonicalTransientValidator: Sendable {
                 return try CompensatedEnclosure(center: center, radius: radius)
             }
             if !buffers.initialized {
-                guard let previous = state.previousVariables, previous.count == rows.count,
-                      previous.allSatisfy(\.isFinite), buffers.acceptedTime == 0,
+                guard state.previousVariables?.count == rows.count, buffers.acceptedTime == 0,
                       enclosed.isEmpty || state.previousVariableLowComponents?.count == rows.count else { throw OSDIAdapterFailure.invalidIntegration }
-                let initial = SolutionState(variables: previous, variableMap: variableMap,
-                    variableLowComponents: state.previousVariableLowComponents)
+                let initial = try state.checkedPreviousSnapshot()
                 for index in rows.indices { buffers.accepted[index] = zero }
                 func addInitial(_ row: Int, _ center: CompensatedValue, _ radius: Double) {
                     guard failure == nil else { return }

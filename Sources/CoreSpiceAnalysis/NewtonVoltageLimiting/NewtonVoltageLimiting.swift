@@ -7,7 +7,8 @@ enum NewtonVoltageLimiting {
     static func apply(
         raw: borrowing [Double], previous: borrowing [Double],
         candidate: inout [Double], scratch: inout [Double],
-        devices: [any BoundDevice], firstIteration: Bool, damping: Double,
+        devices: [any BoundDevice], preparedLimiters: [any VoltageLimitingDevice]? = nil,
+        firstIteration: Bool, damping: Double,
         maxProbes: Int, executionBudget: TransientExecutionBudget?,
         cancellation: CancellationToken, iteration: Int = 0
     ) throws -> Double? {
@@ -42,8 +43,12 @@ enum NewtonVoltageLimiting {
                 changed = changed || candidate[index] != previous[index]
             }
             var admissible = true
-            for device in devices {
-                guard let limiter = device as? any VoltageLimitingDevice,
+            let limiterCount = preparedLimiters?.count ?? devices.count
+            for ordinal in 0..<limiterCount {
+                let candidateLimiter: (any VoltageLimitingDevice)?
+                if let preparedLimiters { candidateLimiter = preparedLimiters[ordinal] }
+                else { candidateLimiter = devices[ordinal] as? any VoltageLimitingDevice }
+                guard let limiter = candidateLimiter,
                       !firstIteration || limiter.limitsFirstIteration else { continue }
                 if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
                 try executionBudget?.chargeWork(deviceWork)

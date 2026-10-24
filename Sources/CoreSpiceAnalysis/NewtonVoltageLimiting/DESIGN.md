@@ -30,6 +30,10 @@ previous + alpha*(raw-previous) -> candidate
 All eligible limiters inspect the same candidate independently. Candidate and
 scratch are caller-owned, matching finite vectors. No sequential modification
 can invalidate an earlier limiter. Returned scale includes the caller's damping.
+Prepared invocations supply the original ordered limiter witnesses from
+[PreparedExecution](../PreparedExecution/DESIGN.md); raw callers retain checked
+capability discovery. First-iteration eligibility and limiter output are queried
+on every probe, never cached as a decision.
 Exhaustion restores the previous candidate and returns nil. No device evaluation
 error is suppressed. Compensated coordinates remain outside this binary64 helper.
 

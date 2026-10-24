@@ -1770,6 +1770,38 @@ The simulation-parameter qualifications described above belong to the incoming
 source's original dependency/fixture identities. This reconciled SDK 2.0 candidate
 requires fresh affected execution before claiming candidate qualification.
 
+## Prepared Numerical Frames and Original Physical Witnesses
+
+Native retains Analysis's sealed `SolutionState` current/history references through
+the ordinary and enclosed residual wrappers. Canonical initial-static capture uses
+`checkedPreviousSnapshot`, preserving the sealed previous frame and low components.
+Sealed current frames need only the existing row-count check; raw compatibility
+inputs retain finite-coordinate validation. Representation admission never
+replaces independent physical rows, canonical balance, precision coverage or prior
+caller acceptance checks.
+
+```text
+original device order -> Native DC/transient/canonical witness tables
+sealed trial + history -> same physical gates -> original contributors
+```
+
+The DC table selects voltage-source, current-source or generic physical dispatch
+once during factory preparation. Its immutable enum entries retain original bound
+values and source owners; evaluations use the actual invocation source mode.
+Transient residual and canonical tables retain independently required witnesses in
+original ordinal order. No replacement model/session or evaluated contribution is
+cached. `physicalValidationCapacity` admits the actual DC entry stride plus the
+existing transient/canonical arrays before construction through the same run's
+`NativeExecutionStorage`. The factory charges three discovery passes once to the
+existing transient budget and checks cancellation during preparation and before
+publication. Already admitted table backing receives no second reservation.
+Existing mutex buffers, promotion and cleanup are unchanged across targets.
+
+`NativeCanonicalTransientGateTests` compares raw/sealed sub-ULP rejection and
+observes sealed initial/current callbacks. `DirectTransientPhysicalResidualTests`
+checks prepared source-mode selection and contribution order. These finite
+composition regressions grant no full-family or all-history proof authority.
+
 ## RL1.18.5.1 Transient Initial Source Join
 
 Status: adopted contract at interface gate `050a52c`; focused runtime evidence is pending. The
@@ -1794,13 +1826,13 @@ original prepared owners
             -> original waveform / F+alpha*Q trial and accepted history
 ```
 
-NativeOSDIPhysicalValidator retains an invocation-local source mode and selects
-mode-aware V/I residual methods in its existing contributor loop. Ordinary DC/AC
+NativeOSDIPhysicalValidator retains an invocation-local source mode and uses
+mode-aware V/I witnesses selected by its prepared table. Ordinary DC/AC
 validators default to operatingPoint mode. Native TransientAnalysis configuration
 selects transientInitialization only for its initial-DC validator, matching the
-Analysis initial solve. There is no new device/contributor array, bound-source
-copy, rebind or storage proportional to circuit size. Existing admission and
-checkpoints remain; the additional value-mode storage is O(1).
+Analysis initial solve. The existing contributor table retains the original
+source owners without rebinding. Its accounting follows the prepared-witness
+contract above; the invocation-local source mode remains O(1).
 
 No model source, OSDI program, SDK, model state, previous-state vector, owner lifetime
 or callback contract changes. OSDI DC kernel context during the initial nonlinear
@@ -1835,3 +1867,15 @@ the accepted original physical transient candidate, plus reuse/cancellation/clea
 The independent-source tests cover binary64 and existing compensated paths. These
 finite fixtures grant no full input-family, global initial-set, phase or history
 proof and do not change existing conditional chart/root authority.
+
+
+### Guarded sparse reuse qualification
+
+The Native API/CLI candidate explicitly selects `checkedRefactorization` on the
+Pure Swift real solver. The public solver constructor retains `disabled` as its
+compatibility default. Effective configuration binds solver implementation v3;
+persisted v2 results retain their original identity. Selection is subject to the
+[Analysis fixed-candidate gate](../../CoreSpiceAnalysis/DESIGN.md#fixed-candidate-measurement-and-release-gate):
+exact original arithmetic, physical validation, persistence, resources and total
+runtime must be verified before product qualification. A cache hit or guarded
+restart is never circuit-proof evidence. No external numerical backend is added.

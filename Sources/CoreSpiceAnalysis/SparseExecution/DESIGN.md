@@ -76,12 +76,13 @@ retry/new-run independence, final-owner release, repeated factor solves and exac
 resource ownership. Preserve strict Newton and compensated DC regression tests.
 Execute DC/AC/transient/noise for original device models and large PEX through
 source/API/CLI, then verify saved/reloaded values and solver identity. Solver
-identity becomes CoreSpice.SparseLU.SwiftCSC.v2; old persisted results retain their
+identity becomes CoreSpice.SparseLU.SwiftCSC.v3; old persisted results retain their
 old identity and cannot be silently upgraded to new execution evidence.
 
-The controller is installed at each Newton solve boundary (including embedded DC,
-source/gmin recovery and transient steps) and once before each complex sweep or
-transfer-function factorization. It is present only when a cumulative budget or
+The controller is installed once at the DC/transient invocation root and shared
+by embedded DC, source/gmin recovery and transient steps. Standalone Newton
+retains its own bounded entry. Complex sweeps and transfer-function factorization
+retain their existing controller installation boundaries. It is present only when a cumulative budget or
 capacity owner is supplied. Raw unbounded custom solver calls retain their existing
 protocol behavior. Noise source RHS reuse and linear refinement admit only vector
 work at Analysis level; kernel checkpoints account substitutions. Pole-zero gain uses the existing controlled sparse LU on the original extracted G.
@@ -110,11 +111,10 @@ production DC path preserves SparseSolverError.nonFiniteMatrixValue with that
 coefficient's index. It must not wrap this failure into singularity or convergence
 recovery; an early solver diagnostic is a valid explicit numerical failure.
 
-## Planned Reuse Composition
+## Reuse Composition
 
-The current per-Newton `configureExecution` call above is replaced only as part
-of the selected [checked LU design](../../CoreSpiceCompile/SparseFactorization/DESIGN.md#checked-lu-reuse-design).
-This change is not implemented. Analysis installs control once at the root
+The [checked LU design](../../CoreSpiceCompile/SparseFactorization/DESIGN.md#checked-lu-reuse-design)
+uses one root epoch. Analysis installs control once at the root
 invocation, retains the same solver by exclusive `inout` ownership through nested
 DC initialization, recovery and transient trials, and retires it at run exit.
 Public standalone DC/Newton entries still install their own control; internal

@@ -24,6 +24,9 @@ public struct NewtonRaphsonSolver: Sendable {
     public let physicalResidualEncloser: (any NonlinearPhysicalResidualEnclosing)?
     var executionBudget: TransientExecutionBudget?
     package var resultStorage: (any AnalysisResultStorageAccounting)?
+    package var linearSolverExecutionPrepared = false
+    package var numericalStatePreparation: AnalysisSolutionStatePreparation?
+    package var preparedVoltageLimiters: [any VoltageLimitingDevice]?
 
     public init(config: ConvergenceConfig = ConvergenceConfig(), equationPolicy: DCEquationPolicy? = nil,
                 physicalResidualEvaluator: (any NonlinearPhysicalResidualEvaluating)? = nil,
@@ -151,7 +154,8 @@ public struct NewtonRaphsonSolver: Sendable {
         if let initialLowComponents {
             try SolutionState(variables: initialGuess, variableMap: variableMap,
                 variableLowComponents: initialLowComponents).validateCompensatedComponents()
-            guard !devices.contains(where: { $0 is any VoltageLimitingDevice }) else {
+            guard !(preparedVoltageLimiters.map { !$0.isEmpty }
+                ?? devices.contains(where: { $0 is any VoltageLimitingDevice })) else {
                 throw NumericalStateError.unsupportedVoltageLimiter
             }
             guard equationPolicy != nil else { throw NumericalStateError.incompatiblePrecisionConfiguration }
@@ -163,7 +167,7 @@ public struct NewtonRaphsonSolver: Sendable {
                 throw AnalysisError.invalidConfiguration("Explicit DC solve requires matching matrix/vector dimensions and a finite initial guess")
             }
         }
-        if executionBudget != nil || resultStorage != nil {
+        if !linearSolverExecutionPrepared && (executionBudget != nil || resultStorage != nil) {
             try solver.configureExecution(AnalysisLinearSolverControl.make(budget: executionBudget,
                 cancellation: cancellation, storage: resultStorage))
         }
@@ -211,7 +215,8 @@ public struct NewtonRaphsonSolver: Sendable {
         // Adaptive damping state
         var previousUpdateNorm: Double = .infinity
         var lastDamping = 1.0
-        let hasVoltageLimiters = devices.contains { $0 is any VoltageLimitingDevice }
+        let hasVoltageLimiters = preparedVoltageLimiters.map { !$0.isEmpty }
+            ?? devices.contains { $0 is any VoltageLimitingDevice }
         var performedIterations = 0
         var limitingExhausted = false
 
@@ -238,8 +243,8 @@ public struct NewtonRaphsonSolver: Sendable {
             }
 
             // Build the Jacobian and residual from the current solution
-            let state = SolutionState(variables: solution, variableMap: variableMap,
-                variableLowComponents: compensated ? solutionLowComponents : nil)
+            let state = try makeState(high: solution, low: compensated ? solutionLowComponents : nil,
+                variableMap: variableMap)
             var stamper = MatrixStamper(
                 variableMap: variableMap,
                 stampMatrix: { row, col, val in
@@ -331,7 +336,7 @@ public struct NewtonRaphsonSolver: Sendable {
             if hasVoltageLimiters && !compensated {
                 guard let admittedDamping = try NewtonVoltageLimiting.apply(
                     raw: dx, previous: previousX, candidate: &solution, scratch: &vectorScratch,
-                    devices: devices, firstIteration: iter == 0, damping: damping,
+                    devices: devices, preparedLimiters: preparedVoltageLimiters, firstIteration: iter == 0, damping: damping,
                     maxProbes: config.maxIterations, executionBudget: executionBudget,
                     cancellation: cancellation, iteration: iter
                 ) else {
@@ -390,12 +395,12 @@ public struct NewtonRaphsonSolver: Sendable {
                 }
             }
 
-            // Poll per-device convergence when global convergence is met
-            if converged {
-                let currentState = SolutionState(variables: solution, variableMap: variableMap,
-                variableLowComponents: compensated ? solutionLowComponents : nil)
-                let prevState = SolutionState(variables: previousX, variableMap: variableMap,
-                    variableLowComponents: compensated ? previousLow : nil)
+            // One candidate frame is shared by convergence and original-equation checks.
+            let candidateState = converged ? try makeState(high: solution,
+                low: compensated ? solutionLowComponents : nil, variableMap: variableMap) : nil
+            if converged, let currentState = candidateState {
+                // The pre-update state owns exactly the coordinates now in previousX/previousLow.
+                let prevState = state
                 for device in devices {
                     if case .notConverged = device.checkConvergence(
                         state: currentState, previousState: prevState
@@ -409,10 +414,9 @@ public struct NewtonRaphsonSolver: Sendable {
             // Re-stamp the candidate and check (G(x) + admitted gmin) * x - rhs(x).
             // This detects stalled updates; caller direct physical validation in
             // DCAnalysis remains independent of cancellation in this linearized form.
-            if converged, let physicalResidualEncloser {
+            if converged, let candidateState, let physicalResidualEncloser {
                 try evaluateResidualEnclosure(physicalResidualEncloser,
-                    state: SolutionState(variables: solution, variableMap: variableMap,
-                        variableLowComponents: solutionLowComponents),
+                    state: candidateState,
                     residual: &residualProduct, low: &vectorScratch, radii: &residualRadii,
                     nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
                 for i in 0..<n {
@@ -424,17 +428,16 @@ public struct NewtonRaphsonSolver: Sendable {
                     }
                     if enclosed.absoluteUpperBound > tolerance { converged = false; break }
                 }
-            } else if converged, let physicalResidualEvaluator {
+            } else if converged, let candidateState, let physicalResidualEvaluator {
                 try evaluatePhysicalResidual(physicalResidualEvaluator,
-                    state: SolutionState(variables: solution, variableMap: variableMap,
-                variableLowComponents: compensated ? solutionLowComponents : nil),
+                    state: candidateState,
                     residual: &residualProduct, corrections: &vectorScratch,
                     nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
                 for i in 0..<n {
                     let tolerance = equationTolerance(at: i, rhs: localRHS[i], branchCurrentIndices: branchCurrentIndices)
                     if abs(residualProduct[i]) > tolerance { converged = false; break }
                 }
-            } else if converged {
+            } else if converged, let candidateState {
                 residualMatrix.clear()
                 for i in 0..<n { residualRHS[i] = 0 }
                 var residualStamper = MatrixStamper(
@@ -449,9 +452,7 @@ public struct NewtonRaphsonSolver: Sendable {
                         residualMatrix.addValueDirect(at: idx, value: val)
                     }
                 )
-                let residualState = SolutionState(variables: solution, variableMap: variableMap,
-                variableLowComponents: compensated ? solutionLowComponents : nil)
-                try stampFunction(&residualStamper, residualState)
+                try stampFunction(&residualStamper, candidateState)
                 for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
                     residualMatrix.addValue(row: i, col: i, value: config.gmin)
                 }
@@ -495,16 +496,17 @@ public struct NewtonRaphsonSolver: Sendable {
         // Failed to converge after maximum iterations
         matrix = localMatrix
         rhs = localRHS
+        let finalState = try makeState(high: solution,
+            low: compensated ? solutionLowComponents : nil, variableMap: variableMap)
 
         if let physicalResidualEncloser {
             try evaluateResidualEnclosure(physicalResidualEncloser,
-                state: SolutionState(variables: solution, variableMap: variableMap, variableLowComponents: solutionLowComponents),
+                state: finalState,
                 residual: &residualProduct, low: &vectorScratch, radii: &residualRadii,
                 nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
         } else if let physicalResidualEvaluator {
             try evaluatePhysicalResidual(physicalResidualEvaluator,
-                state: SolutionState(variables: solution, variableMap: variableMap,
-                variableLowComponents: compensated ? solutionLowComponents : nil),
+                state: finalState,
                 residual: &residualProduct, corrections: &vectorScratch,
                 nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
         } else {
@@ -526,8 +528,7 @@ public struct NewtonRaphsonSolver: Sendable {
             )
             try stampFunction(
                 &finalResidualStamper,
-                SolutionState(variables: solution, variableMap: variableMap,
-                variableLowComponents: compensated ? solutionLowComponents : nil)
+                finalState
             )
             for i in 0..<n where equationPolicy?.rows[i].kind.allowsGmin ?? true {
                 residualMatrix.addValue(row: i, col: i, value: config.gmin)
@@ -598,6 +599,14 @@ public struct NewtonRaphsonSolver: Sendable {
                 scratch.withUnsafeMutableBufferPointer { vectorDifferenceMagnitude(a, b, $0) }
             }
         }
+    }
+
+    private func makeState(high: [Double], low: [Double]?,
+                           variableMap: [MNAVariable: Int]) throws -> SolutionState {
+        if let numericalStatePreparation {
+            return try numericalStatePreparation.makeState(high: high, low: low)
+        }
+        return SolutionState(variables: high, variableMap: variableMap, variableLowComponents: low)
     }
 
     @inline(__always)

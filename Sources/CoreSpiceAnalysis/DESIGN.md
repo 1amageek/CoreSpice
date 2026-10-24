@@ -74,8 +74,9 @@ Analysis and transient lifecycle tests cover repeated run reset, rejected trial 
 
 ## Measured Execution Redesign
 
-Status (2026-10-24): selected design for implementation; no production change or
-new release qualification is claimed by this document update. The responsibility
+Status (2026-10-24): E1-E4 are implemented against the selected contracts and
+cumulative runtime verification is in progress. Product and release qualification
+require the E5 evidence below. The responsibility
 split is below; child documents are the contract authorities, not duplicated
 implementation specifications here.
 
@@ -84,7 +85,7 @@ implementation specifications here.
 | Coordinate representation | [NumericalState](../CoreSpiceDevices/NumericalState/DESIGN.md#validated-history-reference-design) | Only sealed frames bypass repeated whole-history scans |
 | Device dispatch/session tables | [PreparedExecution](PreparedExecution/DESIGN.md) | Same bound owners, invocation order and trial/accepted lifetime |
 | Pivot/fill and factors | [SparseFactorization](../CoreSpiceCompile/SparseFactorization/DESIGN.md#checked-lu-reuse-design) | Only checked factor generations reach solve |
-| Work/storage/control lifetime | [SparseExecution](SparseExecution/DESIGN.md#planned-reuse-composition) | One cumulative invocation owner through preparation, nested solves and cleanup |
+| Work/storage/control lifetime | [SparseExecution](SparseExecution/DESIGN.md#reuse-composition) | One cumulative invocation owner through preparation, nested solves and cleanup |
 | Physical and continuous validity | Existing convergence/validation and OSDI range owners | No representation/cache result replaces an equation or proof check |
 
 ### Confirmed observations and their scope
@@ -141,8 +142,8 @@ must re-enter the applicable validators with exact source and condition bindings
 
 ### Implementation sequence and completion evidence
 
-These are future implementation sprints, not authorizations inferred from this
-design-only task. Fix each sprint's source before one combined review and focused
+These are the user-authorized implementation sprints. Completion requires the
+listed behavioral and integration evidence; declaration presence is insufficient. Fix each sprint's source before one combined review and focused
 verification. Subsequent integration tests belong to the final composition.
 
 | Sprint | One responsibility and scope | Prerequisites | Completion evidence |

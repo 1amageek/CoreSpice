@@ -73,7 +73,7 @@ public struct TransientAnalysis: Analysis, Sendable {
         observer: EventDispatcher?,
         cancellation: CancellationToken
     ) async throws -> TransientResult {
-        try PreparedCircuit.validate(plan: plan, devices: devices)
+        let preparedCircuit = try PreparedCircuit(plan: plan, devices: devices)
         let analysisID = AnalysisID()
         let startTimestamp = Timestamp()
         let dim = plan.topology.dimension
@@ -90,12 +90,6 @@ public struct TransientAnalysis: Analysis, Sendable {
 
         do {
             try config.validate()
-            if compensated {
-                guard equationPolicy != nil, !(physicalResidualValidator is any TransientPhysicalResidualEvaluating),
-                      !devices.contains(where: { $0 is any VoltageLimitingDevice }) else {
-                    throw NumericalStateError.incompatiblePrecisionConfiguration
-                }
-            }
             if let errorControlVariables {
                 for variable in errorControlVariables where variableMap[variable] == nil {
                     throw TransientExecutionError.unknownErrorControlVariable(variable)
@@ -116,9 +110,24 @@ public struct TransientAnalysis: Analysis, Sendable {
                 budget = try TransientExecutionBudget(limits: executionLimits, dimension: dim,
                     nonZeroCount: plan.matrixStructure.nonZeroCount, deviceCount: devices.count)
             }
+            let numericalControl = AnalysisNumericalStateControl(budget: budget,
+                cancellation: cancellation, storage: resultStorage)
+            let statePreparation = try AnalysisSolutionStatePreparation(variableMap: variableMap,
+                dimension: dim, control: numericalControl)
+            let execution = try PreparedTransientExecution(circuit: preparedCircuit, control: numericalControl)
+            if compensated {
+                guard equationPolicy != nil, !(physicalResidualValidator is any TransientPhysicalResidualEvaluating),
+                      execution.voltageLimiters.isEmpty else {
+                    throw NumericalStateError.incompatiblePrecisionConfiguration
+                }
+            }
+            var mutableSolver = solver
+            try mutableSolver.configureExecution(AnalysisLinearSolverControl.make(budget: budget,
+                cancellation: cancellation, storage: resultStorage))
             try budget.admitSavedPoint(accepted: false)
             if compensated { try budget.admitSavedScalars(dim) }
             let precisionBytes = compensated ? try TransientExecutionBudget.multiply(dim, 8 * MemoryLayout<Double>.stride, "precision scratch bytes") : 0
+            // Conservative COW/workspace headroom; shared frame payload is accounted by its owner.
             let precisionStorage = try resultStorage?.reserveTemporaryBytes(UInt64(precisionBytes))
             defer { withExtendedLifetime(precisionStorage) {} }
             // Extract branch current indices for LTE normalization
@@ -156,10 +165,12 @@ public struct TransientAnalysis: Analysis, Sendable {
                 dcAnalysis.independentSourceMode = .transientInitialization
                 dcAnalysis.executionBudget = budget
                 dcAnalysis.resultStorage = resultStorage
-                let dcResult = try await dcAnalysis.run(
+                dcAnalysis.numericalStatePreparation = statePreparation
+                dcAnalysis.preparedExecution = execution
+                let dcResult = try await dcAnalysis.runPrepared(
                     plan: plan,
                     devices: devices,
-                    solver: solver,
+                    solver: &mutableSolver,
                     observer: observer,
                     cancellation: cancellation
                 )
@@ -172,13 +183,16 @@ public struct TransientAnalysis: Analysis, Sendable {
                 throw AnalysisError.nonFiniteSolution(iteration: 0, variableIndex: index, value: initialSolution[index])
             }
             var acquiredSessions: [any TransientSessionDevice] = []
+            acquiredSessions.reserveCapacity(devices.count)
             defer { for device in acquiredSessions.reversed() { device.endTransientSession() } }
             var currentLow = compensated ? (operatingPoint?.variableLowComponents ?? [Double](repeating: 0, count: dim)) : []
+            var currentFrame = try statePreparation.makeFrame(high: initialSolution, low: compensated ? currentLow : nil)
+            var previousFrame = currentFrame
+            var twoPreviousFrame: ValidatedSolutionFrame?
             do {
-                let initialState = SolutionState(variables: initialSolution, variableMap: variableMap,
-                    variableLowComponents: compensated ? currentLow : nil)
-                for device in devices {
-                    if let session = device as? any TransientSessionDevice {
+                let initialState = try SolutionState(current: currentFrame)
+                for entry in execution.entries {
+                    if let session = entry.session {
                         try session.beginTransientSession(initialState: initialState,
                             initialization: config.useInitialConditions ? .initialConditions : .operatingPoint)
                         acquiredSessions.append(session)
@@ -288,7 +302,6 @@ public struct TransientAnalysis: Analysis, Sendable {
             // Allocate working storage
             var matrix = SparseMatrix(structure: plan.matrixStructure)
             var rhs = [Double](repeating: 0, count: dim)
-            var mutableSolver = solver
 
             // Phase 2: Time-stepping loop
             while currentTime < config.stopTime {
@@ -303,8 +316,8 @@ public struct TransientAnalysis: Analysis, Sendable {
 
                 // Constrain by maximum timestep
                 var deviceMaximumTimeStep = Double.infinity
-                for device in devices {
-                    if let constrained = device as? any TransientTimeStepConstraintDevice {
+                for entry in execution.entries {
+                    if let constrained = entry.acceptedConstraint {
                         let maximum = constrained.maximumTransientTimeStep
                         guard maximum > 0, !maximum.isNaN else { throw TransientExecutionError.invalidTimeStep(maximum) }
                         deviceMaximumTimeStep = min(deviceMaximumTimeStep, maximum)
@@ -378,7 +391,10 @@ public struct TransientAnalysis: Analysis, Sendable {
                                         candidateTime: currentTime + quarter, proposedStep: quarter,
                                         previousTimeStep: previousDt, previousLow: previousDtLow),
                                     allowGmin: allowGmin, observer: observer, analysisID: analysisID,
-                                    cancellation: cancellation, executionBudget: budget)
+                                    cancellation: cancellation, executionBudget: budget,
+                                    execution: execution, statePreparation: statePreparation,
+                                    acceptedState: try SolutionState(current: currentFrame, previous: previousFrame,
+                                        twoPrevious: twoPreviousFrame))
                                 let halfIterations = try await solveTransientTrial(
                                     currentBuf: currentBuf, previousBuf: previousBuf, solution: &twoPreviousBuf,
                                     currentLow: currentLow, previousLow: previousLow, solutionLow: &twoPreviousLow,
@@ -389,7 +405,10 @@ public struct TransientAnalysis: Analysis, Sendable {
                                         candidateTime: currentTime + half, proposedStep: half,
                                         previousTimeStep: previousDt, previousLow: previousDtLow),
                                     allowGmin: allowGmin, observer: observer, analysisID: analysisID,
-                                    cancellation: cancellation, executionBudget: budget)
+                                    cancellation: cancellation, executionBudget: budget,
+                                    execution: execution, statePreparation: statePreparation,
+                                    acceptedState: try SolutionState(current: currentFrame, previous: previousFrame,
+                                        twoPrevious: twoPreviousFrame))
                                 newtonIterations = try TransientExecutionBudget.add(newtonIterations, halfIterations, "bootstrap iterations")
                             } catch let error as AnalysisError {
                                 guard case .convergenceFailure = error, acceptedSteps > 0 else { throw error }
@@ -414,7 +433,10 @@ public struct TransientAnalysis: Analysis, Sendable {
                                     candidateTime: currentTime + dt, proposedStep: dt,
                                     previousTimeStep: previousDt, previousLow: previousDtLow),
                                 allowGmin: allowGmin, observer: observer, analysisID: analysisID,
-                                cancellation: cancellation, executionBudget: budget)
+                                cancellation: cancellation, executionBudget: budget,
+                                execution: execution, statePreparation: statePreparation,
+                                acceptedState: try SolutionState(current: currentFrame, previous: previousFrame,
+                                    twoPrevious: twoPreviousFrame))
                             newtonIterations = try TransientExecutionBudget.add(newtonIterations, referenceIterations, "embedded trial iterations")
                         }
                         let fullIterations = try await solveTransientTrial(
@@ -424,7 +446,10 @@ public struct TransientAnalysis: Analysis, Sendable {
                             evaluator: evaluator, opticalNetwork: plan.opticalNetwork, matrix: &matrix, rhs: &rhs,
                             devices: devices, variableMap: variableMap, solver: &mutableSolver,
                             integration: currentIntegration, allowGmin: allowGmin, observer: observer,
-                            analysisID: analysisID, cancellation: cancellation, executionBudget: budget)
+                            analysisID: analysisID, cancellation: cancellation, executionBudget: budget,
+                            execution: execution, statePreparation: statePreparation,
+                            acceptedState: try SolutionState(current: currentFrame, previous: previousFrame,
+                                twoPrevious: twoPreviousFrame))
                         newtonIterations = try TransientExecutionBudget.add(newtonIterations, fullIterations, "trial iterations")
                     } catch let error as AnalysisError {
                         guard case .convergenceFailure = error else { throw error }
@@ -443,13 +468,14 @@ public struct TransientAnalysis: Analysis, Sendable {
 
                     try budget.chargeWork(TransientExecutionBudget.multiply(dim, compensated ? 2048 : (bootstrapping ? 12 : 20), "LTE vector work"))
                     if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
+                    let candidateFrame = try statePreparation.makeFrame(high: newtonSolutionBuf,
+                        low: compensated ? newtonSolutionLow : nil)
+                    let candidateState = try SolutionState(current: candidateFrame,
+                        previous: currentFrame, twoPrevious: previousFrame)
                     let lte: Double
                     if compensated {
                         lte = try CompensatedLTEEstimator().estimate(
-                            current: SolutionState(variables: newtonSolutionBuf, previousVariables: currentBuf,
-                                twoPreviousVariables: previousBuf, variableMap: variableMap,
-                                variableLowComponents: newtonSolutionLow, previousVariableLowComponents: currentLow,
-                                twoPreviousVariableLowComponents: previousLow),
+                            current: candidateState,
                             threePrevious: twoPreviousBuf, threePreviousLow: twoPreviousLow,
                             half: twoPreviousBuf, halfLow: twoPreviousLow,
                             quarter: quarterSolutionBuf, quarterLow: quarterSolutionLow,
@@ -491,14 +517,9 @@ public struct TransientAnalysis: Analysis, Sendable {
                             reason: "LTE exceeded tolerance (\(lte) > \(config.lteTolerance))")))
                         continue
                     }
-                    let candidateState = SolutionState(variables: newtonSolutionBuf,
-                        previousVariables: currentBuf, twoPreviousVariables: previousBuf, variableMap: variableMap,
-                        variableLowComponents: compensated ? newtonSolutionLow : nil,
-                        previousVariableLowComponents: compensated ? currentLow : nil,
-                        twoPreviousVariableLowComponents: compensated ? previousLow : nil)
                     var candidateMaximum = Double.infinity
-                    for device in devices {
-                        if let constrained = device as? any TransientTrialTimeStepConstraintDevice,
+                    for entry in execution.entries {
+                        if let constrained = entry.trialConstraint,
                            let maximum = try constrained.maximumTransientTimeStep(state: candidateState, integration: currentIntegration) {
                             guard maximum.isFinite, maximum > 0 else { throw TransientExecutionError.invalidTimeStep(maximum) }
                             candidateMaximum = min(candidateMaximum, maximum)
@@ -518,8 +539,9 @@ public struct TransientAnalysis: Analysis, Sendable {
                         continue
                     }
                     if let physicalResidualEncloser {
-                        guard let finalEncloser = transientResidualEncloser(currentBuf: currentBuf, previousBuf: previousBuf,
-                            currentLow: currentLow, previousLow: previousLow, variableMap: variableMap, integration: currentIntegration),
+                        guard let finalEncloser = transientResidualEncloser(
+                            acceptedState: try SolutionState(current: currentFrame, previous: previousFrame,
+                                twoPrevious: twoPreviousFrame), variableMap: variableMap, integration: currentIntegration),
                               let equationPolicy else { throw NumericalStateError.incompatiblePrecisionConfiguration }
                         var finalConfig = convergenceConfig
                         finalConfig.gmin = 0
@@ -553,6 +575,13 @@ public struct TransientAnalysis: Analysis, Sendable {
                         maximumPoints: executionLimits.maximumSavedScalars / retainedPointScalars,
                         timePoints: &timePoints, trace: &solutionTrace, lowTrace: &solutionLowTrace, records: &integrationRecords,
                         retainedPointScalars: retainedPointScalars, operatingPointScalars: operatingPointScalars)
+                    // A partial device commit is terminal; publish no accepted references before all succeed.
+                    for entry in execution.entries {
+                        try entry.commit?.commitTransientStep(state: candidateState, integration: currentIntegration)
+                    }
+                    twoPreviousFrame = previousFrame
+                    previousFrame = currentFrame
+                    currentFrame = candidateFrame
                     stepAccepted = true
                     swap(&twoPreviousBuf, &previousBuf)
                     swap(&previousBuf, &currentBuf)
@@ -561,16 +590,6 @@ public struct TransientAnalysis: Analysis, Sendable {
                         swap(&twoPreviousLow, &previousLow)
                         swap(&previousLow, &currentLow)
                         swap(&currentLow, &newtonSolutionLow)
-                    }
-                    let commitState = SolutionState(variables: currentBuf,
-                        previousVariables: previousBuf, twoPreviousVariables: twoPreviousBuf, variableMap: variableMap,
-                        variableLowComponents: compensated ? currentLow : nil,
-                        previousVariableLowComponents: compensated ? previousLow : nil,
-                        twoPreviousVariableLowComponents: compensated ? twoPreviousLow : nil)
-                    for device in devices {
-                        if let committing = device as? any TransientStateCommittingDevice {
-                            try committing.commitTransientStep(state: commitState, integration: currentIntegration)
-                        }
                     }
                     integrationRecords.append(TransientAcceptedStep(time: currentIntegration.currentTime,
                         timeStep: currentIntegration.timeStep, method: method, previousTimeStep: previousDt,
@@ -685,20 +704,25 @@ public struct TransientAnalysis: Analysis, Sendable {
         matrix: inout SparseMatrix, rhs: inout [Double], devices: [any BoundDevice],
         variableMap: [MNAVariable: Int], solver: inout any LinearSolver,
         integration: IntegrationState, allowGmin: Bool, observer: EventDispatcher?,
-        analysisID: AnalysisID, cancellation: CancellationToken, executionBudget: TransientExecutionBudget
+        analysisID: AnalysisID, cancellation: CancellationToken, executionBudget: TransientExecutionBudget,
+        execution: PreparedTransientExecution, statePreparation: AnalysisSolutionStatePreparation,
+        acceptedState: SolutionState
     ) async throws -> Int {
         let startingIterations = executionBudget.statistics.newtonIterations
         opticalState = acceptedOpticalState
-        let residualEvaluator = transientResidualEvaluator(currentBuf: currentBuf, previousBuf: previousBuf,
+        let residualEvaluator = transientResidualEvaluator(acceptedState: acceptedState,
             variableMap: variableMap, integration: integration)
-        let encloser = transientResidualEncloser(currentBuf: currentBuf, previousBuf: previousBuf,
-            currentLow: currentLow, previousLow: previousLow, variableMap: variableMap, integration: integration)
+        let encloser = transientResidualEncloser(acceptedState: acceptedState,
+            variableMap: variableMap, integration: integration)
         var originalConfig = convergenceConfig
         originalConfig.gmin = 0
         var nr = NewtonRaphsonSolver(config: originalConfig, equationPolicy: equationPolicy,
             physicalResidualEvaluator: residualEvaluator, physicalResidualEncloser: encloser)
         nr.executionBudget = executionBudget
         nr.resultStorage = resultStorage
+        nr.linearSolverExecutionPrepared = true
+        nr.numericalStatePreparation = statePreparation
+        nr.preparedVoltageLimiters = execution.voltageLimiters
         do {
             _ = try await nr.solveInternal(
                 initialGuess: currentBuf, initialLowComponents: physicalResidualEncloser == nil ? nil : currentLow,
@@ -709,40 +733,14 @@ public struct TransientAnalysis: Analysis, Sendable {
                 variableMap: variableMap,
                 solver: &solver,
                 stampFunction: { stamper, state in
-                    let transientState = SolutionState(
-                        variables: state.variables,
-                        previousVariables: currentBuf,
-                        twoPreviousVariables: previousBuf,
-                        variableMap: variableMap,
-                        variableLowComponents: state.variableLowComponents,
-                        previousVariableLowComponents: physicalResidualEncloser == nil ? nil : currentLow,
-                        twoPreviousVariableLowComponents: physicalResidualEncloser == nil ? nil : previousLow
-                    )
-                    // Evaluate optical network at each NR iteration
-                    if let graph = opticalNetwork {
-                        opticalState = evaluator.evaluate(
-                            graph: graph,
-                            devices: devices,
-                            electricalState: transientState,
-                            previousOpticalState: opticalState
-                        )
+                    let transientState = try TransientHistoryState.compose(trial: state,
+                        accepted: acceptedState, variableMap: variableMap)
+                    if opticalNetwork != nil {
+                        opticalState = evaluator.evaluate(prepared: execution, electricalState: transientState,
+                            previousOpticalState: opticalState)
                     }
-                    for device in devices {
-                        if let optoDevice = device as? OptoelectronicDevice {
-                            optoDevice.stampTransient(
-                                into: &stamper,
-                                state: transientState,
-                                opticalState: opticalState,
-                                integration: integration
-                            )
-                        } else {
-                            try device.stampTransient(
-                                into: &stamper,
-                                state: transientState,
-                                integration: integration
-                            )
-                        }
-                    }
+                    try execution.stampTransient(into: &stamper, state: transientState,
+                        opticalState: opticalState, integration: integration)
                 },
                 observer: observer,
                 analysisID: analysisID,
@@ -758,7 +756,8 @@ public struct TransientAnalysis: Analysis, Sendable {
                 opticalNetwork: opticalNetwork, matrix: &matrix, rhs: &rhs, devices: devices,
                 variableMap: variableMap, solver: &solver, integration: integration,
                 observer: observer, analysisID: analysisID, cancellation: cancellation,
-                executionBudget: executionBudget)
+                executionBudget: executionBudget, execution: execution,
+                statePreparation: statePreparation, acceptedState: acceptedState)
             return executionBudget.statistics.newtonIterations - startingIterations
         }
     }
@@ -787,7 +786,9 @@ public struct TransientAnalysis: Analysis, Sendable {
         observer: EventDispatcher?,
         analysisID: AnalysisID,
         cancellation: CancellationToken,
-        executionBudget: TransientExecutionBudget
+        executionBudget: TransientExecutionBudget,
+        execution: PreparedTransientExecution, statePreparation: AnalysisSolutionStatePreparation,
+        acceptedState: SolutionState
     ) async throws -> Int {
         var guess = [Double](repeating: 0.0, count: currentBuf.count)
         currentBuf.withUnsafeBufferPointer { src in
@@ -814,14 +815,17 @@ public struct TransientAnalysis: Analysis, Sendable {
             var stepConfig = convergenceConfig
             stepConfig.gmin = gmin
 
-            let residualEvaluator = transientResidualEvaluator(currentBuf: currentBuf, previousBuf: previousBuf,
+            let residualEvaluator = transientResidualEvaluator(acceptedState: acceptedState,
                 variableMap: variableMap, integration: integration)
-            let encloser = transientResidualEncloser(currentBuf: currentBuf, previousBuf: previousBuf,
-                currentLow: currentLow, previousLow: previousLow, variableMap: variableMap, integration: integration)
+            let encloser = transientResidualEncloser(acceptedState: acceptedState,
+                variableMap: variableMap, integration: integration)
             var nr = NewtonRaphsonSolver(config: stepConfig, equationPolicy: equationPolicy,
                 physicalResidualEvaluator: residualEvaluator, physicalResidualEncloser: encloser)
             nr.executionBudget = executionBudget
             nr.resultStorage = resultStorage
+            nr.linearSolverExecutionPrepared = true
+            nr.numericalStatePreparation = statePreparation
+            nr.preparedVoltageLimiters = execution.voltageLimiters
             do {
                 let iterations = try await nr.solveInternal(
                     initialGuess: guess, initialLowComponents: physicalResidualEncloser == nil ? nil : guessLow,
@@ -832,40 +836,14 @@ public struct TransientAnalysis: Analysis, Sendable {
                     variableMap: variableMap,
                     solver: &solver,
                     stampFunction: { stamper, state in
-                        let transientState = SolutionState(
-                            variables: state.variables,
-                            previousVariables: currentBuf,
-                            twoPreviousVariables: previousBuf,
-                            variableMap: variableMap,
-                            variableLowComponents: state.variableLowComponents,
-                            previousVariableLowComponents: physicalResidualEncloser == nil ? nil : currentLow,
-                            twoPreviousVariableLowComponents: physicalResidualEncloser == nil ? nil : previousLow
-                        )
-                        // Evaluate optical network
-                        if let graph = opticalNetwork {
-                            opticalState = evaluator.evaluate(
-                                graph: graph,
-                                devices: devices,
-                                electricalState: transientState,
-                                previousOpticalState: opticalState
-                            )
+                        let transientState = try TransientHistoryState.compose(trial: state,
+                            accepted: acceptedState, variableMap: variableMap)
+                        if opticalNetwork != nil {
+                            opticalState = evaluator.evaluate(prepared: execution, electricalState: transientState,
+                                previousOpticalState: opticalState)
                         }
-                        for device in devices {
-                            if let optoDevice = device as? OptoelectronicDevice {
-                                optoDevice.stampTransient(
-                                    into: &stamper,
-                                    state: transientState,
-                                    opticalState: opticalState,
-                                    integration: integration
-                                )
-                            } else {
-                                try device.stampTransient(
-                                    into: &stamper,
-                                    state: transientState,
-                                    integration: integration
-                                )
-                            }
-                        }
+                        try execution.stampTransient(into: &stamper, state: transientState,
+                            opticalState: opticalState, integration: integration)
                     },
                     observer: observer,
                     analysisID: analysisID,
@@ -898,22 +876,20 @@ public struct TransientAnalysis: Analysis, Sendable {
             previousTimeStep: previousTimeStep)
     }
 
-    private func transientResidualEncloser(currentBuf: [Double], previousBuf: [Double],
-        currentLow: [Double], previousLow: [Double], variableMap: [MNAVariable: Int], integration: IntegrationState
+    private func transientResidualEncloser(acceptedState: SolutionState,
+        variableMap: [MNAVariable: Int], integration: IntegrationState
     ) -> (any NonlinearPhysicalResidualEnclosing)? {
         guard let evaluator = physicalResidualEncloser else { return nil }
-        return TransientStepPhysicalResidualEncloser(evaluator: evaluator,
-            previousVariables: currentBuf, twoPreviousVariables: previousBuf,
-            previousLowComponents: currentLow, twoPreviousLowComponents: previousLow,
+        return TransientStepPhysicalResidualEncloser(evaluator: evaluator, acceptedState: acceptedState,
             variableMap: variableMap, integration: integration)
     }
 
-    private func transientResidualEvaluator(
-        currentBuf: [Double], previousBuf: [Double], variableMap: [MNAVariable: Int], integration: IntegrationState
+    private func transientResidualEvaluator(acceptedState: SolutionState,
+        variableMap: [MNAVariable: Int], integration: IntegrationState
     ) -> (any NonlinearPhysicalResidualEvaluating)? {
         guard let evaluator = physicalResidualValidator as? any TransientPhysicalResidualEvaluating else { return nil }
-        return TransientStepPhysicalResidualEvaluator(evaluator: evaluator, previousVariables: currentBuf,
-            twoPreviousVariables: previousBuf, variableMap: variableMap, integration: integration)
+        return TransientStepPhysicalResidualEvaluator(evaluator: evaluator, acceptedState: acceptedState,
+            variableMap: variableMap, integration: integration)
     }
 
     /// Builds the initial solution vector from device initial conditions (UIC mode).

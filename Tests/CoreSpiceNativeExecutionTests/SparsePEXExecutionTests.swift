@@ -16,7 +16,7 @@ struct SparsePEXExecutionTests {
                 // Preparation plus coexisting compiler buffers requires up to 110 MiB for this mesh.
                 let prepared = try SPICENativeSimulation().prepare(input, limits: .init(maximumDeviceCount: 5000,
                     maximumMatrixDimension: 1024, maximumAllocationBytes: 128 * 1024 * 1024))
-                #expect(prepared.record.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v2")
+                #expect(prepared.record.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v3")
                 let output = try await SPICENativeSimulation().execute(prepared, cancellation: .init())
                 #expect(output.sourceInputIdentity == input.sourceInputIdentity)
                 #expect(output.statistics.matrixDimension == fixture.count)

@@ -1,12 +1,26 @@
 @testable import CoreSpice
 import Testing
+import Synchronization
 
 @Suite(.timeLimit(.minutes(1)))
 struct NativeCanonicalTransientGateTests {
     private enum FixtureFailure: Error { case unexpectedStamp }
+    private final class StateRecorder: Sendable {
+        struct Observation: Sendable, Equatable {
+            let sealed: Bool
+            let low: Double?
+        }
+        private let storage = Mutex<[Observation]>([])
+        var observations: [Observation] { storage.withLock { $0 } }
+        func record(_ state: SolutionState) {
+            storage.withLock { $0.append(.init(sealed: state.validatedCurrentFrame != nil,
+                low: state.variableLowComponents?.first)) }
+        }
+    }
     private struct Equations: TransientPhysicalEquationDecomposing, TransientPhysicalEquationEnclosureDecomposing, TransientPhysicalResidualContributing {
         let instance = Instance(name: "physical-terms", typeName: "fixture", nodes: [Node(id: 1)], parameters: [:])
         var paired = false
+        var recorder: StateRecorder? = nil
         var transientPhysicalEquationForm: TransientPhysicalEquationForm { .chargeDifference }
         func validateTransientPhysicalEquationDecomposition() throws { }
         func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws { throw FixtureFailure.unexpectedStamp }
@@ -18,6 +32,7 @@ struct NativeCanonicalTransientGateTests {
         }
         func accumulateTransientStaticResidualEnclosure(state: SolutionState, time: Double,
             add: (Int, CompensatedValue, Double) -> Void) throws {
+            recorder?.record(state)
             #expect(time == 0); add(0, try .init(high: state.variables[0], low: state.variableLowComponents?[0] ?? 0), 0)
         }
         func increment(_ integration: IntegrationState) -> Double {
@@ -29,6 +44,7 @@ struct NativeCanonicalTransientGateTests {
         }
         func accumulateTransientPhysicalEquationEnclosure(state: SolutionState, integration: IntegrationState,
             add: (Int, TransientPhysicalEquationTerm, CompensatedValue, Double) -> Void) throws {
+            recorder?.record(state)
             add(0, .staticResidual, try .init(high: state.variables[0], low: state.variableLowComponents?[0] ?? 0), 0)
             add(0, .chargeDifference, try .init(high: paired ? -1 : increment(integration)), 0)
         }
@@ -49,7 +65,7 @@ struct NativeCanonicalTransientGateTests {
     @Test func companionPassingActualDiagnosticRowStillFailsCanonicalAndRejectedTrialsDoNotPromote() throws {
         let provider = Equations(), policies = try rows(), token = CancellationToken()
         let canonical = try NativeOSDICanonicalTransientValidator(devices: [provider], precision: false,
-            rows: policies, variableMap: map, budget: budget(), cancellation: token)
+            rows: policies, budget: budget(), cancellation: token)
         let validator = NativeOSDITransientValidator(contributors: [provider], rows: policies,
             workspace: NativePhysicalResidualWorkspace(count: 1), cancellation: token, canonical: canonical)
         let first = SolutionState(variables: [4.1514584635887698e-7], previousVariables: [0], variableMap: map)
@@ -77,12 +93,43 @@ struct NativeCanonicalTransientGateTests {
     @Test func pairedStaticLowComponentCannotDisappearFromCanonicalAdmission() throws {
         let provider = Equations(paired: true)
         let canonical = try NativeOSDICanonicalTransientValidator(devices: [provider], precision: true,
-            rows: rows(2e-17), variableMap: map, budget: budget(), cancellation: .init())
+            rows: rows(2e-17), budget: budget(), cancellation: .init())
         let state = SolutionState(variables: [1], previousVariables: [0], variableMap: map,
             variableLowComponents: [0x1p-54], previousVariableLowComponents: [0])
         #expect(throws: SPICEOSDIPhysicalResidualFailure.self) {
             try canonical.validate(state: state, integration: .init(method: .backwardEuler, timeStep: 1, currentTime: 1))
         }
+    }
+
+    @Test func sealedHistoryReachesCanonicalContributorsWithoutLosingSubULPComponents() throws {
+        let control = FrameControl()
+        let layout = try ValidatedSolutionLayout.validate(variableMap: map, dimension: 1, control: control)
+        let current = try layout.validateFrame(high: [1], low: [0x1p-54], control: control)
+        let previous = try layout.validateFrame(high: [1], low: [0x1p-60], control: control)
+        let state = try SolutionState(current: current, previous: previous)
+        let raw = SolutionState(variables: [1], previousVariables: [1], variableMap: map,
+            variableLowComponents: [0x1p-54], previousVariableLowComponents: [0x1p-60])
+        let step = IntegrationState(method: .backwardEuler, timeStep: 1, currentTime: 1)
+        var residualBits: [UInt64] = []
+        let workBefore = control.work
+        for candidate in [raw, state] {
+            let recorder = StateRecorder()
+            let validator = try NativeOSDICanonicalTransientValidator(devices: [Equations(paired: true, recorder: recorder)],
+                precision: true, rows: rows(2e-17), budget: budget(), cancellation: .init())
+            do {
+                try validator.validate(state: candidate, integration: step)
+                Issue.record("Sub-ULP physical residual passed")
+            } catch let failure as SPICEOSDIPhysicalResidualFailure {
+                residualBits.append(failure.residual.bitPattern)
+                #expect(failure.row == 0 && failure.absoluteTolerance == 2e-17)
+            }
+            #expect(recorder.observations == [
+                .init(sealed: candidate.validatedCurrentFrame != nil, low: 0x1p-60),
+                .init(sealed: candidate.validatedCurrentFrame != nil, low: 0x1p-54)
+            ])
+        }
+        #expect(residualBits.count == 2 && residualBits[0] == residualBits[1])
+        #expect(control.work == workBefore)
     }
 
     @Test func sourceFactComparisonAndCopyWorkUseTheSameCumulativeBudget() throws {
@@ -95,7 +142,7 @@ struct NativeCanonicalTransientGateTests {
         try validator.accumulateResidual(state: state, integration: step) { _, _ in }
         #expect(shared.statistics.workUnits == 176)
         let canonical = try NativeOSDICanonicalTransientValidator(devices: [provider], precision: false,
-            rows: rows(), variableMap: map, budget: shared, cancellation: .init(), sourceFactWork: 176)
+            rows: rows(), budget: shared, cancellation: .init(), sourceFactWork: 176)
         try canonical.validate(state: state, integration: step)
         // First canonical invocation includes initial-static capture and its existing row/device work.
         #expect(shared.statistics.workUnits == 176 + 2 * (128 + 4 + 176))
@@ -109,10 +156,26 @@ struct NativeCanonicalTransientGateTests {
     @Test func cancellationAfterValidationDoesNotPublishStaticHistory() throws {
         let token = CancellationToken()
         let canonical = try NativeOSDICanonicalTransientValidator(devices: [Equations()], precision: false,
-            rows: rows(), variableMap: map, budget: budget(), cancellation: token)
+            rows: rows(), budget: budget(), cancellation: token)
         try canonical.validate(state: .init(variables: [4.1514584635887698e-7], previousVariables: [0], variableMap: map),
             integration: .init(method: .backwardEuler, timeStep: 1, currentTime: 1))
         token.cancel(); canonical.promote(time: 1)
         #expect(throws: (any Error).self) { try canonical.validateCompletion() }
+    }
+}
+
+private final class FrameControl: NumericalStateValidationControlling {
+    private let counters = Mutex((work: 0, liveBytes: 0))
+    var work: Int { counters.withLock { $0.work } }
+    func checkpoint(workUnits: Int) throws { counters.withLock { $0.work += workUnits } }
+    func reserveStorage(byteCount: Int) throws -> any Sendable {
+        counters.withLock { $0.liveBytes += byteCount }
+        return Lease(owner: self, byteCount: byteCount)
+    }
+    private final class Lease: Sendable {
+        let owner: FrameControl
+        let byteCount: Int
+        init(owner: FrameControl, byteCount: Int) { self.owner = owner; self.byteCount = byteCount }
+        deinit { owner.counters.withLock { $0.liveBytes -= byteCount } }
     }
 }

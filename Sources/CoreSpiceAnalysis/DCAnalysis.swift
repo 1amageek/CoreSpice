@@ -16,6 +16,8 @@ public struct DCAnalysis: Analysis, Sendable {
     package var independentSourceMode: IndependentSourceDCMode = .operatingPoint
     package var executionBudget: TransientExecutionBudget?
     package var resultStorage: (any AnalysisResultStorageAccounting)?
+    package var numericalStatePreparation: AnalysisSolutionStatePreparation?
+    package var preparedExecution: PreparedTransientExecution?
 
     /// Convergence configuration for the Newton-Raphson solver.
     public let config: ConvergenceConfig
@@ -68,7 +70,47 @@ public struct DCAnalysis: Analysis, Sendable {
         observer: EventDispatcher?,
         cancellation: CancellationToken
     ) async throws -> DCResult {
-        try PreparedCircuit.validate(plan: plan, devices: devices)
+        var mutableSolver = solver
+        return try await runWithSolver(plan: plan, devices: devices, solver: &mutableSolver,
+            observer: observer, cancellation: cancellation, configureSolver: true)
+    }
+
+    /// Continues the enclosing invocation's solver epoch and returns its mutations.
+    package func runPrepared(
+        plan: ExecutionPlan, devices: [any BoundDevice], solver: inout any LinearSolver,
+        observer: EventDispatcher?, cancellation: CancellationToken
+    ) async throws -> DCResult {
+        try await runWithSolver(plan: plan, devices: devices, solver: &solver,
+            observer: observer, cancellation: cancellation, configureSolver: false)
+    }
+
+    private func runWithSolver(
+        plan: ExecutionPlan, devices: [any BoundDevice], solver: inout any LinearSolver,
+        observer: EventDispatcher?, cancellation: CancellationToken, configureSolver: Bool
+    ) async throws -> DCResult {
+        let circuit = try PreparedCircuit(plan: plan, devices: devices)
+        let control = AnalysisNumericalStateControl(budget: executionBudget,
+            cancellation: cancellation, storage: resultStorage)
+        var prepared = self
+        if prepared.numericalStatePreparation == nil {
+            prepared.numericalStatePreparation = try AnalysisSolutionStatePreparation(
+                variableMap: plan.topology.variableMap, dimension: plan.topology.dimension, control: control)
+        }
+        if prepared.preparedExecution == nil {
+            prepared.preparedExecution = try PreparedTransientExecution(circuit: circuit, control: control)
+        }
+        if configureSolver {
+            try solver.configureExecution(AnalysisLinearSolverControl.make(budget: executionBudget,
+                cancellation: cancellation, storage: resultStorage))
+        }
+        return try await prepared.executePrepared(plan: plan, devices: devices, solver: &solver,
+            observer: observer, cancellation: cancellation)
+    }
+
+    private func executePrepared(
+        plan: ExecutionPlan, devices: [any BoundDevice], solver: inout any LinearSolver,
+        observer: EventDispatcher?, cancellation: CancellationToken
+    ) async throws -> DCResult {
         let analysisID = AnalysisID()
         let startTimestamp = Timestamp()
         let dim = plan.topology.dimension
@@ -97,10 +139,7 @@ public struct DCAnalysis: Analysis, Sendable {
                     throw AnalysisError.invalidConfiguration("Explicit DC recovery requires valid gmin stages and positive source steps")
                 }
             }
-            // Share one solver instance across all phases so that
-            // the SymbolicAnalysis cache and workspace buffers are reused.
-            var mutableSolver = solver
-
+            // The invocation owns one solver through recovery, polish and transient continuation.
             // Phase 1: Direct Newton-Raphson
             let initialGuess = try buildInitialGuess(
                 plan: plan,
@@ -117,7 +156,7 @@ public struct DCAnalysis: Analysis, Sendable {
                     precision: precision,
                     plan: plan,
                     devices: devices,
-                    solver: &mutableSolver,
+                    solver: &solver,
                     variableMap: variableMap,
                     observer: observer,
                     analysisID: analysisID,
@@ -133,7 +172,7 @@ public struct DCAnalysis: Analysis, Sendable {
                         devices: devices,
                         initialGuess: initialGuess,
                         precision: precision,
-                        solver: &mutableSolver,
+                        solver: &solver,
                         variableMap: variableMap,
                         observer: observer,
                         analysisID: analysisID,
@@ -149,7 +188,7 @@ public struct DCAnalysis: Analysis, Sendable {
                         devices: devices,
                         initialGuess: initialGuess,
                         precision: precision,
-                        solver: &mutableSolver,
+                        solver: &solver,
                         variableMap: variableMap,
                         observer: observer,
                         analysisID: analysisID,
@@ -165,7 +204,7 @@ public struct DCAnalysis: Analysis, Sendable {
                 finalConfig.gmin = 0
                 let polished = try await solveNR(config: finalConfig, initialGuess: result.variables,
                     initialLowComponents: result.variableLowComponents, precision: precision,
-                    plan: plan, devices: devices, solver: &mutableSolver, variableMap: variableMap,
+                    plan: plan, devices: devices, solver: &solver, variableMap: variableMap,
                     observer: observer, analysisID: analysisID, cancellation: cancellation)
                 result = try DCResult(variables: polished.variables, variableMap: variableMap,
                     iterations: try TransientExecutionBudget.add(result.iterations, polished.iterations,
@@ -177,18 +216,13 @@ public struct DCAnalysis: Analysis, Sendable {
                     cancellation: cancellation)
             }
 
-            let acceptedState = SolutionState(
-                variables: result.variables,
-                variableMap: variableMap,
-                variableLowComponents: result.variableLowComponents
-            )
+            let acceptedState = try makeState(high: result.variables,
+                low: result.variableLowComponents, variableMap: variableMap)
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             try physicalResidualValidator?.validate(state: acceptedState)
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
-            for device in devices {
-                if let committingDevice = device as? any AcceptedStateCommittingDevice {
-                    committingDevice.commitAcceptedState(acceptedState)
-                }
+            for entry in preparedExecution!.entries {
+                entry.dcCommit?.commitAcceptedState(acceptedState)
             }
 
             try completionFinalizer?.finalizeCompletion()
@@ -257,29 +291,20 @@ public struct DCAnalysis: Analysis, Sendable {
             physicalResidualEncloser: encloser)
         nr.executionBudget = executionBudget
         nr.resultStorage = resultStorage
+        nr.linearSolverExecutionPrepared = true
+        nr.numericalStatePreparation = numericalStatePreparation
+        nr.preparedVoltageLimiters = preparedExecution?.voltageLimiters
         var solution = [Double](repeating: 0.0, count: initialGuess.count)
         var low = precision == nil ? [] : (initialLowComponents ?? [Double](repeating: 0, count: initialGuess.count))
         let stampFunction = { (stamper: inout MatrixStamper, state: SolutionState) throws in
                 // 1a. Evaluate optical network (DAG topological order)
-                if let graph = plan.opticalNetwork {
-                    opticalState = evaluator.evaluate(
-                        graph: graph,
-                        devices: devices,
-                        electricalState: state,
-                        previousOpticalState: opticalState
-                    )
+                if plan.opticalNetwork != nil {
+                    opticalState = evaluator.evaluate(prepared: preparedExecution!,
+                        electricalState: state, previousOpticalState: opticalState)
                 }
-                // 1b. Stamp all devices (type-checked dispatch)
-                for device in devices {
-                    if let source = device as? BoundVoltageSource {
-                        source.stampDC(into: &stamper, state: state, sourceScale: sourceScale, mode: independentSourceMode)
-                    } else if let source = device as? BoundCurrentSource {
-                        source.stampDC(into: &stamper, state: state, sourceScale: sourceScale, mode: independentSourceMode)
-                    } else if let optoDevice = device as? OptoelectronicDevice {
-                        optoDevice.stampDC(into: &stamper, state: state, opticalState: opticalState)
-                    } else {
-                        try device.stampDC(into: &stamper, state: state)
-                    }
+                for entry in preparedExecution!.entries {
+                    try entry.stamp.stampDC(into: &stamper, state: state,
+                        opticalState: opticalState, sourceScale: sourceScale, sourceMode: independentSourceMode)
                 }
             }
         let iterations: Int
@@ -414,6 +439,9 @@ public struct DCAnalysis: Analysis, Sendable {
             var nr = NewtonRaphsonSolver(config: config, equationPolicy: equationPolicy)
             nr.executionBudget = executionBudget
             nr.resultStorage = resultStorage
+            nr.linearSolverExecutionPrepared = true
+            nr.numericalStatePreparation = numericalStatePreparation
+            nr.preparedVoltageLimiters = preparedExecution?.voltageLimiters
             let iterations = try await nr.solve(
                 initialGuess: x,
                 solution: &solution,
@@ -423,26 +451,13 @@ public struct DCAnalysis: Analysis, Sendable {
                 variableMap: variableMap,
                 solver: &solver,
                 stampFunction: { stamper, state in
-                    // Evaluate optical network
-                    if let graph = plan.opticalNetwork {
-                        opticalState = evaluator.evaluate(
-                            graph: graph,
-                            devices: devices,
-                            electricalState: state,
-                            previousOpticalState: opticalState
-                        )
+                    if plan.opticalNetwork != nil {
+                        opticalState = evaluator.evaluate(prepared: preparedExecution!,
+                            electricalState: state, previousOpticalState: opticalState)
                     }
-                    // Stamp each device, applying source scaling to independent sources
-                    for device in devices {
-                        if let vsource = device as? BoundVoltageSource {
-                            vsource.stampDC(into: &stamper, state: state, sourceScale: factor, mode: independentSourceMode)
-                        } else if let isource = device as? BoundCurrentSource {
-                            isource.stampDC(into: &stamper, state: state, sourceScale: factor, mode: independentSourceMode)
-                        } else if let optoDevice = device as? OptoelectronicDevice {
-                            optoDevice.stampDC(into: &stamper, state: state, opticalState: opticalState)
-                        } else {
-                            try device.stampDC(into: &stamper, state: state)
-                        }
+                    for entry in preparedExecution!.entries {
+                        try entry.stamp.stampDC(into: &stamper, state: state,
+                            opticalState: opticalState, sourceScale: factor, sourceMode: independentSourceMode)
                     }
                 },
                 observer: observer,
@@ -474,8 +489,8 @@ public struct DCAnalysis: Analysis, Sendable {
             physicalResidualEncloser: precision)
         gate.executionBudget = executionBudget
         try gate.evaluateResidualEnclosure(precision,
-            state: SolutionState(variables: result.variables, variableMap: result.variableMap,
-                variableLowComponents: result.variableLowComponents),
+            state: makeState(high: result.variables, low: result.variableLowComponents,
+                variableMap: result.variableMap),
             residual: &residual, low: &low, radii: &radii,
             nonZeroCount: plan.matrixStructure.nonZeroCount, cancellation: cancellation)
         for index in residual.indices {
@@ -487,6 +502,14 @@ public struct DCAnalysis: Analysis, Sendable {
                     upperBound: enclosure.absoluteUpperBound, tolerance: tolerance)
             }
         }
+    }
+
+    private func makeState(high: [Double], low: [Double]?,
+                           variableMap: [MNAVariable: Int]) throws -> SolutionState {
+        guard let numericalStatePreparation else {
+            throw AnalysisError.invalidConfiguration("DC execution requires prepared numerical state")
+        }
+        return try numericalStatePreparation.makeState(high: high, low: low)
     }
 
     private func buildInitialGuess(

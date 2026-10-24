@@ -98,4 +98,27 @@ struct DirectTransientPhysicalResidualTests {
         #expect(abs(rhs[1].real) < 1e-15)
         #expect(rhs[1].imag == 2)
     }
+
+    @Test func preparedDCWitnessesRetainSourceModeAndOriginalContributionOrder() throws {
+        let node = Node(id: 1), branch = Branch(id: 0)
+        let map: [MNAVariable: Int] = [.nodeVoltage(node): 0, .branchCurrent(branch): 1]
+        var context = BindingContext(variableMap: map, matrixDimension: 2)
+        let voltage = try VoltageSourceDescriptor().bind(instance: .init(name: "V1", typeName: "vsource",
+            nodes: [node, .ground], parameters: ["v": .real(10), "pwl": .realVector([0, 2, 1, 4])],
+            ownedBranches: [branch]), context: &context)
+        let current = try CurrentSourceDescriptor().bind(instance: .init(name: "I1", typeName: "isource",
+            nodes: [.ground, node], parameters: ["i": .real(7), "pwl": .realVector([0, 0.005, 1, 0.01])]),
+            context: &context)
+        let witnesses = try [voltage, current].map { try NativeOSDIPhysicalValidator.Entry(device: $0) }
+        let state = SolutionState(variables: [2, 0.005], variableMap: map)
+        for (mode, expected) in [(IndependentSourceDCMode.operatingPoint, [0.005, -8, -7]),
+                                 (.transientInitialization, [0.005, 0, -0.005])] {
+            var rows: [Int] = [], terms: [Double] = []
+            for witness in witnesses {
+                try witness.accumulate(state: state, mode: mode) { row, value in rows.append(row); terms.append(value) }
+            }
+            #expect(rows == [0, 1, 0])
+            #expect(terms == expected)
+        }
+    }
 }
