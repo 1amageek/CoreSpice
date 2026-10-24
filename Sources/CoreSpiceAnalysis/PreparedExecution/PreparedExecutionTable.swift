@@ -38,4 +38,24 @@ package struct PreparedExecutionTable<Element: Sendable>: RandomAccessCollection
     package var endIndex: Int { storage.values.count }
     package var capacity: Int { storage.values.capacity }
     package subscript(index: Int) -> Element { storage.values[index] }
+
+    package func forEachBorrowing(_ body: (borrowing Element) throws -> Void) rethrows {
+        try Self.traverse(storage.values, body)
+    }
+
+    private static func traverse(_ values: borrowing UniqueArray<Element>,
+        _ body: (borrowing Element) throws -> Void) rethrows {
+        let span = values.span
+        for index in span.indices { try body(span[index]) }
+    }
+
+    package func withElement<Result>(at index: Int,
+        _ body: (borrowing Element) throws -> Result) rethrows -> Result {
+        try Self.read(storage.values, at: index, body)
+    }
+
+    private static func read<Result>(_ values: borrowing UniqueArray<Element>, at index: Int,
+        _ body: (borrowing Element) throws -> Result) rethrows -> Result {
+        try body(values.span[index])
+    }
 }

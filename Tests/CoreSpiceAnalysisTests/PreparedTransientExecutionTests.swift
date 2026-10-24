@@ -226,6 +226,156 @@ struct PreparedTransientExecutionTests {
         }
     }
 
+    @Test
+    func borrowedTraversalPreservesOrderThrowPrefixAndDeliberateRetention() throws {
+        let log = PreparedCallLog(), control = PreparedTableControl()
+        var table: PreparedExecutionTable<PreparedElement>? = try .init(capacity: 3, control: control) { output in
+            for index in 0..<3 { output.append(PreparedElement(index: index, log: log, control: control)) }
+        }
+        var visited: [Int] = []
+        #expect(throws: PreparedTableFailure.work) {
+            try table!.forEachBorrowing { element in
+                visited.append(element.index)
+                if element.index == 1 { throw PreparedTableFailure.work }
+            }
+        }
+        #expect(visited == [0, 1])
+        var extracted = table!.withElement(at: 2) { copy $0 }
+        table = nil
+        #expect(log.values.sorted() == ["release:0:admitted:true", "release:1:admitted:true"])
+        // An element copy is independent of table storage; an extracted table retains its lease.
+        #expect(control.liveBytes == 0 && extracted.index == 2)
+        withExtendedLifetime(extracted) {}
+        extracted = PreparedElement(index: 3, log: log)
+        #expect(log.values.contains("release:2:admitted:false"))
+    }
+
+    @Test
+    func compactSourcesPreserveDCModeScaleAndFreshTransientWaveform() throws {
+        let circuit = try makeSourceCircuit()
+        let execution = try PreparedTransientExecution(circuit: circuit, control: PreparedTableControl())
+        #expect(MemoryLayout<PreparedTransientExecution.Stamp>.stride <= 48)
+        #expect(MemoryLayout<PreparedTransientExecution.Entry>.stride <= 512)
+        let state = SolutionState(variables: [Double](repeating: 0, count: circuit.plan.topology.dimension),
+            variableMap: circuit.plan.topology.variableMap)
+        for mode in [IndependentSourceDCMode.operatingPoint, .transientInitialization] {
+            for scale in [0.25, 1.0] {
+                let prepared = try stamped(circuit: circuit) { stamper in
+                    try execution.entries.forEachBorrowing { entry in
+                        try entry.stamp.stampDC(into: &stamper, state: state,
+                            opticalState: OpticalState(nodeCount: 0), sourceScale: scale, sourceMode: mode)
+                    }
+                }
+                let raw = try stamped(circuit: circuit) { stamper in
+                    for device in circuit.devices {
+                        if let source = device as? BoundVoltageSource {
+                            source.stampDC(into: &stamper, state: state, sourceScale: scale, mode: mode)
+                        } else if let source = device as? BoundCurrentSource {
+                            source.stampDC(into: &stamper, state: state, sourceScale: scale, mode: mode)
+                        } else { try device.stampDC(into: &stamper, state: state) }
+                    }
+                }
+                #expect(prepared.0 == raw.0 && prepared.1 == raw.1)
+                let voltage = mode == .operatingPoint ? 10.0 : 2.0
+                let current = mode == .operatingPoint ? 7.0 : 0.005
+                #expect(prepared.1.contains(voltage * scale) && prepared.1.contains(current * scale))
+            }
+        }
+        for time in [0.0, 0.5, 1.0] {
+            let integration = IntegrationState(method: .backwardEuler, timeStep: 0.5, currentTime: time)
+            let prepared = try stamped(circuit: circuit) {
+                try execution.stampTransient(into: &$0, state: state,
+                    opticalState: OpticalState(nodeCount: 0), integration: integration)
+            }
+            let raw = try stamped(circuit: circuit) { stamper in
+                for device in circuit.devices { try device.stampTransient(into: &stamper, state: state, integration: integration) }
+            }
+            #expect(prepared.0 == raw.0 && prepared.1 == raw.1)
+            #expect(prepared.1.contains(2 + 2 * time))
+        }
+    }
+
+    @Test
+    func sourceOwnersArePriorAdmittedUnwindPartiallyAndSurviveExtractedEntry() throws {
+        let circuit = try makeSourceCircuit()
+        let tableBytes = try PreparedExecutionTable<PreparedTransientExecution.Entry>.retainedByteCount(capacity: 3)
+        let voltageBytes = try PreparedSourceReference<BoundVoltageSource>.retainedByteCount()
+        let currentBytes = try PreparedSourceReference<BoundCurrentSource>.retainedByteCount()
+        let refused = PreparedTableControl(maximumBytes: tableBytes + voltageBytes + currentBytes - 1)
+        #expect(throws: PreparedTableFailure.capacity) {
+            _ = try PreparedTransientExecution(circuit: circuit, control: refused)
+        }
+        #expect(refused.reservationCount == 2 && refused.liveBytes == 0)
+        let control = PreparedTableControl()
+        do {
+            var execution: PreparedTransientExecution? = try .init(circuit: circuit, control: control)
+            let expected = try tableBytes + voltageBytes + currentBytes
+                + PreparedExecutionTable<any VoltageLimitingDevice>.retainedByteCount(capacity: 3)
+                + PreparedExecutionTable<PreparedTransientExecution.OpticalEntry>.retainedByteCount(capacity: 0)
+            #expect(control.liveBytes == expected && control.peakBytes == expected)
+            var extracted: PreparedTransientExecution.Entry? = execution?.entries[0]
+            execution = nil
+            #expect(control.liveBytes == voltageBytes)
+            if case .voltageSource(let reference) = extracted?.stamp {
+                #expect(reference.source.instance.name == circuit.devices[0].instance.name)
+                #expect(reference.source.instance.nodes == circuit.devices[0].instance.nodes)
+            } else { Issue.record("Expected original voltage source reference") }
+            withExtendedLifetime(extracted) {}
+            extracted = nil
+        }
+        #expect(control.liveBytes == 0)
+        let log = PreparedCallLog()
+        var observed: PreparedSourceReference<ObservedPreparedSource>? = try .retaining(
+            ObservedPreparedSource(original: circuit.devices[2],
+                element: PreparedElement(index: 0, log: log, control: control)), control: control)
+        withExtendedLifetime(observed) {}
+        observed = nil
+        #expect(log.values == ["release:0:admitted:true"] && control.liveBytes == 0)
+    }
+
+    @Test
+    func emitterPrecedenceAndOpticalStampUseFreshArgumentsInOriginalOrder() throws {
+        let fixture = try makeResistorCircuit(deviceCount: 2), log = PreparedCallLog()
+        let devices = fixture.devices.map { RecordingPreparedOpticalDevice(instance: $0.instance, log: log) }
+        let circuit = try PreparedCircuit(plan: fixture.plan, devices: devices)
+        let execution = try PreparedTransientExecution(circuit: circuit, control: PreparedTableControl())
+        execution.entries.forEachBorrowing { entry in
+            guard case .emitter = entry.optical, case .optical = entry.stamp else {
+                Issue.record("Emitter and optical stamp precedence changed"); return
+            }
+        }
+        let state = SolutionState(variables: [0], variableMap: circuit.plan.topology.variableMap)
+        for time in [1.0, 2.0] {
+            _ = try stamped(circuit: circuit) {
+                try execution.stampTransient(into: &$0, state: state, opticalState: OpticalState(nodeCount: 1),
+                    integration: IntegrationState(method: .backwardEuler, timeStep: 1, currentTime: time))
+            }
+        }
+        #expect(log.values == ["optical:R1:1.0", "optical:R2:1.0", "optical:R1:2.0", "optical:R2:2.0"])
+    }
+
+    private func stamped(circuit: PreparedCircuit, body: (inout MatrixStamper) throws -> Void) throws -> ([Double], [Double]) {
+        var matrix = SparseMatrix(structure: circuit.plan.matrixStructure)
+        var rhs = [Double](repeating: 0, count: circuit.plan.topology.dimension)
+        var stamper = MatrixStamper(variableMap: circuit.plan.topology.variableMap,
+            stampMatrix: { matrix.addValue(row: $0, col: $1, value: $2) },
+            stampRHS: { rhs[$0] += $1 }, stampValue: { matrix.addValueDirect(at: $0, value: $1) })
+        try body(&stamper)
+        return (matrix.values, rhs)
+    }
+
+    private func makeSourceCircuit() throws -> PreparedCircuit {
+        var netlist = Netlist()
+        _ = netlist.branch()
+        try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["drive", "0"],
+            parameters: ["v": .real(10), "pwl": .realVector([0, 2, 1, 4])])
+        try netlist.addInstance(name: "I1", typeName: "isource", nodes: ["0", "out"],
+            parameters: ["i": .real(7), "pwl": .realVector([0, 0.005, 1, 0.01])])
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["out", "0"], parameters: ["r": .real(1000)])
+        let plan = try StandardCompiler().compile(ir: netlist.build())
+        return try StandardCircuitDeviceBinding().bind(plan: plan, instances: plan.ir.instances)
+    }
+
     private func makeResistorCircuit(deviceCount: Int) throws -> PreparedCircuit {
         var netlist = Netlist()
         for index in 0..<deviceCount {
@@ -339,4 +489,44 @@ private final class PreparedElement: Sendable {
         if let control { log.record("release:\(index):admitted:\(control.liveBytes > 0)") }
         else { log.record("release:\(index)") }
     }
+}
+
+private struct RecordingPreparedOpticalDevice: OpticalEmitter, OpticalDevice {
+    let instance: Instance
+    let log: PreparedCallLog
+    var opticalInputNodes: [OpticalNode] { [] }
+    var opticalOutputNodes: [OpticalNode] { [] }
+    func computeOpticalOutputWithSensitivity(electricalState: SolutionState, opticalState: OpticalState)
+        -> (signals: [OpticalNode: OpticalSignal], sensitivities: [(opticalNodeID: Int, electricalVarIndex: Int, dPdV: Double)]) { ([:], []) }
+    func propagate(inputs: [OpticalNode: OpticalSignal]) -> [OpticalNode: OpticalSignal] { [:] }
+    func transferCoefficients() -> [OpticalTransferEntry] { [] }
+    func stampDC(into stamper: inout MatrixStamper, state: SolutionState) { log.record("wrong-electrical") }
+    func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) {}
+    func stampTransient(into stamper: inout MatrixStamper, state: SolutionState, integration: IntegrationState) {
+        log.record("wrong-electrical")
+    }
+    func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult { .converged }
+    func stampDC(into stamper: inout MatrixStamper, state: SolutionState, opticalState: OpticalState) {}
+    func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, opticalState: OpticalState, omega: Double) {}
+    func stampTransient(into stamper: inout MatrixStamper, state: SolutionState, opticalState: OpticalState, integration: IntegrationState) {
+        log.record("optical:\(instance.name):\(integration.currentTime)")
+    }
+    func checkConvergence(state: SolutionState, previousState: SolutionState, opticalState: OpticalState,
+        previousOpticalState: OpticalState) -> ConvergenceResult { .converged }
+}
+
+private struct ObservedPreparedSource: BoundDevice {
+    let original: any BoundDevice
+    let element: PreparedElement
+    var instance: Instance { original.instance }
+    func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws {
+        try original.stampDC(into: &stamper, state: state)
+    }
+    func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) throws {
+        try original.stampAC(into: &stamper, state: state, omega: omega)
+    }
+    func stampTransient(into stamper: inout MatrixStamper, state: SolutionState, integration: IntegrationState) throws {
+        try original.stampTransient(into: &stamper, state: state, integration: integration)
+    }
+    func checkConvergence(state: SolutionState, previousState: SolutionState) -> ConvergenceResult { .converged }
 }

@@ -221,7 +221,7 @@ public struct DCAnalysis: Analysis, Sendable {
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             try physicalResidualValidator?.validate(state: acceptedState)
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
-            for entry in preparedExecution!.entries {
+            preparedExecution!.entries.forEachBorrowing { entry in
                 entry.dcCommit?.commitAcceptedState(acceptedState)
             }
 
@@ -302,7 +302,7 @@ public struct DCAnalysis: Analysis, Sendable {
                     opticalState = evaluator.evaluate(prepared: preparedExecution!,
                         electricalState: state, previousOpticalState: opticalState)
                 }
-                for entry in preparedExecution!.entries {
+                try preparedExecution!.entries.forEachBorrowing { entry in
                     try entry.stamp.stampDC(into: &stamper, state: state,
                         opticalState: opticalState, sourceScale: sourceScale, sourceMode: independentSourceMode)
                 }
@@ -455,7 +455,7 @@ public struct DCAnalysis: Analysis, Sendable {
                         opticalState = evaluator.evaluate(prepared: preparedExecution!,
                             electricalState: state, previousOpticalState: opticalState)
                     }
-                    for entry in preparedExecution!.entries {
+                    try preparedExecution!.entries.forEachBorrowing { entry in
                         try entry.stamp.stampDC(into: &stamper, state: state,
                             opticalState: opticalState, sourceScale: factor, sourceMode: independentSourceMode)
                     }

@@ -185,7 +185,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             var acquiredEntryCount = 0
             defer {
                 for ordinal in (0..<acquiredEntryCount).reversed() {
-                    execution.entries[ordinal].session?.endTransientSession()
+                    execution.entries.withElement(at: ordinal) { $0.session?.endTransientSession() }
                 }
             }
             var currentLow = compensated ? (operatingPoint?.variableLowComponents ?? [Double](repeating: 0, count: dim)) : []
@@ -194,7 +194,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             var twoPreviousFrame: ValidatedSolutionFrame?
             do {
                 let initialState = try SolutionState(current: currentFrame)
-                for entry in execution.entries {
+                try execution.entries.forEachBorrowing { entry in
                     if let session = entry.session {
                         try session.beginTransientSession(initialState: initialState,
                             initialization: config.useInitialConditions ? .initialConditions : .operatingPoint)
@@ -319,7 +319,7 @@ public struct TransientAnalysis: Analysis, Sendable {
 
                 // Constrain by maximum timestep
                 var deviceMaximumTimeStep = Double.infinity
-                for entry in execution.entries {
+                try execution.entries.forEachBorrowing { entry in
                     if let constrained = entry.acceptedConstraint {
                         let maximum = constrained.maximumTransientTimeStep
                         guard maximum > 0, !maximum.isNaN else { throw TransientExecutionError.invalidTimeStep(maximum) }
@@ -521,7 +521,7 @@ public struct TransientAnalysis: Analysis, Sendable {
                         continue
                     }
                     var candidateMaximum = Double.infinity
-                    for entry in execution.entries {
+                    try execution.entries.forEachBorrowing { entry in
                         if let constrained = entry.trialConstraint,
                            let maximum = try constrained.maximumTransientTimeStep(state: candidateState, integration: currentIntegration) {
                             guard maximum.isFinite, maximum > 0 else { throw TransientExecutionError.invalidTimeStep(maximum) }
@@ -579,7 +579,7 @@ public struct TransientAnalysis: Analysis, Sendable {
                         timePoints: &timePoints, trace: &solutionTrace, lowTrace: &solutionLowTrace, records: &integrationRecords,
                         retainedPointScalars: retainedPointScalars, operatingPointScalars: operatingPointScalars)
                     // A partial device commit is terminal; publish no accepted references before all succeed.
-                    for entry in execution.entries {
+                    try execution.entries.forEachBorrowing { entry in
                         try entry.commit?.commitTransientStep(state: candidateState, integration: currentIntegration)
                     }
                     twoPreviousFrame = previousFrame
@@ -641,7 +641,7 @@ public struct TransientAnalysis: Analysis, Sendable {
             )
 
             for ordinal in (0..<acquiredEntryCount).reversed() {
-                execution.entries[ordinal].session?.endTransientSession()
+                execution.entries.withElement(at: ordinal) { $0.session?.endTransientSession() }
             }
             acquiredEntryCount = 0
             try completionFinalizer?.finalizeCompletion()

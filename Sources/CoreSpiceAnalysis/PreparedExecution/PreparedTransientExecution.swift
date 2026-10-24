@@ -7,8 +7,8 @@ package struct PreparedTransientExecution: Sendable {
     package enum Stamp: Sendable {
         case electrical(any BoundDevice)
         case optical(any OptoelectronicDevice)
-        case voltageSource(BoundVoltageSource)
-        case currentSource(BoundCurrentSource)
+        case voltageSource(PreparedSourceReference<BoundVoltageSource>)
+        case currentSource(PreparedSourceReference<BoundCurrentSource>)
 
         func apply(into stamper: inout MatrixStamper, state: SolutionState,
             opticalState: OpticalState, integration: IntegrationState) throws {
@@ -17,10 +17,10 @@ package struct PreparedTransientExecution: Sendable {
                 try device.stampTransient(into: &stamper, state: state, integration: integration)
             case .optical(let device):
                 device.stampTransient(into: &stamper, state: state, opticalState: opticalState, integration: integration)
-            case .voltageSource(let device):
-                device.stampTransient(into: &stamper, state: state, integration: integration)
-            case .currentSource(let device):
-                device.stampTransient(into: &stamper, state: state, integration: integration)
+            case .voltageSource(let reference):
+                reference.source.stampTransient(into: &stamper, state: state, integration: integration)
+            case .currentSource(let reference):
+                reference.source.stampTransient(into: &stamper, state: state, integration: integration)
             }
         }
 
@@ -29,10 +29,10 @@ package struct PreparedTransientExecution: Sendable {
             switch self {
             case .electrical(let device): try device.stampDC(into: &stamper, state: state)
             case .optical(let device): device.stampDC(into: &stamper, state: state, opticalState: opticalState)
-            case .voltageSource(let device):
-                device.stampDC(into: &stamper, state: state, sourceScale: sourceScale, mode: sourceMode)
-            case .currentSource(let device):
-                device.stampDC(into: &stamper, state: state, sourceScale: sourceScale, mode: sourceMode)
+            case .voltageSource(let reference):
+                reference.source.stampDC(into: &stamper, state: state, sourceScale: sourceScale, mode: sourceMode)
+            case .currentSource(let reference):
+                reference.source.stampDC(into: &stamper, state: state, sourceScale: sourceScale, mode: sourceMode)
             }
         }
     }
@@ -85,8 +85,8 @@ package struct PreparedTransientExecution: Sendable {
                 else { optical = .none }
                 let limiter = device as? any VoltageLimitingDevice
                 let stamp: Stamp
-                if let source = device as? BoundVoltageSource { stamp = .voltageSource(source) }
-                else if let source = device as? BoundCurrentSource { stamp = .currentSource(source) }
+                if let source = device as? BoundVoltageSource { stamp = .voltageSource(try .retaining(source, control: control)) }
+                else if let source = device as? BoundCurrentSource { stamp = .currentSource(try .retaining(source, control: control)) }
                 else if let opto { stamp = .optical(opto) }
                 else { stamp = .electrical(device) }
                 entries.append(Entry(ordinal: ordinal,
@@ -105,7 +105,7 @@ package struct PreparedTransientExecution: Sendable {
         }
         let voltageLimiters = try PreparedExecutionTable<any VoltageLimitingDevice>(
             capacity: deviceCount, control: control) { limiters in
-            for entry in entries {
+            try entries.forEachBorrowing { entry in
                 if entry.ordinal % 128 == 0 { try control.checkpoint(workUnits: min(128, deviceCount - entry.ordinal)) }
                 if let limiter = entry.limiter { limiters.append(limiter) }
             }
@@ -128,7 +128,7 @@ package struct PreparedTransientExecution: Sendable {
 
     package func stampTransient(into stamper: inout MatrixStamper, state: SolutionState,
         opticalState: OpticalState, integration: IntegrationState) throws {
-        for entry in entries {
+        try entries.forEachBorrowing { entry in
             try entry.stamp.apply(into: &stamper, state: state, opticalState: opticalState, integration: integration)
         }
     }

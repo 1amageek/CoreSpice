@@ -83,6 +83,66 @@ Entries are prepared in original device order. The limiter table reads the
 already selected witnesses in a second bounded, work-charged entry pass; it
 does not repeat capability discovery. Optical ordering is unchanged.
 
+### Scoped Borrowed Traversal
+
+EX.7.1 adopted correction: retain the exact table owner, capacity, admission and
+public collection compatibility while supplying a scoped borrowing traversal for
+hot execution. The actual r3 transient stamp closure contains calls to the
+2,120-byte Entry copy witness; exposing a collection alone does not eliminate
+whole-entry materialization. A nonescaping callback accepting `borrowing Element`
+can read each initialized element through the owner's safe `UniqueArray.span`.
+The immutable owner and its existing lease remain alive through the callback.
+The safe span is scoped inside a helper receiving a `borrowing UniqueArray`,
+so its lifetime is tied to that borrow rather than escaping a stored-property read.
+No pointer, new state, reservation, cached device result or weaker capability is
+introduced. Traversal preserves ordinal order and stops at the original thrown
+failure. A caller may deliberately retain a copy under the existing value and
+resource contracts.
+
+The fixed-r3 original CLI stack sample observes Entry copy/destroy work on the
+actual repeated execution path. All repeated entry traversals use scoped
+borrowing; indexed reverse cleanup uses the same scoped borrow. Source-backed
+copy evidence does not establish the eventual end-to-end speedup or RSS cause;
+the coordinated execution/resource qualification still owns that measurement.
+Numerical operations, physical checks and accounting remain unchanged.
+
+### Compact Independent-Source References
+
+The fixed-toolchain source value strides are 1,664 bytes for a bound voltage
+source and 1,576 bytes for a bound current source. Inline source alternatives
+therefore inflated every original Stamp to 1,664 bytes and every Entry to 2,120
+bytes, including passive devices. Source alternatives now retain an immutable
+`PreparedSourceReference` for the original bound source value. Ordinary electrical
+and optical alternatives retain their existing protocol witnesses. Source scale,
+source mode and transient waveform are still evaluated by that same bound value.
+No source, model, session or physical equation is regenerated.
+
+Each source reference's factory admits its padded source payload, lease field,
+reference and object header before allocating the owner. Field offsets and the
+final object extent are rounded to their alignments with checked addition.
+These per-actual-source leases use the same invocation control as table storage. A table initialization
+failure releases already initialized source references and their leases. Copying
+or extracting a source entry retains the same reference and reservation until
+its final release. The source field is destroyed while its reservation remains
+held. Source references and table backing have separate leases for distinct
+allocations; no existing backing receives a second reservation. All source
+references are immutable and checked Sendable, with no pointer or target-specific
+synchronization implementation.
+
+The fixed Swift 6.4.0 macOS probe compiles, links and executes these table/source
+types (the existing package-only DC source dispatch is excluded from that
+standalone probe and remains covered by the Analysis test target). It observes
+Stamp stride 48, Entry stride 504, voltage-owner admission 1,720 and current-owner
+admission 1,632 bytes. For the fixed PEX input's 4,746 devices, including 288
+voltage and zero current sources, the three tables admit 2,582,064 bytes and
+source owners admit 495,360 bytes: total 3,077,424 versus r3's 10,251,600 bytes.
+These are retained managed admission values, not process RSS or speedup.
+`PreparedTransientExecutionTests` covers borrowed order/throw prefix, deliberate
+retention, source DC mode/scale and transient waveform differential behavior,
+optical precedence, partial source construction/refusal, and final source/lease
+release. Existing session-prefix and finalizer tests exercise the borrowed
+lifecycle callers without changing their success/failure order.
+
 | Prepared entry | Stored view and invocation |
 |---|---|
 | Stamp entry, one per device ordinal | Enum selecting the existing electrical or optical protocol witness; invoke in original device order |

@@ -83,7 +83,7 @@ public struct OpticalNetworkEvaluator: Sendable {
     package func evaluate(prepared: PreparedTransientExecution, electricalState: SolutionState,
         previousOpticalState: OpticalState) -> OpticalState {
         var state = OpticalState(nodeCount: prepared.circuit.plan.opticalNetwork?.opticalNodeCount ?? 0)
-        for entry in prepared.opticalEntries {
+        prepared.opticalEntries.forEachBorrowing { entry in
             switch entry.optical {
             case .emitter(let emitter):
                 evaluateEmitter(emitter, entry: entry.graphEntry, electricalState: electricalState, opticalState: &state)
