@@ -1,7 +1,7 @@
 /// Complete sparse LU factorization with numerical row pivoting for complex systems.
 ///
-/// Structure and ordering are cached; numerical pivots and fill are recomputed
-/// for each matrix. Storage follows input and factor nonzeros at every dimension.
+/// Structure and ordering are cached. The default recomputes pivots and fill;
+/// opt-in policies use checked reuse. Storage includes admitted factors and plans.
 public struct ComplexSparseLUSolver: ComplexLinearSolver {
     public static let implementationIdentity = "CoreSpice.ComplexSparseLU.SwiftCSC.v3"
     private let reusePolicy: SparseLUReusePolicy

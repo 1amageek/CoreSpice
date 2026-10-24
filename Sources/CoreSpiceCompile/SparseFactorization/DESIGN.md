@@ -43,9 +43,8 @@ explained by Davis' sparse LU work; the upstream CXSparse implementation is an
 external reference, not a linked backend or copied source dependency:
 https://github.com/DrTimothyAldenDavis/SuiteSparse/tree/dev/CXSparse/Source .
 
-Input structure and ordering mode key structural caching. In the current
-implementation, numeric pivot and fill are recomputed for every factorization.
-The planned reuse extension below retains the following numerical rules.
+Input structure and ordering mode key structural caching. The default disabled policy recomputes numeric pivots and fill for every
+factorization. The opt-in reuse policies below preserve the same numerical rules.
 Pivot candidates are updated Schur-column
 values, with deterministic maximum-magnitude row selection and diagonal tie
 preference. Singularity means no nonzero finite candidate, not a fixed absolute
@@ -152,7 +151,8 @@ Native owns its callback-level supporting witness verification.
 
 ## Checked LU Reuse Design
 
-Status: selected next implementation, not an existing optimization. DA2 reproduced
+Status: implemented as an opt-in policy; default remains disabled pending the
+whole-run qualification gate. DA2 reproduced
 both changed pivots with identical CSR and changed numeric fill with identical
 pivots. Its actual PEX-derived G + alpha*C sequence also changed fill at the
 DC/capacitive transition while preserving pivots. Neither CSR nor last pivot
@@ -324,3 +324,9 @@ root existence, branch completeness or all-history continuation. It may supply
 a proposed preconditioner only when the independent numerical proof checker
 revalidates its own original interval/equation premises. No LU cache flag can
 be serialized or promoted as full-phase/history/corner proof evidence.
+
+[SparseLUExactReuseTests](../../../Tests/CoreSpiceCompileTests/SparseLUExactReuseTests.swift)
+checks bit keys, final publication refusal, copied factor generations and epoch release.
+[SparseLUCheckedReuseTests](../../../Tests/CoreSpiceCompileTests/SparseLUCheckedReuseTests.swift)
+checks pivot/fill misses, complete reach, generation-mark ties, bit-identical dynamic
+factors, original-system residuals, control faults, restart accounting and plan bounds.

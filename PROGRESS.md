@@ -890,7 +890,7 @@
   - [x] EX.1 Implement E1 sealed layout/history representation; nine fixed Swift 6.4 native contract tests pass for malformed pairs, identity, lifetime, capacity/cancel and repeated-scan work; consumer integration is EX.5 `depends:DA3` `parallel:ExecutionOwners`
   - [x] EX.2 Implement E3 real/complex exact-value factor reuse; six fixed-source native tests pass for bounded comparisons, generations, refusal and copied-owner release; root epoch integration is EX.5 `depends:DA3` `parallel:ExecutionOwners`
   - [ ] EX.3 Implement E2 prepared same-owner ordered device capability tables and session lifecycle; preserve trial/accepted semantics and typed failures `depends:EX.1` `parallel:ExecutionOwners`
-  - [ ] EX.4 Implement E4 prefix-guarded reach/pivot/fill reuse and budget-preserving dynamic restart; verify independent residuals, changed pivots/fill and failure injection `depends:EX.2` `parallel:ExecutionOwners`
+  - [x] EX.4 Implement E4 prefix-guarded reach/pivot/fill reuse and budget-preserving dynamic restart; 46 fixed-source native component tests pass, including independent real/complex oracles, changed pivots/fill and callback refusal/release `depends:EX.2` `parallel:ExecutionOwners`
   - [ ] EX.5 Integrate sealed frames, prepared dispatch and one root solver epoch through Newton/DC/transient/Native; combined review and focused contract regressions, then coherent commits `depends:EX.1,EX.2,EX.3,EX.4` `parallel:none`
   - [ ] EX.6 Execute E5 fixed-candidate API/actual CLI, complete save/cold reload/rerun, PEX/four-family accuracy and performance, resource/cancellation/cleanup; replay required proof checks without promoting finite evidence or changing the admitted domain `depends:EX.5` `parallel:none`
 

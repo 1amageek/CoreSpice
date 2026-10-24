@@ -4,6 +4,13 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
     private var completedValues: [Scalar]?
     private var completedSnapshotLease: (any Sendable)?
     private var snapshotBytes = 0
+    private var numericPlan: SparseLUNumericPlan?
+    private var planBytes = 0
+    private var planAttempts = 0, planCompletions = 0, restarts = 0
+    private var pivotMisses = 0, lowerMisses = 0, upperMisses = 0
+    private var lastMissReason: SparseLUPlanMissReason?
+    private var lastMissColumn: Int?
+    private var guardWork = 0, restartWork = 0
     private var exactHits = 0, comparedScalars = 0
     private var control: (any LinearSolverExecutionControlling)?
     private var structure: SparseStructure?
@@ -31,11 +38,17 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
     var statistics: SparseFactorizationStatistics {
         .init(dimension: n, inputNonZeroCount: structure?.nonZeroCount ?? 0,
             lowerNonZeroCount: lnz, upperNonZeroCount: unz, factorCapacity: li.count + ui.count,
-            managedBytes: baseBytes + factorBytes + snapshotBytes, peakManagedBytes: peakBytes,
+            managedBytes: baseBytes + factorBytes + snapshotBytes + planBytes, peakManagedBytes: peakBytes,
             workUnits: lastWork, chargedWorkUnits: lastCharge, pivotInterchanges: swaps,
             structuralAnalyses: analyses, numericFactorizations: factorizations, bufferAllocations: allocations,
             exactFactorHits: exactHits, comparedScalarCount: comparedScalars,
-            numericFactorGenerations: factorizations)
+            numericFactorGenerations: factorizations,
+            checkedPlanAttempts: planAttempts, checkedPlanCompletions: planCompletions,
+            dynamicRestarts: restarts, pivotPlanMisses: pivotMisses,
+            lowerPatternPlanMisses: lowerMisses, upperPatternPlanMisses: upperMisses,
+            lastPlanMissReason: lastMissReason, lastPlanMissColumn: lastMissColumn,
+            checkedGuardWorkUnits: guardWork, dynamicRestartWorkUnits: restartWork,
+            retainedPlanBytes: planBytes)
     }
 
     mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws {
@@ -76,6 +89,9 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
         let previous = leases
         let previousSnapshotLease = completedSnapshotLease
         let oldBytes = leaseBytes
+        let previousPlan = numericPlan
+        let oldPlan = matchingStructure ? numericPlan : nil
+        let oldPlanBytes = matchingStructure ? planBytes : 0
         let payload = try Self.add(baseBytes, factorBytes)
         let replacement = try control?.reserveStorage(byteCount: payload)
         leases = []
@@ -85,26 +101,112 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
         peakBytes = max(peakBytes, try Self.add(oldBytes, payload))
         defer {
             coexistingBytes = 0
-            withExtendedLifetime((previous, previousSnapshotLease)) {}
+            withExtendedLifetime((previous, previousSnapshotLease, previousPlan)) {}
         }
         completedValues = nil
         completedSnapshotLease = nil
         snapshotBytes = 0
+        numericPlan = nil
+        planBytes = 0
         if !matchingStructure {
             // A refused partial rebuild must never match the previous structure on retry.
             structure = nil
             try prepare(input, useAMDOrdering: useAMDOrdering, meter: &meter)
         }
-        // FIXME(INCOMPLETE_IMPLEMENTATION): Checked plan reuse still recomputes numeric factors.
-        // Both public solvers reach this path under checkedRefactorization; complete
-        // prefix-guard equivalence and fault tests before reporting checked-plan reuse.
+        var nextPlan = oldPlan
+        var nextPlanBytes = oldPlanBytes
+        var checkedCompleted = false
+        if let oldPlan {
+            planAttempts = try Self.add(planAttempts, 1)
+            let start = meter.work
+            let result: (plan: SparseLUNumericPlan?, bytes: Int, miss: SparseLUPlanMissReason?, column: Int?)
+            do { result = try numericFactorize(values: values, plan: oldPlan.columns, capturePlan: false, meter: &meter) }
+            catch { guardWork = try Self.add(guardWork, meter.work - start); throw error }
+            guardWork = try Self.add(guardWork, meter.work - start)
+            if let miss = result.miss {
+                restarts = try Self.add(restarts, 1)
+                lastMissReason = miss; lastMissColumn = result.column
+                switch miss {
+                case .pivot: pivotMisses = try Self.add(pivotMisses, 1)
+                case .lowerPattern: lowerMisses = try Self.add(lowerMisses, 1)
+                case .upperPattern: upperMisses = try Self.add(upperMisses, 1)
+                }
+                // A miss starts at column zero with the same meter, credit and control.
+                let restartStart = meter.work
+                let dynamic: (plan: SparseLUNumericPlan?, bytes: Int, miss: SparseLUPlanMissReason?, column: Int?)
+                do { dynamic = try numericFactorize(values: values, plan: nil, capturePlan: true, meter: &meter) }
+                catch { restartWork = try Self.add(restartWork, meter.work - restartStart); throw error }
+                restartWork = try Self.add(restartWork, meter.work - restartStart)
+                nextPlan = dynamic.plan; nextPlanBytes = dynamic.bytes
+            } else {
+                checkedCompleted = true
+            }
+        } else {
+            let dynamic = try numericFactorize(values: values, plan: nil,
+                capturePlan: reusePolicy == .checkedRefactorization, meter: &meter)
+            nextPlan = dynamic.plan; nextPlanBytes = dynamic.bytes
+        }
+        var nextSnapshot: [Scalar]?
+        var nextSnapshotLease: (any Sendable)?
+        var nextSnapshotBytes = 0
+        if reusePolicy != .disabled {
+            let bytes = try Self.add(Self.multiply(values.count, MemoryLayout<Scalar>.stride), Self.add(MemoryLayout<Array<Scalar>>.stride, MemoryLayout<(any Sendable)?>.stride))
+            nextSnapshotLease = try reserve(bytes, retainInWorkspace: false)
+            try meter.spend(values.count)
+            var snapshot = Array(repeating: Scalar.luZero, count: values.count)
+            for index in values.indices { try meter.spend(); snapshot[index] = values[index] }
+            nextSnapshot = snapshot
+            nextSnapshotBytes = bytes
+            allocations = try Self.add(allocations, 1)
+        }
+        // Immutable plan storage remains admitted by its original shared owner.
+        // Transfer its bytes into this value's ledger without a second reservation.
+        let publishedLeaseBytes = checkedCompleted ? try Self.add(leaseBytes, nextPlanBytes) : leaseBytes
+        try control?.checkpoint(workUnits: 0)
+        leaseBytes = publishedLeaseBytes
+        factorizations = try Self.add(factorizations, 1)
+        if checkedCompleted { planCompletions = try Self.add(planCompletions, 1) }
+        completedValues = nextSnapshot
+        completedSnapshotLease = nextSnapshotLease
+        snapshotBytes = nextSnapshotBytes
+        numericPlan = nextPlan
+        planBytes = nextPlanBytes
+        ready = true
+    }
+
+    private mutating func numericFactorize(values: borrowing [Scalar], plan: [SparseLUColumnPlan]?,
+                                          capturePlan: Bool, meter: inout SparseLUWorkMeter) throws
+        -> (plan: SparseLUNumericPlan?, bytes: Int, miss: SparseLUPlanMissReason?, column: Int?) {
+        var captured: [SparseLUColumnPlan] = []
+        var capturedBytes = 0
+        var capturedLease: (any Sendable)?
+        if capturePlan {
+            capturedBytes = try Self.add(Self.multiply(n, MemoryLayout<SparseLUColumnPlan>.stride),
+                                         MemoryLayout<SparseLUNumericPlan>.stride)
+            capturedLease = try reserve(capturedBytes, retainInWorkspace: false)
+            try meter.spend(n)
+            captured = Array(repeating: .empty, count: n)
+            allocations = try Self.add(allocations, 1)
+        }
+        if let plan, plan.count != n { throw SparseSolverError.invalidReusePlan }
         lnz = 0; unz = 0; swaps = 0
         for i in 0..<n { try meter.spend(); pinv[i] = -1; marks[i] = -1 }
         for k in 0..<n {
             try meter.spend()
             lp[k] = lnz; up[k] = unz
             let col = ordering.inverse[k]
-            let count = try reach(column: col, generation: k, meter: &meter)
+            let count: Int
+            if let plan {
+                count = try plan[k].restoreReach(dimension: n, generation: k,
+                    post: &post, marks: &marks, meter: &meter)
+                guard pinv[plan[k].pivot] < 0 else { throw SparseSolverError.invalidReusePlan }
+                for position in ap[col]..<ap[col + 1] {
+                    try meter.spend()
+                    guard marks[ai[position]] == k else { throw SparseSolverError.invalidReusePlan }
+                }
+            } else {
+                count = try reach(column: col, generation: k, meter: &meter)
+            }
             for p in 0..<count { try meter.spend(); x[post[p]] = .luZero }
             for p in ap[col]..<ap[col + 1] {
                 try meter.spend()
@@ -139,8 +241,12 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
                     try appendUpper(row: pinv[row], value: value, meter: &meter)
                 }
             }
-            guard pivot >= 0, maximum > 0 else { throw CompileError.singularMatrix }
+            guard pivot >= 0, maximum > 0 else {
+                if plan != nil { return (nil, 0, .pivot, k) }
+                throw CompileError.singularMatrix
+            }
             if pinv[col] < 0, marks[col] == k, x[col].luMagnitude >= maximum { pivot = col }
+            if let plan, pivot != plan[k].pivot { return (nil, 0, .pivot, k) }
             if pivot != col { swaps += 1 }
             let pivotValue = x[pivot]
             diagonal[k] = unz
@@ -155,27 +261,29 @@ struct SparseLUFactorization<Scalar: SparseLUScalar>: Sendable {
                 if value != .luZero { try appendLower(row: row, value: value, meter: &meter) }
             }
             lp[k + 1] = lnz; up[k + 1] = unz
+            if let plan {
+                if let miss = try plan[k].matchPatterns(lowerRows: li, lowerRange: lp[k]..<lnz,
+                    upperRows: ui, upperRange: up[k]..<unz, meter: &meter) {
+                    return (nil, 0, miss, k)
+                }
+            } else if capturePlan {
+                let countToCopy = try Self.add(Self.add(count, lnz - lp[k]), unz - up[k])
+                let bytes = try Self.multiply(countToCopy, MemoryLayout<Int>.stride)
+                capturedBytes = try Self.add(capturedBytes, bytes)
+                let columnLease = try reserve(bytes, retainInWorkspace: false)
+                try meter.spend(countToCopy)
+                var reached = Array(repeating: 0, count: count)
+                var lower = Array(repeating: 0, count: lnz - lp[k])
+                var upper = Array(repeating: 0, count: unz - up[k])
+                for index in reached.indices { try meter.spend(); reached[index] = post[index] }
+                for index in lower.indices { try meter.spend(); lower[index] = li[lp[k] + index] }
+                for index in upper.indices { try meter.spend(); upper[index] = ui[up[k] + index] }
+                captured[k] = .init(reach: reached, pivot: pivot, lower: lower, upper: upper, storageLease: columnLease)
+                allocations = try Self.add(allocations, 3)
+            }
         }
         for p in 0..<lnz { try meter.spend(); li[p] = pinv[li[p]] }
-        var nextSnapshot: [Scalar]?
-        var nextSnapshotLease: (any Sendable)?
-        var nextSnapshotBytes = 0
-        if reusePolicy != .disabled {
-            let bytes = try Self.add(Self.multiply(values.count, MemoryLayout<Scalar>.stride), Self.add(MemoryLayout<Array<Scalar>>.stride, MemoryLayout<(any Sendable)?>.stride))
-            nextSnapshotLease = try reserve(bytes, retainInWorkspace: false)
-            try meter.spend(values.count)
-            var snapshot = Array(repeating: Scalar.luZero, count: values.count)
-            for index in values.indices { try meter.spend(); snapshot[index] = values[index] }
-            nextSnapshot = snapshot
-            nextSnapshotBytes = bytes
-            allocations = try Self.add(allocations, 1)
-        }
-        try control?.checkpoint(workUnits: 0)
-        factorizations = try Self.add(factorizations, 1)
-        completedValues = nextSnapshot
-        completedSnapshotLease = nextSnapshotLease
-        snapshotBytes = nextSnapshotBytes
-        ready = true
+        return (capturePlan ? .init(columns: captured, storageLease: capturedLease) : nil, capturedBytes, nil, nil)
     }
 
     private func matchesStructure(_ input: SparseStructure, useAMDOrdering: Bool,
