@@ -153,7 +153,7 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting,
         let circuit: PreparedNativeCircuit
         if let executionResources { circuit = try prepared.takeCircuit().usingExecutionResources(executionResources) }
         else { circuit = prepared.takeCircuit() }
-        let solver = SparseLUSolver(reusePolicy: .checkedRefactorization)
+        let solver = SparseLUSolver(reusePolicy: .disabled)
         var guesses: [Node: Double] = [:]; guesses.reserveCapacity(input.nodeSets.bindings.count)
         for binding in input.nodeSets.bindings { guesses[binding.node] = binding.voltage }
         let waveform: WaveformData

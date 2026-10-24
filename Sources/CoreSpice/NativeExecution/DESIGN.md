@@ -144,6 +144,30 @@ or cancellation never become completed full-schedule evidence. Host report/CSV
 generation observes this output without starting another analysis. A preparation
 receipt proves intended bound inputs; executed-model coverage requires run receipts.
 
+### Ordinary Solver Policy
+
+Native composition explicitly selects `SparseLUReusePolicy.disabled` for its
+invocation-local real solver. This preserves structural preparation while using
+the existing dynamic numeric factorization. The source-to-Native API and CLI
+share this selection; they do not enable unqualified reuse implicitly.
+
+The three policies remain available through the existing Analysis solver
+injection contract. `identicalValues` and `checkedRefactorization` are explicit
+qualification candidates until the [Analysis default-adoption gate](../../CoreSpiceAnalysis/DESIGN.md#fixed-candidate-measurement-and-release-gate)
+passes. This selection does not change arithmetic, ordering, tolerances,
+physical validators, accepted history, cumulative resource control or output
+schema. The semantic solver identity remains the same dynamic algorithm;
+qualification records bind the exact source/binary and selected policy.
+
+Historical `1daa040` and fixed r3 remain comparison references. The verified
+`cee6102` prepared-storage/borrow changes are retained; restoring the ordinary
+LU policy does not revert them. Their [PreparedExecution contract](../../CoreSpiceAnalysis/PreparedExecution/DESIGN.md)
+remains the authority for owner identity, ordering and reservation lifetime.
+Existing Native source-execution, sparse PEX, refusal/cancellation and fresh-retry
+regressions verify the changed dispatch; later full candidate measurements include
+API/CLI persistence and all originally required proof stages. This policy decision
+alone does not qualify the candidate or discharge global physical guarantees.
+
 ## Runtime Flows
 
 prepare -> admitted native owner -> expected-profile match by caller -> execute ->
