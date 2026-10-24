@@ -94,18 +94,20 @@ The arithmetic assumes IEEE binary64 round-to-nearest with gradual underflow and
 
 ## Validated History Reference Design
 
-Status: selected design for the next implementation, not an implemented fast path.
-The existing `SolutionState.checkedPreviousSnapshot` scans the complete previous
-high vector for every call. The earlier once-per-admission intent above is not yet
-met by this path. DA2 measured approximately dimension-times-read-count work;
+Status: E1 implements the sealed representation path. Consumer migration and
+run-level preparation are separate work items. The legacy raw
+`SolutionState.checkedPreviousSnapshot` continues to scan the previous high
+vector; sealed composition selects its retained previous frame without a scan.
+DA2 measured approximately dimension-times-read-count work in the legacy path;
 increasing both by four increased time 15.85 times. Its scoped backing observation
 also showed existing Array sharing followed by correct COW isolation. Remove
 repeated validation before considering a new unsafe allocator.
 
 ### Values and interfaces
 
-The following are proposed additive APIs. Names and visibility are fixed for the
-implementation sprint; signatures are design contracts, not compiler evidence.
+The following additive APIs are implemented. Focused native Swift 6.4.0 tests
+exercise publication, identity, paired history, lifetime, and refusal behavior;
+this is not cross-target or full numerical-analysis qualification.
 
 ```swift
 public protocol NumericalStateValidationControlling: Sendable {
@@ -211,6 +213,25 @@ it becomes previous or two-previous history. Analysis must not release a vector'
 reservation while a frame still retains that vector. Conservative preallocation
 or COW reservations are reported separately from measured allocated payload.
 
+The implemented package primitive is `NumericalStateOwnedVector`. Its concrete
+`retaining(high:low:control:)` factory admits the retained Array capacities before
+retaining them. `allocating(count:hasLowComponents:control:initialize:)` admits
+fixed-size backing before creating it and lends mutable spans only during
+initialization. The immutable owner keeps its backing lease; it is not a validity
+certificate. `ValidatedSolutionLayout.validateFrame(owned:control:)` checks the
+same dimensions and every pair, reserves frame metadata, and retains that owner
+without reserving its payload again. This path never accepts an independent
+receipt beside arbitrary arrays. Run adapters must replace overlapping aggregate
+vector reservations when moving their actual storage into this owner.
+
+`SolutionState` exposes package-only retained frame/layout accessors and
+`replacingCurrent(with:)` / `replacingCurrent(high:low:control:)`. The latter
+validates new current backing under the retained layout and preserves accepted
+history owners. Raw input remains on the checked raw path. The public Array
+properties remain compatibility exports; keeping an exported Array beyond the
+frame's lifetime does not extend its accounting lease, so owned product paths
+must retain the frame or use its scoped spans.
+
 All state declarations and Sendable contracts are common across Native, WASM and
 Embedded. Immutable owners need no mutable validation cache. Run counters and
 session state retain their existing Mutex owners. No lazy shared validation flag
@@ -251,3 +272,14 @@ sites in `TransientAnalysis`, `TransientStepPhysicalResidualEvaluator`,
 `TransientStepPhysicalResidualEncloser`, and Native transient validators. Preserve
 their independent physical checks; replacing representation scans must not remove
 original-equation evaluation or turn an unvalidated raw argument into a fast one.
+
+[`ValidatedSolutionHistoryTests`](../../../Tests/CoreSpiceDevicesTests/ValidatedSolutionHistoryTests.swift)
+contains nine focused native tests. They reject malformed maps/pairs/history,
+preserve sub-ULP previous/two-previous components, isolate caller COW mutation,
+retain backing across throwing borrows and layout release, detect controller
+work/storage/final-checkpoint failures with reservation release, and verify that
+10,000 repeated reads add neither validation work nor reservations after three
+1,025-coordinate admission passes. Owned publication adds only metadata admission;
+all leases release with their final owners. These checks cover representation
+and scoped accounting, not accepted-step physics, full-phase/history/corner
+proofs, allocation performance, or WASM/Embedded runtime semantics.

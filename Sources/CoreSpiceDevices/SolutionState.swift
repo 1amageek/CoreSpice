@@ -14,6 +14,9 @@ public struct SolutionState: Sendable {
     public let previousVariableLowComponents: [Double]?
     public let twoPreviousVariableLowComponents: [Double]?
     private let variableMap: [MNAVariable: Int]
+    private let validatedCurrent: ValidatedSolutionFrame?
+    private let validatedPrevious: ValidatedSolutionFrame?
+    private let validatedTwoPrevious: ValidatedSolutionFrame?
 
     public init(
         variables: [Double],
@@ -31,10 +34,75 @@ public struct SolutionState: Sendable {
         self.variableLowComponents = variableLowComponents
         self.previousVariableLowComponents = previousVariableLowComponents
         self.twoPreviousVariableLowComponents = twoPreviousVariableLowComponents
+        self.validatedCurrent = nil
+        self.validatedPrevious = nil
+        self.validatedTwoPrevious = nil
+    }
+
+    /// Composes only frames admitted under the exact same immutable binding owner.
+    public init(
+        current: ValidatedSolutionFrame,
+        previous: ValidatedSolutionFrame? = nil,
+        twoPrevious: ValidatedSolutionFrame? = nil
+    ) throws {
+        guard previous != nil || twoPrevious == nil else {
+            throw SolutionStateAccessError.missingPreviousValidatedHistory
+        }
+        if let previous, !current.layout.hasSameOwner(as: previous.layout) {
+            throw SolutionStateAccessError.incompatibleValidatedLayout
+        }
+        if let twoPrevious, !current.layout.hasSameOwner(as: twoPrevious.layout) {
+            throw SolutionStateAccessError.incompatibleValidatedLayout
+        }
+        self.variables = current.high
+        self.previousVariables = previous?.high
+        self.twoPreviousVariables = twoPrevious?.high
+        self.variableMap = current.layout.variableMap
+        self.variableLowComponents = current.low
+        self.previousVariableLowComponents = previous?.low
+        self.twoPreviousVariableLowComponents = twoPrevious?.low
+        self.validatedCurrent = current
+        self.validatedPrevious = previous
+        self.validatedTwoPrevious = twoPrevious
+    }
+
+    package var validatedCurrentFrame: ValidatedSolutionFrame? { validatedCurrent }
+    package var validatedPreviousFrame: ValidatedSolutionFrame? { validatedPrevious }
+    package var validatedTwoPreviousFrame: ValidatedSolutionFrame? { validatedTwoPrevious }
+    package var validatedLayout: ValidatedSolutionLayout? { validatedCurrent?.layout }
+
+    /// Replaces a trial point while preserving sealed history and binding identity.
+    package func replacingCurrent(with frame: ValidatedSolutionFrame) throws -> SolutionState {
+        guard let validatedCurrent, validatedCurrent.layout.hasSameOwner(as: frame.layout) else {
+            throw SolutionStateAccessError.incompatibleValidatedLayout
+        }
+        return try SolutionState(current: frame, previous: validatedPrevious, twoPrevious: validatedTwoPrevious)
+    }
+
+    /// Validates a replacement point without unpacking or revalidating sealed history.
+    package func replacingCurrent(
+        high: [Double], low: [Double]?, control: any NumericalStateValidationControlling
+    ) throws -> SolutionState {
+        if let validatedCurrent {
+            let frame = try validatedCurrent.layout.validateFrame(high: high, low: low, control: control)
+            return try replacingCurrent(with: frame)
+        }
+        guard high.count == variables.count else {
+            throw SolutionStateAccessError.frameDimensionMismatch(expected: variables.count, actual: high.count)
+        }
+        let replacement = SolutionState(variables: high, previousVariables: previousVariables,
+            twoPreviousVariables: twoPreviousVariables, variableMap: variableMap,
+            variableLowComponents: low, previousVariableLowComponents: previousVariableLowComponents,
+            twoPreviousVariableLowComponents: twoPreviousVariableLowComponents)
+        try replacement.validateCompensatedComponents()
+        return replacement
     }
 
     /// Creates a checked accepted-history view using the same private variable identities.
-    internal func checkedPreviousSnapshot() throws -> SolutionState {
+    package func checkedPreviousSnapshot() throws -> SolutionState {
+        if let validatedPrevious {
+            return try SolutionState(current: validatedPrevious, previous: validatedTwoPrevious)
+        }
         guard let values = previousVariables, values.count == variables.count,
               values.allSatisfy(\.isFinite) else {
             throw DeviceBindingError.invalidParameterValue(device: "physicalResidual",
@@ -190,6 +258,7 @@ public struct SolutionState: Sendable {
     }
     /// Validates all represented coordinates before a precision-requested evaluation.
     public func validateCompensatedComponents() throws {
+        if validatedCurrent != nil { return }
         try Self.validatePair(variables, variableLowComponents)
         if let previousVariables { try Self.validatePair(previousVariables, previousVariableLowComponents) }
         else if previousVariableLowComponents != nil { throw NumericalStateError.missingHighHistory }
