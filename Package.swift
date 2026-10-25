@@ -46,7 +46,7 @@ let package = Package(
         .target(name: "SharedTypes", path: "Sources/SharedTypes", exclude: ["README.md"], publicHeadersPath: "include"),
 
         // --- Event, observer, and cancellation primitives ---
-        .target(name: "CoreSpiceEvent", exclude: ["README.md"]),
+        .target(name: "CoreSpiceEvent", exclude: ["README.md", "DESIGN.md", "EventInfo/DESIGN.md"]),
 
         // --- Portable evaluation and diode input contracts ---
         .target(name: "CoreSpiceEvaluationContracts", exclude: ["DESIGN.md", "Environment/DESIGN.md"]),

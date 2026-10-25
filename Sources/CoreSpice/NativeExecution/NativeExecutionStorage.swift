@@ -1,4 +1,5 @@
 import CoreSpiceAnalysis
+import CoreSpiceIO
 import CoreSpiceParsedIR
 import Synchronization
 
@@ -134,6 +135,27 @@ internal final class NativeExecutionStorage: AnalysisResultStorageAccounting {
             state.withLock { $0.retainedBytes -= byteCount }
         }
         return MaterializationLease(owner: self, reservation: lease)
+    }
+
+    func reserveFailureDiagnosticBytes(_ byteCount: UInt64) -> FailureDiagnosticStorageAdmission {
+        do { return .admitted(try reserveMaterializationBytes(byteCount)) }
+        catch let failure as SPICENativeExecutionError {
+            switch failure {
+            case .cancelled: return .unavailable(.cancelled)
+            case .resource(let cause):
+                if case TransientExecutionError.limitExceeded(let resource, _, _) = cause,
+                   resource == "allocationBytes" { return .unavailable(.capacity) }
+                if let resource = cause as? SPICESimulationResources.ResourceError {
+                    switch resource {
+                    case .storageLimit: return .unavailable(.capacity)
+                    case .cancelled: return .unavailable(.cancelled)
+                    default: break
+                    }
+                }
+                return .unexpectedFailure(failure)
+            default: return .unexpectedFailure(failure)
+            }
+        } catch { return .unexpectedFailure(error) }
     }
 
     func reserveTemporaryBytes(_ byteCount: UInt64) throws -> any Sendable {

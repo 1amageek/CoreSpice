@@ -219,9 +219,13 @@ public struct NewtonRaphsonSolver: Sendable {
             ?? devices.contains { $0 is any VoltageLimitingDevice }
         var performedIterations = 0
         var limitingExhausted = false
+        let collectFailureDiagnostics = observer != nil
+        var lastRefinement: NewtonFailureDiagnostics.Refinement?
+        var lastUpdateGate: Bool?
 
         for iter in 0..<config.maxIterations {
             performedIterations = iter + 1
+            if collectFailureDiagnostics { lastUpdateGate = nil; lastRefinement = nil }
             if cancellation.isCancelled || Task.isCancelled {
                 throw AnalysisError.cancelled
             }
@@ -305,10 +309,10 @@ public struct NewtonRaphsonSolver: Sendable {
 
             // Improve the original linear system before nonlinear limiting or damping.
             // The two existing scratch buffers remain exclusively mutable here.
-            try refineLinearSolution(matrix: localMatrix, rhs: localRHS, solution: &dx,
+            lastRefinement = try refineLinearSolution(matrix: localMatrix, rhs: localRHS, solution: &dx,
                 scratch: &vectorScratch, residual: &residualProduct, solver: &solver,
                 branchCurrentIndices: branchCurrentIndices, iteration: iter,
-                cancellation: cancellation)
+                cancellation: cancellation, collectDiagnostics: collectFailureDiagnostics)
 
             if physicalResidualEvaluator != nil {
                 // The direct solve produced a correction; existing limiting/damping consume a full candidate.
@@ -394,6 +398,8 @@ public struct NewtonRaphsonSolver: Sendable {
                     if change > tolerance { converged = false }
                 }
             }
+
+            if collectFailureDiagnostics { lastUpdateGate = converged }
 
             // One candidate frame is shared by convergence and original-equation checks.
             let candidateState = converged ? try makeState(high: solution,
@@ -560,6 +566,14 @@ public struct NewtonRaphsonSolver: Sendable {
         }
         let worstVariable = worstIndex.flatMap { variableName(for: $0, variableMap: variableMap) }
 
+        let failureDiagnostics: (value: NewtonFailureDiagnostics?, status: NewtonFailureInfo.DiagnosticStatus?, storageFailure: (any Error)?)
+        if collectFailureDiagnostics {
+            failureDiagnostics = try makeFailureDiagnostics(previous: previousX, candidate: solution,
+                branchCurrentIndices: branchCurrentIndices, compensated: compensated,
+                updateGate: limitingExhausted ? nil : lastUpdateGate, refinement: lastRefinement,
+                cancellation: cancellation)
+        } else { failureDiagnostics = (nil, nil, nil) }
+
         await observer?.emit(.newtonConvergenceFailure(NewtonFailureInfo(
             id: analysisID,
             iteration: performedIterations,
@@ -574,7 +588,8 @@ public struct NewtonRaphsonSolver: Sendable {
                 "try_source_stepping",
                 "provide_initial_condition_or_nodeset",
                 "check_nonlinear_device_parameters"
-            ]
+            ], diagnostics: failureDiagnostics.value, diagnosticStatus: failureDiagnostics.status,
+            diagnosticStorageFailure: failureDiagnostics.storageFailure
         )))
         throw AnalysisError.convergenceFailure(
             iterations: performedIterations,
@@ -777,15 +792,17 @@ public struct NewtonRaphsonSolver: Sendable {
         matrix: borrowing SparseMatrix, rhs: borrowing [Double],
         solution: inout [Double], scratch: inout [Double], residual: inout [Double],
         solver: inout any LinearSolver, branchCurrentIndices: Set<Int>,
-        iteration: Int, cancellation: CancellationToken
-    ) throws {
+        iteration: Int, cancellation: CancellationToken, collectDiagnostics: Bool
+    ) throws -> NewtonFailureDiagnostics.Refinement? {
         if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
         try executionBudget?.chargeAccurateResidual(nonZeroCount: matrix.structure.nonZeroCount)
         try matrix.checkedResidual(vector: solution, rhs: rhs, into: &residual)
         var bestQuality = try maximumNormalizedResidual(residual, rhs: rhs,
             branchCurrentIndices: branchCurrentIndices, iteration: iteration)
-        for _ in 0..<config.maxIterations {
-            if bestQuality <= 1 { break }
+        var observation: RefinementObservation? = collectDiagnostics
+            ? RefinementObservation(qBefore: bestQuality, qAccepted: bestQuality) : nil
+        for refinementIndex in 0..<config.maxIterations {
+            if bestQuality <= 1 { observation?.stopReason = .threshold; break }
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             try executionBudget?.beginRefinementSolve()
             for i in residual.indices { residual[i] = -residual[i] }
@@ -795,6 +812,8 @@ public struct NewtonRaphsonSolver: Sendable {
                 if case CompileError.singularMatrix = error { throw AnalysisError.singularMatrix }
                 throw error
             }
+            observation?.rhsCount = refinementIndex + 1
+            observation?.qTrial = nil
             var changed = false
             for i in solution.indices {
                 scratch[i] += solution[i]
@@ -804,15 +823,78 @@ public struct NewtonRaphsonSolver: Sendable {
                 }
                 changed = changed || scratch[i].bitPattern != solution[i].bitPattern
             }
-            if !changed { break }
+            if !changed { observation?.stopReason = .unchanged; break }
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             try executionBudget?.chargeAccurateResidual(nonZeroCount: matrix.structure.nonZeroCount)
             try matrix.checkedResidual(vector: scratch, rhs: rhs, into: &residual)
             let quality = try maximumNormalizedResidual(residual, rhs: rhs,
                 branchCurrentIndices: branchCurrentIndices, iteration: iteration)
-            if quality >= bestQuality { break }
+            observation?.qTrial = quality
+            if quality >= bestQuality { observation?.stopReason = .noImprovement; break }
             swap(&solution, &scratch)
             bestQuality = quality
+            observation?.qAccepted = bestQuality
+        }
+        return observation?.snapshot
+    }
+
+    private func makeFailureDiagnostics(previous: [Double], candidate: [Double], branchCurrentIndices: Set<Int>,
+        compensated: Bool, updateGate: Bool?, refinement: NewtonFailureDiagnostics.Refinement?,
+        cancellation: CancellationToken) throws -> (NewtonFailureDiagnostics?, NewtonFailureInfo.DiagnosticStatus?, (any Error)?) {
+        let retainedStorage: (any Sendable)?
+        if let resultStorage {
+            switch resultStorage.reserveFailureDiagnosticBytes(UInt64(NewtonFailureDiagnostics.retainedByteCount)) {
+            case .admitted(let lease): retainedStorage = lease
+            case .unavailable(let reason):
+                switch reason {
+                case .unsupported: return (nil, .unsupportedStorage, nil)
+                case .capacity: return (nil, .storageCapacity, nil)
+                case .cancelled: return (nil, .storageCancelled, nil)
+                }
+            case .unexpectedFailure(let error): return (nil, .unexpectedStorageFailure, error)
+            }
+        } else { retainedStorage = nil }
+        var availability: NewtonFailureDiagnostics.UpdateAvailability = .measured
+        var worst: NewtonFailureDiagnostics.Update?
+        if compensated { availability = .compensatedCoordinates }
+        else if updateGate == nil { availability = .unfinishedUpdate }
+        else if cancellation.isCancelled || Task.isCancelled { availability = .cancelled }
+        else {
+            do { try executionBudget?.chargeWork(TransientExecutionBudget.multiply(candidate.count, 16, "failure update diagnostic work")) }
+            catch TransientExecutionError.limitExceeded(let resource, _, _) where resource == "workUnits" {
+                availability = .workLimit
+            }
+            if availability == .measured {
+                for index in candidate.indices {
+                    if index % 128 == 0, cancellation.isCancelled || Task.isCancelled { availability = .cancelled; worst = nil; break }
+                    let tolerance: Double
+                    if let equationPolicy {
+                        tolerance = equationPolicy.rows[index].variableAbsoluteTolerance + config.reltol * abs(candidate[index])
+                    } else {
+                        tolerance = config.reltol * abs(candidate[index]) + (branchCurrentIndices.contains(index) ? config.abstol : config.vntol)
+                    }
+                    guard tolerance.isFinite, tolerance >= 0 else { availability = .invalidTolerance; worst = nil; break }
+                    let change = abs(candidate[index] - previous[index])
+                    let ratio = tolerance == 0 ? (change == 0 ? 0 : Double.infinity) : change / tolerance
+                    if worst == nil || ratio > worst!.normalizedChange {
+                        worst = .init(index: index, previousValue: previous[index], candidateValue: candidate[index],
+                            absoluteChange: change, variableTolerance: tolerance, normalizedChange: ratio)
+                    }
+                }
+            }
+        }
+        return (.init(updateAvailability: availability, update: worst, updateGatePassed: updateGate,
+            refinement: refinement, retaining: retainedStorage), .available, nil)
+    }
+
+    private struct RefinementObservation {
+        let qBefore: Double
+        var qTrial: Double?
+        var qAccepted: Double
+        var rhsCount = 0
+        var stopReason: NewtonFailureDiagnostics.Refinement.StopReason = .limit
+        var snapshot: NewtonFailureDiagnostics.Refinement {
+            .init(qBefore: qBefore, qTrial: qTrial, qAccepted: qAccepted, rhsCount: rhsCount, stopReason: stopReason)
         }
     }
 

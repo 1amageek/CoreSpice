@@ -1,5 +1,7 @@
 @testable import CoreSpice
 import CoreSpiceIO
+import CoreSpiceEvent
+import CoreSpiceParsedIR
 import CoreSpiceWaveform
 import Testing
 import Synchronization
@@ -317,6 +319,100 @@ extension PreparedNativeExecutionTests {
             #expect(resources.used(.liveOwnedBytes) == baseline)
         }
         #expect(resources.used(.liveOwnedBytes) == 0)
+    }
+
+    @Test func failureDiagnosticRefusalRetryAndRetainedEventRefund() async throws {
+        final class UnexpectedDiagnosticFailure: Error, Sendable {}
+        final class DiagnosticResources: SPICESourceResourceAccounting {
+            enum Refusal: Sendable { case none, capacity, cancelled, unexpected }
+            let base = SourceBoundaryTestResources()
+            let unexpected = UnexpectedDiagnosticFailure()
+            private let refusal = Mutex(Refusal.none)
+            func arm(_ value: Refusal) { refusal.withLock { $0 = value } }
+            func checkCancellation() throws { try base.checkCancellation() }
+            func charge(_ kind: SPICESourceWorkKind, units: UInt64) throws { try base.charge(kind, units: units) }
+            func chargeHashedBytes(_ byteCount: UInt64) throws { try base.chargeHashedBytes(byteCount) }
+            func reserveStorage(kind: SPICESourceStorageKind, byteCount: UInt64) throws -> SPICESourceStorageReservation {
+                let selected = refusal.withLock { $0 }
+                switch selected {
+                case .none: return try base.reserveStorage(kind: kind, byteCount: byteCount)
+                case .capacity: throw SPICESimulationResources.ResourceError.storageLimit
+                case .cancelled: throw SPICESimulationResources.ResourceError.cancelled
+                case .unexpected: throw unexpected
+                }
+            }
+        }
+        let input = try await input("Failure event lease\nV1 out 0 1\nR1 out 0 1k\n.op\n.end\n")
+        let resources = DiagnosticResources()
+        do {
+            let circuit = try NativeCircuitPreparer().prepare(ir: input.circuit, registry: .standard(),
+                operatingConditions: input.configuration.options.operatingConditions(),
+                limits: .init(maximumDeviceCount: 100, maximumMatrixDimension: 32, maximumAllocationBytes: 64 * 1024 * 1024),
+                numericalLimits: storageLimits(), resources: resources)
+            let storage = try NativeExecutionStorage(preparation: circuit.record, scalars: 0, retainedBytes: 0)
+            let before = resources.base.used(.liveOwnedBytes)
+            func verifyNumericalRetry() throws {
+                do { let lease = try storage.reserveTemporaryBytes(8); withExtendedLifetime(lease) {} }
+                try storage.reserveResultScalars(0)
+                #expect(resources.base.used(.liveOwnedBytes) == before && resources.base.used(.temporaryBytes) == 0)
+            }
+            switch storage.reserveFailureDiagnosticBytes(circuit.record.limits.maximumAllocationBytes) {
+            case .unavailable(.capacity): break
+            default: Issue.record("Expected nonpoisoning diagnostic capacity refusal")
+            }
+            try verifyNumericalRetry()
+            for refusal in [DiagnosticResources.Refusal.capacity, .cancelled] {
+                resources.arm(refusal)
+                switch (refusal, storage.reserveFailureDiagnosticBytes(UInt64(NewtonFailureDiagnostics.retainedByteCount))) {
+                case (.capacity, .unavailable(.capacity)), (.cancelled, .unavailable(.cancelled)): break
+                default: Issue.record("Standard source refusal lost its diagnostic availability classification")
+                }
+                resources.arm(.none)
+                try verifyNumericalRetry()
+            }
+            resources.arm(.unexpected)
+            switch storage.reserveFailureDiagnosticBytes(UInt64(NewtonFailureDiagnostics.retainedByteCount)) {
+            case .unexpectedFailure(let failure):
+                guard case SPICENativeExecutionError.resource(let cause) = failure else { throw failure }
+                #expect((cause as? UnexpectedDiagnosticFailure) === resources.unexpected)
+                let info = NewtonFailureInfo(id: .init(), iteration: 1, residualNorm: 1,
+                    reason: "Maximum iterations exceeded", diagnosticStatus: .unexpectedStorageFailure,
+                    diagnosticStorageFailure: failure)
+                let event = EventEnvelope(event: .newtonConvergenceFailure(info))
+                #expect(info.diagnostics == nil && info.diagnosticStatus == .unexpectedStorageFailure)
+                #expect(info.diagnosticStorageFailure != nil && event.payload["diagnostics.storageFailurePresent"] == "true")
+                #expect(event.payload["diagnostics.storageFailure"] == nil)
+                #expect(event.payload["reason"] == "Maximum iterations exceeded")
+            default: Issue.record("Unknown diagnostic storage error was silently classified or discarded")
+            }
+            resources.arm(.none)
+            try verifyNumericalRetry()
+            let buffer = try BufferingObserver(capacity: 2)
+            do {
+                switch storage.reserveFailureDiagnosticBytes(UInt64(NewtonFailureDiagnostics.retainedByteCount)) {
+                case .admitted(let lease):
+                    let diagnostic = NewtonFailureDiagnostics(updateAvailability: .measured, update: nil,
+                        updateGatePassed: false, refinement: nil, retaining: lease)
+                    buffer.onEvent(.newtonConvergenceFailure(.init(id: .init(), iteration: 1,
+                        residualNorm: 1, reason: "fixture", diagnostics: diagnostic, diagnosticStatus: .available)))
+                default: Issue.record("Refused diagnostic poisoned the subsequent valid admission")
+                }
+            }
+            #expect(resources.base.used(.liveOwnedBytes) == before + UInt64(NewtonFailureDiagnostics.retainedByteCount))
+            var events = buffer.events
+            #expect(buffer.count == 0 && events.count == 1)
+            var escaped: NewtonFailureDiagnostics?
+            if case .newtonConvergenceFailure(let info) = events[0] { escaped = info.diagnostics }
+            events.removeAll()
+            #expect(escaped?.updateAvailability == .measured)
+            withExtendedLifetime(escaped) {
+                #expect(resources.base.used(.liveOwnedBytes) == before + UInt64(NewtonFailureDiagnostics.retainedByteCount))
+            }
+            escaped = nil
+            try verifyNumericalRetry()
+        }
+        #expect(resources.base.used(.liveOwnedBytes) == 0 && resources.base.used(.temporaryBytes) == 0)
+        #expect(resources.base.reservationCount == resources.base.releaseCount)
     }
 
 }

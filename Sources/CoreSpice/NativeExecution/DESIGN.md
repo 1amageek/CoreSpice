@@ -1945,3 +1945,13 @@ persisted v2 results retain their original identity. Selection is subject to the
 exact original arithmetic, physical validation, persistence, resources and total
 runtime must be verified before product qualification. A cache hit or guarded
 restart is never circuit-proof evidence. No external numerical backend is added.
+
+### Nonpoisoning failure diagnostic storage
+
+NativeExecutionStorage.reserveFailureDiagnosticBytes reuses reserveMaterializationBytes.
+It admits/rolls back the same live owner without setting failed on refusal, so an
+existing Newton convergenceFailure still enters the original recovery path. Allocation/
+source-storage limits and cancellation become typed diagnostic availability; unexpected
+errors remain a separate package outcome and retained event context. Valid retry and
+exactly-once refund remain possible. No normal successful analysis calls this entry.
+The original Mutex state/isolation is common to all targets; no platform storage fork.

@@ -124,6 +124,31 @@ public struct EventEnvelope: Sendable, Codable {
             if !info.suggestedActions.isEmpty {
                 payload["suggestedActions"] = info.suggestedActions.joined(separator: ",")
             }
+            if let status = info.diagnosticStatus { payload["diagnostics.status"] = status.rawValue }
+            if info.diagnosticStorageFailure != nil {
+                payload["diagnostics.storageFailurePresent"] = "true"
+                payload["diagnostics.storageFailureEncoding"] = "Typed error retained on NewtonFailureInfo; arbitrary error serialization is unsupported"
+            }
+            if let diagnostic = info.diagnostics {
+                payload["diagnostics.update.availability"] = diagnostic.updateAvailability.rawValue
+                if let passed = diagnostic.updateGatePassed { payload["diagnostics.update.gatePassed"] = String(passed) }
+                if let update = diagnostic.update {
+                    payload["diagnostics.update.index"] = String(update.index)
+                    for (key, value) in [("previous", update.previousValue), ("candidate", update.candidateValue),
+                        ("absoluteChange", update.absoluteChange), ("tolerance", update.variableTolerance),
+                        ("normalizedChange", update.normalizedChange)] {
+                        payload["diagnostics.update." + key] = String(value)
+                        payload["diagnostics.update." + key + "Bits"] = String(value.bitPattern)
+                    }
+                }
+                if let refinement = diagnostic.refinement {
+                    payload["diagnostics.refinement.rhsCount"] = String(refinement.rhsCount)
+                    payload["diagnostics.refinement.stopReason"] = refinement.stopReason.rawValue
+                    payload["diagnostics.refinement.qBefore"] = String(refinement.qBefore)
+                    payload["diagnostics.refinement.qAccepted"] = String(refinement.qAccepted)
+                    if let trial = refinement.qTrial { payload["diagnostics.refinement.qTrial"] = String(trial) }
+                }
+            }
             return payload
         case .timeStepCompleted(let info):
             return [

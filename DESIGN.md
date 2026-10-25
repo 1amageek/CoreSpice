@@ -139,6 +139,7 @@ circuit solver becomes the native default through this separation.
 | [CoreSpiceCompile](Sources/CoreSpiceCompile/DESIGN.md) | child | Auxiliary sparse topology | CPU solver structure | Revalidate direct consumers |
 | [CoreSpiceWaveform](Sources/CoreSpiceWaveform/DESIGN.md) | child | Opaque result-storage retention and waveform views | Export value lifetime | Numerical conversion and IO projection retain the admitted owner |
 | [CoreSpiceAnalysis](Sources/CoreSpiceAnalysis/DESIGN.md) | child | Fallible stamps and session lifetime | Numerical execution | Revalidate direct consumers |
+| [CoreSpiceEvent](Sources/CoreSpiceEvent/DESIGN.md) | child | Ordered analysis events and optional numerical failure diagnostics | Observes numerical execution without deciding convergence | Preserve event compatibility and failure identity |
 | [CoreSpiceDevices](Sources/CoreSpiceDevices/DESIGN.md) | child | Bound-device stamping | Native electrical models | Revalidate affected analyses when device derivatives change |
 
 | [EvaluationContracts](Sources/CoreSpiceEvaluationContracts/DESIGN.md) | child | Frozen temperature values | Shared evaluation dependency floor | No evaluator or Devices dependency |

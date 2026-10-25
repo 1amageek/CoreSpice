@@ -143,3 +143,12 @@ hits and dynamic restarts, retain a solver copy across run teardown, then drop
 the final copy and verify release. Separate invocation accounting must remain
 independent. Existing original-CSR residual, refinement, physical equation and
 continuous-proof consumers retain their gates without tolerance changes.
+
+### Failure-only diagnostic admission
+
+AnalysisResultStorageAccounting optionally supports nonpoisoning failure-diagnostic
+materialization. The package result carries an admitted lease, typed unsupported/
+capacity/cancelled availability, or an explicitly retained unexpected error. Its
+legacy default is unsupported. No success-path reservation or solver limit changes.
+Native owns the implementation; Analysis never catches arbitrary storage errors and
+discards them. A retained failure event keeps its diagnostic lease until last release.

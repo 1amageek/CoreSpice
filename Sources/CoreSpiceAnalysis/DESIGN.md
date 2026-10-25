@@ -984,3 +984,40 @@ initial solution and first saved point match waveform zero, UIC remains distinct
 and final physical/paired residual checks accept the correct candidate while
 rejecting the wrong bias. Cover source stepping, cancellation/storage refusal and
 original-owner reuse; Native owns the actual OSDI composition fixture.
+
+## Newton Failure Diagnostics
+
+NewtonRaphsonSolver owns optional failure-only scalar observations published through
+[CoreSpiceEvent](../CoreSpiceEvent/DESIGN.md). The existing gate, arithmetic order,
+refinement acceptance, limits and exception paths remain authoritative. A final
+ordinary update scan is performed only after an actual convergence failure and only
+when an observer exists. It reads existing previous/candidate arrays without copying.
+Compensated coordinates and an unfinished limited update are explicitly not applicable;
+no binary64 reconstruction is substituted.
+
+The scan uses the exact selected variable-tolerance expression (unit-aware policy or
+legacy branch-current policy), retains the lowest-index maximum normalized change,
+and records the original final update-gate result. Existing refinement values are
+tracked only with an observer: qBefore, last actually evaluated qTrial, retained
+qAccepted, additional RHS count and the actual threshold/unchanged/noImprovement/limit
+exit. No extra residual, factorization, solve, limiter or device-convergence call is made.
+Only the failure event exposes these values; observer-free execution retains no snapshot.
+
+Before the additional scan, the same executionBudget admits16D weighted work: per row,
+subtraction/absolute change, absolute candidate, multiply/add tolerance, normalized
+ratio, comparison/index selection and fixed scalar capture fit this envelope. At most
+one scan per failed NR is admitted. Diagnostic-only work refusal is caught only for
+the typed workUnits limit and reported as typed unavailable, preserving the primary
+convergenceFailure; other unexpected errors propagate. Cancellation is observed as
+unavailable and does not introduce a new throw at the original failure-event boundary.
+Storage admission separately retains an unexpected error on the failure event rather than changing DC recovery eligibility. No work counter is reset. A whole-OP profile allowing Q failures must add at most16DQ
+work (2239280 at D6085/Q23) when this diagnostic is enabled. No charge or scan is added
+without an observer; no numerical storage plane or full vector is allocated.
+
+The fixed-size Sendable scalar snapshots are local values; existing event observers
+own retained storage using the actual event stride. There is no new mutable shared
+state, lock, actor, async boundary or platform conditional. Primary solver/device/
+resource errors before the convergence-failure boundary emit no synthetic failure.
+The focused NewtonFailureDiagnosticsTests compare observed/unobserved exact solution
+bits, iteration counts and primary failures; dyadic systems exercise genuine tolerance
+mismatch, refinement stop reasons, diagnostic work refusal and JSON propagation.
