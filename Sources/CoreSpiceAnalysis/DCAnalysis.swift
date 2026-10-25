@@ -18,6 +18,7 @@ public struct DCAnalysis: Analysis, Sendable {
     package var resultStorage: (any AnalysisResultStorageAccounting)?
     package var numericalStatePreparation: AnalysisSolutionStatePreparation?
     package var preparedExecution: PreparedTransientExecution?
+    package var failureCaptureSlot: DCFailureStateCaptureSlot?
 
     /// Convergence configuration for the Newton-Raphson solver.
     public let config: ConvergenceConfig
@@ -71,8 +72,22 @@ public struct DCAnalysis: Analysis, Sendable {
         cancellation: CancellationToken
     ) async throws -> DCResult {
         var mutableSolver = solver
+        var ignoredTerminalOrigin = false
         return try await runWithSolver(plan: plan, devices: devices, solver: &mutableSolver,
-            observer: observer, cancellation: cancellation, configureSolver: true)
+            observer: observer, cancellation: cancellation, configureSolver: true,
+            terminalNRFailure: &ignoredTerminalOrigin)
+    }
+
+    /// Records origin independently of error values, including when capture admission was refused.
+    package func runRecordingTerminalNRFailure(
+        plan: ExecutionPlan, devices: [any BoundDevice], solver: any LinearSolver,
+        observer: EventDispatcher?, cancellation: CancellationToken, terminalNRFailure: inout Bool
+    ) async throws -> DCResult {
+        terminalNRFailure = false
+        var mutableSolver = solver
+        return try await runWithSolver(plan: plan, devices: devices, solver: &mutableSolver,
+            observer: observer, cancellation: cancellation, configureSolver: true,
+            terminalNRFailure: &terminalNRFailure)
     }
 
     /// Continues the enclosing invocation's solver epoch and returns its mutations.
@@ -80,13 +95,16 @@ public struct DCAnalysis: Analysis, Sendable {
         plan: ExecutionPlan, devices: [any BoundDevice], solver: inout any LinearSolver,
         observer: EventDispatcher?, cancellation: CancellationToken
     ) async throws -> DCResult {
-        try await runWithSolver(plan: plan, devices: devices, solver: &solver,
-            observer: observer, cancellation: cancellation, configureSolver: false)
+        var ignoredTerminalOrigin = false
+        return try await runWithSolver(plan: plan, devices: devices, solver: &solver,
+            observer: observer, cancellation: cancellation, configureSolver: false,
+            terminalNRFailure: &ignoredTerminalOrigin)
     }
 
     private func runWithSolver(
         plan: ExecutionPlan, devices: [any BoundDevice], solver: inout any LinearSolver,
-        observer: EventDispatcher?, cancellation: CancellationToken, configureSolver: Bool
+        observer: EventDispatcher?, cancellation: CancellationToken, configureSolver: Bool,
+        terminalNRFailure: inout Bool
     ) async throws -> DCResult {
         let circuit = try PreparedCircuit(plan: plan, devices: devices)
         let control = AnalysisNumericalStateControl(budget: executionBudget,
@@ -104,13 +122,15 @@ public struct DCAnalysis: Analysis, Sendable {
                 cancellation: cancellation, storage: resultStorage))
         }
         return try await prepared.executePrepared(plan: plan, devices: devices, solver: &solver,
-            observer: observer, cancellation: cancellation)
+            observer: observer, cancellation: cancellation, terminalNRFailure: &terminalNRFailure)
     }
 
     private func executePrepared(
         plan: ExecutionPlan, devices: [any BoundDevice], solver: inout any LinearSolver,
-        observer: EventDispatcher?, cancellation: CancellationToken
+        observer: EventDispatcher?, cancellation: CancellationToken, terminalNRFailure: inout Bool
     ) async throws -> DCResult {
+        terminalNRFailure = false
+        var inNewtonRecovery = false
         let analysisID = AnalysisID()
         let startTimestamp = Timestamp()
         let dim = plan.topology.dimension
@@ -148,6 +168,7 @@ public struct DCAnalysis: Analysis, Sendable {
             )
             var result: DCResult
             var finalStageGmin = config.gmin
+            inNewtonRecovery = true
             do {
                 result = try await solveNR(
                     config: config,
@@ -211,6 +232,7 @@ public struct DCAnalysis: Analysis, Sendable {
                         "DC polish iterations"), opticalState: polished.opticalState,
                     variableLowComponents: polished.variableLowComponents)
             }
+            inNewtonRecovery = false
             if let precision {
                 try certifyOriginalEquations(result: result, precision: precision, plan: plan,
                     cancellation: cancellation)
@@ -236,6 +258,9 @@ public struct DCAnalysis: Analysis, Sendable {
 
             return result
         } catch {
+            if inNewtonRecovery, case AnalysisError.convergenceFailure = error {
+                terminalNRFailure = true
+            }
             let status: AnalysisStatus
             if let analysisError = error as? AnalysisError {
                 if case .cancelled = analysisError {
@@ -276,6 +301,8 @@ public struct DCAnalysis: Analysis, Sendable {
         cancellation: CancellationToken,
         sourceScale: Double = 1
     ) async throws -> DCResult {
+        let captureContext = failureCaptureSlot?.begin(gmin: config.gmin,
+            sourceScale: sourceScale, sourceMode: independentSourceMode)
         var matrix = SparseMatrix(structure: plan.matrixStructure)
         var rhs = [Double](repeating: 0, count: plan.topology.dimension)
 
@@ -294,6 +321,8 @@ public struct DCAnalysis: Analysis, Sendable {
         nr.linearSolverExecutionPrepared = true
         nr.numericalStatePreparation = numericalStatePreparation
         nr.preparedVoltageLimiters = preparedExecution?.voltageLimiters
+        nr.failureCaptureSlot = failureCaptureSlot
+        nr.failureCaptureContext = captureContext
         var solution = [Double](repeating: 0.0, count: initialGuess.count)
         var low = precision == nil ? [] : (initialLowComponents ?? [Double](repeating: 0, count: initialGuess.count))
         let stampFunction = { (stamper: inout MatrixStamper, state: SolutionState) throws in
@@ -442,6 +471,9 @@ public struct DCAnalysis: Analysis, Sendable {
             nr.linearSolverExecutionPrepared = true
             nr.numericalStatePreparation = numericalStatePreparation
             nr.preparedVoltageLimiters = preparedExecution?.voltageLimiters
+            nr.failureCaptureSlot = failureCaptureSlot
+            nr.failureCaptureContext = failureCaptureSlot?.begin(gmin: config.gmin,
+                sourceScale: factor, sourceMode: independentSourceMode)
             let iterations = try await nr.solve(
                 initialGuess: x,
                 solution: &solution,

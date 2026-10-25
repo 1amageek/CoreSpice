@@ -27,6 +27,7 @@ Analyses own Newton iteration, timestep acceptance, and the lifetime of explicit
 | [OSDI adapter](../CoreSpiceOSDI/DESIGN.md) | coordinates with | Official-model prepared owners and circuit stamps | Sole compact-model boundary | OSDI physics is external to the Swift analysis algorithms |
 | [CompensatedTransient](CompensatedTransient/DESIGN.md) | child | Proposed compensated numerical state and bounded original equations | S4D design gate | Cross-owner D1 freeze precedes implementation |
 | [PreparedExecution](PreparedExecution/DESIGN.md) | child, planned | Ordered same-owner capabilities and sealed-frame composition | Measured hot-path redesign | Not implemented or performance-qualified |
+| [DCFailureDiagnostics](DCFailureDiagnostics/DESIGN.md) | child | Opt-in terminal state capture | Same numerical/frame/resource owners | No changed numerical acceptance |
 | [SparseExecution](SparseExecution/DESIGN.md) | child | Cumulative solver work/storage and invocation lifetime | Controlled LU composition | Cache hits and restart still consume work |
 ## Architecture
 
@@ -1069,3 +1070,10 @@ The actual 56-device TT circuit still fails the unchanged update gate, after
 451 versus722 actual RHS calls (263 versus522 budget solveAttempts). Its final
 physical-validation path and other-corner qualification remain open; the earlier
 subthreshold exit was not the complete cause of that circuit's nonconvergence.
+
+
+### Terminal DC Failure Observation (GQ.3.5.2.2.2)
+
+Child: [DC Failure Diagnostics](DCFailureDiagnostics/DESIGN.md). The child owns opt-in
+state/physical capture, capacity, lifecycle and failure correlation. Existing numerical
+acceptance and scalar events remain unchanged. Status: implementing.

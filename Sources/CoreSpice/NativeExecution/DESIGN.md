@@ -3,7 +3,7 @@
 ## Purpose and Scope
 
 Status: implemented Native CPU capability; see supported domain below. Parent: [CoreSpice module](../DESIGN.md).
-Children: [GlobalChargeKernel](GlobalChargeKernel/DESIGN.md), [PrescribedVoltageValues](PrescribedVoltageValues/DESIGN.md), [PrescribedVoltageReconstruction](PrescribedVoltageReconstruction/DESIGN.md), [PrescribedVoltageMass](PrescribedVoltageMass/DESIGN.md), [PrescribedVoltageChart](PrescribedVoltageChart/DESIGN.md), [PrescribedVoltageInitialCover](PrescribedVoltageInitialCover/DESIGN.md), [PrescribedVoltageEvolution](PrescribedVoltageEvolution/DESIGN.md), [PrescribedVoltageFlow](PrescribedVoltageFlow/DESIGN.md), [PrescribedVoltageInputFamily](PrescribedVoltageInputFamily/DESIGN.md). Own compilation, actual model/device binding and numerical dispatch
+Children: [DCFailureObservation](DCFailureObservation/DESIGN.md), [GlobalChargeKernel](GlobalChargeKernel/DESIGN.md), [PrescribedVoltageValues](PrescribedVoltageValues/DESIGN.md), [PrescribedVoltageReconstruction](PrescribedVoltageReconstruction/DESIGN.md), [PrescribedVoltageMass](PrescribedVoltageMass/DESIGN.md), [PrescribedVoltageChart](PrescribedVoltageChart/DESIGN.md), [PrescribedVoltageInitialCover](PrescribedVoltageInitialCover/DESIGN.md), [PrescribedVoltageEvolution](PrescribedVoltageEvolution/DESIGN.md), [PrescribedVoltageFlow](PrescribedVoltageFlow/DESIGN.md), [PrescribedVoltageInputFamily](PrescribedVoltageInputFamily/DESIGN.md). Own compilation, actual model/device binding and numerical dispatch
 for a retained IO preparation; prepared analysis coverage follows the source dispatch contract below.
 
 ## Responsibilities and Boundaries
@@ -1955,3 +1955,10 @@ source-storage limits and cancellation become typed diagnostic availability; une
 errors remain a separate package outcome and retained event context. Valid retry and
 exactly-once refund remain possible. No normal successful analysis calls this entry.
 The original Mutex state/isolation is common to all targets; no platform storage fork.
+
+
+### Terminal DC Failure Observation (GQ.3.5.2.2.2)
+
+Child: [Native DC Failure Observation](DCFailureObservation/DESIGN.md). The child owns opt-in
+state/physical capture, capacity, lifecycle and failure correlation. Existing numerical
+acceptance and scalar events remain unchanged. Status: implementing.

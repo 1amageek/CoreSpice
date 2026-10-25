@@ -27,6 +27,8 @@ public struct NewtonRaphsonSolver: Sendable {
     package var linearSolverExecutionPrepared = false
     package var numericalStatePreparation: AnalysisSolutionStatePreparation?
     package var preparedVoltageLimiters: PreparedExecutionTable<any VoltageLimitingDevice>?
+    package var failureCaptureSlot: DCFailureStateCaptureSlot?
+    package var failureCaptureContext: DCFailureStateCaptureSlot.Context?
 
     public init(config: ConvergenceConfig = ConvergenceConfig(), equationPolicy: DCEquationPolicy? = nil,
                 physicalResidualEvaluator: (any NonlinearPhysicalResidualEvaluating)? = nil,
@@ -144,6 +146,10 @@ public struct NewtonRaphsonSolver: Sendable {
         analysisID: AnalysisID,
         cancellation: CancellationToken
     ) async throws -> Int {
+        var publishedFailureCapture = false
+        defer {
+            if !publishedFailureCapture { failureCaptureSlot?.invalidate(failureCaptureContext) }
+        }
         if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
         let n = initialGuess.count
         let compensated = initialLowComponents != nil
@@ -574,6 +580,17 @@ public struct NewtonRaphsonSolver: Sendable {
                 cancellation: cancellation)
         } else { failureDiagnostics = (nil, nil, nil) }
 
+        if let slot = failureCaptureSlot, let context = failureCaptureContext {
+            slot.record(context: context, iterations: performedIterations, residualNorm: residual,
+                damping: lastDamping, matrix: localMatrix, rhs: localRHS, previous: previousX,
+                current: solution, refined: dx, residual: residualProduct,
+                linearUnknownMode: physicalResidualEvaluator != nil || physicalResidualEncloser != nil
+                    ? .newtonCorrection : .absoluteSolution,
+                compensated: compensated,
+                unfinished: limitingExhausted, preparation: numericalStatePreparation,
+                budget: executionBudget, storage: resultStorage, cancellation: cancellation)
+            publishedFailureCapture = true
+        }
         await observer?.emit(.newtonConvergenceFailure(NewtonFailureInfo(
             id: analysisID,
             iteration: performedIterations,

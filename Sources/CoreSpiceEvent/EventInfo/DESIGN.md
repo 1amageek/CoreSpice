@@ -40,3 +40,22 @@ A failure observer can retain diagnostics beyond numerical execution; its lease 
 ## Verification and Change Impact
 
 NewtonFailureDiagnosticsTests covers exact dyadic facts, original observed/unobserved outcomes, optional propagation, work/storage refusal and unknown error context. NativeStorageAdmissionTests covers nonpoisoning refusal/retry and retained-event lease release. Actual final Event/Failure stride is part of focused validation for the fixed target.
+
+
+### Proposed State-Capture Transport Boundary (GQ.3.5.2.2.2)
+
+Status: implementing. The
+[Analysis capture](../../CoreSpiceAnalysis/DCFailureDiagnostics/DESIGN.md)
+and [Native borrowed observation](../../CoreSpice/NativeExecution/DCFailureObservation/DESIGN.md)
+do not extend AnalysisEvent, NewtonFailureInfo, NewtonFailureDiagnostics or
+EventEnvelope with arrays, frames, a state token or an arbitrary payload. Existing
+scalar diagnostics, default-nil behavior, event layout, serialization, observer
+ordering, retention and availability remain authoritative. Event has no dependency
+on Devices/Analysis and does not acquire ownership of numerical state or models.
+
+The Native observer is a separate explicit terminal-failure inspection boundary;
+it does not turn scalar events into vector transport. Full capture is unavailable
+unless that Native opt-in is present. Existing event tests must continue to observe
+the same scalar values and cases; no new Event production file or event-layout
+claim is required. This section owns only the transport boundary, not the capture
+byte/work formulas or Native physical evaluation contract.

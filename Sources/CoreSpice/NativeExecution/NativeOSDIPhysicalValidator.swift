@@ -58,6 +58,38 @@ internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
 
     static func validate(state: SolutionState, rows: [DCEquationRowPolicy], cancellation: CancellationToken,
                          workspace: NativePhysicalResidualWorkspace, accumulate: ((Int, Double) -> Void) throws -> Void) throws {
+        try withResiduals(state: state, rows: rows, cancellation: cancellation, workspace: workspace,
+                          accumulate: accumulate) { index, residual in
+            guard abs(residual) <= rows[index].equationAbsoluteTolerance else {
+                throw SPICEOSDIPhysicalResidualFailure(row: index, kind: rows[index].kind,
+                    residual: residual, absoluteTolerance: rows[index].equationAbsoluteTolerance)
+            }
+        }
+    }
+
+    /// Collects original-source equations only; it never calls the prior user validator.
+    func collect(state: SolutionState, maximumContributions: Int,
+                 consume: (Int, Double) throws -> Void) throws {
+        var count = 0, exceeded = false
+        try Self.withResiduals(state: state, rows: rows, cancellation: cancellation, workspace: workspace,
+            accumulate: { add in
+                for contributor in contributors {
+                    try NativeCircuitExecution.check(cancellation)
+                    try contributor.accumulate(state: state, mode: sourceMode) { row, value in
+                        guard count < maximumContributions else { exceeded = true; return }
+                        count += 1; add(row, value)
+                    }
+                }
+                guard !exceeded else {
+                    throw DCFailureDiagnosticControl.Failure.unavailable(.invalidCapture)
+                }
+            }, consume: consume)
+    }
+
+    private static func withResiduals(state: SolutionState, rows: [DCEquationRowPolicy],
+        cancellation: CancellationToken, workspace: NativePhysicalResidualWorkspace,
+        accumulate: ((Int, Double) -> Void) throws -> Void,
+        consume: (Int, Double) throws -> Void) throws {
         try NativeCircuitExecution.check(cancellation)
         guard state.variables.count == rows.count else { throw OSDIAdapterFailure.nonfiniteEvaluation }
         if state.validatedCurrentFrame == nil {
@@ -76,10 +108,7 @@ internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
             for index in rows.indices {
                 let residual = buffers.sums[index] + buffers.corrections[index]
                 guard residual.isFinite else { throw OSDIAdapterFailure.nonfiniteEvaluation }
-                guard abs(residual) <= rows[index].equationAbsoluteTolerance else {
-                    throw SPICEOSDIPhysicalResidualFailure(row: index, kind: rows[index].kind,
-                        residual: residual, absoluteTolerance: rows[index].equationAbsoluteTolerance)
-                }
+                try consume(index, residual)
             }
             try NativeCircuitExecution.check(cancellation)
         }
