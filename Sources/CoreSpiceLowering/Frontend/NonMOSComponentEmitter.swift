@@ -45,9 +45,16 @@ struct NonMOSComponentEmitter {
             }
         }
         var owned: [Branch] = []
-        for index in 0..<Self.branchesRequired(for: typeName) {
+        // Provision topology only; Devices owns the complete exact-zero admission contract.
+        let hasExplicitZero = typeName == "resistor" && parameters.contains { key, value in
+            guard key.lowercased() == "r" || key.lowercased() == "resistance",
+                  case .real(let resistance) = value else { return false }
+            return resistance == 0
+        }
+        let branchCount = hasExplicitZero ? 1 : Self.branchesRequired(for: typeName)
+        for index in 0..<branchCount {
             try builder.storage.reserve(&owned, owned.count + 1)
-            owned.append(try builder.branch(name: Self.branchesRequired(for: typeName) == 1 ? name : "\(name)#\(index)"))
+            owned.append(try builder.branch(name: branchCount == 1 ? name : "\(name)#\(index)"))
         }
         var reads = try referencedBranchNames(typeName: typeName, parameters: parameters, instanceName: name)
         try builder.storage.retain(reads)

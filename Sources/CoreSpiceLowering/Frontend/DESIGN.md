@@ -475,6 +475,18 @@ complete admitted Devices runtime profile. Static geometry and
 temperature/noise physics belong to
 [Devices](../../CoreSpiceDevices/Devices/DESIGN.md#resistor-execution-contract).
 
+The approved [bare exact-zero resistor contract](../../CoreSpiceDevices/Devices/DESIGN.md#bare-exact-zero-resistor-contract-gq35)
+adds structural provision only: after ordinary static scalar evaluation, a
+resistor with an explicit real zero `r` or `resistance` candidate receives one
+canonical owned Branch through the same bounded builder before compilation.
+Its original R type/name, source parameter bits, both terminals and consumption
+provenance remain intact. Positive resistors and behavioral/runtime-zero values
+keep their previous topology. This module does not validate the Devices zero
+parameter/model profile or turn a resistor into an independent voltage source;
+invalid candidates still receive Devices' typed physical-admission refusal.
+The default type-only branch count for positive resistors remains zero. Tests must
+cover nested mapped terminals and signed zero, and retain source origin/identity.
+
 The focused owners are [ResistorParserTests](../../../Tests/CoreSpiceParserSPICETests/ResistorParserTests.swift),
 [ResistorLoweringTests](../../../Tests/CoreSpiceLoweringTests/ResistorLoweringTests.swift),
 [StaticResistorTests](../../../Tests/CoreSpiceDevicesTests/StaticResistorTests.swift), and

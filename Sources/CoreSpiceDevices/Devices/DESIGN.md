@@ -443,16 +443,114 @@ alone is not evidence of their numerical correctness.
   semantics. A voltage-dependent resistance retains the existing canonical
   `BehavioralExpression` and all referenced nodes. It must not be statically
   evaluated, replaced by a constant, or changed into manufactured SPICE text.
-- Require finite, positive effective resistance, valid temperature and finite
-  derived current/conductance/derivatives within the admitted passive profile.
-  Zero/negative/non-finite resistance, invalid temperature factors and arithmetic
-  overflow yield typed binding/runtime failure. Do not adopt the reference's
-  warning-plus-small-resistance substitution as successful native admission.
+- The existing conductance profile requires finite, positive effective resistance,
+  valid temperature and finite derived current/conductance/derivatives. Its
+  arithmetic and operation order remain unchanged. The separate
+  [bare exact-zero contract](#bare-exact-zero-resistor-contract-gq35) admits only
+  the original model-free static zero case; all other zero/negative/nonfinite
+  resistance, invalid factors and arithmetic overflow retain typed failure.
+  Do not adopt warning-plus-small-resistance substitution as native admission.
 - Explicit source R has precedence over any admitted model-default resistance.
   Without explicit R, the static owner selects valid original geometry and sheet
   resistance, then model-default R. Missing/invalid input fails instead of the
   reference warning-plus-1mOhm fallback. Geometry is a required target, not a
   reason to infer an ideal resistance while its implementation is absent.
+
+### Bare Exact-Zero Resistor Contract (GQ3.5)
+
+This is the approved implementation contract; qualification is owned by GQ3.5,
+not by this design text. The preceding conductance path stays unchanged.
+
+**Authority and meaning.** The original PEX source has fifteen model-free static
+zero-ohm links, emitted by an explicit ideal PORT equivalence. The producer's
+[ideal-terminal contract](../../../../PEXEngine/Sources/PEXNative/RoutedRuleExtraction/DESIGN.md)
+and [SPICE round-trip contract](../../../../PEXEngine/Sources/PEXParsers/DESIGN.md)
+retain terminal identities and exact signed-zero bits; the zero represents proven
+electrical equivalence, rather than a small unmeasured resistance. Its electrical
+law is `Vp - Vn - R*I = 0`; at source `R = 0` this is exactly `Vp - Vn = 0` with
+reaction current determined by circuit KCL. This extends CoreSpice's former zero
+refusal. It does not assert the pinned ngspice warning/clamp zero behavior and
+does not replace the finite-positive resistor profile with a different law.
+
+**Admission owner.** `ResistorDescriptor` and its internal preparation own the
+selection and validation. After the existing behavioral-expression selection,
+only a model-free static `r`/`resistance` map whose supplied aliases are finite,
+exact zero and mutually consistent enters the new route. Positive and negative
+zero both keep their original parameter bits. No model, unknown key, extra scalar
+parameter, behavioral expression, referenced read node or referenced branch is
+admitted by this minimal route. In particular AC overrides, instance temperature,
+scale/multiplicity, temperature coefficients and flicker coefficients remain typed
+refusals for source zero. Default DC/transient/AC law is the same ideal short;
+thermal and flicker contributions are exactly absent. Global valid ambient and
+nominal conditions are retained as execution provenance but do not change this
+memoryless zero law. Geometry/default/model resistance zero is not newly admitted.
+A positive value whose later multiplication underflows, or a zero/invalid scale
+or temperature factor, never selects this route. Negative and nonfinite values
+continue through existing explicit refusal.
+
+**Topology and direct IR.** Lowering provisions one canonical owned Branch for a
+static explicit-zero resistor candidate before compilation; it preserves the
+source R name, `typeName == "resistor"`, all parameter bits, both Nodes and source
+provenance. Physical admission is not duplicated by Lowering. Binding requires
+exactly one explicit `ownedBranches` entry in the already compiled variableMap,
+with a distinct valid row, and claims it through the existing BindingContext.
+Legacy fallback consumption of another device's unclaimed branch is not allowed
+for this new route. Public direct CircuitIR callers must supply this same owned
+Branch and include it in `CircuitIR.branches` before StandardCompiler; an absent,
+unmapped, duplicate or conflicting branch is a typed failure. No device allocates
+or renames matrix variables during binding. Missing branches are not repaired
+inside Native preparation. A zero loop/redundant or inconsistent ideal constraint
+must reach existing singular/nonconvergence failure, never a regularized success.
+
+**Bound implementation.** Proposed `BoundIdealShortResistor` is a value-only sealed
+native resistor producer. It retains the exact original Instance; it does not
+conform to `IndependentVoltageSourceFactProviding`, and is not castable to
+BoundVoltageSource. Internal fixed-zero BoundVoltageSource algebra may be reused
+as an implementation detail with the original R Instance and zero DC/AC waveform,
+but no source fact, prescribed waveform or source-jet authority escapes that
+private kernel. No public wrapper, new global facade or input-source role is added.
+
+| Plane / row | Exact law |
+|---|---|
+| Positive terminal KCL | `+Ishort` |
+| Negative terminal KCL | `-Ishort` |
+| Owned branch KVL | `Vp - Vn = 0` |
+| Reactive law | `Q = 0`, no accepted history or trial mutation |
+| AC | The same branch incidence and zero RHS, no AC stimulus |
+| Noise | No thermal/flicker source; no infinite conductance calculation |
+
+The DC/transient stamps and ordinary physical residual implement these original
+KCL/KVL equations. With a CSR resolver, both incidence directions for every
+non-ground terminal must resolve before the branch claim; partial structure is a
+typed failure and leaves that claim available for a corrected retry.
+Paired residual reads use existing checked compensated
+coordinate/branch values, preserving low components and outward radii; a wrong
+finite branch current or terminal voltage must remain detectable independently
+of the solver matrix. The sourceScale parameter is validated but does not scale
+this passive constraint. Q-difference decomposition contributes only F, validates
+time/integration inputs through existing contracts and never changes history.
+The continuous linear law enumerates the four signed incidence terms between
+terminal rows/branch coordinate and branch row/terminal coordinates, plus complete
+read/write structure. Only exact ground contributions may be omitted. It uses
+existing work/cancellation checkpoints and join validation. Native inspection must
+admit the new concrete R producer explicitly; a fake protocol witness is not enough.
+Prescribed-source consumers keep their BoundVoltageSource-only authority checks.
+
+**Verification and impact.** Devices owns zero-route selection, exact stamps,
+ordinary/paired F, Q=0 decomposition, sparse continuous structure, noise absence,
+original Instance preservation, direct explicit-branch checks and positive-profile
+regression. Required negatives include parameter/model/runtime intrusion, alias
+conflict, missing/duplicate/unmapped branch and nonfinite state. Lowering owns
+static-expression/hierarchy branch provision and source bits/terminal retention.
+Native owns actual producer inspection, global sparse-law composition and refusal
+to accept an R as an independent source. The current transient LTE consumer retains its full-axis fallback for the new
+bound type; no new exclusion or family optimization is required. Its reaction
+current is never placed in the independent-voltage-source exclusion set. Complete original56 API/CLI validation
+must retain 21437 original passives, fifteen original physical pins and source
+identity while accounting for fifteen additional branch variables. Recompute
+case-specific adapter and downstream Native profile bounds from actual new IR.
+A finite point or a local stamp test remains separate from all-history/range
+qualification. Implementation and owner tests precede the single root integration.
 
 ### Temperature and Scale Authorities
 

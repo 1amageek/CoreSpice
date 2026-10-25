@@ -49,6 +49,13 @@ public struct ResistorDescriptor: DeviceDescriptor, Sendable {
             }
         }
 
+        if ["r", "resistance"].contains(where: { key in
+            if case .real(let value) = supplied[key] { return value == 0 }
+            return false
+        }) {
+            return try BoundIdealShortResistor.bind(instance: instance, parameters: supplied, context: &context)
+        }
+
         let parameters = try ResistorPreparation.prepare(instance: instance, conditions: context.operatingConditions)
 
         let posNode = instance.nodes[0]

@@ -38,6 +38,30 @@ PreparedSPICESimulation -> compile/bind -> PreparedNativeSPICESimulation
 
 ## Contracts and Invariants
 
+### Original Exact-Zero Resistor Integration (GQ3.5)
+
+Consume the [Devices bare exact-zero contract](../../CoreSpiceDevices/Devices/DESIGN.md#bare-exact-zero-resistor-contract-gq35)
+and Lowering's precompiled owned branch. Native does not rewrite original R
+parameters, substitute an epsilon, merge terminal identities, or repair missing
+direct-IR topology. NativeConstitutiveInspection admits the concrete
+BoundIdealShortResistor only for an original resistor Instance and joins its full
+linear support against the same compiled axis. Its F/Q law participates as a
+passive constraint in global charge/prescribed reduction; it supplies no independent
+source fact and cannot enter a prescribed-input/source-jet inventory. The actual
+source inventory remains the original independent V devices.
+
+The existing state-LTE classifier may treat the new bound type as unknown and
+retain its full-coordinate fallback. No new classification optimization or
+reaction-current exclusion is required by this repair. In particular the
+independent-source-only exclusion rule below is not widened. The Devices Q=0
+physical law and full-axis numerical control remain separate facts.
+Refinement of rank/root/history qualification must use the same original passive
+constraint; native finite OP completion is not its proof. Integration tests own
+real public API/CLI save/reload, singular-zero-loop refusal, concrete producer join
+and an attempted R-to-independent-input rejection. All added branch/metadata/
+compiler/solver capacities are charged to the existing same-run resources before
+allocation, and the original56 verification profile is rederived per case.
+
 ### Native-Only Controlled Constitutive Preparation
 
 The explicit `prepareNativeConstitutive` child-protocol operation creates the same preparation

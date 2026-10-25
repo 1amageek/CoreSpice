@@ -68,7 +68,7 @@ internal enum NativeConstitutiveInspection {
                 try OSDIConstitutiveBoundDeviceAccess.visitStructure(of: device, checkpoint: { try checkpoint() }, visit)
                 foreignCount += 1
             } else {
-                guard (original.typeName == "resistor" && device is BoundResistor)
+                guard (original.typeName == "resistor" && (device is BoundResistor || device is BoundIdealShortResistor))
                     || (original.typeName == "capacitor" && device is BoundCapacitor)
                     || (original.typeName == "vsource" && device is BoundVoltageSource),
                       let linear = device as? any ContinuousEquationLinearLawProviding else {

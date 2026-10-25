@@ -60,6 +60,15 @@ and writes Q there. V reads its potentials and owned current and writes F at its
 potentials and constraint row, with Q identically zero. Ground has no global row;
 unmapped non-ground endpoints or an absent source branch refuse explicitly.
 
+The approved [bare exact-zero resistor](../Devices/DESIGN.md#bare-exact-zero-resistor-contract-gq35)
+extends the R family with an owned-current algebraic constraint: it reads both
+potentials and its branch coordinate and writes terminal KCL plus branch KVL in
+F, with Q identically zero. Its four linear incidence terms are passive R facts.
+It does not implement the independent-V fact capability; equal algebraic matrix
+shape does not confer input-source authority. The existing Devices producer
+qualification does not automatically qualify this new producer before its owner
+checks and Native concrete-type join tests complete.
+
 The independent-V fact carries the actual stored Instance, positive/negative Node
 and optional rows, actual claimed Branch/row and stored Waveform. Its join check
 requires these identities to match the caller's complete variableMap. It declares
