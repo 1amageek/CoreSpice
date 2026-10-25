@@ -19,7 +19,7 @@ public final class NewtonFailureDiagnostics: Sendable, Equatable {
         }
     }
     public struct Refinement: Sendable, Equatable {
-        public enum StopReason: String, Sendable { case threshold, unchanged, noImprovement, limit }
+        public enum StopReason: String, Sendable { case zeroResidual, unchanged, noImprovement, limit }
         public let qBefore: Double
         /// Nil when the last trial stopped before its residual quality was evaluated.
         public let qTrial: Double?

@@ -797,12 +797,15 @@ public struct NewtonRaphsonSolver: Sendable {
         if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
         try executionBudget?.chargeAccurateResidual(nonZeroCount: matrix.structure.nonZeroCount)
         try matrix.checkedResidual(vector: solution, rhs: rhs, into: &residual)
-        var bestQuality = try maximumNormalizedResidual(residual, rhs: rhs,
+        var best = try maximumNormalizedResidual(residual, rhs: rhs,
             branchCurrentIndices: branchCurrentIndices, iteration: iteration)
+        var bestQuality = best.quality
         var observation: RefinementObservation? = collectDiagnostics
             ? RefinementObservation(qBefore: bestQuality, qAccepted: bestQuality) : nil
         for refinementIndex in 0..<config.maxIterations {
-            if bestQuality <= 1 { observation?.stopReason = .threshold; break }
+            // A small backward residual can still admit a material forward correction.
+            // Only actual zero computed coordinates can skip the zero RHS.
+            if best.computedZero { observation?.stopReason = .zeroResidual; break }
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             try executionBudget?.beginRefinementSolve()
             for i in residual.indices { residual[i] = -residual[i] }
@@ -827,12 +830,14 @@ public struct NewtonRaphsonSolver: Sendable {
             if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
             try executionBudget?.chargeAccurateResidual(nonZeroCount: matrix.structure.nonZeroCount)
             try matrix.checkedResidual(vector: scratch, rhs: rhs, into: &residual)
-            let quality = try maximumNormalizedResidual(residual, rhs: rhs,
+            let trial = try maximumNormalizedResidual(residual, rhs: rhs,
                 branchCurrentIndices: branchCurrentIndices, iteration: iteration)
+            let quality = trial.quality
             observation?.qTrial = quality
             if quality >= bestQuality { observation?.stopReason = .noImprovement; break }
             swap(&solution, &scratch)
             bestQuality = quality
+            best = trial
             observation?.qAccepted = bestQuality
         }
         return observation?.snapshot
@@ -901,14 +906,16 @@ public struct NewtonRaphsonSolver: Sendable {
     private func maximumNormalizedResidual(
         _ residual: borrowing [Double], rhs: borrowing [Double],
         branchCurrentIndices: Set<Int>, iteration: Int
-    ) throws -> Double {
+    ) throws -> (quality: Double, computedZero: Bool) {
         var maximum = 0.0
+        var computedZero = true
         for i in residual.indices {
             let value = abs(residual[i])
             guard value.isFinite else {
                 throw AnalysisError.nonFiniteResidual(iteration: iteration,
                     variableIndex: i, value: value)
             }
+            computedZero = computedZero && value == 0
             let tolerance = equationTolerance(at: i, rhs: rhs[i],
                 branchCurrentIndices: branchCurrentIndices)
             guard tolerance.isFinite, tolerance >= 0 else {
@@ -919,7 +926,7 @@ public struct NewtonRaphsonSolver: Sendable {
             let quality = tolerance == 0 ? (value == 0 ? 0 : Double.infinity) : value / tolerance
             maximum = max(maximum, quality)
         }
-        return maximum
+        return (maximum, computedZero)
     }
 
     /// Reuses two exclusive Newton vectors; callback terms never index storage before validation.

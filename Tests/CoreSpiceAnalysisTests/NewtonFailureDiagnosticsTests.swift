@@ -6,7 +6,7 @@ import CoreSpiceIR
 
 @Suite("Failure-only Newton diagnostics", .timeLimit(.minutes(1)))
 struct NewtonFailureDiagnosticsTests {
-    enum Correction: CaseIterable, Sendable { case threshold, unchanged, noImprovement, limit }
+    enum Correction: CaseIterable, Sendable { case zeroResidual, unchanged, noImprovement, limit }
     private enum InjectedFailure: Error { case storage }
     private struct Solver: LinearSolver {
         let correction: Correction
@@ -21,7 +21,7 @@ struct NewtonFailureDiagnosticsTests {
             if primary { result[0] = rhs[0] - 0.5; primary = false }
             else {
                 switch correction {
-                case .threshold: result[0] = rhs[0]
+                case .zeroResidual: result[0] = rhs[0]
                 case .unchanged: result[0] = 0
                 case .noImprovement: result[0] = -0.5
                 case .limit: result[0] = 0.125
@@ -101,8 +101,8 @@ struct NewtonFailureDiagnosticsTests {
         let refinement = try #require(diagnostic.refinement)
         #expect(refinement.qBefore == 512)
         switch correction {
-        case .threshold:
-            #expect(refinement.stopReason == .threshold && refinement.rhsCount == 1)
+        case .zeroResidual:
+            #expect(refinement.stopReason == .zeroResidual && refinement.rhsCount == 1)
             #expect(refinement.qTrial == 0 && refinement.qAccepted == 0)
         case .unchanged:
             #expect(refinement.stopReason == .unchanged && refinement.rhsCount == 1)
@@ -120,8 +120,8 @@ struct NewtonFailureDiagnosticsTests {
     }
     @Test func successAndCancellationDoNotPublishFailureDiagnosticsOrAddCharges() async throws {
         for cancel in [false, true] {
-            let plain = try await run(.threshold, observed: false, success: true, cancel: cancel)
-            let observed = try await run(.threshold, observed: true, success: true, cancel: cancel)
+            let plain = try await run(.zeroResidual, observed: false, success: true, cancel: cancel)
+            let observed = try await run(.zeroResidual, observed: true, success: true, cancel: cancel)
             #expect(plain.solutionBits == observed.solutionBits && plain.iterations == observed.iterations)
             #expect(plain.cancelled == cancel && observed.cancelled == cancel)
             #expect(plain.statistics == observed.statistics)

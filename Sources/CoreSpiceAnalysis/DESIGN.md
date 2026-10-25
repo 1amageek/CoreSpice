@@ -500,9 +500,15 @@ matrix/RHS before device limiting and damping. The existing LinearSolver contrac
 admits repeated RHS solves with one stored factorization. Corrections solve
 `A*delta = b-A*x`; a candidate is retained only when the maximum normalized
 accurate residual strictly improves. Tolerances remain
-`(branch ? vntol : abstol) + reltol*abs(rhs)`. Stop at tolerance, unchanged bits,
-no improvement, cancellation, a caller budget failure, or `config.maxIterations`
-corrections. No additional public policy or concrete-solver dependency is added.
+`(branch ? vntol : abstol) + reltol*abs(rhs)` (or the explicit equation policy).
+A normalized residual at or below1 does not by itself stop refinement: an
+ill-conditioned linear system may still admit a material forward correction.
+Stop at an actually all-zero computed residual, unchanged candidate bits,
+no strict quality improvement, cancellation, a caller budget failure, or
+`config.maxIterations` corrections. The all-zero test is performed on the computed
+signed residual values during the existing quality scan; normalized quality0 can
+underflow and is not used as a zero test. Computed zero is not an exact mathematical
+residual certificate. No additional public policy or concrete-solver dependency is added.
 The existing nonlinear iteration and post-limiting physical gate remain in force.
 The physical gate and terminal failure residual use the same
 [accurate residual kernel](../CoreSpiceCompile/DESIGN.md#accurate-newton-residual-kernel).
@@ -523,8 +529,10 @@ ownership/allocation design, not a measured zero-copy or performance claim.
 Each correction charges one additional solveAttempts and vector overhead before
 dispatch. The controlled sparse solver charges traversal of its actual stored
 factors separately. It does not charge a factorization or increment newtonIterations. Each accurate residual and
-quality scan charges `40*nnz + 48*n` weighted work before calculation. These are
-operation-count envelopes for the implemented loops, not measured FLOPs.
+quality scan charges `40*nnz + 48*n` weighted work before calculation. The one
+additional per-row zero comparison/Boolean update is within this existing row
+scan envelope; no extra vector traversal, allocation or residual evaluation is
+introduced. These are operation-count envelopes for the implemented loops, not measured FLOPs.
 Checked arithmetic, original solve/work limits, cancellation between passes and
 original failure propagation remain mandatory. Native results expose these actual
 charges through their existing statistics; caller remaining allowances subtract
@@ -999,7 +1007,7 @@ The scan uses the exact selected variable-tolerance expression (unit-aware polic
 legacy branch-current policy), retains the lowest-index maximum normalized change,
 and records the original final update-gate result. Existing refinement values are
 tracked only with an observer: qBefore, last actually evaluated qTrial, retained
-qAccepted, additional RHS count and the actual threshold/unchanged/noImprovement/limit
+qAccepted, additional RHS count and the actual zeroResidual/unchanged/noImprovement/limit
 exit. No extra residual, factorization, solve, limiter or device-convergence call is made.
 Only the failure event exposes these values; observer-free execution retains no snapshot.
 
@@ -1021,3 +1029,43 @@ resource errors before the convergence-failure boundary emit no synthetic failur
 The focused NewtonFailureDiagnosticsTests compare observed/unobserved exact solution
 bits, iteration counts and primary failures; dyadic systems exercise genuine tolerance
 mismatch, refinement stop reasons, diagnostic work refusal and JSON propagation.
+
+
+### Subthreshold correction counterexample
+
+The retained offline exact check
+`.verification/guarantee-completion-20261025/cli-pvt-integration/offline-tail-r26/exact-correction-check.json`
+shows material attainable corrections despite normalized residuals below1, on two
+saved actual TT linear systems. It does not establish full nonlinear convergence.
+NewtonLinearRefinementTests adds an exact dyadic `A=2^-40` injected system whose
+initial computed quality is below1 but whose correction changes the coordinate
+materially. The previous tolerance-only exit refuses this opportunity; the new
+rule retains only strictly improved residual quality under the existing bound.
+Initial subthreshold quality, true computed zero, underflowed quality with nonzero
+residual, unchanged/nonimproving candidates, cap/cancel/refusal, and diagnostic
+observer equivalence are focused completion evidence. Additional solves may run
+up to the unchanged per-NR refinement bound; actual attempts/work remain charged.
+No smaller tolerance, different LU, nonlinear-update convergence surrogate or
+quota increase is introduced. Actual current TT/Native replay is a separate gate.
+
+The fixed R27 source passed 14 focused methods / 20 executed cases. The existing
+1766-variable PEX fixture also completed through both Native API and production
+CLI, with exact per-entry-point save/cold-reload agreement. Separate strict
+ngspice reference schedules covered each candidate's actual 3944 times without
+interpolation: all 6,965,104 compared values per candidate passed the existing
+fixture bounds (voltage absolute1e-7, current absolute1e-10, relative1e-5).
+These are fixture-specific comparisons, not continuous-time or entire-history
+proofs. Evidence is recorded in
+`.verification/guarantee-completion-20261025/normal-pex-refinement-r27/exact-time-oracle-r1/qualification-summary.json`.
+
+Additional refinement is an accuracy cost, not a demonstrated speed improvement.
+The matched PEX run added 13180 budgeted refinement attempts and 46.82% weighted
+work, with approximately3.6% more retired instructions. Wall times under shared
+host load differed by API+2.08% and CLI-10.71%; those opposing signs do not establish
+acceleration. Measured API memory was unchanged and CLI physical footprint was
+slightly lower; the single CLI RSS increase was not attributed to an allocation
+or ownership defect. No zero-allocation claim follows from that measurement.
+The actual 56-device TT circuit still fails the unchanged update gate, after
+451 versus722 actual RHS calls (263 versus522 budget solveAttempts). Its final
+physical-validation path and other-corner qualification remain open; the earlier
+subthreshold exit was not the complete cause of that circuit's nonconvergence.

@@ -221,6 +221,82 @@ struct NewtonLinearRefinementTests {
         }
     }
 
+
+    private struct SubthresholdSolver: LinearSolver {
+        let coefficient: Double
+        let primaryValue: Double
+        let counts: Counts
+        var primary = true
+        var control: (any LinearSolverExecutionControlling)?
+        mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws { self.control = control }
+        mutating func factorize(matrix: SparseMatrix) throws {
+            primary = true; counts.value.withLock { $0.factors += 1 }
+            try control?.checkpoint(workUnits: 1)
+        }
+        func solve(rhs: [Double]) throws -> [Double] { [rhs[0] / coefficient] }
+        mutating func solve(rhs: [Double], into result: inout [Double]) throws {
+            try control?.checkpoint(workUnits: 1); counts.value.withLock { $0.solves += 1 }
+            result[0] = primary ? primaryValue : rhs[0] / coefficient
+            primary = false
+        }
+    }
+
+    @Test("Subthreshold residual retains a material attainable forward correction", arguments: [false, true])
+    func subthresholdForwardCorrection(_ observed: Bool) async throws {
+        let a = 0x1p-40
+        // The old q<=1 exit stopped here despite a half-volt forward error.
+        #expect((a * 0.5) / 1e-12 < 1)
+        let counts = Counts()
+        let budget = try TransientExecutionBudget(limits: limits(), dimension: 1, nonZeroCount: 1, deviceCount: 0)
+        var solver: any LinearSolver = SubthresholdSolver(coefficient: a, primaryValue: 0.5, counts: counts)
+        var matrix = SparseMatrix(structure: try SparseStructure.fromTriplets(dimension: 1, entries: [(0, 0)]))
+        var rhs = [a], solution = [1.0]
+        var newton = NewtonRaphsonSolver(config: .init(abstol: 1e-12, reltol: 0, vntol: 1e-6, maxIterations: 1, gmin: 0))
+        newton.executionBudget = budget
+        let buffer = try BufferingObserver(capacity: 8)
+        let iterations = try await newton.solve(initialGuess: [1], solution: &solution, matrix: &matrix, rhs: &rhs,
+            devices: [], variableMap: [.nodeVoltage(Node(id: 1)): 0], solver: &solver,
+            stampFunction: { stamper, _ in stamper.stampMatrix(0, 0, a); stamper.stampRHS(0, a) },
+            observer: observed ? EventDispatcher(observers: [buffer]) : nil, analysisID: .init(), cancellation: .init())
+        #expect(iterations == 1 && solution[0].bitPattern == 1.0.bitPattern)
+        #expect(counts.snapshot.factors == 1 && counts.snapshot.solves == 2)
+        #expect(budget.statistics.solveAttempts == 2 && budget.statistics.newtonIterations == 1)
+        #expect(!buffer.events.contains { if case .newtonConvergenceFailure = $0 { return true }; return false })
+    }
+
+    @Test("Computed zero skips the zero RHS without an extra solve")
+    func computedZeroFastPath() async throws {
+        let a = 0x1p-40, counts = Counts()
+        var solver: any LinearSolver = SubthresholdSolver(coefficient: a, primaryValue: 1, counts: counts)
+        var matrix = SparseMatrix(structure: try SparseStructure.fromTriplets(dimension: 1, entries: [(0, 0)]))
+        var rhs = [a], solution = [1.0]
+        let iterations = try await NewtonRaphsonSolver(config: .init(reltol: 0, maxIterations: 1, gmin: 0))
+            .solve(initialGuess: [1], solution: &solution, matrix: &matrix, rhs: &rhs, devices: [],
+                variableMap: [.nodeVoltage(Node(id: 1)): 0], solver: &solver,
+                stampFunction: { stamper, _ in stamper.stampMatrix(0, 0, a); stamper.stampRHS(0, a) },
+                observer: nil, analysisID: .init(), cancellation: .init())
+        #expect(iterations == 1 && solution == [1] && counts.snapshot.solves == 1)
+    }
+
+    @Test("Underflowed normalized quality does not mean the computed residual is zero")
+    func normalizedUnderflowStillAttemptsCorrection() async throws {
+        let a = 0x1p-1022, counts = Counts()
+        #expect(a * 0.5 != 0 && (a * 0.5) / Double.greatestFiniteMagnitude == 0)
+        var solver: any LinearSolver = SubthresholdSolver(coefficient: a, primaryValue: 0.5, counts: counts)
+        var matrix = SparseMatrix(structure: try SparseStructure.fromTriplets(dimension: 1, entries: [(0, 0)]))
+        var rhs = [a], solution = [1.0]
+        do {
+            _ = try await NewtonRaphsonSolver(config: .init(abstol: .greatestFiniteMagnitude, reltol: 0,
+                vntol: 1e-6, maxIterations: 1, gmin: 0)).solve(initialGuess: [1], solution: &solution,
+                matrix: &matrix, rhs: &rhs, devices: [], variableMap: [.nodeVoltage(Node(id: 1)): 0], solver: &solver,
+                stampFunction: { stamper, _ in stamper.stampMatrix(0, 0, a); stamper.stampRHS(0, a) },
+                observer: nil, analysisID: .init(), cancellation: .init())
+            Issue.record("The unchanged strict quality-improvement rule retains the raw candidate at equal underflowed q")
+        } catch AnalysisError.convergenceFailure(let iterations, _) {
+            #expect(iterations == 1 && counts.snapshot.solves == 2 && solution == [0.5])
+        }
+    }
+
     private struct FixedSolver: LinearSolver {
         let value: [Double]
         mutating func factorize(matrix: SparseMatrix) throws {}
