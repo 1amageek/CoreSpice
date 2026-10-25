@@ -14,18 +14,20 @@ struct NativeDCFailureObservationTests {
     private final class InjectedFailure: Error, Sendable {}
     private enum Refusal: Sendable { case none, capacity, cancelled, unexpected }
     private final class Resources: SPICESourceResourceAccounting {
-        private struct State { var live: UInt64 = 0; var temporary: UInt64 = 0; var target: UInt64?; var refusal = Refusal.none }
+        private struct State { var live: UInt64 = 0; var temporary: UInt64 = 0; var target: UInt64?; var targetKind = SPICESourceStorageKind.liveOwnedBytes; var refusal = Refusal.none }
         private let state = Mutex(State())
         let unexpected = InjectedFailure()
         var live: UInt64 { state.withLock { $0.live } }
         var temporary: UInt64 { state.withLock { $0.temporary } }
-        func arm(bytes: UInt64, refusal: Refusal) { state.withLock { $0.target = bytes; $0.refusal = refusal } }
+        func arm(bytes: UInt64, refusal: Refusal, kind: SPICESourceStorageKind = .liveOwnedBytes) {
+            state.withLock { $0.target = bytes; $0.refusal = refusal; $0.targetKind = kind }
+        }
         func checkCancellation() throws { if Task.isCancelled { throw CancellationError() } }
         func charge(_ kind: SPICESourceWorkKind, units: UInt64) throws { try checkCancellation() }
         func chargeHashedBytes(_ byteCount: UInt64) throws { try checkCancellation() }
         func reserveStorage(kind: SPICESourceStorageKind, byteCount: UInt64) throws -> SPICESourceStorageReservation {
             try checkCancellation()
-            let refusal = state.withLock { kind == .liveOwnedBytes && $0.target == byteCount ? $0.refusal : .none }
+            let refusal = state.withLock { kind == $0.targetKind && $0.target == byteCount ? $0.refusal : .none }
             switch refusal {
             case .capacity: throw SPICESimulationResources.ResourceError.storageLimit
             case .cancelled: throw SPICESimulationResources.ResourceError.cancelled
@@ -170,7 +172,8 @@ struct NativeDCFailureObservationTests {
     private func run(resources: Resources, calls: Calls, observer: Observer?,
         succeeds: Bool = false, unrelated: InjectedFailure? = nil, finalFailure: (any Error)? = nil,
         completionFailure: (any Error)? = nil, eventObserver: EventDispatcher? = nil,
-        physicalCancellation: CancellationToken = .init(), withPhysical: Bool = true) async throws -> Outcome {
+        physicalCancellation: CancellationToken = .init(), withPhysical: Bool = true,
+        correction: Bool = false, initialVoltage: Double = 0) async throws -> Outcome {
         let original = try prepared(resources: resources)
         let (record, devices) = original.takeState()
         let rows = try record.plan.topology.variableMap.sorted { $0.value < $1.value }.map { variable, _ in
@@ -179,10 +182,12 @@ struct NativeDCFailureObservationTests {
             }(), variableAbsoluteTolerance: 0x1p-10, equationAbsoluteTolerance: 0x1p-10)
         }
         let validator = NativeOSDIPhysicalValidator(contributors: try devices.map { try .init(device: $0) },
-            rows: rows, cancellation: physicalCancellation, prior: PriorValidator(calls: calls, failure: finalFailure))
+            rows: rows, cancellation: physicalCancellation, prior: PriorValidator(calls: calls, failure: finalFailure),
+            correctionContributionLimit: correction ? try NativeOSDIPhysicalValidator.contributionLimit(devices: devices, record: record) : nil)
         let analysis = DCAnalysis(config: .init(abstol: 0x1p-10, reltol: 0, vntol: 0x1p-10,
             maxIterations: succeeds ? 8 : 1, gmin: succeeds ? 0 : 0.125),
             gminStepping: .init(initialGmin: 0.25, finalGmin: 0.25, maxSteps: 1), sourceStepping: .init(steps: 2),
+            nodeInitialGuess: [node: initialVoltage], equationPolicy: correction ? try .init(rows: rows) : nil,
             physicalResidualValidator: withPhysical ? validator : nil,
             completionFinalizer: completionFailure.map { Finalizer(failure: $0) }, precisionMode: .binary64)
         let solver: any LinearSolver = succeeds ? SparseLUSolver() : ZeroSolver(calls: calls, unrelated: unrelated)
@@ -197,6 +202,113 @@ struct NativeDCFailureObservationTests {
             }
             return Outcome(iterations: nil, residualBits: nil, secondaryPrimary: cause, success: false)
         }
+    }
+
+    @Test func correctionCaptureKeepsSignedPhysicalRHSAndAbsoluteCandidate() async throws {
+        let plainResources = Resources(), plainCalls = Calls()
+        let plain = try await run(resources: plainResources, calls: plainCalls, observer: nil,
+            correction: true, initialVoltage: 4)
+        let resources = Resources(), calls = Calls(), observer = Observer(resources: resources)
+        let observed = try await run(resources: resources, calls: calls, observer: observer,
+            correction: true, initialVoltage: 4)
+        #expect(observed.iterations == plain.iterations && observed.residualBits == plain.residualBits)
+        #expect(calls.value == plainCalls.value && calls.value.validators == 0)
+        let value = observer.snapshot
+        #expect(value.calls == 1 && value.state == .available && value.physical == .available && value.accessError == nil)
+        #expect(value.linearMode == .newtonCorrection)
+        #expect(value.token == 3 && value.sourceScale == 0.5 && value.gmin == 0.125 && value.mode == "operatingPoint")
+        // ZeroSolver returns a zero correction; the exposed refined value is the absolute candidate.
+        #expect(value.previous == [4, 0] && value.current == [4, 0] && value.refined == [4, 0])
+        // The source is scaled only for the stage. Gmin belongs only to the node equation.
+        #expect(value.rhs == [-2.5, -3.5] && value.stage == [2.5, 3.5])
+        #expect(value.physicalPrevious == [2, 3] && value.physicalCurrent == [2, 3])
+        #expect(resources.live == 0 && resources.temporary == 0)
+        #expect(plainResources.live == 0 && plainResources.temporary == 0)
+    }
+
+    @Test func correctionSuccessAndFinalValidationFailureReleaseSameOwner() async throws {
+        let resources = Resources()
+        for fails in [true, false] {
+            let calls = Calls(), observer = Observer(resources: resources), failure = InjectedFailure()
+            let result = try await run(resources: resources, calls: calls, observer: observer,
+                succeeds: true, finalFailure: fails ? failure : nil, correction: true)
+            #expect(calls.value.validators == 1 && observer.snapshot.calls == 0)
+            if fails { #expect((result.secondaryPrimary as? InjectedFailure) === failure) }
+            else { #expect(result.success) }
+            #expect(resources.live == 0 && resources.temporary == 0)
+        }
+    }
+
+    @Test func correctionStageAdmissionFailurePreservesCauseAndReleasesOwner() async throws {
+        let resources = Resources(), calls = Calls(), observer = Observer(resources: resources)
+        resources.arm(bytes: UInt64(NativeDCStagePhysicalResidual.metadataByteCount), refusal: .unexpected, kind: .temporaryBytes)
+        do {
+            _ = try await run(resources: resources, calls: calls, observer: observer, correction: true)
+            Issue.record("Stage admission failure must not fall back to the absolute solve")
+        } catch SPICENativeExecutionError.resource(let cause) {
+            #expect((cause as? InjectedFailure) === resources.unexpected)
+        }
+        #expect(calls.value.factors == 0 && calls.value.validators == 0 && observer.snapshot.calls == 0)
+        #expect(resources.live == 0 && resources.temporary == 0)
+        resources.arm(bytes: 0, refusal: .none)
+        let retry = try await run(resources: resources, calls: Calls(), observer: nil, succeeds: true, correction: true)
+        #expect(retry.success && resources.live == 0 && resources.temporary == 0)
+    }
+
+    @Test func stageAdapterRejectsInvalidContextAndReleasesCancelledStage() throws {
+        let resources = Resources()
+        try exerciseStageAdapter(resources: resources)
+        #expect(resources.live == 0 && resources.temporary == 0)
+    }
+
+    private func exerciseStageAdapter(resources: Resources) throws {
+        let original = try prepared(resources: resources)
+        let (record, devices) = original.takeState()
+        let rows = try [DCEquationRowPolicy(kind: .electricalPotential, variableAbsoluteTolerance: 1e-3, equationAbsoluteTolerance: 1e-3),
+            DCEquationRowPolicy(kind: .electricalFlow, variableAbsoluteTolerance: 1e-3, equationAbsoluteTolerance: 1e-3)]
+        let entries = try devices.map { try NativeOSDIPhysicalValidator.Entry(device: $0) }
+        let budget = try NativeCircuitExecution.budget(record)
+        let storage = try NativeExecutionStorage(preparation: record, scalars: 0, retainedBytes: 0)
+        let cancellation = CancellationToken()
+        let validator = NativeOSDIPhysicalValidator(contributors: entries, rows: rows, cancellation: cancellation,
+            correctionContributionLimit: try NativeOSDIPhysicalValidator.contributionLimit(devices: devices, record: record))
+        let manual = NativeOSDIPhysicalValidator(contributors: entries, rows: rows, cancellation: cancellation)
+        #expect(try manual.makeDCStageResidual(sourceScale: 1, sourceMode: .operatingPoint,
+            budget: nil, storage: nil, cancellation: cancellation) == nil)
+        for scale in [-1.0, 1.5, Double.nan] {
+            #expect(throws: NativeDCStagePhysicalResidual.Failure.self) {
+                try validator.makeDCStageResidual(sourceScale: scale, sourceMode: .operatingPoint,
+                    budget: budget, storage: storage, cancellation: cancellation)
+            }
+        }
+        #expect(throws: NativeDCStagePhysicalResidual.Failure.self) {
+            try validator.makeDCStageResidual(sourceScale: 1, sourceMode: .transientInitialization,
+                budget: budget, storage: storage, cancellation: cancellation)
+        }
+        #expect(throws: NativeDCStagePhysicalResidual.Failure.self) {
+            try validator.makeDCStageResidual(sourceScale: 1, sourceMode: .operatingPoint,
+                budget: nil, storage: storage, cancellation: cancellation)
+        }
+        #expect(resources.temporary == 0)
+        var stage = try validator.makeDCStageResidual(sourceScale: 0.5, sourceMode: .operatingPoint,
+            budget: budget, storage: storage, cancellation: cancellation)
+        #expect(resources.temporary == UInt64(NativeDCStagePhysicalResidual.metadataByteCount))
+        var residual = [0.0, 0.0]
+        let state = SolutionState(variables: [4, 0], variableMap: record.plan.topology.variableMap)
+        try #require(stage).accumulateResidual(state: state) { residual[$0] += $1 }
+        #expect(residual == [2, 3.5])
+        // Final validation remains unscaled and rejects the stage-only voltage equilibrium.
+        #expect(throws: SPICEOSDIPhysicalResidualFailure.self) {
+            try validator.validate(state: .init(variables: [0.5, -0.25], variableMap: record.plan.topology.variableMap))
+        }
+        cancellation.cancel()
+        var added = false
+        #expect(throws: SPICENativeExecutionError.self) {
+            try #require(stage).accumulateResidual(state: state) { _, _ in added = true }
+        }
+        #expect(!added)
+        stage = nil
+        #expect(resources.temporary == 0)
     }
 
     @Test func terminalNativeCaptureKeepsOriginalSourceResidualAndDefaultPathCalls() async throws {

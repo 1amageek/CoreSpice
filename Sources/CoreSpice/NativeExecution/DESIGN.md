@@ -96,7 +96,7 @@ saved values -> same typed facts + base -> same Native verifier -> expected iden
 
 The precision-only final domain is
 `CoreSpice.native-configuration.v6.osdi-precision-binding`; its current algorithm epoch
-is defined by the [source semantics join](#rl11851-transient-initial-source-join).
+is defined by the [original-F DC composition](#original-f-ordinary-dc-correction-composition).
 This v6 binding applies only to actual transient analysis. OP/AC/noise
 with an explicitly admitted transient precision capability retain their previous
 binary64 analysis path and v5 precision-capability identity. The runtime capability
@@ -1908,7 +1908,7 @@ existing phases. Ordinary OP/AC and named DC sweep overrides retain their actual
 explicit bias, scale, immutable source metadata and model owners.
 
 Native preparation records retain `Waveform.sourceSemanticsIdentity` as immutable
-evidence for direct Native consumers. Prepared Native algorithm epochs advance to
+evidence for direct Native consumers. This source-semantics change historically advanced epochs to
 source-analyses.v4, OSDI.op-ac-tran-noise.v3, precision.v4 and network.v2 for both
 Native/OSDI network branches; existing configuration framing already hashes the
 algorithm identity, so its outer domain is unchanged. The precision facts verifier
@@ -1937,14 +1937,50 @@ proof and do not change existing conditional chart/root authority.
 
 ### Guarded sparse reuse qualification
 
-The Native API/CLI candidate explicitly selects `checkedRefactorization` on the
-Pure Swift real solver. The public solver constructor retains `disabled` as its
+The adopted Native API/CLI candidate selects `identicalValues` on the
+Pure Swift real solver. Checked refactorization remains an explicitly injected
+policy whose separate adoption conditions are unchanged. The public solver constructor retains `disabled` as its
 compatibility default. Effective configuration binds solver implementation v3;
 persisted v2 results retain their original identity. Selection is subject to the
 [Analysis fixed-candidate gate](../../CoreSpiceAnalysis/DESIGN.md#fixed-candidate-measurement-and-release-gate):
 exact original arithmetic, physical validation, persistence, resources and total
 runtime must be verified before product qualification. A cache hit or guarded
 restart is never circuit-proof evidence. No external numerical backend is added.
+
+### Original-F ordinary DC correction composition
+
+For actual OSDI preparations whose entire selected contributor set has a checked
+callback bound, `NativeOSDIPhysicalValidator` additionally supplies Analysis's
+package-only stage factory. The existing Entry backing is shared, not rebuilt per
+iteration. Source modes and V/I excitation-only scale are bound to each DC recovery
+stage; model F uses the original OSDI raw residual path. Native's full-source final
+validator and prior user validator retain their original acceptance boundary.
+The callback-bound authority resides in NativeOSDIPhysicalValidator; failure
+observation delegates to that same authority. Unknown shapes explicitly leave the
+ordinary correction capability unselected before iteration; no numerical failure
+falls back. Non-OSDI and compensated algorithm selection remains unchanged.
+
+Each stage reserves its temporary adapter/lease payload through the existing
+AnalysisResultStorageAccounting owner before construction. Its evaluator charges
+`16*K + 2*M + 32` work per invocation, covering ordered dispatch and checked
+contribution forwarding in addition to Newton's existing accurate-residual charge.
+K uses actual selected R/C/V/I/ideal-short bounds and actual prepared OSDI raw rows,
+joined by instance name/order/cardinality. Source/SDK execution retains its own
+native limits. The original model and library owners remain live through the NR
+and existing final validation/cleanup; callbacks execute outside Mutex locks.
+DC run, sweep, source-resolved child configuration, and DC analyses nested in other
+Native analyses carry the same retained validator capability without new CLI or
+public facade. Tests must preserve gmin/sourceScale, original final validation,
+typed refusal/cancellation, exact leases and default non-OSDI behavior.
+
+The numerical profile change uses the existing algorithm identity already encoded
+by finishPreparation into the configuration digest: ordinary OSDI v3 becomes v4,
+precision OSDI v4 becomes v5 (its initialization can also use ordinary DC), and
+OSDI network v2 becomes v3. Non-OSDI identities remain unchanged. No new command,
+option, schema or configuration domain is introduced. Historical precision v3/v4
+records remain decodable; current v5 execution requires fresh candidate evidence
+and cannot inherit an old profile's numerical qualification. Record/decoder owners
+must admit v5 consistently with that exact algorithm identity.
 
 ### Nonpoisoning failure diagnostic storage
 

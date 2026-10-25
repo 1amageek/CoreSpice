@@ -57,7 +57,16 @@ public struct BoundCurrentSource: BoundDevice, TransientPhysicalResidualContribu
 
     package func accumulatePhysicalResidual(state: SolutionState, mode: IndependentSourceDCMode,
         add: (Int, Double) -> Void) throws {
-        let dcCurrent = dcValue(for: mode)
+        try accumulatePhysicalResidual(state: state, sourceScale: 1, mode: mode, add: add)
+    }
+
+    package func accumulatePhysicalResidual(state: SolutionState, sourceScale: Double,
+        mode: IndependentSourceDCMode, add: (Int, Double) -> Void) throws {
+        guard sourceScale.isFinite, (0...1).contains(sourceScale) else {
+            throw DeviceBindingError.invalidParameterValue(device: instance.name, parameter: "sourceScale",
+                message: "DC source scale must be finite and within zero and one")
+        }
+        let dcCurrent = dcValue(for: mode) * sourceScale
         let positive = try state.checkedVoltage(at: posNode)
         let negative = try state.checkedVoltage(at: negNode)
         if let index = posIdx { _ = try state.checkedBoundValue(at: index, for: .nodeVoltage(posNode)) }

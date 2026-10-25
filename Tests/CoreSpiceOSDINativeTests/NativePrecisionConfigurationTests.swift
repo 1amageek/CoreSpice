@@ -25,6 +25,22 @@ struct NativePrecisionConfigurationTests {
         let expected = output.configurationIdentity
         try verify(facts, binding: binding, expected: expected)
         #expect(facts.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v3")
+        #expect(facts.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v5")
+        for epoch in ["v3", "v4"] {
+            let historical = NativePrecisionConfigurationFacts(sourceInputIdentity: facts.sourceInputIdentity,
+                algorithmIdentity: "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision." + epoch,
+                solverIdentity: facts.solverIdentity, settings: facts.settings, rootKey: facts.rootKey,
+                captures: facts.captures, occurrences: facts.occurrences, compiledRows: facts.compiledRows,
+                equationPolicy: facts.equationPolicy, coldModels: facts.coldModels)
+            let historicalIdentity = try NativePrecisionConfigurationVerification().identity(historical, binding: binding,
+                maximumEncodingBytes: 1024 * 1024, resources: resources())
+            #expect(historicalIdentity != expected)
+            try verify(historical, binding: binding, expected: historicalIdentity)
+            do {
+                try verify(historical, binding: binding, expected: expected)
+                Issue.record("Historical algorithm identity was accepted as the current execution")
+            } catch NativePrecisionConfigurationVerification.Failure.identityMismatch {}
+        }
         let legacySolverFacts = NativePrecisionConfigurationFacts(sourceInputIdentity: facts.sourceInputIdentity,
             algorithmIdentity: facts.algorithmIdentity, solverIdentity: "CoreSpice.SparseLU.Accelerate.v1",
             settings: facts.settings, rootKey: facts.rootKey, captures: facts.captures, occurrences: facts.occurrences,
@@ -117,7 +133,7 @@ struct NativePrecisionConfigurationTests {
             #expect(record.precisionConfigurationBinding == nil && record.precisionConfigurationFacts == nil)
             #expect(record.osdiRuntimeInputs?.transientPrecision != nil)
             #expect(record.osdiPreparationRecords.allSatisfy { $0.transientPrecision != nil })
-            #expect(record.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v4")
+            #expect(record.algorithmIdentity == "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v5")
             #expect(SPICENativeSimulationRecord.configurationDomain(for: record.circuitPreparation) == "CoreSpice.native-configuration.v5.osdi-precision")
             try prepared.close(); try tracked.expectClosed()
         }

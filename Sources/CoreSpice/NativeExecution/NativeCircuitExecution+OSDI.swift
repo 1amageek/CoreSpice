@@ -193,7 +193,8 @@ extension NativeCircuitExecution {
                 + max(MemoryLayout<any TransientPhysicalEquationDecomposing>.stride,
                     MemoryLayout<any TransientPhysicalEquationEnclosureDecomposing>.stride)))
         return try capacitySum(capacitySum(rows, devices), UInt64(NativeOSDICanonicalTransientValidator.logicalStateByteCount
-            + 2 * (MemoryLayout<TransientExecutionBudget?>.stride + MemoryLayout<Int>.stride)))
+            + 2 * (MemoryLayout<TransientExecutionBudget?>.stride + MemoryLayout<Int>.stride)
+            + MemoryLayout<Int?>.stride))
     }
 
     static func physicalValidator(record: NativeCircuitPreparationRecord, devices: [any BoundDevice],
@@ -205,7 +206,14 @@ extension NativeCircuitExecution {
             try check(cancellation)
             return try NativeOSDIPhysicalValidator.Entry(device: device)
         }
-        return .init(contributors: contributors, rows: policy.rows, cancellation: cancellation, prior: prior, sourceMode: sourceMode)
+        let correctionLimit: Int?
+        if record.osdiLifetime != nil {
+            try record.resources.checkCancellation()
+            try record.resources.charge(.retainedElements, units: UInt64(devices.count))
+            correctionLimit = try NativeOSDIPhysicalValidator.contributionLimit(devices: devices, record: record)
+        } else { correctionLimit = nil }
+        return .init(contributors: contributors, rows: policy.rows, cancellation: cancellation, prior: prior,
+            sourceMode: sourceMode, correctionContributionLimit: correctionLimit)
     }
 
     static func phases(record: NativeCircuitPreparationRecord, operatingPoint: DCResult?,

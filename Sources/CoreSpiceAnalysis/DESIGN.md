@@ -14,6 +14,12 @@ The selected execution redesign adds the proposed child
 
 Analyses own Newton iteration, timestep acceptance, and the lifetime of explicit transient device sessions. Device implementations own their physics/history.
 
+For a retained Native validator that explicitly provides ordinary DC stages,
+DCAnalysis uses [EquationConvergence's stage contract](EquationConvergence/DESIGN.md#native-ordinary-dc-stage-composition)
+through direct/recovery/polish solves. Other validators and compensated selection
+retain their previous algorithm. Native owns actual contributor/source binding and
+extra contribution-work admission; Newton owns the unchanged correction and gates.
+
 ## Related Designs
 
 | Design | Relationship | Contract Used | Summary | Cautions |

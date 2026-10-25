@@ -126,8 +126,9 @@ cancellation, and32 fixed bookkeeping. The two traversals add at most
 `2*(16K+6D+2M+32)` to the same cumulative numerical budget; normal SDK/model
 point-evaluation charges also continue through the exact retained SDK control and
 are recorded separately, never reset or claimed covered by this numerical envelope.
-K comes from actual selected types, not unchecked fixture constants. Concrete
-BoundResistor/BoundCapacitor/BoundVoltageSource/BoundIdealShortResistor contribute
+K comes from the shared NativeOSDIPhysicalValidator contribution-limit owner,
+not unchecked fixture constants. Concrete
+BoundResistor/BoundCapacitor/BoundVoltageSource/BoundCurrentSource/BoundIdealShortResistor contribute
 at most4 each. An OSDIPhysicalResidualContributing device must have a prepared
 instance whose name/order and raw-node cardinality join the actual Native
 preparation record. Its raw row count supplies that component's bound. Native

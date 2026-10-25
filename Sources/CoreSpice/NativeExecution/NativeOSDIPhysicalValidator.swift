@@ -6,7 +6,8 @@ import CoreSpiceEvent
 import CoreSpiceParsedIR
 
 /// Combines original device equations; Newton matrix/RHS never define physical acceptance.
-internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
+internal struct NativeOSDIPhysicalValidator: DCStagePhysicalResidualProviding {
+    enum ContributionFailure: Error { case invalidCapture, capacity }
     enum Entry: Sendable {
         case voltage(BoundVoltageSource)
         case current(BoundCurrentSource)
@@ -23,9 +24,14 @@ internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
         }
 
         func accumulate(state: SolutionState, mode: IndependentSourceDCMode, add: (Int, Double) -> Void) throws {
+            try accumulate(state: state, sourceScale: 1, mode: mode, add: add)
+        }
+
+        func accumulate(state: SolutionState, sourceScale: Double, mode: IndependentSourceDCMode,
+            add: (Int, Double) -> Void) throws {
             switch self {
-            case .voltage(let source): try source.accumulatePhysicalResidual(state: state, mode: mode, add: add)
-            case .current(let source): try source.accumulatePhysicalResidual(state: state, mode: mode, add: add)
+            case .voltage(let source): try source.accumulatePhysicalResidual(state: state, sourceScale: sourceScale, mode: mode, add: add)
+            case .current(let source): try source.accumulatePhysicalResidual(state: state, sourceScale: sourceScale, mode: mode, add: add)
             case .physical(let contributor): try contributor.accumulatePhysicalResidual(state: state, add: add)
             }
         }
@@ -37,13 +43,62 @@ internal struct NativeOSDIPhysicalValidator: DCPhysicalResidualValidating {
     let cancellation: CancellationToken
     let workspace: NativePhysicalResidualWorkspace
     var prior: (any DCPhysicalResidualValidating)? = nil
+    let correctionContributionLimit: Int?
 
     init(contributors: [Entry], rows: [DCEquationRowPolicy],
          cancellation: CancellationToken, prior: (any DCPhysicalResidualValidating)? = nil,
-         sourceMode: IndependentSourceDCMode = .operatingPoint) {
+         sourceMode: IndependentSourceDCMode = .operatingPoint, correctionContributionLimit: Int? = nil) {
         self.sourceMode = sourceMode
         self.contributors = contributors; self.rows = rows; self.cancellation = cancellation; self.prior = prior
         workspace = NativePhysicalResidualWorkspace(count: rows.count)
+        self.correctionContributionLimit = correctionContributionLimit
+    }
+
+    func makeDCStageResidual(sourceScale: Double, sourceMode: IndependentSourceDCMode,
+        budget: TransientExecutionBudget?, storage: (any AnalysisResultStorageAccounting)?,
+        cancellation: CancellationToken) throws -> (any NonlinearPhysicalResidualEvaluating)? {
+        guard let correctionContributionLimit else { return nil }
+        guard sourceScale.isFinite, (0...1).contains(sourceScale) else { throw NativeDCStagePhysicalResidual.Failure.invalidStage }
+        switch (self.sourceMode, sourceMode) {
+        case (.operatingPoint, .operatingPoint), (.transientInitialization, .transientInitialization): break
+        default: throw NativeDCStagePhysicalResidual.Failure.invalidStage
+        }
+        try NativeCircuitExecution.check(cancellation)
+        guard let storage, let budget else { throw NativeDCStagePhysicalResidual.Failure.missingAdmission }
+        let work = try NativeCircuitExecution.capacitySum(
+            NativeCircuitExecution.capacityProduct(UInt64(correctionContributionLimit), 16),
+            NativeCircuitExecution.capacitySum(NativeCircuitExecution.capacityProduct(UInt64(contributors.count), 2), 32))
+        guard let units = Int(exactly: work) else { throw ContributionFailure.capacity }
+        let lease = try storage.reserveTemporaryBytes(UInt64(NativeDCStagePhysicalResidual.metadataByteCount))
+        try NativeCircuitExecution.check(cancellation)
+        return NativeDCStagePhysicalResidual(contributors: contributors, sourceScale: sourceScale,
+            sourceMode: sourceMode, maximumContributions: correctionContributionLimit,
+            workUnits: units, budget: budget, cancellation: cancellation, lease: lease)
+    }
+
+    /// Native preparation owns receipt association; this bounds callbacks without copying entries.
+    static func contributionLimit(devices: [any BoundDevice], record: NativeCircuitPreparationRecord) throws -> Int? {
+        var limit = 0, osdiIndex = 0
+        for device in devices {
+            let count: Int
+            if device is BoundResistor || device is BoundCapacitor || device is BoundVoltageSource
+                || device is BoundCurrentSource || device is BoundIdealShortResistor {
+                count = 4
+            } else if device is any OSDIPhysicalResidualContributing,
+                      case .prepared(let receipt) = device.instance.osdi {
+                guard record.osdiPreparationRecords.indices.contains(osdiIndex) else { throw ContributionFailure.invalidCapture }
+                let actual = record.osdiPreparationRecords[osdiIndex]
+                guard actual.instanceName == device.instance.name,
+                      actual.receipt.topology.nodes.count == receipt.topology.nodes.count,
+                      actual.rawNodeGlobalRows.count == receipt.topology.nodes.count else { throw ContributionFailure.invalidCapture }
+                count = actual.rawNodeGlobalRows.count; osdiIndex += 1
+            } else { return nil }
+            let (next, overflow) = limit.addingReportingOverflow(count)
+            guard !overflow, count >= 0 else { throw ContributionFailure.capacity }
+            limit = next
+        }
+        guard osdiIndex == record.osdiPreparationRecords.count else { throw ContributionFailure.invalidCapture }
+        return limit
     }
 
     func validate(state: SolutionState) throws {

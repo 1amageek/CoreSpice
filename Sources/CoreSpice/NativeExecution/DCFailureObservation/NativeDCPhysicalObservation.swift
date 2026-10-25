@@ -27,34 +27,18 @@ internal final class NativeDCPhysicalObservation: Sendable {
         return try body(span)
     }
     static func contributionLimit(devices: [any BoundDevice], record: NativeCircuitPreparationRecord) throws -> Int {
-        var limit = 0, osdiIndex = 0
-        for device in devices {
-            let count: Int
-            if device is BoundResistor || device is BoundCapacitor || device is BoundVoltageSource
-                || device is BoundIdealShortResistor {
-                count = 4
-            } else if device is any OSDIPhysicalResidualContributing,
-                      case .prepared(let receipt) = device.instance.osdi {
-                guard record.osdiPreparationRecords.indices.contains(osdiIndex) else {
-                    throw DCFailureDiagnosticControl.Failure.unavailable(.invalidCapture)
-                }
-                let actual = record.osdiPreparationRecords[osdiIndex]
-                // Native preparation already owns the complete receipt/device association.
-                // The callback bound needs its actual raw-row cardinality, not another parameter scan.
-                guard actual.instanceName == device.instance.name,
-                      actual.receipt.topology.nodes.count == receipt.topology.nodes.count,
-                      actual.rawNodeGlobalRows.count == receipt.topology.nodes.count else {
-                    throw DCFailureDiagnosticControl.Failure.unavailable(.invalidCapture)
-                }
-                count = actual.rawNodeGlobalRows.count; osdiIndex += 1
-            } else { throw DCFailureDiagnosticControl.Failure.unavailable(.unsupported) }
-            limit = try DCFailureDiagnosticControl.sum(limit, count)
-        }
-        guard osdiIndex == record.osdiPreparationRecords.count else {
+        do {
+            guard let limit = try NativeOSDIPhysicalValidator.contributionLimit(devices: devices, record: record) else {
+                throw DCFailureDiagnosticControl.Failure.unavailable(.unsupported)
+            }
+            return limit
+        } catch NativeOSDIPhysicalValidator.ContributionFailure.invalidCapture {
+            throw DCFailureDiagnosticControl.Failure.unavailable(.invalidCapture)
+        } catch NativeOSDIPhysicalValidator.ContributionFailure.capacity {
             throw DCFailureDiagnosticControl.Failure.unavailable(.invalidCapture)
         }
-        return limit
     }
+
     static func collect(capture: DCFailureStateCapture, validator: NativeOSDIPhysicalValidator,
                         devices: [any BoundDevice], record: NativeCircuitPreparationRecord,
                         control: DCFailureDiagnosticControl) throws -> NativeDCPhysicalObservation {

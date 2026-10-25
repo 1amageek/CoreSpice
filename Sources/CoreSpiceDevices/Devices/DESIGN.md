@@ -11,6 +11,16 @@ the task executor and does not imply whole-process qualification.
 
 ## Responsibilities and Boundaries
 
+The package-only ordinary V/I direct residual overload accepts explicit
+`sourceScale` and `IndependentSourceDCMode`. It selects the same private DC or
+waveform-initial value as `stampDC`, multiplies that excitation once in binary64
+using the same order, and evaluates the original equation. Voltage-source branch
+current KCL terms are never scaled. The existing mode-only overload delegates with
+scale 1. Scale must be finite in [0,1]; invalid scale and nonfinite equations retain
+typed binding failure. This supplies Native ordinary DC correction stages without
+changing public device physics, final full-source validation or the separate
+compensated/enclosure path. Devices tests own scale/mode and KCL-sign regression.
+
 `MOSL3Channel` owns the common polarity-normalized channel law. NMOS/PMOS bound
 devices own physical-terminal orientation, matrix/RHS stamps, Meyer capacitances,
 and transient history. Non-MOS descriptors own parameter-domain admission. MOS

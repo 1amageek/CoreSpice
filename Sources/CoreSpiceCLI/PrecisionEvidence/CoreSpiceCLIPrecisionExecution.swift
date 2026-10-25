@@ -200,7 +200,8 @@ public struct CoreSpiceCLIPrecisionExecution: Codable, Sendable, Hashable {
         try executionBudget.validate(); try sources.validate(); try settings.validate(rowCount: execution.rows.count)
         guard ((schemaVersion == 1 && settings.analysis == "tran") || (schemaVersion == 2 && settings.analysis == "four")), execution.analysis == "tran", endpointLowComponent.bitPattern == 0,
               ["CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3",
-               "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v4"].contains(algorithmIdentity), solverIdentity == SparseLUSolver.implementationIdentity, displayRepresentation == "rounded-binary64",
+               "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v4",
+               "CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v5"].contains(algorithmIdentity), solverIdentity == SparseLUSolver.implementationIdentity, displayRepresentation == "rounded-binary64",
               operatingPointRepresentation == (execution.operatingPoint == nil ? "absent-uic" : "binary64"),
               solutionLow.count == execution.real.count, highBits == execution.real.map(\.bitPattern),
               lowBits == solutionLow.map(\.bitPattern), coordinateBits == execution.coordinates.map(\.bitPattern),

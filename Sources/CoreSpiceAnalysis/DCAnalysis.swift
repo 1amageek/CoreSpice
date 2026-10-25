@@ -149,6 +149,8 @@ public struct DCAnalysis: Analysis, Sendable {
                 devices: devices, variableMap: variableMap, dimension: dim,
                 hasOptics: plan.opticalNetwork != nil, config: config, policy: equationPolicy, sourceMode: independentSourceMode)
             let policy = precision?.policy ?? equationPolicy
+            let ordinaryStages = precision == nil
+                ? physicalResidualValidator as? any DCStagePhysicalResidualProviding : nil
             try policy?.validate(dimension: dim, variableMap: variableMap, config: config)
             if precision != nil { try executionBudget?.admitSavedScalars(dim) }
             if policy != nil {
@@ -175,6 +177,7 @@ public struct DCAnalysis: Analysis, Sendable {
                     initialGuess: initialGuess,
                     initialLowComponents: nil,
                     precision: precision,
+                    ordinaryStages: ordinaryStages,
                     plan: plan,
                     devices: devices,
                     solver: &solver,
@@ -193,6 +196,7 @@ public struct DCAnalysis: Analysis, Sendable {
                         devices: devices,
                         initialGuess: initialGuess,
                         precision: precision,
+                        ordinaryStages: ordinaryStages,
                         solver: &solver,
                         variableMap: variableMap,
                         observer: observer,
@@ -209,6 +213,7 @@ public struct DCAnalysis: Analysis, Sendable {
                         devices: devices,
                         initialGuess: initialGuess,
                         precision: precision,
+                        ordinaryStages: ordinaryStages,
                         solver: &solver,
                         variableMap: variableMap,
                         observer: observer,
@@ -225,6 +230,7 @@ public struct DCAnalysis: Analysis, Sendable {
                 finalConfig.gmin = 0
                 let polished = try await solveNR(config: finalConfig, initialGuess: result.variables,
                     initialLowComponents: result.variableLowComponents, precision: precision,
+                    ordinaryStages: ordinaryStages,
                     plan: plan, devices: devices, solver: &solver, variableMap: variableMap,
                     observer: observer, analysisID: analysisID, cancellation: cancellation)
                 result = try DCResult(variables: polished.variables, variableMap: variableMap,
@@ -292,6 +298,7 @@ public struct DCAnalysis: Analysis, Sendable {
         initialGuess: [Double],
         initialLowComponents: [Double]?,
         precision: DCDevicePhysicalResidualEncloser?,
+        ordinaryStages: (any DCStagePhysicalResidualProviding)?,
         plan: ExecutionPlan,
         devices: [any BoundDevice],
         solver: inout any LinearSolver,
@@ -314,8 +321,10 @@ public struct DCAnalysis: Analysis, Sendable {
         )
 
         let encloser = precision?.scalingSources(by: sourceScale)
+        let original = try ordinaryStages?.makeDCStageResidual(sourceScale: sourceScale,
+            sourceMode: independentSourceMode, budget: executionBudget, storage: resultStorage, cancellation: cancellation)
         var nr = NewtonRaphsonSolver(config: config, equationPolicy: precision?.policy ?? equationPolicy,
-            physicalResidualEncloser: encloser)
+            physicalResidualEvaluator: original, physicalResidualEncloser: encloser)
         nr.executionBudget = executionBudget
         nr.resultStorage = resultStorage
         nr.linearSolverExecutionPrepared = true
@@ -364,6 +373,7 @@ public struct DCAnalysis: Analysis, Sendable {
         devices: [any BoundDevice],
         initialGuess: [Double],
         precision: DCDevicePhysicalResidualEncloser?,
+        ordinaryStages: (any DCStagePhysicalResidualProviding)?,
         solver: inout any LinearSolver,
         variableMap: [MNAVariable: Int],
         observer: EventDispatcher?,
@@ -383,6 +393,7 @@ public struct DCAnalysis: Analysis, Sendable {
                 initialGuess: x,
                 initialLowComponents: low,
                 precision: precision,
+                ordinaryStages: ordinaryStages,
                 plan: plan,
                 devices: devices,
                 solver: &solver,
@@ -410,6 +421,7 @@ public struct DCAnalysis: Analysis, Sendable {
         devices: [any BoundDevice],
         initialGuess: [Double],
         precision: DCDevicePhysicalResidualEncloser?,
+        ordinaryStages: (any DCStagePhysicalResidualProviding)?,
         solver: inout any LinearSolver,
         variableMap: [MNAVariable: Int],
         observer: EventDispatcher?,
@@ -418,7 +430,7 @@ public struct DCAnalysis: Analysis, Sendable {
     ) async throws -> DCResult {
         guard let precision else {
             return try await solveWithBinary64SourceStepping(plan: plan, devices: devices,
-                initialGuess: initialGuess, solver: &solver, variableMap: variableMap,
+                initialGuess: initialGuess, ordinaryStages: ordinaryStages, solver: &solver, variableMap: variableMap,
                 observer: observer, analysisID: analysisID, cancellation: cancellation)
         }
         var x = initialGuess
@@ -428,7 +440,7 @@ public struct DCAnalysis: Analysis, Sendable {
         for step in 1...sourceStepping.steps {
             let factor = Double(step) / Double(sourceStepping.steps)
             let result = try await solveNR(config: config, initialGuess: x,
-                initialLowComponents: low, precision: precision, plan: plan, devices: devices,
+                initialLowComponents: low, precision: precision, ordinaryStages: nil, plan: plan, devices: devices,
                 solver: &solver, variableMap: variableMap, observer: observer,
                 analysisID: analysisID, cancellation: cancellation, sourceScale: factor)
             x = result.variables
@@ -445,6 +457,7 @@ public struct DCAnalysis: Analysis, Sendable {
         plan: ExecutionPlan,
         devices: [any BoundDevice],
         initialGuess: [Double],
+        ordinaryStages: (any DCStagePhysicalResidualProviding)?,
         solver: inout any LinearSolver,
         variableMap: [MNAVariable: Int],
         observer: EventDispatcher?,
@@ -465,7 +478,9 @@ public struct DCAnalysis: Analysis, Sendable {
         )
 
         for factor in (1...sourceStepping.steps).lazy.map({ Double($0) / Double(sourceStepping.steps) }) {
-            var nr = NewtonRaphsonSolver(config: config, equationPolicy: equationPolicy)
+            let original = try ordinaryStages?.makeDCStageResidual(sourceScale: factor,
+                sourceMode: independentSourceMode, budget: executionBudget, storage: resultStorage, cancellation: cancellation)
+            var nr = NewtonRaphsonSolver(config: config, equationPolicy: equationPolicy, physicalResidualEvaluator: original)
             nr.executionBudget = executionBudget
             nr.resultStorage = resultStorage
             nr.linearSolverExecutionPrepared = true

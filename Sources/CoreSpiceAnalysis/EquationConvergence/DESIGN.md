@@ -19,7 +19,7 @@ The caller supplies one immutable policy row per compiled global unknown. The an
 
 ```text
 Compiled global rows + explicit policy
- -> existing Newton update and candidate Ax-rhs check
+ -> existing Newton update and candidate check (direct F when stage-selected; Ax-rhs otherwise)
  -> caller direct physical validator at original source conditions
  -> accepted-state commit -> completed event/result
 ```
@@ -55,3 +55,37 @@ Invalid counts, indices or tolerances fail before numerical allocation/stamping.
 Direct evaluation uses existing residual and scratch vectors for compensated per-row accumulation, checks callback row bounds before indexing and rejects nonfinite terms/sums. Candidate convergence and terminal failure diagnostics use freshly evaluated original residuals with the same absolute row tolerance; `J*x-rhs` cannot certify this path. Each evaluation charges the existing accurate-residual work envelope and checks cancellation before and after callbacks. Evaluation failures propagate without retry or commit.
 
 The demonstrated failure is a transient matrix with a large reactive Jacobian whose reconstructed RHS loses a small physical current. A focused coupled voltage/current fixture has `Jvv=1e12`, `Jvi=Jiv=1`, voltage target 1 and current target 1e-6. Its matrix residual can vanish at the wrong current. Original residual correction must recover the current at the unchanged strict tolerance. Invalid callback rows, nonfinite terms, callback failure and cancellation cannot publish a converged result.
+
+### Native ordinary DC stage composition
+
+Package-only `DCStagePhysicalResidualProviding: DCPhysicalResidualValidating` binds
+an existing final validator's admitted original contributor owners to one recovery
+stage. `makeDCStageResidual(sourceScale:sourceMode:budget:storage:cancellation:)`
+returns an optional `NonlinearPhysicalResidualEvaluating`. Nil denotes an explicitly
+unselected capability, not failure recovery. Construction/evaluation failures
+propagate; they never fall back to matrix/RHS reconstruction. A provider is
+selected once per DC execution only when compensated selection is absent.
+
+The existing `DCAnalysis` reads this package capability from its retained final
+validator. It passes a stage value into every `solveNR` call (direct, gmin recovery,
+source recovery and zero-gmin polish) and the existing handwritten binary64 source
+loop. Each stage retains its actual sourceScale and IndependentSourceDCMode.
+Only independent excitation values are scaled. Newton adds the stage gmin exactly
+once on policy-eligible rows and retains its existing correction/refinement,
+absolute-to-candidate conversion, limiting, damping and convergence checks.
+
+The Native provider is present only for admitted actual OSDI preparations with a
+known bounded whole-circuit contributor set. Compensated execution stays on its
+existing encloser; non-OSDI and unsupported ordinary profiles retain the original
+nil-provider algorithm. No public option, arbitrary evaluator injection, device
+wrapper, solver or facade is added. Final validation remains a separate full-source
+operation without recovery gmin; prior user validation is never invoked by stage F.
+
+The stage shares the original immutable contributor backing, admits its own
+temporary existential payload/lease before construction, and retains the same
+model/source lifetime through all callbacks. Native's K/M contribution budget is
+charged separately from Newton's existing `40*NNZ+48*D` accurate-residual envelope.
+No source work, model evaluation or cancellation ledger is reset. Unsupported
+capability selection is stable before iteration; resource, invalid-stage, callback
+and cancellation failures are typed execution failures. Parent Analysis and Native
+designs must recheck stage propagation when rebuilding a DCAnalysis value.

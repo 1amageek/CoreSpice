@@ -42,10 +42,12 @@ full canonical paired JSON trace + configuration digest + explicit compiled rows
 
 ## Contracts and Invariants
 
-Source-context precision records use algorithm epoch v4. CLI historical record
-validation accepts v3 and v4 as distinct retained identities for saved shape and
-configuration reconstruction only. Historical v3 inspection cannot create current
-checked numerical authority; fresh Native execution emits the current v4 epoch.
+The current precision algorithm epoch is owned by Native's
+[original-F DC composition](../../CoreSpice/NativeExecution/DESIGN.md#original-f-ordinary-dc-correction-composition).
+CLI accepts v3, v4 and v5 as distinct retained identities for saved shape and
+configuration reconstruction. Historical inspection cannot create current checked
+numerical authority; fresh execution emits v5 and requires its own qualification.
+The format and digest framing are unchanged, and retain the exact encoded epoch.
 
 The format starts with six fields: `corespice-paired-csv`, version `1`, the
 lowercase 64-character configuration SHA-256, full point count, canonical source
