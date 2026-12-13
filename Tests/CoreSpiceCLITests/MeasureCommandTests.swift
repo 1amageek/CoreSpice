@@ -168,6 +168,26 @@ struct MeasureCommandTests {
   }
 
   @Test
+  func sampledEventIsIndependentOfCoordinateRounding() async throws {
+    let directory = try makeTemporaryDirectory()
+    defer { removeDirectory(directory) }
+    let path = try writeCSV("""
+      time [s],V(a) [V],V(b) [V]
+      0,1,-10
+      1,-1,0
+      1.0000000000000002,1,10
+      """, in: directory)
+    let summary = try await executeMeasure(waveform: path, specs: [
+      "tran timepoint WHEN V(a)=0 RISE=1",
+      "tran sample FIND V(b) WHEN V(a)=0 RISE=1",
+      "tran last FIND V(b) WHEN V(a)=0 CROSS=LAST",
+      "tran first FIND V(b) WHEN V(a)=0",
+    ])
+    #expect(summary.measurements.map(\.value) == [1, 5, 5, -5])
+    #expect(summary.measurements.map(\.unit) == ["s", "V", "V", "V"])
+  }
+
+  @Test
   func selectedEventsRespectOrderDirectionAndPlateaus() async throws {
     let directory = try makeTemporaryDirectory()
     defer { removeDirectory(directory) }

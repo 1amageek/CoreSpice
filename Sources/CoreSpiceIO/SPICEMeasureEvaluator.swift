@@ -263,10 +263,18 @@ public struct SPICEMeasureEvaluator: Sendable {
             allowDescending: measure.analysisType == .dc, selection: selection,
             direction: input.direction, after: nil, measureName: measure.resultName
         )
-        guard let variable else { return (crossing, waveform.sweepVariable.unit.rawValue) }
+        guard let variable else { return (crossing.coordinate, waveform.sweepVariable.unit.rawValue) }
         let series = try realSeries(for: variable, waveform: waveform)
         try validateSamples(series, name: measure.resultName, allowDescending: measure.analysisType == .dc)
-        let value = try interpolate(series: series, at: crossing)
+        try ensureCompatible(input.series, series)
+        // The exact crossing may lie between two adjacent representable coordinates.
+        // Sample the target with the same residuals, before rounding the coordinate.
+        let i = crossing.segment
+        let value = MeasurementInterpolation.value(
+            from: series.values[i], to: series.values[i + 1],
+            start: (input.series.values[i], input.comparison?[i] ?? input.threshold),
+            end: (input.series.values[i + 1], input.comparison?[i + 1] ?? input.threshold)
+        )
         return (value, series.unit.rawValue)
     }
 
@@ -282,11 +290,11 @@ public struct SPICEMeasureEvaluator: Sendable {
         let triggerTime = try firstCrossing(
             series: input, threshold: startValue, selection: trigger,
             direction: .any, after: nil, measureName: name
-        )
+        ).coordinate
         let targetTime = try firstCrossing(
             series: output, threshold: stopValue, selection: target,
             direction: .any, after: target == nil ? triggerTime : nil, measureName: name
-        )
+        ).coordinate
         guard targetTime > triggerTime else {
             throw SPICEMeasurementError.invalidRange(name: name, from: triggerTime, to: targetTime)
         }
@@ -741,14 +749,14 @@ public struct SPICEMeasureEvaluator: Sendable {
             direction: direction,
             after: nil,
             measureName: measureName
-        )
+        ).coordinate
         let second = try firstCrossing(
             series: series,
             threshold: secondThreshold,
             direction: direction,
             after: first,
             measureName: measureName
-        )
+        ).coordinate
         return second - first
     }
 
@@ -761,7 +769,7 @@ public struct SPICEMeasureEvaluator: Sendable {
         direction: CrossingDirection,
         after: Double?,
         measureName: String
-    ) throws -> Double {
+    ) throws -> (segment: Int, coordinate: Double) {
         try validateSamples(series, name: measureName, allowDescending: allowDescending)
         guard threshold.isFinite else {
             throw SPICEMeasurementError.invalidNumericValue(
@@ -803,11 +811,12 @@ public struct SPICEMeasureEvaluator: Sendable {
                     name: measureName, variable: series.name, selection: selection, matched: count
                 )
             }
-            return MeasurementInterpolation.value(
+            let coordinate = MeasurementInterpolation.value(
                 from: series.sweepValues[index], to: series.sweepValues[index + 1],
                 start: (series.values[index], comparison?[index] ?? threshold),
                 end: (series.values[index + 1], comparison?[index + 1] ?? threshold)
             )
+            return (index, coordinate)
         }
 
         for index in 0..<(series.sweepValues.count - 1) {
@@ -828,7 +837,7 @@ public struct SPICEMeasureEvaluator: Sendable {
             if let after, crossing <= after {
                 continue
             }
-            return crossing
+            return (index, crossing)
         }
 
         throw SPICEMeasurementError.thresholdNotCrossed(

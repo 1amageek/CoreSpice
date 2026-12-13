@@ -55,6 +55,37 @@ struct SPICEMeasureCrossingTests {
         #expect(try measure(target, [-peak, peak], [-peak, peak]) == 1)
     }
 
+    @Test func sampledEventUsesTheOriginalSegmentFraction() throws {
+        let condition = ParsedExpression.binaryOperation(.equal, signal, .literal(0))
+        let target = MeasureType.when(condition: condition, target: signal)
+        let peak = Double.greatestFiniteMagnitude
+        #expect(try measure(target, [1, 1.nextUp], [-peak, peak]) == 0)
+        #expect(try measure(target, [1.nextUp, 1], [-1, 3], dc: true) == 0)
+        #expect(try measure(target, [0, .leastNonzeroMagnitude], [-3, 1]) == 0)
+        let reference = ParsedExpression.functionCall(name: "V", arguments: [.identifier("ref")])
+        let moving = ParsedExpression.binaryOperation(.equal, signal, reference)
+        let waveform = WaveformData(
+            metadata: SimulationMetadata(title: "Sample", analysisType: .transient, pointCount: 2, variableCount: 3),
+            sweepVariable: .time(), sweepValues: [1, 1.nextUp],
+            variables: [.voltage(node: "out", index: 0), .voltage(node: "ref", index: 1),
+                        .voltage(node: "bad", index: 2)],
+            realData: [[-peak, peak, 0], [peak, 0, .nan]]
+        )
+        let evaluator = SPICEMeasureEvaluator()
+        let spec = MeasureSpec(
+            analysisType: .transient, resultName: "sample", measureType: .when(condition: moving, target: reference)
+        )
+        let result = try evaluator.evaluate(measure: spec, waveform: waveform)
+        #expect(result.value == peak / 3)
+        let bad = ParsedExpression.functionCall(name: "V", arguments: [.identifier("bad")])
+        let invalid = MeasureSpec(
+            analysisType: .transient, resultName: "invalid", measureType: .when(condition: moving, target: bad)
+        )
+        #expect(throws: SPICEMeasurementError.self) {
+            try evaluator.evaluate(measure: invalid, waveform: waveform)
+        }
+    }
+
     @Test func roundingAndDirection() throws {
         let tiny = Double.leastNonzeroMagnitude
         #expect(try measure(when(0), [0, tiny], [-1, 1]) == 0)

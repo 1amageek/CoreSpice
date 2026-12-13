@@ -561,8 +561,15 @@ retained index for LAST. The prefix invariant is that the retained LAST
 is the greatest matching segment so far and a numbered answer first appears
 at the exact requested rank. Interpolate only the chosen segment. Keep
 the unqualified first-after search for delays with no target selector.
-A selected target must itself be later. Validate sampled targets and
-interpolate their own series with its original unit. Coverage traverses
+A selected target must itself be later. For sampled WHEN results, retain
+the selected segment index alongside its reported coordinate. Validate
+the target against the same sweep. Apply the same two residual magnitudes
+a and b to target samples y0 and y1, giving (b y0 + a y1) / (a + b).
+The coordinate and the target each round independently. This avoids
+quantizing the crossing twice and removes the second segment search.
+Equality at an endpoint follows the coordinate rule above. The selection
+state, duration rule, target unit and failure order remain unchanged.
+Coverage traverses
 the sampled variable and both delay thresholds. Space beyond the original
 series is constant per scan. No state is shared between scans or cases.
 

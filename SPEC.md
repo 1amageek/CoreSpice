@@ -88,6 +88,11 @@ a residual through overflow or prior subtraction rounding. Preserve first
 eligible segment, comparison direction, equality at the first endpoint,
 and strict ordering of the second crossing for rise, fall and delay.
 Use the same interpolation for FIND, a WHEN target and clipped boundaries.
+For a sampled WHEN target, evaluate its endpoint values at the selected
+crossing fraction and round once. This must hold even if the reported
+coordinate rounds to a segment endpoint. Test adjacent sweep coordinates,
+a moving threshold, descending DC, LAST and an invalid target through
+SPICEMeasureCrossingTests and MeasureCommandTests.
 
 | Boundary | Verification |
 |---|---|
