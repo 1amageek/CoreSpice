@@ -46,7 +46,7 @@ public struct NetlistLowering: Sendable {
         limits: MOSResolutionLimits, seed: UInt64, parameterOverrides: [String: Double] = [:],
         temperaturePolicy: NetlistTemperaturePolicy? = nil,
         control: (any MOSResolutionControlling)? = nil) throws -> NetlistLoweringSession {
-        var planner = try NetlistInvocationPlanner(compiled: compiled, limits: limits, control: control)
+        let planner = try NetlistInvocationPlanner(compiled: compiled, limits: limits, control: control)
         let plan = try planner.plan(overrides: parameterOverrides, profile: profile)
         let temperatures = try NetlistTemperaturePlan(compiled: compiled,
             policy: temperaturePolicy ?? .standard, storage: plan.storage)
