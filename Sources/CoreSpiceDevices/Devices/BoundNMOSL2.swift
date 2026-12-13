@@ -287,6 +287,7 @@ public struct BoundNMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
         let vgs: Double
         let vds: Double
         let vbs: Double
+        let rawOverdrive: Double
         let reversed: Bool // true when source and drain are swapped (Vds < 0)
     }
 
@@ -316,10 +317,8 @@ public struct BoundNMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
             vbs = rawVbs
         }
 
-        let surfacePotential = parameters.phi
-        let sqrtPhi = sqrt(abs(surfacePotential))
-        let phiMinusVbs = max(surfacePotential - vbs, 0.01)
-        let vth = parameters.vto + parameters.gamma * (sqrt(phiMinusVbs) - sqrtPhi)
+        let body = MOSL1L2BodyEffect(parameters: parameters, vbs: vbs)
+        let vth = body.threshold
             - parameters.eta * vds
 
         let rawVgst = vgs - vth
@@ -357,22 +356,17 @@ public struct BoundNMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
 
         let effectiveGds = max(gds, Self.minGds)
 
-        let gmbs: Double
-        if parameters.gamma > 0 {
-            gmbs = gm * parameters.gamma / (2.0 * sqrt(phiMinusVbs))
-        } else {
-            gmbs = 0
-        }
+        let gmbs = body.transconductanceMagnitude(gm: gm)
 
         if reversed {
             return OperatingPointResult(
                 ids: ids, gm: gm, gds: effectiveGds, gmbs: gmbs,
-                vgs: vgs, vds: vds, vbs: vbs, reversed: true
+                vgs: vgs, vds: vds, vbs: vbs, rawOverdrive: rawVgst, reversed: true
             )
         }
         return OperatingPointResult(
             ids: ids, gm: gm, gds: effectiveGds, gmbs: gmbs,
-            vgs: vgs, vds: vds, vbs: vbs, reversed: false
+            vgs: vgs, vds: vds, vbs: vbs, rawOverdrive: rawVgst, reversed: false
         )
     }
 
@@ -471,22 +465,13 @@ public struct BoundNMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
         let cgdOverlap = parameters.cgdo * w
         let cgbOverlap = parameters.cgbo * l
 
-        let vgs = op.reversed ? (nodeVoltage(gateIdx, state) - nodeVoltage(drainIdx, state)) : (nodeVoltage(gateIdx, state) - nodeVoltage(sourceIdx, state))
-        let vds = abs(nodeVoltage(drainIdx, state) - nodeVoltage(sourceIdx, state))
-
-        let surfacePotential = parameters.phi
-        let sqrtPhi = sqrt(abs(surfacePotential))
-        let vbs = op.reversed ? (nodeVoltage(bulkIdx, state) - nodeVoltage(drainIdx, state)) : (nodeVoltage(bulkIdx, state) - nodeVoltage(sourceIdx, state))
-        let phiMinusVbs = max(surfacePotential - vbs, 0.01)
-        let vth = parameters.vto + parameters.gamma * (sqrt(phiMinusVbs) - sqrtPhi)
-            - parameters.eta * vds
-
+        let vds = op.vds
         let coxWL = cox * w * l
         let cgs: Double
         let cgd: Double
         let cgb: Double
 
-        let vgst = vgs - vth
+        let vgst = op.rawOverdrive
         if vgst <= 0 {
             cgs = cgsOverlap
             cgd = cgdOverlap

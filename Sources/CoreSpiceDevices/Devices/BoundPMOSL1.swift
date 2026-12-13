@@ -298,10 +298,11 @@ public struct BoundPMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
         let isd: Double   // source-to-drain current (positive when PMOS is on)
         let gm: Double    // transconductance dIsd/dVsg
         let gds: Double   // output conductance dIsd/dVsd
-        let gmbs: Double  // body transconductance dIsd/dVbs
+        let gmbs: Double  // body transconductance magnitude, -dIsd/dVbs
         let vsg: Double
         let vsd: Double
         let vbs: Double
+        let rawOverdrive: Double
         let reversed: Bool // true when source and drain are swapped (Vsd < 0)
     }
 
@@ -337,10 +338,8 @@ public struct BoundPMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
         // Body effect: threshold voltage modulation
         // Vtp = VTO + gamma * (sqrt(phi - Vbs) - sqrt(phi))
         // For PMOS, VTO < 0, and |Vtp| = -Vtp
-        let surfacePotential = parameters.phi
-        let sqrtPhi = sqrt(abs(surfacePotential))
-        let phiMinusVbs = max(surfacePotential - vbs, 0.01)
-        let vtp = parameters.vto + parameters.gamma * (sqrt(phiMinusVbs) - sqrtPhi)
+        let body = MOSL1L2BodyEffect(parameters: parameters, vbs: vbs)
+        let vtp = body.threshold
         // |Vtp| for the conduction check
         let vtpAbs = -vtp
 
@@ -373,33 +372,27 @@ public struct BoundPMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
         // Ensure minimum gds to prevent singular matrix
         let effectiveGds = max(gds, Self.minGds)
 
-        // Body transconductance: gmbs = gm * gamma / (2 * sqrt(phi - Vbs))
-        let gmbs: Double
-        if parameters.gamma > 0 {
-            gmbs = gm * parameters.gamma / (2.0 * sqrt(phiMinusVbs))
-        } else {
-            gmbs = 0
-        }
+        let gmbs = body.transconductanceMagnitude(gm: gm)
 
         if reversed {
             // When reversed, stamps use effective (swapped) terminals.
             // Store effective voltages and positive current so ieq formula is consistent.
             return OperatingPointResult(
                 isd: isd, gm: gm, gds: effectiveGds, gmbs: gmbs,
-                vsg: vsg, vsd: vsd, vbs: vbs, reversed: true
+                vsg: vsg, vsd: vsd, vbs: vbs, rawOverdrive: rawVsgOverdrive, reversed: true
             )
         }
         return OperatingPointResult(
             isd: isd, gm: gm, gds: effectiveGds, gmbs: gmbs,
-            vsg: vsg, vsd: vsd, vbs: vbs, reversed: false
+            vsg: vsg, vsd: vsd, vbs: vbs, rawOverdrive: rawVsgOverdrive, reversed: false
         )
     }
 
     /// Stamp the linearised PMOS model around the operating point.
     ///
     /// Current flows from source to drain:
-    ///   `I_stamp = Isd0 + gm * (Vsg - Vsg0) + gds * (Vsd - Vsd0) + gmbs * (Vbs - Vbs0)`
-    ///   `       = gm * Vsg + gds * Vsd + gmbs * Vbs + (Isd0 - gm*Vsg0 - gds*Vsd0 - gmbs*Vbs0)`
+    ///   `I_stamp = Isd0 + gm * (Vsg - Vsg0) + gds * (Vsd - Vsd0) - gmbs * (Vbs - Vbs0)`
+    ///   `       = gm * Vsg + gds * Vsd - gmbs * Vbs + (Isd0 - gm*Vsg0 - gds*Vsd0 + gmbs*Vbs0)`
     private func stampLinearized(into stamper: inout MatrixStamper, op: OperatingPointResult) {
         // Fast path: use pre-resolved CSR indices for O(1) stamping (non-reversed case only)
         if !op.reversed, let sv = stamper.stampValue, csrIndices.ss != nil || csrIndices.dd != nil {
@@ -458,10 +451,7 @@ public struct BoundPMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
                 }
             }
 
-            // Body transconductance stamps: gmbs from Vbs
-            // Isd += gmbs * Vbs = gmbs * (Vb - Vs)
-            // For PMOS, increasing Vbs (bulk more positive) reduces |Vtp|, increases Isd.
-            // Current contribution: from source, controlled by (Vb - Vs)
+            // The source row contributes -gmbs * (Vb - Vs).
             if op.gmbs != 0 {
                 if let sIdx, let bIdx {
                     stamper.stampMatrix(sIdx, bIdx, -op.gmbs)
@@ -518,23 +508,13 @@ public struct BoundPMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
         let cgbOverlap = parameters.cgbo * l
 
         // PMOS: use Vsg and Vsd
-        let vsg = op.reversed ? (nodeVoltage(drainIdx, state) - nodeVoltage(gateIdx, state)) : (nodeVoltage(sourceIdx, state) - nodeVoltage(gateIdx, state))
-        let vsd = abs(nodeVoltage(sourceIdx, state) - nodeVoltage(drainIdx, state))
-
-        let surfacePotential = parameters.phi
-        let sqrtPhi = sqrt(abs(surfacePotential))
-        let vbs = nodeVoltage(bulkIdx, state) - nodeVoltage(sourceIdx, state)
-        let phiMinusVbs = max(surfacePotential - vbs, 0.01)
-        // For PMOS: Vtp < 0, so |Vtp| is the conduction threshold for Vsg
-        let vtp = parameters.vto + parameters.gamma * (sqrt(phiMinusVbs) - sqrtPhi)
-        let vtpAbs = -vtp
-
+        let vsd = op.vsd
         let coxWL = cox * w * l
         let cgs: Double
         let cgd: Double
         let cgb: Double
 
-        let vsgOverdrive = vsg - vtpAbs
+        let vsgOverdrive = op.rawOverdrive
         if vsgOverdrive <= 0 {
             // Cutoff: all channel capacitance goes to gate-bulk
             cgs = cgsOverlap

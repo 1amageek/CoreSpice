@@ -325,6 +325,7 @@ public struct BoundNMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
         let vgs: Double
         let vds: Double
         let vbs: Double
+        let rawOverdrive: Double
         let reversed: Bool // true when source and drain are swapped (Vds < 0)
     }
 
@@ -356,10 +357,8 @@ public struct BoundNMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
         }
 
         // Body effect: threshold voltage modulation
-        let surfacePotential = parameters.phi
-        let sqrtPhi = sqrt(abs(surfacePotential))
-        let phiMinusVbs = max(surfacePotential - vbs, 0.01)
-        let vth = parameters.vto + parameters.gamma * (sqrt(phiMinusVbs) - sqrtPhi)
+        let body = MOSL1L2BodyEffect(parameters: parameters, vbs: vbs)
+        let vth = body.threshold
 
         // Smooth overdrive: continuous transition through cutoff (no hard if/else)
         let rawVgst = vgs - vth
@@ -390,25 +389,19 @@ public struct BoundNMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
         // Ensure minimum gds to prevent singular matrix
         let effectiveGds = max(gds, Self.minGds)
 
-        // Body transconductance: gmbs = gm * gamma / (2 * sqrt(phi - Vbs))
-        let gmbs: Double
-        if parameters.gamma > 0 {
-            gmbs = gm * parameters.gamma / (2.0 * sqrt(phiMinusVbs))
-        } else {
-            gmbs = 0
-        }
+        let gmbs = body.transconductanceMagnitude(gm: gm)
 
         if reversed {
             // When reversed, stamps use effective (swapped) terminals.
             // Store effective voltages and positive current so ieq formula is consistent.
             return OperatingPointResult(
                 ids: ids, gm: gm, gds: effectiveGds, gmbs: gmbs,
-                vgs: vgs, vds: vds, vbs: vbs, reversed: true
+                vgs: vgs, vds: vds, vbs: vbs, rawOverdrive: rawVgst, reversed: true
             )
         }
         return OperatingPointResult(
             ids: ids, gm: gm, gds: effectiveGds, gmbs: gmbs,
-            vgs: vgs, vds: vds, vbs: vbs, reversed: false
+            vgs: vgs, vds: vds, vbs: vbs, rawOverdrive: rawVgst, reversed: false
         )
     }
 
@@ -527,21 +520,13 @@ public struct BoundNMOSL1: BoundDevice, VoltageLimitingDevice, TransientStateCom
         let cgbOverlap = parameters.cgbo * l
 
         // Channel capacitance depends on operating region
-        let vgs = op.reversed ? (nodeVoltage(gateIdx, state) - nodeVoltage(drainIdx, state)) : (nodeVoltage(gateIdx, state) - nodeVoltage(sourceIdx, state))
-        let vds = abs(nodeVoltage(drainIdx, state) - nodeVoltage(sourceIdx, state))
-
-        let surfacePotential = parameters.phi
-        let sqrtPhi = sqrt(abs(surfacePotential))
-        let vbs = op.reversed ? (nodeVoltage(bulkIdx, state) - nodeVoltage(drainIdx, state)) : (nodeVoltage(bulkIdx, state) - nodeVoltage(sourceIdx, state))
-        let phiMinusVbs = max(surfacePotential - vbs, 0.01)
-        let vth = parameters.vto + parameters.gamma * (sqrt(phiMinusVbs) - sqrtPhi)
-
+        let vds = op.vds
         let coxWL = cox * w * l
         let cgs: Double
         let cgd: Double
         let cgb: Double
 
-        let vgst = vgs - vth
+        let vgst = op.rawOverdrive
         if vgst <= 0 {
             // Cutoff: all channel capacitance goes to gate-bulk
             cgs = cgsOverlap

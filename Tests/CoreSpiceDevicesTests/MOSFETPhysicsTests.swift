@@ -36,7 +36,7 @@ private final class MOSStampCollector: Sendable {
 /// 1. Operating region transitions (cutoff, linear, saturation)
 /// 2. Body effect threshold modulation
 /// 3. Small-signal parameter calculations (gm, gds, gmbs)
-@Suite("MOSFET Level 1 Physics Tests")
+@Suite("MOSFET Level 1 and 2 Physics Tests")
 struct MOSFETPhysicsTests {
 
     // MARK: - Test 1: Cutoff-to-Linear Transition
@@ -338,5 +338,88 @@ struct MOSFETPhysicsTests {
                 "gds: expected \(expectedGds), got \(gds)")
         #expect(abs(gmbs - expectedGmbs) / expectedGmbs < 0.2,
                 "gmbs: expected \(expectedGmbs), got \(gmbs)")
+    }
+}
+
+extension MOSFETPhysicsTests {
+    @Test("Body derivative uses the constant branch exactly at the potential floor")
+    func bodyPotentialBoundary() {
+        let parameters = MOSFETModelParameters(vto: 0.7, gamma: 0.4, phi: 0.01)
+        let step = parameters.phi.ulp
+        let boundary = MOSL1L2BodyEffect(parameters: parameters, vbs: 0)
+        let clamped = MOSL1L2BodyEffect(parameters: parameters, vbs: step)
+        let active = MOSL1L2BodyEffect(parameters: parameters, vbs: -step)
+        #expect(boundary.threshold == parameters.vto)
+        #expect(boundary.transconductanceMagnitude(gm: 1) == 0)
+        #expect(clamped.transconductanceMagnitude(gm: 1) == 0)
+        #expect(abs(active.transconductanceMagnitude(gm: 1) - 2) < 1e-14)
+    }
+
+    @Test("Body response follows the channel current and effective source", .timeLimit(.minutes(1)),
+          arguments: ["nmos_l1", "pmos_l1", "nmos_l2", "pmos_l2"])
+    func bodyResponse(_ type: String) throws {
+        let nodes = (1...4).map { Node(id: $0) }
+        let map = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { (MNAVariable.nodeVoltage($1), $0) })
+        let sign = type.hasPrefix("n") ? 1.0 : -1.0
+        let device = try PreparedMOSFixture.bind(typeName: type, nodes: nodes,
+            model: ["vto": sign * 0.7, "kp": 110e-6, "gamma": 0.4, "phi": 0.65, "lambda": 0.04, "tox": 10e-9],
+            instance: ["w": 10e-6, "l": 1e-6], variableMap: map)
+
+        func dc(_ voltage: [Double], csr: Bool = false) throws -> (current: Double, body: Double) {
+            let stamps = MOSStampCollector()
+            var stamper = MatrixStamper(variableMap: map,
+                stampMatrix: { stamps.addMatrix($0, $1, $2) }, stampRHS: { stamps.addRHS($0, $1) },
+                stampValue: csr ? { stamps.addMatrix($0 / 4, $0 % 4, $1) } : nil)
+            try device.stampDC(into: &stamper, state: SolutionState(variables: voltage, variableMap: map))
+            let current = (0..<4).reduce(-stamps.rhsSum(row: 0)) {
+                $0 + stamps.matrixSum(row: 0, col: $1) * voltage[$1]
+            }
+            return (current, stamps.matrixSum(row: 0, col: 3))
+        }
+
+        func ac(_ voltage: [Double]) throws -> (body: Double, gate: Double) {
+            let real = MOSStampCollector()
+            let imaginary = MOSStampCollector()
+            var stamper = ComplexMatrixStamper(variableMap: map, stampMatrix: { row, column, g, b in
+                real.addMatrix(row, column, g)
+                imaginary.addMatrix(row, column, b)
+            }, stampRHS: { _, _, _ in })
+            try device.stampAC(into: &stamper, state: SolutionState(variables: voltage, variableMap: map), omega: 1e6)
+            return (real.matrixSum(row: 0, col: 3), imaginary.matrixSum(row: 1, col: 1))
+        }
+
+        for drive in [0.05, 1.2] {
+            for bias in [0.0, 0.6, 0.66, 0.8] {
+                for reverse in [false, true] {
+                    let drain = sign * drive
+                    let v = [reverse ? 0 : drain, sign * 1.1, reverse ? drain : 0, bias]
+                    var plus = v
+                    var minus = v
+                    plus[3] += 1e-5
+                    minus[3] -= 1e-5
+                    let high = try dc(plus)
+                    let low = try dc(minus)
+                    let slope = (high.current - low.current) / 2e-5
+                    let point = try dc(v)
+                    let fast = try dc(v, csr: true)
+                    let smallSignal = try ac(v)
+                    #expect(abs(point.current - fast.current) < 1e-15)
+                    #expect(abs(point.body - slope) < 1e-11)
+                    #expect(abs(fast.body - slope) < 1e-11)
+                    #expect(abs(smallSignal.body - slope) < 1e-11)
+                    if bias >= 0.66 {
+                        #expect(point.body == 0)
+                    } else {
+                        #expect(abs(point.body) > 1e-7)
+                    }
+                }
+            }
+        }
+
+        // With no overlap, reversing the pins preserves the intrinsic Meyer region.
+        let normal = try ac([sign * 1.2, sign * 0.8, 0, 0])
+        let reversed = try ac([0, sign * 0.8, sign * 1.2, 0])
+        #expect(normal.gate > 0)
+        #expect(abs(normal.gate - reversed.gate) < 1e-18)
     }
 }

@@ -63,6 +63,25 @@ flowchart LR
 
 ## Contracts and Invariants
 
+### Level 1 and 2 body response
+
+For both terminal orientations the effective source defines Vbs = Vb - Vs.
+The operating point owns the threshold used by the current and Meyer regions.
+The body term uses q = max(phi - Vbs, 0.01). Its derivative through q vanishes
+when phi - Vbs <= 0.01, including the chosen constant side at the kink.
+Otherwise the magnitude G = gm * gamma / (2 * sqrt(q)) follows directly by
+differentiating the existing smooth channel current.
+
+| Channel | Current derivative with respect to Vbs | Body contribution to affine intercept |
+|---|---|---|
+| NMOS Ids | +G | -G * Vbs |
+| PMOS Isd | -G | +G * Vbs |
+
+Thus the affine model at its expansion point evaluates to the physical current.
+Coordinate and CSR DC use that intercept. Transient reuses DC, and the real AC
+stamp uses its Jacobian. Diffusion and overlap stamping are unchanged. These are local algebraic invariants without a lifecycle
+change. See [acceptance](../../../SPEC.md#pr11-classic-mos-body-response).
+
 ### Original transient equation decomposition
 
 The [TransientLifecycle contract](../TransientLifecycle/DESIGN.md#contracts-and-invariants)

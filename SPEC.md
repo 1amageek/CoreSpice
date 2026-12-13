@@ -61,3 +61,19 @@ the binding when retaining a result. Emit branch magnitudes in amperes,
 node magnitudes in volts and phases as angles in degrees across API,
 CLI, saved JSON and CSV. Check a mixed circuit and a conflicting alias.
 The representation is immutable and adds no state machine or shared state.
+
+## PR11 classic MOS body response
+
+The Level 1 and Level 2 NMOS and PMOS channel current is the source of truth
+for the DC, transient and real AC stamps. At a fixed operating point, the
+physical body column must match a centered difference of that current on each
+smooth branch. At the body potential floor use the constant branch derivative.
+Changing terminal order must preserve the effective body bias used for channel
+current and Meyer region selection. Keep the existing smooth overdrive and
+model equations. No new state, platform or capability is introduced.
+
+| Evidence | Acceptance |
+|---|---|
+| MOSFETPhysicsTests | Both polarities and orientations, linear and saturated, coordinate and CSR current, body derivative, AC real and intrinsic gate capacitance |
+| MOSPreparationTests | Updated native identity and exact receipt validation |
+| CLI | Independent DC perturbations and AC drive agree in active and clamped regions |

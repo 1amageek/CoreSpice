@@ -272,10 +272,11 @@ public struct BoundPMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
         let isd: Double   // source-to-drain current
         let gm: Double    // transconductance dIsd/dVsg
         let gds: Double   // output conductance dIsd/dVsd
-        let gmbs: Double  // body transconductance dIsd/dVbs
+        let gmbs: Double  // body transconductance magnitude, -dIsd/dVbs
         let vsg: Double
         let vsd: Double
         let vbs: Double
+        let rawOverdrive: Double
         let reversed: Bool // true when source and drain are swapped (Vsd < 0)
     }
 
@@ -306,10 +307,8 @@ public struct BoundPMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
             vbs = rawVbs
         }
 
-        let surfacePotential = parameters.phi
-        let sqrtPhi = sqrt(abs(surfacePotential))
-        let phiMinusVbs = max(surfacePotential - vbs, 0.01)
-        let vtp = parameters.vto + parameters.gamma * (sqrt(phiMinusVbs) - sqrtPhi)
+        let body = MOSL1L2BodyEffect(parameters: parameters, vbs: vbs)
+        let vtp = body.threshold
             + parameters.eta * vsd
         let vtpAbs = -vtp
 
@@ -348,22 +347,17 @@ public struct BoundPMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
 
         let effectiveGds = max(gds, Self.minGds)
 
-        let gmbs: Double
-        if parameters.gamma > 0 {
-            gmbs = gm * parameters.gamma / (2.0 * sqrt(phiMinusVbs))
-        } else {
-            gmbs = 0
-        }
+        let gmbs = body.transconductanceMagnitude(gm: gm)
 
         if reversed {
             return OperatingPointResult(
                 isd: isd, gm: gm, gds: effectiveGds, gmbs: gmbs,
-                vsg: vsg, vsd: vsd, vbs: vbs, reversed: true
+                vsg: vsg, vsd: vsd, vbs: vbs, rawOverdrive: rawVsgOverdrive, reversed: true
             )
         }
         return OperatingPointResult(
             isd: isd, gm: gm, gds: effectiveGds, gmbs: gmbs,
-            vsg: vsg, vsd: vsd, vbs: vbs, reversed: false
+            vsg: vsg, vsd: vsd, vbs: vbs, rawOverdrive: rawVsgOverdrive, reversed: false
         )
     }
 
@@ -429,7 +423,7 @@ public struct BoundPMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
             }
         }
 
-        let ieq = op.isd - op.gm * op.vsg - op.gds * op.vsd - op.gmbs * op.vbs
+        let ieq = op.isd - op.gm * op.vsg - op.gds * op.vsd + op.gmbs * op.vbs
 
         let effectiveDrainIdx = op.reversed ? sourceIdx : drainIdx
         let effectiveSourceIdx = op.reversed ? drainIdx : sourceIdx
@@ -462,23 +456,13 @@ public struct BoundPMOSL2: BoundDevice, VoltageLimitingDevice, TransientStateCom
         let cgdOverlap = parameters.cgdo * w
         let cgbOverlap = parameters.cgbo * l
 
-        let vsg = op.reversed ? (nodeVoltage(drainIdx, state) - nodeVoltage(gateIdx, state)) : (nodeVoltage(sourceIdx, state) - nodeVoltage(gateIdx, state))
-        let vsd = abs(nodeVoltage(sourceIdx, state) - nodeVoltage(drainIdx, state))
-
-        let surfacePotential = parameters.phi
-        let sqrtPhi = sqrt(abs(surfacePotential))
-        let vbs = nodeVoltage(bulkIdx, state) - nodeVoltage(sourceIdx, state)
-        let phiMinusVbs = max(surfacePotential - vbs, 0.01)
-        let vtp = parameters.vto + parameters.gamma * (sqrt(phiMinusVbs) - sqrtPhi)
-            + parameters.eta * vsd
-        let vtpAbs = -vtp
-
+        let vsd = op.vsd
         let coxWL = cox * w * l
         let cgs: Double
         let cgd: Double
         let cgb: Double
 
-        let vsgOverdrive = vsg - vtpAbs
+        let vsgOverdrive = op.rawOverdrive
         if vsgOverdrive <= 0 {
             cgs = cgsOverlap
             cgd = cgdOverlap

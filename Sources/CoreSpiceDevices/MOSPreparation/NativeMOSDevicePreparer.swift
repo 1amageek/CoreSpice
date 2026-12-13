@@ -3,7 +3,7 @@ import CoreSpiceMOSContracts
 
 /// Prepares the admitted classic L1/L2/L3 value once, without source interpretation.
 public struct NativeMOSDevicePreparer: MOSDevicePreparing {
-    public static let implementationIdentity = "CoreSpice.NativeMOS.L1-L3.v2"
+    public static let implementationIdentity = "CoreSpice.NativeMOS.L1-L3.v3"
     public init() {}
 
     public func prepare(_ input: borrowing MOSPreparationInput, limits: MOSPreparationLimits,

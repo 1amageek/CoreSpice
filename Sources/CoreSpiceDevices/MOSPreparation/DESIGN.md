@@ -43,7 +43,10 @@ Only L1/L2/L3 exist in the portable native MOS release/schema API and may publis
 a native prepared owner. Source legacy BSIM selection is rejected by source
 admission before preparation and must migrate explicitly to OSDI; it cannot
 become L1/L3 or another release. Registry contains no legacy native BSIM descriptors.
-The classic implementation identity is `CoreSpice.NativeMOS.L1-L3.v2`.
+The classic implementation identity is `CoreSpice.NativeMOS.L1-L3.v3`.
+The shared preparer distinguishes the corrected L1/L2 body response from v2
+even for unchanged L3 equations. Existing v2 receipts retain their original
+meaning. New bindings require freshly prepared receipts.
 
 Classic supplied M is absent or exactly one; OFF is absent or zero. Supplied
 terminal IC remains unsupported, including zero. W/L are not modified to emulate
