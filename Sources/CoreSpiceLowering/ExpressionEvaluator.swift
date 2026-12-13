@@ -255,7 +255,13 @@ public struct ExpressionEvaluator: Sendable {
         case "round", "nint":
             return round(try unaryArgument(originalName, arguments))
         case "int":
-            return Double(Int(try unaryArgument(originalName, arguments)))
+            let operand = try unaryArgument(originalName, arguments)
+            guard operand.isFinite else {
+                throw LoweringError.expressionEvaluationFailed(
+                    expression: originalName, reason: "int requires a finite argument"
+                )
+            }
+            return operand.rounded(.towardZero)
         case "min":
             return try variadicArguments(originalName, arguments, minimumCount: 2).min()
         case "max":

@@ -71,6 +71,20 @@ struct MeasureCommandTests {
 
   // MARK: FIND ... AT
 
+  @Test func integerExpressionsRetainLargeValuesAndRejectInvalidInputs() async throws {
+    let directory = try makeTemporaryDirectory()
+    defer { removeDirectory(directory) }
+    let path = try writeCSV(rampCSV, in: directory)
+    let valid = try await executeMeasure(waveform: path, specs: ["tran t WHEN int(1e30)=1e30"])
+    #expect(valid.measurements.map(\.value) == [0])
+    for spec in ["WHEN V(1e30)=1", "WHEN int(sqrt(-1))=1", "WHEN int(exp(1000))=1"] {
+      let failure = try await measureFailure(waveform: path, specs: ["tran t " + spec])
+      #expect(failure.code == "measure.evaluation")
+    }
+    let invalid = try await measureFailure(waveform: path, specs: ["tran t FIND V(1e30) AT=1u"])
+    #expect(invalid.message.contains("representable integer range"))
+  }
+
   @Test
   func findAtEvaluatesStoredWaveform() async throws {
     let directory = try makeTemporaryDirectory()

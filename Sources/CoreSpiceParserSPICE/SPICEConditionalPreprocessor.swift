@@ -1015,7 +1015,10 @@ private struct SPICEConditionalExpressionEvaluator {
             return round(arguments[0])
         case "int":
             try requireArgumentCount(1, for: name, arguments: arguments)
-            return Double(Int(arguments[0]))
+            guard arguments[0].isFinite else {
+                throw SPICEConditionalExpressionError(message: "int requires a finite argument")
+            }
+            return arguments[0].rounded(.towardZero)
         case "if":
             try requireArgumentCount(3, for: name, arguments: arguments)
             return isTrue(arguments[0]) ? arguments[1] : arguments[2]

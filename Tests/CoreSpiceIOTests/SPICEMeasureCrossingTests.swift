@@ -25,6 +25,21 @@ struct SPICEMeasureCrossingTests {
         .when(condition: .binaryOperation(.equal, signal, .literal(threshold)), target: nil)
     }
 
+    @Test func numericExpressionAndIndexBoundaries() throws {
+        let truncated = ParsedExpression.functionCall(name: "int", arguments: [signal])
+        let zero = ParsedExpression.binaryOperation(.equal, truncated, .literal(0))
+        #expect(try measure(.when(condition: zero, target: nil), [0, 1], [-0x1p64, 0x1p64]) == 0.5)
+        let at = ParsedExpression.functionCall(name: "int", arguments: [.literal(1.9)])
+        #expect(try measure(.find(variable: voltage, at: .expression(at)), [0, 2], [0, 4]) == 2)
+        for function in ["V", "I"] {
+            let index = ParsedExpression.functionCall(name: function, arguments: [.literal(0x1p63)])
+            let condition = ParsedExpression.binaryOperation(.equal, index, .literal(0))
+            #expect(throws: SPICEMeasurementError.self) {
+                try measure(.when(condition: condition, target: nil), [0, 1], [0, 1])
+            }
+        }
+    }
+
     @Test func finiteEndpointsAndCancellation() throws {
         let peak = Double.greatestFiniteMagnitude
         let tiny = Double.leastNonzeroMagnitude

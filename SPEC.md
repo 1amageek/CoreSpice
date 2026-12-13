@@ -134,3 +134,21 @@ measurement or a partial case CSV. Retain the existing public WHEN and
 delay forms for callers without explicit selections. Verify parser replay,
 direct CSV, batch and prepared evaluation, both delay edges, sampled
 targets, invalid decks, and a separate ngspice comparison on linear ramps.
+
+## PR10 and PR14 numeric expressions and symbols
+
+SPICE int(x) truncates finite binary64 arguments toward zero. Its result
+is a real value, including beyond the host integer range. This matches
+the existing MOS and behavioral evaluators. Reject nonfinite arguments
+before a comparison or branch can turn them into an apparent success.
+Numeric symbols requiring an integer index use checked conversion.
+Keep the existing strict output grammar and ordinary card conventions.
+
+| Owner | Acceptance |
+|---|---|
+| Parser | Conditional branches select the correct card for large finite values. Nonfinite int arguments and out-of-range numeric symbols produce diagnostics in ordinary and accounted parsing. |
+| Lowering | ExpressionEvaluatorTests cover positive and negative truncation, extremes and invalid function input. |
+| IO and CLI | MeasureCommandTests and SPICEMeasureCrossingTests exercise waveform and constant expressions. An invalid index or nonfinite argument produces a structured failure with no successful measurements. |
+
+This is a scalar contract. There is no new state, lifetime, concurrency,
+resource reservation, syntax, or wire format.

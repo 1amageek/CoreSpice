@@ -86,6 +86,27 @@ struct SPICELexerTests {
 
 @Suite
 struct SPICEParserTests {
+    @Test func integerExpressionsAndNodeNumbersHaveSeparateDomains() async throws {
+        let parser = SPICEParser()
+        let result = await parser.parse(source: """
+        Integer domains
+        .if int(1e30) == 1e30 && int(-1.9) == -1
+        R1 in 0 1k
+        .else
+        R2 in 0 2k
+        .endif
+        .end
+        """)
+        let netlist = try result.get()
+        #expect(netlist.components.map(\.name) == ["r1"])
+        for card in ["R1 1e30 0 1k", ".save V(1e30)", ".pz 1e30 0 out 0 vol pz"] {
+            let invalid = await parser.parse(source: "Range\n\(card)\n.end\n")
+            #expect(invalid.errors.contains { $0.message.contains("representable integer range") })
+        }
+        let invalid = await parser.parse(source: "Domain\n.if int(sqrt(-1))\nR1 in 0 1k\n.endif\n.end\n")
+        #expect(invalid.errors.contains { $0.message.contains("finite argument") })
+    }
+
 
     @Test
     func parseSimpleNetlist() async {

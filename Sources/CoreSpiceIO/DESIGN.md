@@ -569,3 +569,7 @@ series is constant per scan. No state is shared between scans or cases.
 If a requested entry is absent, report the requested selection and the
 number of matching entries in the typed error and existing CLI evaluation
 diagnostic. Distinguish that failure from a missing unqualified threshold.
+
+Apply the [numeric expression contract](../../SPEC.md#pr10-and-pr14-numeric-expressions-and-symbols)
+to both waveform and constant evaluation. Numeric V and I arguments require
+an exactly representable integer index. Fail before descriptor lookup.

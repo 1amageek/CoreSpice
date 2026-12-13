@@ -859,3 +859,7 @@ sample variable through serialization. Reject trailing non-comment input
 on known forms. Retain unknown keywords as unsupported. Count conversion
 uses parsed finite binary64 literals and the positive integer guard.
 Use the existing token, expression, cancellation and control storage owners.
+
+For the [numeric expression contract](../../SPEC.md#pr10-and-pr14-numeric-expressions-and-symbols),
+conditional int operates in binary64. Numeric card and output symbols must
+pass the same representability check before either text storage path.

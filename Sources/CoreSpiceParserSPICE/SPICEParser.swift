@@ -3654,10 +3654,10 @@ private struct SPICEParserImpl {
     }
 
     private mutating func integerText(_ value: Double) throws -> String {
-        guard let resources = profileResources else { return String(Int(value)) }
         guard value.isFinite, let integer = Int(exactly: value.rounded(.towardZero)) else {
             throw ParserDiagnostic.error("Numeric node is outside the representable integer range", at: currentLocation)
         }
+        guard let resources = profileResources else { return String(integer) }
         // Decimal digits of a signed Int plus its sign, derived from the fixed integer width.
         let maximumBytes = (Int.bitWidth * 30103 + 99999) / 100000 + 1
         let scratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: UInt64(maximumBytes))

@@ -71,3 +71,6 @@ The [D3 resolution owner](DiodeResolution/DESIGN.md) defines occurrence admissio
 evaluation and immutable result transport. This layer consumes that contract;
 D4 numerical preparation and D5 API/CLI adoption are separate implemented owners
 linked by the package design. Its own affected path and tests remain the D3 proof.
+
+Use the [numeric expression contract](../../SPEC.md#pr10-and-pr14-numeric-expressions-and-symbols)
+for scalar int evaluation, retaining the existing arity and lowering errors.

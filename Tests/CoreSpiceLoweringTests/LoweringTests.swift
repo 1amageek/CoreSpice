@@ -7,6 +7,18 @@ import CoreSpiceMOSContracts
 
 @Suite
 struct ExpressionEvaluatorTests {
+    @Test func intTruncatesWithoutHostIntegerNarrowing() throws {
+        let evaluator = ExpressionEvaluator(context: LoweringContext())
+        func truncate(_ value: Double) throws -> Double {
+            try evaluator.evaluate(.functionCall(name: "int", arguments: [.literal(value)]))
+        }
+        for x in [1.75, -1.75, -0.125, 0x1p63, -0x1p64, Double.greatestFiniteMagnitude] {
+            #expect(try truncate(x) == x.rounded(.towardZero))
+        }
+        for x in [Double.nan, .infinity, -.infinity] {
+            #expect(throws: LoweringError.self) { try truncate(x) }
+        }
+    }
 
     @Test
     func evaluateLiteral() throws {

@@ -470,8 +470,13 @@ public struct SPICEMeasureEvaluator: Sendable {
             switch argument {
             case .identifier(let name):
                 return name
-            case .literal(let value) where value.rounded() == value:
-                return String(Int(value))
+            case .literal(let value):
+                guard let index = Int(exactly: value) else {
+                    throw SPICEMeasurementError.invalidNumericValue(
+                        measure: measureName, field: "\(function) index", value: String(value)
+                    )
+                }
+                return String(index)
             default:
                 throw SPICEMeasurementError.unsupportedMeasure(
                     name: measureName,
@@ -1005,7 +1010,12 @@ public struct SPICEMeasureEvaluator: Sendable {
             return round(values[0])
         case "int":
             try requireArgumentCount(name, values, 1, measureName: measureName)
-            return Double(Int(values[0]))
+            guard values[0].isFinite else {
+                throw SPICEMeasurementError.invalidNumericValue(
+                    measure: measureName, field: "int argument", value: String(values[0])
+                )
+            }
+            return values[0].rounded(.towardZero)
         case "pow":
             try requireArgumentCount(name, values, 2, measureName: measureName)
             return pow(values[0], values[1])
