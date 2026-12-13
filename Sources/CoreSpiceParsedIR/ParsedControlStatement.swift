@@ -206,6 +206,15 @@ public enum MeasureType: Sendable, Hashable {
     /// Delay between two signals.
     case delay(variable1: OutputVariable, value1: ParsedParameterValue, variable2: OutputVariable, value2: ParsedParameterValue)
 
+    /// Return a crossing coordinate or sample a variable at the event.
+    case event(condition: ParsedExpression, variable: OutputVariable?, selection: MeasurementCrossing?)
+
+    /// Delay with independent sweep-ordered event selections.
+    case triggeredDelay(
+        variable1: OutputVariable, value1: ParsedParameterValue, trigger: MeasurementCrossing?,
+        variable2: OutputVariable, value2: ParsedParameterValue, target: MeasurementCrossing?
+    )
+
     /// A parsed but unsupported measurement form.
     case unsupported(keyword: String, arguments: [String], reason: String)
 }

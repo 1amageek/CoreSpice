@@ -260,3 +260,12 @@ The portable parsed inventory adds `ComponentType.osdi` (`N`) and
 and a distinct model symbol. These values do not authorize artifact loading,
 parameter-kind inference, or MOS/subcircuit fallback. ParserSPICE owns source
 admission and Lowering owns exact catalog matching.
+
+### Measurement events
+
+[PR10](../../SPEC.md#pr10-measurement-event-selection) adds a fixed-size
+immutable direction and optional one-based ordinal (absent for LAST).
+MeasureType retains explicit event sampling and independently selected
+trigger and target edges. Unqualified WHEN and delay keep their original
+cases. Exhaustive consumers must handle both additions. Associated output
+variables and expressions use the same storage owners as FIND and WHEN.

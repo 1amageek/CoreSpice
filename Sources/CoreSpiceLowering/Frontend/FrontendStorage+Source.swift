@@ -56,11 +56,19 @@ extension FrontendStorage {
             case .measure(let spec):
                 try text(spec.resultName); try location(spec.location)
                 switch spec.measureType {
+                case .event(let condition, let variable, _):
+                    try expression(condition)
+                    if let variable { try output(variable) }
                 case .when(let condition, let target): try expression(condition); if let target { try expression(target) }
                 case .find(let variable, let at): try output(variable); try value(at)
                 case .average(let variable, let from, let to), .rms(let variable, let from, let to), .min(let variable, let from, let to), .max(let variable, let from, let to), .peakToPeak(let variable, let from, let to), .integral(let variable, let from, let to): try output(variable); try optionalValue(from); try optionalValue(to)
                 case .riseTime(let variable, _, _), .fallTime(let variable, _, _): try output(variable)
-                case .delay(let first, let firstValue, let second, let secondValue): try output(first); try value(firstValue); try output(second); try value(secondValue)
+                case .delay(let first, let firstValue, let second, let secondValue),
+                     .triggeredDelay(let first, let firstValue, _, let second, let secondValue, _):
+                    try output(first)
+                    try value(firstValue)
+                    try output(second)
+                    try value(secondValue)
                 case .unsupported(let keyword, let arguments, let reason): try text(keyword); try strings(arguments); try text(reason)
                 }
             }

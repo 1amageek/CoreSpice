@@ -111,55 +111,31 @@ public struct SPICEMeasureEvaluator: Sendable {
             )
             unit = waveform.sweepVariable.unit.rawValue
 
-        case .delay(let variable1, let value1, let variable2, let value2):
-            let firstSeries = try realSeries(for: variable1, waveform: waveform)
-            let secondSeries = try realSeries(for: variable2, waveform: waveform)
-            let firstThreshold = try numericValue(value1, field: "value1", measure: measure.resultName)
-            let secondThreshold = try numericValue(value2, field: "value2", measure: measure.resultName)
-            let firstCrossingTime = try firstCrossing(
-                series: firstSeries,
-                threshold: firstThreshold,
-                direction: .any,
-                after: nil,
-                measureName: measure.resultName
+        case .delay(let first, let start, let second, let stop):
+            value = try delay(
+                first: first, start: start, trigger: nil, second: second, stop: stop, target: nil,
+                waveform: waveform, name: measure.resultName
             )
-            let secondCrossing = try firstCrossing(
-                series: secondSeries,
-                threshold: secondThreshold,
-                direction: .any,
-                after: firstCrossingTime,
-                measureName: measure.resultName
+            unit = waveform.sweepVariable.unit.rawValue
+
+        case .triggeredDelay(let first, let start, let trigger, let second, let stop, let target):
+            value = try delay(
+                first: first, start: start, trigger: trigger, second: second, stop: stop, target: target,
+                waveform: waveform, name: measure.resultName
             )
-            value = secondCrossing - firstCrossingTime
             unit = waveform.sweepVariable.unit.rawValue
 
         case .when(let condition, let target):
-            let crossingInput = try conditionCrossingInput(
-                for: condition,
-                waveform: waveform,
-                measureName: measure.resultName
+            (value, unit) = try evaluateEvent(
+                condition: condition, variable: target.map(OutputVariable.expression), selection: nil,
+                measure: measure, waveform: waveform
             )
-            let crossing = try firstCrossing(
-                series: crossingInput.series,
-                threshold: crossingInput.threshold,
-                comparison: crossingInput.comparison,
-                allowDescending: measure.analysisType == .dc,
-                direction: crossingInput.direction,
-                after: nil,
-                measureName: measure.resultName
+
+        case .event(let condition, let variable, let selection):
+            (value, unit) = try evaluateEvent(
+                condition: condition, variable: variable, selection: selection,
+                measure: measure, waveform: waveform
             )
-            if let target {
-                let targetSeries = try expressionSeries(
-                    for: target,
-                    waveform: waveform,
-                    measureName: measure.resultName
-                )
-                value = try interpolate(series: targetSeries, at: crossing)
-                unit = targetSeries.unit.rawValue
-            } else {
-                value = crossing
-                unit = waveform.sweepVariable.unit.rawValue
-            }
 
         case .unsupported(_, _, let reason):
             throw SPICEMeasurementError.unsupportedMeasure(
@@ -273,6 +249,48 @@ public struct SPICEMeasureEvaluator: Sendable {
                 measureName: variable.descriptionForMeasurement
             )
         }
+    }
+
+    private func evaluateEvent(
+        condition: ParsedExpression, variable: OutputVariable?, selection: MeasurementCrossing?,
+        measure: MeasureSpec, waveform: WaveformData
+    ) throws -> (Double, String) {
+        let input = try conditionCrossingInput(
+            for: condition, waveform: waveform, measureName: measure.resultName
+        )
+        let crossing = try firstCrossing(
+            series: input.series, threshold: input.threshold, comparison: input.comparison,
+            allowDescending: measure.analysisType == .dc, selection: selection,
+            direction: input.direction, after: nil, measureName: measure.resultName
+        )
+        guard let variable else { return (crossing, waveform.sweepVariable.unit.rawValue) }
+        let series = try realSeries(for: variable, waveform: waveform)
+        try validateSamples(series, name: measure.resultName, allowDescending: measure.analysisType == .dc)
+        let value = try interpolate(series: series, at: crossing)
+        return (value, series.unit.rawValue)
+    }
+
+    private func delay(
+        first: OutputVariable, start: ParsedParameterValue, trigger: MeasurementCrossing?,
+        second: OutputVariable, stop: ParsedParameterValue, target: MeasurementCrossing?,
+        waveform: WaveformData, name: String
+    ) throws -> Double {
+        let input = try realSeries(for: first, waveform: waveform)
+        let output = try realSeries(for: second, waveform: waveform)
+        let startValue = try numericValue(start, field: "value1", measure: name)
+        let stopValue = try numericValue(stop, field: "value2", measure: name)
+        let triggerTime = try firstCrossing(
+            series: input, threshold: startValue, selection: trigger,
+            direction: .any, after: nil, measureName: name
+        )
+        let targetTime = try firstCrossing(
+            series: output, threshold: stopValue, selection: target,
+            direction: .any, after: target == nil ? triggerTime : nil, measureName: name
+        )
+        guard targetTime > triggerTime else {
+            throw SPICEMeasurementError.invalidRange(name: name, from: triggerTime, to: targetTime)
+        }
+        return targetTime - triggerTime
     }
 
     private func conditionCrossingInput(
@@ -734,6 +752,7 @@ public struct SPICEMeasureEvaluator: Sendable {
         threshold: Double,
         comparison: [Double]? = nil,
         allowDescending: Bool = false,
+        selection: MeasurementCrossing? = nil,
         direction: CrossingDirection,
         after: Double?,
         measureName: String
@@ -756,6 +775,34 @@ public struct SPICEMeasureEvaluator: Sendable {
         }
         guard series.sweepValues.count >= 2 else {
             throw SPICEMeasurementError.insufficientPoints(name: measureName)
+        }
+
+        if let selection {
+            var count = 0
+            var selected: Int?
+            for index in 0..<(series.values.count - 1) {
+                let y0 = series.values[index]
+                let y1 = series.values[index + 1]
+                let start = comparison?[index] ?? threshold
+                let end = comparison?[index + 1] ?? threshold
+                let rising = y0 < start && y1 >= end && selection.direction != .fall && direction != .falling
+                let falling = y0 > start && y1 <= end && selection.direction != .rise && direction != .rising
+                guard rising || falling else { continue }
+                count += 1
+                if let ordinal = selection.ordinal, count != ordinal { continue }
+                selected = index
+                if selection.ordinal != nil { break }
+            }
+            guard let index = selected else {
+                throw SPICEMeasurementError.eventNotFound(
+                    name: measureName, variable: series.name, selection: selection, matched: count
+                )
+            }
+            return MeasurementInterpolation.value(
+                from: series.sweepValues[index], to: series.sweepValues[index + 1],
+                start: (series.values[index], comparison?[index] ?? threshold),
+                end: (series.values[index + 1], comparison?[index + 1] ?? threshold)
+            )
         }
 
         for index in 0..<(series.sweepValues.count - 1) {

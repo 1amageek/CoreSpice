@@ -470,7 +470,27 @@ public struct SPICESerializer: NetlistSerializer {
         _ options: SerializerOptions
     ) -> String {
         var parts = [".meas", spec.analysisType.rawValue, spec.resultName]
+        func appendSelection(_ selection: MeasurementCrossing?) {
+            guard let selection else { return }
+            let value = selection.ordinal.map(String.init) ?? "last"
+            parts.append("\(selection.direction.rawValue)=\(value)")
+        }
+        func appendEdge(_ keyword: String, _ variable: OutputVariable, _ value: ParsedParameterValue,
+                        _ selection: MeasurementCrossing?) {
+            parts.append(keyword)
+            parts.append(serializeOutputVariable(variable))
+            parts.append("val=\(serializeValue(value, options))")
+            appendSelection(selection)
+        }
         switch spec.measureType {
+        case .event(let condition, let variable, let selection):
+            if let variable {
+                parts.append("find")
+                parts.append(serializeOutputVariable(variable))
+            }
+            parts.append("when")
+            parts.append(serializeExpression(condition, options))
+            appendSelection(selection)
         case .when(let condition, let target):
             parts.append("when")
             parts.append(serializeExpression(condition, options))
@@ -510,12 +530,11 @@ public struct SPICESerializer: NetlistSerializer {
             parts.append("high=\(formatNumber(highThreshold, options))")
             parts.append("low=\(formatNumber(lowThreshold, options))")
         case .delay(let variable1, let value1, let variable2, let value2):
-            parts.append("trig")
-            parts.append(serializeOutputVariable(variable1))
-            parts.append("val=\(serializeValue(value1, options))")
-            parts.append("targ")
-            parts.append(serializeOutputVariable(variable2))
-            parts.append("val=\(serializeValue(value2, options))")
+            appendEdge("trig", variable1, value1, nil)
+            appendEdge("targ", variable2, value2, nil)
+        case .triggeredDelay(let first, let start, let trigger, let second, let stop, let target):
+            appendEdge("trig", first, start, trigger)
+            appendEdge("targ", second, stop, target)
         case .unsupported(let keyword, let arguments, let reason):
             return "* Unsupported .meas \(spec.analysisType.rawValue) \(spec.resultName) \(keyword) \(arguments.joined(separator: " ")) -- \(reason)"
         }
@@ -619,7 +638,7 @@ public struct SPICESerializer: NetlistSerializer {
         case .dB(let inner):
             return "db(\(serializeOutputVariable(inner)))"
         case .expression(let expr):
-            return serializeExpression(expr, SerializerOptions.default)
+            return "{\(serializeExpression(expr, SerializerOptions.default))}"
         }
     }
 

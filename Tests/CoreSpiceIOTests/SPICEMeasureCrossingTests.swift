@@ -75,6 +75,22 @@ struct SPICEMeasureCrossingTests {
         }
     }
 
+    @Test func explicitEventReportsCardinalityAndKeepsTheSampleUnit() throws {
+        #expect(MeasurementCrossing(direction: .fall, ordinal: 0) == nil)
+        let falling = try #require(MeasurementCrossing(direction: .fall, ordinal: 2))
+        let condition = ParsedExpression.binaryOperation(.equal, signal, .literal(0))
+        let sample = MeasureType.event(condition: condition, variable: voltage, selection: falling)
+        #expect(try measure(sample, [0, 1, 2, 3], [1, -1, 1, -1]) == 0)
+        do {
+            _ = try measure(sample, [0, 1, 2], [1, -1, 1])
+            Issue.record("Unavailable second falling edge returned a sample")
+        } catch let SPICEMeasurementError.eventNotFound(name, _, selection, matched) {
+            #expect(name == "cross")
+            #expect(selection == falling)
+            #expect(matched == 1)
+        }
+    }
+
     @Test func invalidTailCannotBeHiddenByAnEarlyCrossing() {
         for axis in [[0.0, 1, 1], [0, 1, 0], [0, 1, .infinity]] {
             #expect(throws: SPICEMeasurementError.self) {

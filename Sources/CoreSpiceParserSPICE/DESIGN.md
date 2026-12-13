@@ -850,3 +850,12 @@ constructed ParsedIR receives equivalent validation in Lowering.
 The frontend regression suite owns actual parse/lower success, retained port
 order, scoped typed parameter transport, missing/mismatched catalog refusal,
 source-coordinate failures and unchanged strict X behavior.
+
+### Complete measurement consumption
+
+For [PR10](../../SPEC.md#pr10-measurement-event-selection), parse each
+qualifier exactly once per edge. Preserve both edge selections and the
+sample variable through serialization. Reject trailing non-comment input
+on known forms. Retain unknown keywords as unsupported. Count conversion
+uses parsed finite binary64 literals and the positive integer guard.
+Use the existing token, expression, cancellation and control storage owners.

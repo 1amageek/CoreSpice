@@ -479,7 +479,7 @@ struct ParsedNetlistCompiler: ~Copyable {
                 case .find(_, let value): try addSlot(value, at: .control(index: index, field: "at"))
                 case .average(_, let from, let to), .rms(_, let from, let to), .min(_, let from, let to), .max(_, let from, let to), .peakToPeak(_, let from, let to), .integral(_, let from, let to):
                     try addSlot(from, at: .control(index: index, field: "from")); try addSlot(to, at: .control(index: index, field: "to"))
-                case .delay(_, let first, _, let second):
+                case .delay(_, let first, _, let second), .triggeredDelay(_, let first, _, _, let second, _):
                     try addSlot(first, at: .control(index: index, field: "value1")); try addSlot(second, at: .control(index: index, field: "value2"))
                 default: break
                 }

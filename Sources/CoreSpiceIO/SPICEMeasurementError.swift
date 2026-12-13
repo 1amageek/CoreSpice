@@ -1,3 +1,4 @@
+import CoreSpiceParsedIR
 import Foundation
 
 /// Errors raised while evaluating `.measure` directives.
@@ -11,6 +12,7 @@ public enum SPICEMeasurementError: Error, Equatable, LocalizedError {
     case invalidNumericValue(measure: String, field: String, value: String)
     case nonFiniteResult(name: String, value: String, reason: String)
     case thresholdNotCrossed(name: String, variable: String, threshold: Double)
+    case eventNotFound(name: String, variable: String, selection: MeasurementCrossing, matched: Int)
     case incompatibleWaveforms(String, String)
     case unsupportedVariable(description: String, reason: String)
     case unsupportedMeasure(name: String, reason: String)
@@ -35,6 +37,10 @@ public enum SPICEMeasurementError: Error, Equatable, LocalizedError {
             return "measurement '\(name)' produced non-finite result '\(value)': \(reason)"
         case .thresholdNotCrossed(let name, let variable, let threshold):
             return "measurement '\(name)' did not find threshold \(threshold) on \(variable)"
+        case .eventNotFound(let name, let variable, let selection, let matched):
+            let ordinal = selection.ordinal.map(String.init) ?? "last"
+            let request = "\(selection.direction.rawValue)=\(ordinal)"
+            return "measurement '\(name)' requested \(request) on \(variable), matched \(matched)"
         case .incompatibleWaveforms(let lhs, let rhs):
             return "measurement waveforms are incompatible: \(lhs) and \(rhs)"
         case .unsupportedVariable(let description, let reason):

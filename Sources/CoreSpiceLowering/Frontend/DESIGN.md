@@ -953,3 +953,10 @@ work after release, prestart/post-admission cancellation, public no-publication
 failure, unchanged generic shared-array COW, forward controlled-source references
 and source-deferred mutual-inductor references. The parent owns central red/green
 execution and actual full-circuit preparation within the unchanged caller budget.
+
+### Selected measurements
+
+For [PR10](../../../SPEC.md#pr10-measurement-event-selection), traverse
+the event expression and sampled output, and charge both trigger and target
+thresholds through the existing delay slots. Direction and ordinal are inline
+values covered by control element stride and require no expression slots.

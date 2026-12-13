@@ -2864,18 +2864,12 @@ private struct SPICEParserImpl {
 
     /// Parses .meas directive: .meas tran|ac|dc name <measurement_type> <parameters>
     private mutating func parseMeasure(location: SourceLocation?) throws {
-        // Parse analysis type
-        var analysisType: OutputAnalysisType = .transient
-        if case .identifier(let typeStr) = currentToken {
-            switch try normalized(typeStr) {
-            case "dc": analysisType = .dc
-            case "ac": analysisType = .ac
-            case "tran": analysisType = .transient
-            case "op": analysisType = .op
-            default: break
-            }
-            try advance()
+        guard case .identifier(let type) = currentToken,
+              let analysisType = OutputAnalysisType(rawValue: try normalized(type)),
+              analysisType != .noise else {
+            throw ParserDiagnostic.error("Expected tran, dc, ac or op measurement analysis", at: currentLocation)
         }
+        try advance()
 
         // Parse result name
         guard case .identifier(let resultName) = currentToken else {
@@ -2884,7 +2878,7 @@ private struct SPICEParserImpl {
         try advance()
 
         // Parse measurement type keyword or trigger/target
-        var measureType: MeasureType?
+        let measureType: MeasureType
 
         guard case .identifier(let keyword) = currentToken else {
             throw ParserDiagnostic.error("Expected measurement type", at: currentLocation)
@@ -2892,176 +2886,122 @@ private struct SPICEParserImpl {
         let lowerKeyword = try normalized(keyword)
 
         switch lowerKeyword {
-            case "trig":
-                // Delay measurement: trig ... targ ...
-                try advance()
-                let trigVar = try parseOutputVariable()
-                var trigVal: ParsedParameterValue = .numeric(0.5)
-
-                // Parse val=
-                while !isAtEnd && !isNewline {
-                    if case .identifier(let param) = currentToken {
-                        let lowerParam = try normalized(param)
-                        if lowerParam == "val" {
-                            try advance()
-                            if case .equals = currentToken { try advance() }
-                            trigVal = try parseParameterValue()
-                        } else if lowerParam == "targ" {
-                            break
-                        } else {
-                            try advance()
-                        }
-                    } else {
-                        break
-                    }
-                }
-
-                // Parse targ
-                guard case .identifier(let targ) = currentToken, try normalized(targ) == "targ" else {
-                    throw ParserDiagnostic.error("Expected 'targ' in delay measurement", at: currentLocation)
-                }
-                try advance()
-
-                let targVar = try parseOutputVariable()
-                var targVal: ParsedParameterValue = .numeric(0.5)
-
-                // Parse val=
-                while !isAtEnd && !isNewline {
-                    if case .identifier(let param) = currentToken {
-                        if try normalized(param) == "val" {
-                            try advance()
-                            if case .equals = currentToken { try advance() }
-                            targVal = try parseParameterValue()
-                        } else {
-                            try advance()
-                        }
-                    } else {
-                        break
-                    }
-                }
-
+        case "trig":
+            try advance()
+            let first = try parseMeasurementEdge()
+            guard case .identifier(let targ) = currentToken, try normalized(targ) == "targ" else {
+                throw ParserDiagnostic.error("Expected 'targ' in delay measurement", at: currentLocation)
+            }
+            try advance()
+            let second = try parseMeasurementEdge()
+            if first.selection == nil && second.selection == nil {
                 measureType = .delay(
-                    variable1: trigVar,
-                    value1: trigVal,
-                    variable2: targVar,
-                    value2: targVal
+                    variable1: first.variable, value1: first.value,
+                    variable2: second.variable, value2: second.value
                 )
+            } else {
+                measureType = .triggeredDelay(
+                    variable1: first.variable, value1: first.value, trigger: first.selection,
+                    variable2: second.variable, value2: second.value, target: second.selection
+                )
+            }
 
-            case "when":
-                try advance()
-                let expr = try parseExpression()
-                measureType = .when(condition: expr, target: nil)
-
-            case "find":
-                try advance()
-                let variable = try parseOutputVariable()
-                var atValue: ParsedParameterValue = .numeric(0)
-
-                if case .identifier(let atKeyword) = currentToken, try normalized(atKeyword) == "at" {
+        case "when":
+            try advance()
+            let condition = try parseExpression()
+            if let selection = try parseCrossingSelection() {
+                measureType = .event(condition: condition, variable: nil, selection: selection)
+            } else {
+                var target: ParsedExpression?
+                if case .identifier(let key) = currentToken, try normalized(key) == "target" {
                     try advance()
                     if case .equals = currentToken { try advance() }
-                    atValue = try parseParameterValue()
+                    target = try parseExpression()
                 }
+                measureType = .when(condition: condition, target: target)
+            }
 
-                measureType = .find(variable: variable, at: atValue)
-
-            case "avg", "average":
+        case "find":
+            try advance()
+            let variable = try parseOutputVariable()
+            guard case .identifier(let key) = currentToken else {
+                throw ParserDiagnostic.error("Expected AT or WHEN after FIND variable", at: currentLocation)
+            }
+            switch try normalized(key) {
+            case "at":
                 try advance()
-                let variable = try parseOutputVariable()
-                let (from, to) = try parseMeasureRange()
-                measureType = .average(variable: variable, from: from, to: to)
-
-            case "rms":
+                if case .equals = currentToken { try advance() }
+                let at = try parseParameterValue()
+                measureType = .find(variable: variable, at: at)
+            case "when":
                 try advance()
-                let variable = try parseOutputVariable()
-                let (from, to) = try parseMeasureRange()
-                measureType = .rms(variable: variable, from: from, to: to)
+                let condition = try parseExpression()
+                let selection = try parseCrossingSelection()
+                measureType = .event(condition: condition, variable: variable, selection: selection)
+            default:
+                throw ParserDiagnostic.error("Expected AT or WHEN after FIND variable", at: currentLocation)
+            }
 
-            case "min":
-                try advance()
-                let variable = try parseOutputVariable()
-                let (from, to) = try parseMeasureRange()
-                measureType = .min(variable: variable, from: from, to: to)
+        case "avg", "average":
+            try advance()
+            let variable = try parseOutputVariable()
+            let (from, to) = try parseMeasureRange()
+            measureType = .average(variable: variable, from: from, to: to)
 
-            case "max":
-                try advance()
-                let variable = try parseOutputVariable()
-                let (from, to) = try parseMeasureRange()
-                measureType = .max(variable: variable, from: from, to: to)
+        case "rms":
+            try advance()
+            let variable = try parseOutputVariable()
+            let (from, to) = try parseMeasureRange()
+            measureType = .rms(variable: variable, from: from, to: to)
 
-            case "pp":
-                try advance()
-                let variable = try parseOutputVariable()
-                let (from, to) = try parseMeasureRange()
-                measureType = .peakToPeak(variable: variable, from: from, to: to)
+        case "min":
+            try advance()
+            let variable = try parseOutputVariable()
+            let (from, to) = try parseMeasureRange()
+            measureType = .min(variable: variable, from: from, to: to)
 
-            case "integ":
-                try advance()
-                let variable = try parseOutputVariable()
-                let (from, to) = try parseMeasureRange()
-                measureType = .integral(variable: variable, from: from, to: to)
+        case "max":
+            try advance()
+            let variable = try parseOutputVariable()
+            let (from, to) = try parseMeasureRange()
+            measureType = .max(variable: variable, from: from, to: to)
 
-            case "rise_time":
-                try advance()
-                let variable = try parseOutputVariable()
-                var low = 0.1
-                var high = 0.9
+        case "pp":
+            try advance()
+            let variable = try parseOutputVariable()
+            let (from, to) = try parseMeasureRange()
+            measureType = .peakToPeak(variable: variable, from: from, to: to)
 
-                while !isAtEnd && !isNewline {
-                    if case .identifier(let param) = currentToken {
-                        let lowerParam = try normalized(param)
-                        if lowerParam == "low" || lowerParam == "from" {
-                            try advance()
-                            if case .equals = currentToken { try advance() }
-                            if let n = try parseNumericTokenIfPresent() {
-                                low = n
-                            }
-                        } else if lowerParam == "high" || lowerParam == "to" {
-                            try advance()
-                            if case .equals = currentToken { try advance() }
-                            if let n = try parseNumericTokenIfPresent() {
-                                high = n
-                            }
-                        } else {
-                            try advance()
-                        }
-                    } else {
-                        break
-                    }
+        case "integ":
+            try advance()
+            let variable = try parseOutputVariable()
+            let (from, to) = try parseMeasureRange()
+            measureType = .integral(variable: variable, from: from, to: to)
+
+        case "rise_time", "fall_time":
+            try advance()
+            let variable = try parseOutputVariable()
+            let rising = lowerKeyword == "rise_time"
+            var low: Double?
+            var high: Double?
+            while case .identifier(let param) = currentToken {
+                let key = try normalized(param)
+                let isLow = key == "low" || key == (rising ? "from" : "to")
+                let isHigh = key == "high" || key == (rising ? "to" : "from")
+                guard (isLow && low == nil) || (isHigh && high == nil) else {
+                    throw ParserDiagnostic.error("Unknown or duplicate transition threshold", at: currentLocation)
                 }
-
-                measureType = .riseTime(variable: variable, lowThreshold: low, highThreshold: high)
-
-            case "fall_time":
                 try advance()
-                let variable = try parseOutputVariable()
-                var high = 0.9
-                var low = 0.1
-
-                while !isAtEnd && !isNewline {
-                    if case .identifier(let param) = currentToken {
-                        let lowerParam = try normalized(param)
-                        if lowerParam == "high" || lowerParam == "from" {
-                            try advance()
-                            if case .equals = currentToken { try advance() }
-                            if let n = try parseNumericTokenIfPresent() {
-                                high = n
-                            }
-                        } else if lowerParam == "low" || lowerParam == "to" {
-                            try advance()
-                            if case .equals = currentToken { try advance() }
-                            if let n = try parseNumericTokenIfPresent() {
-                                low = n
-                            }
-                        } else {
-                            try advance()
-                        }
-                    } else {
-                        break
-                    }
+                if case .equals = currentToken { try advance() }
+                let threshold = try parseParameterValue()
+                guard case .numeric(let number) = threshold, number.isFinite else {
+                    throw ParserDiagnostic.error("Expected finite transition threshold", at: currentLocation)
                 }
-
-                measureType = .fallTime(variable: variable, highThreshold: high, lowThreshold: low)
+                if isLow { low = number } else { high = number }
+            }
+            measureType = rising
+                ? .riseTime(variable: variable, lowThreshold: low ?? 0.1, highThreshold: high ?? 0.9)
+                : .fallTime(variable: variable, highThreshold: high ?? 0.9, lowThreshold: low ?? 0.1)
 
         default:
             try advance()
@@ -3072,16 +3012,57 @@ private struct SPICEParserImpl {
             )
         }
 
-        if let mType = measureType {
-            try controls.append(.measure(MeasureSpec(
-                analysisType: analysisType,
-                resultName: resultName,
-                measureType: mType,
-                location: location
-            )))
+        guard isCardLineEnd else {
+            throw ParserDiagnostic.error("Unexpected or repeated measurement argument", at: currentLocation)
         }
-
+        try controls.append(.measure(MeasureSpec(
+            analysisType: analysisType, resultName: resultName, measureType: measureType, location: location
+        )))
         try skipToEndOfLine()
+    }
+
+    private mutating func parseCrossingSelection() throws -> MeasurementCrossing? {
+        guard case .identifier(let token) = currentToken,
+              let direction = MeasurementCrossing.Direction(rawValue: try normalized(token)) else { return nil }
+        try advance()
+        if case .equals = currentToken { try advance() }
+        let location = currentLocation
+        let ordinal: Int?
+        if case .identifier(let text) = currentToken, try normalized(text) == "last" {
+            try advance()
+            ordinal = nil
+        } else {
+            guard let value = try parseNumericTokenIfPresent() else {
+                throw ParserDiagnostic.error("Expected positive crossing count or LAST", at: location)
+            }
+            ordinal = try parsePositiveInteger(value, label: "crossing count", at: location)
+        }
+        guard let event = MeasurementCrossing(direction: direction, ordinal: ordinal) else {
+            throw ParserDiagnostic.error("Invalid crossing selection", at: location)
+        }
+        return event
+    }
+
+    private mutating func parseMeasurementEdge() throws -> (
+        variable: OutputVariable, value: ParsedParameterValue, selection: MeasurementCrossing?
+    ) {
+        let variable = try parseOutputVariable()
+        var value: ParsedParameterValue?
+        var selection: MeasurementCrossing?
+        while case .identifier(let token) = currentToken {
+            let key = try normalized(token)
+            if key == "targ" { break }
+            if key == "val", value == nil {
+                try advance()
+                if case .equals = currentToken { try advance() }
+                value = try parseParameterValue()
+            } else if selection == nil, let event = try parseCrossingSelection() {
+                selection = event
+            } else {
+                throw ParserDiagnostic.error("Unknown or repeated delay edge argument", at: currentLocation)
+            }
+        }
+        return (variable, value ?? .numeric(0.5), selection)
     }
 
     private mutating func collectRemainingLineTokenDescriptions() throws -> [String] {
@@ -3173,11 +3154,11 @@ private struct SPICEParserImpl {
         while !isAtEnd && !isNewline {
             if case .identifier(let param) = currentToken {
                 let lowerParam = try normalized(param)
-                if lowerParam == "from" {
+                if lowerParam == "from", from == nil {
                     try advance()
                     if case .equals = currentToken { try advance() }
                     from = try parseParameterValue()
-                } else if lowerParam == "to" {
+                } else if lowerParam == "to", to == nil {
                     try advance()
                     if case .equals = currentToken { try advance() }
                     to = try parseParameterValue()

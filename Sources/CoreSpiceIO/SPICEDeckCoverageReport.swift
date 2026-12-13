@@ -1066,6 +1066,8 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
 
     private static func blockedMeasurementReason(_ type: MeasureType) -> String? {
         switch type {
+        case .event(_, let variable, _):
+            return variable.flatMap(blockedVariableReason)
         case .when:
             return nil
         case .find(let variable, let at):
@@ -1081,7 +1083,8 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
                 ?? to.flatMap(blockedValueReason)
         case .riseTime(let variable, _, _), .fallTime(let variable, _, _):
             return blockedVariableReason(variable)
-        case .delay(let variable1, let value1, let variable2, let value2):
+        case .delay(let variable1, let value1, let variable2, let value2),
+             .triggeredDelay(let variable1, let value1, _, let variable2, let value2, _):
             return blockedVariableReason(variable1)
                 ?? blockedValueReason(value1)
                 ?? blockedVariableReason(variable2)

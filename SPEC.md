@@ -113,3 +113,24 @@ existing units, CLI error code and absence of partial measurements on failure.
 |---|---|
 | IO | SPICEMeasureAreaTests, independent rational sums, cancellation, subdivision, exponent extremes and invalid sweeps |
 | CLI | MeasureCommandTests, batch and prepared runs, post-hoc CSV, invalid chronology and overflow |
+
+## PR10 measurement event selection
+
+The parser, serializer, coverage checker and evaluator must agree on
+the entire measurement. Select RISE, FALL or CROSS with a positive integer
+ordinal or LAST on WHEN, FIND variable WHEN and independently on TRIG and
+TARG. A selection is absolute in sweep order. For equality count a rising
+entry from below to equality or above and a falling entry from above to
+equality or below. Thus a threshold plateau counts once on arrival. A
+directed inequality must agree with the requested direction. Preserve
+unqualified first-crossing semantics and the strict later target requirement
+for delay. An explicit target at or before the trigger fails. An unqualified
+target still takes the first eligible crossing after the trigger.
+
+Refuse missing events, repeated/conflicting qualifiers, invalid counts,
+unrecognized trailing arguments, missing FIND locations and malformed
+thresholds. Comments remain legal. No failure may publish a completed
+measurement or a partial case CSV. Retain the existing public WHEN and
+delay forms for callers without explicit selections. Verify parser replay,
+direct CSV, batch and prepared evaluation, both delay edges, sampled
+targets, invalid decks, and a separate ngspice comparison on linear ramps.

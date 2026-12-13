@@ -551,3 +551,21 @@ the interpolation bound. Each addition touches at most 67 words. Time is
 linear in samples, with constant extra storage after clipping. The denominator
 is positive by the validated window. All arithmetic is local to one call,
 without an execution state transition, persistent state or ABI change.
+
+### Event measurements
+
+Under [PR10](../../SPEC.md#pr10-measurement-event-selection), scan the
+validated series once per edge. Match signed comparisons before subtraction.
+Each eligible entry consumes one requested occurrence, or replaces the
+retained index for LAST. The prefix invariant is that the retained LAST
+is the greatest matching segment so far and a numbered answer first appears
+at the exact requested rank. Interpolate only the chosen segment. Keep
+the unqualified first-after search for delays with no target selector.
+A selected target must itself be later. Validate sampled targets and
+interpolate their own series with its original unit. Coverage traverses
+the sampled variable and both delay thresholds. Space beyond the original
+series is constant per scan. No state is shared between scans or cases.
+
+If a requested entry is absent, report the requested selection and the
+number of matching entries in the typed error and existing CLI evaluation
+diagnostic. Distinguish that failure from a missing unqualified threshold.

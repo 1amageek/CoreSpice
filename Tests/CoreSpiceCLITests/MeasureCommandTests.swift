@@ -154,6 +154,44 @@ struct MeasureCommandTests {
   }
 
   @Test
+  func selectedEventsRespectOrderDirectionAndPlateaus() async throws {
+    let directory = try makeTemporaryDirectory()
+    defer { removeDirectory(directory) }
+    let csv = try writeCSV("""
+      time [s],V(out) [V],V(ramp) [V]
+      0,-1,0
+      1,0,1
+      2,0,2
+      3,1,3
+      4,-1,4
+      5,1,5
+      6,-1,6
+      7,1,7
+      """, in: directory)
+    let specs = [
+      "tran second WHEN V(out)=0 RISE=2", "tran falling WHEN V(out)=0 FALL=1",
+      "tran first WHEN V(out)=0 CROSS=1", "tran last WHEN V(out)=0 CROSS=LAST",
+      "tran sample FIND V(ramp) WHEN V(out)=0 FALL=2",
+      "tran elapsed TRIG V(out) VAL=0 RISE=2 TARG V(out) VAL=0 FALL=2",
+    ]
+    let summary = try await executeMeasure(waveform: csv, specs: specs)
+    #expect(summary.measurements.map(\.value) == [4.5, 3.5, 1, 6.5, 5.5, 1])
+    #expect(summary.measurements.map(\.unit) == ["s", "s", "s", "s", "V", "s"])
+    let missing = try await measureFailure(waveform: csv, specs: ["tran missing WHEN V(out)=0 RISE=4"])
+    #expect(missing.code == "measure.evaluation")
+    #expect(missing.message.contains("rise=4"))
+    #expect(missing.message.contains("matched 3"))
+    for spec in [
+      "tran absent WHEN V(out)=0 CROSS=6",
+      "tran early TRIG V(out) VAL=0 RISE=2 TARG V(out) VAL=0 FALL=1",
+      "tran wrong WHEN V(out)>0 FALL=1"
+    ] {
+      let error = try await measureFailure(waveform: csv, specs: [spec])
+      #expect(error.code == "measure.evaluation")
+    }
+  }
+
+  @Test
   func maxAndAverageAggregatesEvaluate() async throws {
     let directory = try makeTemporaryDirectory()
     defer { removeDirectory(directory) }

@@ -1880,20 +1880,51 @@ struct AdvancedAnalysisParserTests {
     }
 
     @Test
-    func parseMeasureCommand() async {
+    func parseMeasureCommand() async throws {
         let source = """
         Measure Test
-        .meas tran delay trig V(in) val=0.5 rise=1 targ V(out) val=0.5 rise=1
+        .meas tran delay trig V(in) val=0.5 rise=1 targ V(out) val=0.5 fall=2
+        .meas tran sample find V(in) when V(out)=0.5 cross=last
+        .meas tran time when V(out)=0.5 rise=2
+        .meas tran expr find {V(in)-V(out)} when V(out)=0.5 cross=1
+        .meas tran value when V(out)=0.5 target=V(in)
         .end
         """
-
         let parser = SPICEParser()
-        let result = await parser.parse(source: source)
+        let first = await parser.parse(source: source)
+        #expect(!first.hasErrors)
+        let netlist = try #require(first.netlist)
+        let text = SPICESerializer().serialize(netlist)
+        for keyword in ["rise=1", "fall=2", "cross=last", "rise=2"] {
+            #expect(text.contains(keyword))
+        }
+        let second = await parser.parse(source: text)
+        #expect(!second.hasErrors)
+        let replay = try #require(second.netlist)
+        func types(_ deck: ParsedNetlist) -> [MeasureType] {
+            deck.controls.compactMap {
+                guard case .measure(let measurement) = $0 else { return nil }
+                return measurement.measureType
+            }
+        }
+        #expect(types(netlist).count == 5)
+        #expect(types(replay) == types(netlist))
+    }
 
-        // .meas directives may be partially supported or stored as unrecognized
-        // The test verifies that the parser at least processes the netlist
-        // without crashing, even if .meas is not fully implemented
-        #expect(result.netlist != nil || result.diagnostics.count > 0)
+    @Test func invalidMeasurementClausesAreRejected() async {
+        let parser = SPICEParser()
+        for body in [
+            "unknown m MAX V(x)", "tran m AVG V(x) FROM=1 FROM=2",
+            "tran m MAX V(x) BAD=2", "tran m WHEN V(x)=0 CROSS=0",
+            "tran m WHEN V(x)=0 RISE=2.5", "tran m WHEN V(x)=0 RISE=1 FALL=2",
+            "tran m WHEN V(x)=0 FALL=1e30", "tran m WHEN V(x)=0 RISE=1 EXTRA",
+            "tran m FIND V(x)", "tran m FIND V(x) AT=0 AT=2",
+            "tran m RISE_TIME V(x) LOW=what", "tran m FALL_TIME V(x) FROM=1 HIGH=2",
+            "tran m TRIG V(x) VAL=0 VAL=2 TARG V(y)", "tran m TRIG V(x) TARG V(y) NOPE=2"
+        ] {
+            let result = await parser.parse(source: "Invalid measurement\n.meas \(body)\n.end\n")
+            #expect(result.hasErrors, "\(body)")
+        }
     }
 
     @Test
