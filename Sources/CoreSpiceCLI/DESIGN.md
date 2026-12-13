@@ -1108,3 +1108,21 @@ source execution evidence. Existing completion schema versions remain unchanged.
 
 Source-context precision algorithm epochs and historical inspection are owned by
 [Precision Evidence](PrecisionEvidence/DESIGN.md#contracts-and-invariants).
+
+### Missing event feedback
+
+Follow the [failure contract](../../SPEC.md#pr14-missed-measurement-event).
+The measurement evaluator owns crossing direction and count. The post-hoc
+command retains the typed cause through its named error. Both failure
+paths use a single CLI projection. Render the original message for humans
+and supply a review hint for the agent. Do not reduce the requested ordinal.
+
+| Owner | Input | Output |
+|---|---|---|
+| IO | Selected crossing cannot be found | eventNotFound with actual count |
+| CLI | Direct or wrapped measurement failure | Optional missingEvent and suggestedActions |
+| Caller | Failed operation | Review conditions and observation interval before a fresh run |
+
+The additional diagnostic retains two existing strings, a direction and
+two counts. Its lifetime is the failure record. It owns no mutable state
+and conveys neither acceptance nor approval.

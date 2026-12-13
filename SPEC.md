@@ -168,3 +168,16 @@ per such reference and one value per requested operand per point. Do not
 allocate a series for each operand at each point. Compare actual CLI
 results, elapsed time and peak RSS on the same increasing input sizes
 and check storage variants, invalid rows and branch selection in IO tests.
+
+## PR14 missed measurement event
+
+Batch, prepared and post-hoc JSON failures for a missing explicitly
+selected crossing expose the same optional missingEvent object. Emit
+name, variable, direction, ordinal for a numbered request, and matched
+count directly from the evaluator. An absent ordinal within this object
+means LAST. Do not infer a count for an unranked search or another error.
+Preserve existing messages, status, code, stage and failure exit behavior.
+Old records must decode with no event. No success record or partial CSV
+is allowed. Check CLI round trips, numbered and LAST refusals, a separate
+measurement error, and replay against independently counted transitions.
+This is a stateless projection. It never changes the request or the design.

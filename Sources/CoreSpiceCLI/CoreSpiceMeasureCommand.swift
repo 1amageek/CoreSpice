@@ -63,10 +63,7 @@ struct CoreSpiceMeasureCommand: Sendable {
       do {
         result = try evaluator.evaluate(measure: measure, waveform: waveform)
       } catch let error as SPICEMeasurementError {
-        throw CoreSpiceMeasureCommandError.evaluationFailed(
-          measurement: measure.resultName,
-          reason: error.errorDescription ?? String(describing: error)
-        )
+        throw CoreSpiceMeasureCommandError.evaluationFailed(measurement: measure.resultName, cause: error)
       }
       measurements.append(
         CoreSpiceCLIMeasurement(

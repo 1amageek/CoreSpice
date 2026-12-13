@@ -16,6 +16,7 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
   public let message: String
   public let stage: String?
   public let suggestedActions: [String]?
+  public let missingEvent: CoreSpiceCLIMissingEvent?
 
   public init(
     code: String,
@@ -28,6 +29,19 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
     self.message = message
     self.stage = stage
     self.suggestedActions = suggestedActions
+    self.missingEvent = nil
+  }
+
+  private init(measurementError: SPICEMeasurementError, message: String) {
+    self.status = "failed"
+    self.code = "measure.evaluation"
+    self.message = message
+    self.stage = "measure"
+    self.missingEvent = CoreSpiceCLIMissingEvent(measurementError)
+    self.suggestedActions = missingEvent == nil ? nil : [
+      "check the signal, threshold and crossing direction",
+      "verify that the sweep covers the requested event"
+    ]
   }
 }
 
@@ -343,11 +357,7 @@ extension CoreSpiceCLIFailure {
       )
 
     case let measurementError as SPICEMeasurementError:
-      self.init(
-        code: "measure.evaluation",
-        message: Self.describe(measurementError),
-        stage: "measure"
-      )
+      self.init(measurementError: measurementError, message: Self.describe(measurementError))
 
     case let projectionError as SPICEOutputProjectionError:
       self.init(
@@ -445,12 +455,8 @@ extension CoreSpiceCLIFailure {
           "declare the analysis type matching the waveform sweep variable (time -> tran, frequency -> ac, otherwise dc)"
         ]
       )
-    case .evaluationFailed:
-      self.init(
-        code: "measure.evaluation",
-        message: Self.describe(measureCommandError),
-        stage: "measure"
-      )
+    case .evaluationFailed(_, let cause):
+      self.init(measurementError: cause, message: Self.describe(measureCommandError))
     }
   }
 

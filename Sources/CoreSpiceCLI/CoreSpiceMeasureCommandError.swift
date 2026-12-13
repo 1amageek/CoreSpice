@@ -1,3 +1,4 @@
+import CoreSpiceIO
 import Foundation
 
 /// Typed failures raised by the `corespice measure` subcommand.
@@ -18,7 +19,7 @@ enum CoreSpiceMeasureCommandError: Error, Equatable, LocalizedError {
   case analysisDomainMismatch(measurement: String, declared: String, waveformDomain: String)
 
   /// The measurement was parsed but could not be evaluated on the waveform.
-  case evaluationFailed(measurement: String, reason: String)
+  case evaluationFailed(measurement: String, cause: SPICEMeasurementError)
 
   var errorDescription: String? {
     switch self {
@@ -29,7 +30,8 @@ enum CoreSpiceMeasureCommandError: Error, Equatable, LocalizedError {
     case .analysisDomainMismatch(let measurement, let declared, let waveformDomain):
       return
         "measurement '\(measurement)' declares analysis '\(declared)' but the waveform is \(waveformDomain)"
-    case .evaluationFailed(let measurement, let reason):
+    case .evaluationFailed(let measurement, let cause):
+      let reason = cause.errorDescription ?? String(describing: cause)
       return "measurement '\(measurement)' failed: \(reason)"
     }
   }

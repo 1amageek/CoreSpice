@@ -228,6 +228,11 @@ Emitted on any failure when `--json` is present:
 | `message` | always | Human-readable description |
 | `stage` | when derivable | `arguments`, `load`, `parse`, `lower`, `compile`, `analysis`, `measure`, or `export` |
 | `suggestedActions` | when derivable | Remediation hints |
+| `missingEvent` | unmet explicit RISE, FALL or CROSS | Requested measurement `name`, `variable`, `direction` (rise, fall, cross), optional positive `ordinal` and observed `matched` count. An omitted ordinal within the object means LAST. |
+
+A missing event retains `measure.evaluation`. Check the sweep and the
+signal before proposing a new run. The count is local to this waveform.
+Other failures and older records may omit the entire object.
 
 Stable failure codes:
 
