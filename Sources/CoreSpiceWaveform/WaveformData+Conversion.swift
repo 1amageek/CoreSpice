@@ -547,16 +547,22 @@ extension WaveformData {
 
         var varIndex = 0
         for (varName, components) in fourierResult.harmonics.sorted(by: { $0.key < $1.key }) {
+            let magnitudeType: VariableType
+            switch fourierResult.outputVariables[varName] {
+            case .branchCurrent: magnitudeType = .current
+            case .nodeVoltage: magnitudeType = .voltage
+            case nil: magnitudeType = .voltage // Manually constructed voltage spectrum.
+            }
             variables.append(VariableDescriptor(
                 name: "\(varName)_mag",
-                unit: .volt,
-                type: .voltage,
+                unit: magnitudeType.defaultUnit,
+                type: magnitudeType,
                 index: varIndex
             ))
             variables.append(VariableDescriptor(
                 name: "\(varName)_phase",
                 unit: .degree,
-                type: .voltage,
+                type: .phase,
                 index: varIndex + 1
             ))
             varIndex += 2

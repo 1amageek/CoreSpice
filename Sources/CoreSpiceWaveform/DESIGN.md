@@ -180,3 +180,13 @@ The typed Analysis result remains the authority for port definitions, conditiona
 Z, stability availability and actual DC bias. Presentation never invents NaN or
 zero values for unavailable quantities. Conversion retains the original result
 storage owner and is admitted by the Native result scalar/materialization budget.
+
+## Fourier columns
+
+For each sorted output name use the analysis binding to select current
+or voltage and its default unit. Both phase columns use the phase type
+and degrees. This corrects the previous voltage classification of all
+columns. The original public manual result initializer has no bindings
+and retains its voltage magnitude convention. The column order, names,
+values and encoding stay unchanged. AnalysisSetupTests owns the mixed
+source path. Check prepared JSON and CSV against the same spectrum.

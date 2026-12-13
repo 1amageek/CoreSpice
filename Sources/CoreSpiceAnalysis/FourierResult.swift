@@ -1,3 +1,5 @@
+import CoreSpiceIR
+
 /// The result of a Fourier (.four) analysis.
 ///
 /// Contains harmonic components and total harmonic distortion (THD)
@@ -46,6 +48,10 @@ public struct FourierResult: Sendable, AnalysisResultStorageRetaining {
     /// THD = sqrt(sum of |Xk|^2 for k >= 2) / |X1| * 100%
     public let thd: [String: Double]
 
+    /// Executed analyses bind every harmonic key to its original circuit variable.
+    /// Manually created spectra retain the original voltage-only convention.
+    package let outputVariables: [String: MNAVariable]
+
     /// The underlying transient result.
     public let transientResult: TransientResult
 
@@ -55,6 +61,18 @@ public struct FourierResult: Sendable, AnalysisResultStorageRetaining {
         thd: [String: Double],
         transientResult: TransientResult
     ) {
+        self.init(fundamentalFrequency: fundamentalFrequency, harmonics: harmonics,
+                  thd: thd, transientResult: transientResult, outputVariables: [:])
+    }
+
+    init(
+        fundamentalFrequency: Double,
+        harmonics: [String: [HarmonicComponent]],
+        thd: [String: Double],
+        transientResult: TransientResult,
+        outputVariables: [String: MNAVariable]
+    ) {
+        self.outputVariables = outputVariables
         self.fundamentalFrequency = fundamentalFrequency
         self.harmonics = harmonics
         self.thd = thd
@@ -70,6 +88,7 @@ public struct FourierResult: Sendable, AnalysisResultStorageRetaining {
     private init(retaining result: Self, owner: any Sendable) {
         self.fundamentalFrequency = result.fundamentalFrequency
         self.harmonics = result.harmonics
+        self.outputVariables = result.outputVariables
         self.thd = result.thd
         self.transientResult = result.transientResult.retainingStorage(owner)
         self.retainedStorage = owner

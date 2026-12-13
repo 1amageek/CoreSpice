@@ -19,13 +19,13 @@ extension FourierAnalysis {
             }
             let componentBytes = try NativeCircuitExecution.capacityProduct(UInt64(componentCount),
                 UInt64(MemoryLayout<FourierResult.HarmonicComponent>.stride))
-            // Both result dictionaries retain keys and array/value entries. Names are caller-owned
+            // Harmonics, THD and bindings each retain one key and value per output. Names are caller-owned
             // strings; admitting their UTF-8 extent also bounds newly materialized dictionary keys.
             var retainedBytes = componentBytes
             for output in outputs {
                 retainedBytes = try NativeCircuitExecution.capacitySum(retainedBytes,
-                    NativeCircuitExecution.capacitySum(256,
-                        NativeCircuitExecution.capacityProduct(UInt64(output.name.utf8.count), 2)))
+                    NativeCircuitExecution.capacitySum(384,
+                        NativeCircuitExecution.capacityProduct(UInt64(output.name.utf8.count), 3)))
             }
             let reservation = try await NativeCircuitExecution.admit(record, capabilities: [.dc, .transient],
                 points: 1, cancellation: cancellation, observer: observer, analysis: .fourier,

@@ -52,3 +52,12 @@ Check analytic triangle coefficients at small and large scales for both
 ordinary and paired arithmetic.
 A constant complete period must not produce normalized harmonics from
 integration roundoff. A shorter segment retains its actual contribution.
+
+## PR10 Fourier output identity
+
+An executed spectrum binds each label to one MNA variable before transient
+execution. Reject conflicting bindings as invalid configuration. Preserve
+the binding when retaining a result. Emit branch magnitudes in amperes,
+node magnitudes in volts and phases as angles in degrees across API,
+CLI, saved JSON and CSV. Check a mixed circuit and a conflicting alias.
+The representation is immutable and adds no state machine or shared state.

@@ -295,9 +295,14 @@ struct AnalysisSetupTests {
     })
     let waveform = try await session.runParsed(fourier)
     #expect(waveform.metadata.analysisType == .fourier)
-    #expect(waveform.variables.contains {
-      $0.name.caseInsensitiveCompare("I(V1)_mag") == .orderedSame
-    })
+    let columns = waveform.variables
+    let current = try #require(columns.first { $0.name.lowercased() == "i(v1)_mag" })
+    let voltage = try #require(columns.first { $0.name.lowercased() == "v(out)_mag" })
+    let phases = columns.filter { $0.name.hasSuffix("_phase") }
+    #expect(current.type == .current && current.unit == .ampere)
+    #expect(voltage.type == .voltage && voltage.unit == .volt)
+    #expect(phases.count == 2)
+    #expect(phases.allSatisfy { $0.type == .phase && $0.unit == .degree })
   }
 
   @Test

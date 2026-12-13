@@ -1,9 +1,37 @@
 import Testing
+import CoreSpiceCompile
+import CoreSpiceEvent
+import CoreSpiceIR
 import CoreSpiceDevices
 @testable import CoreSpiceAnalysis
 
 @Suite(.timeLimit(.minutes(1)))
 struct FourierWindowTests {
+    @Test func conflictingBindingsFailBeforeTransient() async throws {
+        let (netlist, output) = try CircuitFactory.resistiveDivider(v: 5, r1: 1000, r2: 1000)
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let branch = try #require(plan.ir.branches.first)
+        let buffered = try BufferingObserver(capacity: 100)
+        let analysis = FourierAnalysis(
+            fundamentalFrequency: 1000, harmonicCount: 3,
+            outputs: [.init(variable: .nodeVoltage(output), name: "alias"),
+                      .init(variable: .branchCurrent(branch), name: "alias")],
+            transientConfig: .init(stopTime: 0.002, executionLimits: .validationFixture)
+        )
+        do {
+            _ = try await analysis.run(plan: plan, devices: devices, solver: SparseLUSolver(),
+                observer: EventDispatcher(observers: [buffered]), cancellation: CancellationToken())
+            Issue.record("Conflicting Fourier bindings overwrote a result")
+        } catch let error as AnalysisError {
+            guard case .invalidConfiguration(let reason) = error else { throw error }
+            #expect(reason.contains("alias"))
+        }
+        #expect(!buffered.events.contains { event in
+            if case .analysisStarted(let info) = event { return info.type == .tran }
+            return false
+        })
+    }
+
     @Test func ordinarySliceUsesLogicalSampleOrdinals() {
         let times = [0.0, 1, 2, 3]
         let values = [90.0, 0, 10, 20, 30][1...]

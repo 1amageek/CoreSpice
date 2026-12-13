@@ -115,7 +115,13 @@ public struct FourierAnalysis: Analysis, Sendable {
                     "Transient stop time must cover at least one Fourier period"
                 )
             }
+            var outputVariables: [String: MNAVariable] = [:]
             for output in outputs {
+                try Self.checkCancellation(cancellation)
+                if let prior = outputVariables[output.name], prior != output.variable {
+                    throw AnalysisError.invalidConfiguration("Conflicting Fourier output \(output.name)")
+                }
+                outputVariables[output.name] = output.variable
                 guard plan.topology.variableMap[output.variable] != nil else {
                     throw AnalysisError.invalidConfiguration(
                         "Fourier output \(output.name) not found in variable map"
@@ -218,7 +224,8 @@ public struct FourierAnalysis: Analysis, Sendable {
                 fundamentalFrequency: fundamentalFrequency,
                 harmonics: allHarmonics,
                 thd: allTHD,
-                transientResult: transientResult
+                transientResult: transientResult,
+                outputVariables: outputVariables
             )
             try Self.checkCancellation(cancellation)
             try completionFinalizer?.finalizeCompletion()

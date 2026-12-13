@@ -661,6 +661,13 @@ requires neither a fit nor a branch based on the signal's shape. Keep
 the actual basis integral for partial segments given to the public helper.
 FourierWindowTests covers both domains.
 
+Each executed FourierResult retains the immutable output-name to MNA
+variable mapping checked before the transient. Distinct variables cannot
+share an output name, even across voltage and current. The retained copy
+shares the original mapping and capacity owner. FourierWindowTests checks
+the collision before the first transient event. Waveform conversion uses
+these bindings independent of presentation spelling.
+
 ## Compensated DC and simultaneous voltage limiting
 
 DCPrecisionMode selects automatic, binary64 or compensated execution. Automatic

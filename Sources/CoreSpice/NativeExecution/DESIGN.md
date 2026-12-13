@@ -571,7 +571,7 @@ through embedded DC, recovery, repeated sensitivity/AC solves, linear phases and
 saved outputs. Concrete results expose its final statistics. No perturbation or
 nested analysis resets the budget.
 
-Fourier admits every harmonic component at its native stride and result dictionary metadata before execution. It shares the transient result-capacity owner, then admits final-period scratch from the actual completed time-point count before postprocessing. The separate scratch lease is released on success, failure or cancellation. Peak live
+Fourier admits every harmonic component at its native stride and result dictionary metadata before execution. Include the third dictionary for resolved output variables under the same per-key allowance as harmonics and THD. NativeCircuitBudgetTests covers refusal, retention and release. It shares the transient result-capacity owner, then admits final-period scratch from the actual completed time-point count before postprocessing. The separate scratch lease is released on success, failure or cancellation. Peak live
 plus scratch is checked against the native allocation ceiling with overflow checks.
 The source resource owner additionally admits those exact reservation capacities.
 The lower Fourier owner charges actual completed-sample integration work against
