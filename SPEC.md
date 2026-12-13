@@ -34,3 +34,21 @@ units. Existing files and schema are unchanged.
 
 This is stateless scalar quadrature over one waveform. No concurrency,
 resource lifetime or solver state changes are required.
+
+## PR10 Fourier window
+
+The final period of a valid time column must be invariant under slicing and
+strided storage. Require equal sample counts, strictly increasing finite
+coordinates, a finite positive period and a representable complete window.
+The nonthrowing extraction helper returns an empty array on invalid input.
+Analysis and paired extraction report invalid configuration. Preserve
+cancellation and the existing absolute-time phase convention. Exercise
+nonzero indices, interpolation, invalid input, actual analysis and callers.
+
+For every representable nonzero fundamental, harmonic ratios and total
+harmonic distortion must be invariant under amplitude scaling. Preserve
+the existing zero sentinel for DC normalization and a zero fundamental.
+Check analytic triangle coefficients at small and large scales for both
+ordinary and paired arithmetic.
+A constant complete period must not produce normalized harmonics from
+integration roundoff. A shorter segment retains its actual contribution.

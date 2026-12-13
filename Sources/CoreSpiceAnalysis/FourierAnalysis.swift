@@ -204,17 +204,8 @@ public struct FourierAnalysis: Analysis, Sendable {
                 }
                 allHarmonics[varName] = components
 
-                // Compute THD
-                let fundamental = components.first(where: { $0.harmonic == 1 })?.magnitude ?? 0
-                if fundamental > 1e-30 {
-                    var sumSquared = 0.0
-                    for comp in components where comp.harmonic >= 2 {
-                        if comp.harmonic.isMultiple(of: 256) { try Self.checkCancellation(cancellation) }
-                        sumSquared += comp.magnitude * comp.magnitude
-                    }
-                    allTHD[varName] = sqrt(sumSquared) / fundamental * 100.0
-                } else {
-                    allTHD[varName] = 0.0
+                allTHD[varName] = try Self.distortionPercent(components) {
+                    try Self.checkCancellation(cancellation)
                 }
             }
 
@@ -263,9 +254,36 @@ public struct FourierAnalysis: Analysis, Sendable {
         }
     }
 
+    static func distortionPercent(
+        _ components: [FourierResult.HarmonicComponent],
+        checkCancellation: () throws -> Void
+    ) rethrows -> Double {
+        var distortion = 0.0
+        for component in components where component.harmonic >= 2 {
+            if component.harmonic.isMultiple(of: 256) { try checkCancellation() }
+            distortion = hypot(distortion, component.normalizedMagnitude)
+        }
+        return distortion * 100
+    }
+
+    private static func windowStart(timePoints: [Double], period: Double) -> Double? {
+        guard let first = timePoints.first, let end = timePoints.last,
+              first.isFinite, end.isFinite, period.isFinite, period > 0 else { return nil }
+        let start = end - period
+        guard start >= first, start < end else { return nil }
+        return start
+    }
+
+    private static func validTime(_ times: [Double], at index: Int) -> Bool {
+        if index == 0 { return times[index].isFinite }
+        let duration = times[index] - times[index - 1]
+        return duration.isFinite && duration > 0
+    }
+
     // MARK: - Public Computation Helpers
 
     /// Extracts the final period, interpolating its left boundary between samples.
+    /// Returns no samples for a malformed trace or an incomplete period.
     public static func extractLastPeriod<Values: Collection>(
         timePoints: [Double],
         values: Values,
@@ -280,23 +298,29 @@ public struct FourierAnalysis: Analysis, Sendable {
         period: Double,
         checkCancellation: () throws -> Void
     ) rethrows -> [(time: Double, value: Double)] where Values.Element == Double, Values.Index == Int {
-        guard let lastTime = timePoints.last else { return [] }
-        let periodStart = lastTime - period
-
+        guard let start = windowStart(timePoints: timePoints, period: period) else { return [] }
+        var samples = values.makeIterator()
+        var previous: Double?
         var result: [(time: Double, value: Double)] = []
         result.reserveCapacity(timePoints.count)
-        for (i, t) in timePoints.enumerated() {
-            if i.isMultiple(of: 256) { try checkCancellation() }
-            if t >= periodStart {
-                if result.isEmpty, t > periodStart, i > 0 {
-                    let previousTime = timePoints[i - 1]
-                    let fraction = (periodStart - previousTime) / (t - previousTime)
-                    let value = (1.0 - fraction) * values[i - 1] + fraction * values[i]
-                    result.append((time: periodStart, value: value))
+        for (index, time) in timePoints.enumerated() {
+            if index.isMultiple(of: 256) { try checkCancellation() }
+            guard validTime(timePoints, at: index), let value = samples.next(), value.isFinite else { return [] }
+            if time >= start {
+                if result.isEmpty, time > start, let previous {
+                    let previousTime = timePoints[index - 1]
+                    let fraction = (start - previousTime) / (time - previousTime)
+                    let boundary = previous.sign == value.sign
+                        ? previous.addingProduct(fraction, value - previous)
+                        : (1 - fraction) * previous + fraction * value
+                    guard boundary.isFinite else { return [] }
+                    result.append((start, boundary))
                 }
-                result.append((time: t, value: values[i]))
+                result.append((time, value))
             }
+            previous = value
         }
+        guard samples.next() == nil else { return [] }
         return result
     }
 
@@ -327,6 +351,15 @@ public struct FourierAnalysis: Analysis, Sendable {
 
         // DC component (harmonic 0)
         let dc = try trapezoidalIntegrate(waveform: waveform, checkCancellation: checkCancellation) { _, value in value } / period
+        // Only the complete-period basis annihilates a constant reference.
+        let reference: Double
+        if let first = waveform.first, let last = waveform.last,
+           period == 1 / fundamentalFrequency, last.time > first.time,
+           first.time == last.time - period || last.time - first.time == period {
+            reference = first.value
+        } else {
+            reference = 0
+        }
         var fundamentalMagnitude = 0.0
 
         for k in 0...harmonicCount {
@@ -341,25 +374,20 @@ public struct FourierAnalysis: Analysis, Sendable {
                 ak = dc
                 bk = 0
             } else {
-                let integrals = try integrateHarmonic(waveform: waveform, harmonic: k, omega: omega,
+                let integrals = try integrateHarmonic(waveform: waveform, reference: reference, harmonic: k, omega: omega,
                     checkCancellation: checkCancellation)
                 ak = (2.0 / period) * integrals.cosine
                 bk = (2.0 / period) * integrals.sine
             }
 
-            let magnitude = k == 0 ? abs(ak) : sqrt(ak * ak + bk * bk)
+            let magnitude = k == 0 ? abs(ak) : hypot(ak, bk)
             let phase = k == 0 ? 0.0 : atan2(-bk, ak) * 180.0 / .pi
 
             if k == 1 {
                 fundamentalMagnitude = magnitude
             }
 
-            let normalized: Double
-            if fundamentalMagnitude > 1e-30 {
-                normalized = magnitude / fundamentalMagnitude
-            } else {
-                normalized = k == 0 ? 0.0 : 0.0
-            }
+            let normalized = fundamentalMagnitude > 0 ? magnitude / fundamentalMagnitude : 0
 
             components.append(FourierResult.HarmonicComponent(
                 harmonic: k,
@@ -375,6 +403,7 @@ public struct FourierAnalysis: Analysis, Sendable {
 
     private func integrateHarmonic(
         waveform: [(time: Double, value: Double)],
+        reference: Double,
         harmonic: Int,
         omega: Double,
         checkCancellation: () throws -> Void
@@ -389,7 +418,7 @@ public struct FourierAnalysis: Analysis, Sendable {
             let weights = harmonicWeights(leftTime: left.time, rightTime: right.time, harmonic: harmonic, omega: omega)
             let duration = weights.duration, sinc = weights.sinc, linearWeight = weights.linearWeight
             let cosine = weights.cosine, sine = weights.sine
-            let average = 0.5 * left.value + 0.5 * right.value
+            let average = (0.5 * left.value - 0.5 * reference) + (0.5 * right.value - 0.5 * reference)
             let halfDifference = 0.5 * right.value - 0.5 * left.value
             cosineIntegral += duration * (average * sinc * cosine - halfDifference * linearWeight * sine)
             sineIntegral += duration * (average * sinc * sine + halfDifference * linearWeight * cosine)
@@ -426,14 +455,17 @@ public struct FourierAnalysis: Analysis, Sendable {
         timePoints: [Double], high: High, low: Low, period: Double,
         checkCancellation: () throws -> Void
     ) throws -> [(time: Double, value: CompensatedValue)] where High.Element == Double, Low.Element == Double {
-        guard high.count == timePoints.count, low.count == timePoints.count, let end = timePoints.last else {
-            throw AnalysisError.invalidConfiguration("Paired Fourier trace shape is invalid")
+        guard high.count == timePoints.count, low.count == timePoints.count,
+              let start = Self.windowStart(timePoints: timePoints, period: period) else {
+            throw AnalysisError.invalidConfiguration("Paired Fourier trace shape or window is invalid")
         }
-        let start = end - period
         var result: [(time: Double, value: CompensatedValue)] = []
         result.reserveCapacity(timePoints.count)
         for index in timePoints.indices {
             if index.isMultiple(of: 256) { try checkCancellation() }
+            guard Self.validTime(timePoints, at: index) else {
+                throw AnalysisError.invalidConfiguration("Invalid paired Fourier time axis")
+            }
             let time = timePoints[index]
             if time >= start {
                 let highIndex = high.index(high.startIndex, offsetBy: index)
@@ -502,7 +534,7 @@ public struct FourierAnalysis: Analysis, Sendable {
             if harmonic == 1 { fundamental = magnitude }
             components.append(.init(harmonic: harmonic, frequency: frequency, magnitude: magnitude,
                 phase: harmonic == 0 ? 0 : atan2(-bk, ak) * 180 / .pi,
-                normalizedMagnitude: fundamental > 1e-30 ? magnitude / fundamental : 0))
+                normalizedMagnitude: fundamental > 0 ? magnitude / fundamental : 0))
         }
         return components
     }

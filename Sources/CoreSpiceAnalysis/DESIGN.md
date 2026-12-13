@@ -635,6 +635,32 @@ post-transient cancellation regressions. The
 existing transient/Fourier integration and Native API/CLI consumers establish
 composition after the scoped numerical changes settle.
 
+The ordinary extraction API takes a Collection with Int indices. Sample
+ordinal zero refers to the collection's startIndex. Consume each sample once
+through its iterator, retaining only the previous value for interpolation.
+Reject missing and surplus values before exposing the result. The paired
+path keeps its two random-access columns. Both paths require a finite,
+strictly increasing time axis and actual coverage of the requested window.
+An invalid ordinary extraction returns no samples, which run translates
+to invalidConfiguration. Paired extraction throws directly. Both paths keep
+the same allocation and cancellation control. FourierWindowTests owns the
+slice, coverage, shape and invalid-grid checks in the PR10 spec.
+
+Use hypot for the ordinary sine/cosine norm as in paired integration.
+Normalization uses the actual finite positive fundamental with no fixed
+amplitude floor. Accumulate THD as the Euclidean norm of higher harmonic
+ratios before percent conversion. This avoids squaring unscaled magnitudes
+and keeps the existing coefficient pass, storage and cancellation budget.
+Zero fundamental retains the legacy zero sentinel, which provides no
+distortion qualification. FourierWindowTests checks scale invariance.
+
+For a complete period the integral of a fixed reference against each
+nonzero harmonic vanishes. As in the paired path, use the first sample
+as that reference to avoid normalizing DC roundoff as a signal. This
+requires neither a fit nor a branch based on the signal's shape. Keep
+the actual basis integral for partial segments given to the public helper.
+FourierWindowTests covers both domains.
+
 ## Compensated DC and simultaneous voltage limiting
 
 DCPrecisionMode selects automatic, binary64 or compensated execution. Automatic
