@@ -573,3 +573,23 @@ diagnostic. Distinguish that failure from a missing unqualified threshold.
 Apply the [numeric expression contract](../../SPEC.md#pr10-and-pr14-numeric-expressions-and-symbols)
 to both waveform and constant evaluation. Numeric V and I arguments require
 an exactly representable integer index. Fail before descriptor lookup.
+
+### Measurement expression reads
+
+[Expression reads](../../SPEC.md#pr10-and-pr17-expression-reads) use a
+synchronous local index for each expressionSeries call. The waveform is
+an immutable value. No state escapes the call, including on a throw.
+
+| Input | Action | Result |
+|---|---|---|
+| Unselected reference | Skip lookup | No validation or cached index |
+| First selected V or I | Resolve and check every row, then remember the index | First absent column or missing cell throws variableNotFound |
+| Repeated use | Read the indexed value at the requested point | Same real component and subtraction order |
+| Completion or error | Release indices with the evaluation | No cross-waveform reuse |
+
+For N rows, D distinct reached operand names and R total operand visits,
+the bound is N times D plus R real-value reads and D stored indices.
+Name lookup uses the existing header order. The expression output still
+owns its N values. The former V and I path recreated N values on every
+visit. A differential reference can model this as rechecking the whole
+column every time. A malformed later row must fail even on first use.

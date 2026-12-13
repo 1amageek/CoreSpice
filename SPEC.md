@@ -152,3 +152,19 @@ Keep the existing strict output grammar and ordinary card conventions.
 
 This is a scalar contract. There is no new state, lifetime, concurrency,
 resource reservation, syntax, or wire format.
+
+## PR10 and PR17 expression reads
+
+For each expression series, evaluate V and I in sweep order with the same
+first case-insensitive match, reference subtraction, ground handling and
+real part for complex inputs. Only selected conditional branches resolve
+their references. On first use require the entire referenced column to
+exist, including rows outside the selected branch. Preserve failure order
+and typed errors. Reusing the evaluator for another waveform starts fresh.
+
+The evaluator may retain a checked index per distinct reached reference
+for this expression only. Sample reads are bounded by one column check
+per such reference and one value per requested operand per point. Do not
+allocate a series for each operand at each point. Compare actual CLI
+results, elapsed time and peak RSS on the same increasing input sizes
+and check storage variants, invalid rows and branch selection in IO tests.

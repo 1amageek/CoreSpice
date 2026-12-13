@@ -330,15 +330,17 @@ public struct SPICEMeasureEvaluator: Sendable {
         waveform: WaveformData,
         measureName: String
     ) throws -> MeasuredSeries {
+        var input = MeasurementExpressionInput(waveform: waveform)
         var values: [Double] = []
         values.reserveCapacity(waveform.pointCount)
         for point in 0..<waveform.pointCount {
-            values.append(try expressionValue(
+            let value = try expressionValue(
                 expression,
-                waveform: waveform,
+                input: &input,
                 point: point,
                 measureName: measureName
-            ))
+            )
+            values.append(value)
         }
         return MeasuredSeries(
             name: expression.description,
@@ -350,7 +352,7 @@ public struct SPICEMeasureEvaluator: Sendable {
 
     private func expressionValue(
         _ expression: ParsedExpression,
-        waveform: WaveformData,
+        input: inout MeasurementExpressionInput,
         point: Int,
         measureName: String
     ) throws -> Double {
@@ -360,12 +362,12 @@ public struct SPICEMeasureEvaluator: Sendable {
         case .identifier(let name):
             return try identifierValue(
                 name,
-                waveform: waveform,
+                waveform: input.waveform,
                 point: point,
                 measureName: measureName
             )
         case .unaryOperation(let operation, let inner):
-            let value = try expressionValue(inner, waveform: waveform, point: point, measureName: measureName)
+            let value = try expressionValue(inner, input: &input, point: point, measureName: measureName)
             switch operation {
             case .negate:
                 return -value
@@ -375,20 +377,20 @@ public struct SPICEMeasureEvaluator: Sendable {
                 return value
             }
         case .binaryOperation(let operation, let lhs, let rhs):
-            let left = try expressionValue(lhs, waveform: waveform, point: point, measureName: measureName)
-            let right = try expressionValue(rhs, waveform: waveform, point: point, measureName: measureName)
+            let left = try expressionValue(lhs, input: &input, point: point, measureName: measureName)
+            let right = try expressionValue(rhs, input: &input, point: point, measureName: measureName)
             return try evaluateBinaryOperation(operation, left, right, measureName: measureName)
         case .functionCall(let name, let arguments):
             return try functionValue(
                 name: name,
                 arguments: arguments,
-                waveform: waveform,
+                input: &input,
                 point: point,
                 measureName: measureName
             )
         case .conditional(let condition, let then, let `else`):
-            let value = try expressionValue(condition, waveform: waveform, point: point, measureName: measureName)
-            return try expressionValue(value != 0 ? then : `else`, waveform: waveform, point: point, measureName: measureName)
+            let value = try expressionValue(condition, input: &input, point: point, measureName: measureName)
+            return try expressionValue(value != 0 ? then : `else`, input: &input, point: point, measureName: measureName)
         }
     }
 
@@ -424,7 +426,7 @@ public struct SPICEMeasureEvaluator: Sendable {
     private func functionValue(
         name: String,
         arguments: [ParsedExpression],
-        waveform: WaveformData,
+        input: inout MeasurementExpressionInput,
         point: Int,
         measureName: String
     ) throws -> Double {
@@ -437,11 +439,10 @@ public struct SPICEMeasureEvaluator: Sendable {
                     reason: "V(...) measurement expression expects one node or node/reference pair"
                 )
             }
-            let series = try realSeries(
-                for: .voltage(node: nodes[0], reference: nodes.count == 2 ? nodes[1] : nil),
-                waveform: waveform
-            )
-            return series.values[point]
+            let primary = try input.sample(named: "V(\(nodes[0]))", at: point)
+            guard nodes.count == 2, !Self.isGround(nodes[1]) else { return primary }
+            let reference = try input.sample(named: "V(\(nodes[1]))", at: point)
+            return primary - reference
         }
         if lowered == "i" {
             let devices = try measurementNodeNames(arguments, function: name, measureName: measureName)
@@ -451,12 +452,11 @@ public struct SPICEMeasureEvaluator: Sendable {
                     reason: "I(...) measurement expression expects one device name"
                 )
             }
-            let series = try realSeries(for: .current(device: devices[0]), waveform: waveform)
-            return series.values[point]
+            return try input.sample(named: "I(\(devices[0]))", at: point)
         }
 
         let values = try arguments.map {
-            try expressionValue($0, waveform: waveform, point: point, measureName: measureName)
+            try expressionValue($0, input: &input, point: point, measureName: measureName)
         }
         return try evaluateFunction(lowered, values, measureName: measureName)
     }
@@ -1147,7 +1147,7 @@ private extension ParsedExpression {
     }
 }
 
-private extension WaveformData {
+extension WaveformData {
     func variable(namedCaseInsensitive name: String) -> VariableDescriptor? {
         let lowered = name.lowercased()
         return variables.first { $0.name.lowercased() == lowered }

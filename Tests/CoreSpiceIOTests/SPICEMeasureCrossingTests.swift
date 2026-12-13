@@ -90,6 +90,54 @@ struct SPICEMeasureCrossingTests {
         }
     }
 
+    @Test func expressionReadsUseRealComponentsAndLocalColumnOrder() throws {
+        let metadata = SimulationMetadata(title: "Operands", analysisType: .transient, pointCount: 2, variableCount: 3)
+        let difference = ParsedExpression.functionCall(name: "v", arguments: [.identifier("OUT"), .identifier("ref")])
+        let current = ParsedExpression.functionCall(name: "i", arguments: [.identifier("V1")])
+        let sum = ParsedExpression.binaryOperation(.add, difference, current)
+        let spec = MeasureSpec(
+            analysisType: .transient, resultName: "edge",
+            measureType: .when(condition: .binaryOperation(.equal, sum, .literal(2)), target: nil)
+        )
+        let real = try WaveformData(
+            validatingMetadata: metadata, sweepVariable: .time(), sweepValues: [0, 4],
+            variables: [.voltage(node: "out", index: 0), .voltage(node: "ref", index: 1), .current(device: "v1", index: 2)],
+            realRowMajorData: [1, 2, 1, 5, 2, 1], pointCount: 2, variableCount: 3
+        )
+        let complex = WaveformData(
+            metadata: metadata, sweepVariable: .time(), sweepValues: [0, 4],
+            variables: [.current(device: "v1", index: 0), .voltage(node: "out", index: 1), .voltage(node: "ref", index: 2)],
+            complexData: [[(1, 6), (2, 4), (2, 1)], [(1, 7), (6, 8), (2, 0)]]
+        )
+        let evaluator = SPICEMeasureEvaluator()
+        #expect(try evaluator.evaluate(measure: spec, waveform: real).value == 2)
+        #expect(try evaluator.evaluate(measure: spec, waveform: complex).value == 1)
+    }
+
+    @Test func selectedBranchChecksTheWholeColumnOnlyOnFirstUse() throws {
+        let grounded = ParsedExpression.functionCall(name: "V", arguments: [.identifier("out"), .literal(0)])
+        let missing = ParsedExpression.functionCall(name: "I", arguments: [.identifier("absent")])
+        let selected = ParsedExpression.conditional(condition: .literal(1), then: grounded, else: missing)
+        let condition = ParsedExpression.binaryOperation(.equal, selected, .literal(0))
+        #expect(try measure(.when(condition: condition, target: nil), [0, 1], [-1, 1]) == 0.5)
+        let firstOnly = ParsedExpression.conditional(condition: .identifier("time"), then: .literal(1), else: signal)
+        let spec = MeasureSpec(
+            analysisType: .transient, resultName: "edge",
+            measureType: .when(condition: .binaryOperation(.equal, firstOnly, .literal(0)), target: nil)
+        )
+        let ragged = WaveformData(
+            metadata: SimulationMetadata(title: "Ragged", analysisType: .transient, pointCount: 2, variableCount: 1),
+            sweepVariable: .time(), sweepValues: [0, 1],
+            variables: [.voltage(node: "out", index: 0)], realData: [[-1], []]
+        )
+        do {
+            _ = try SPICEMeasureEvaluator().evaluate(measure: spec, waveform: ragged)
+            Issue.record("A selected column with missing rows was accepted")
+        } catch let SPICEMeasurementError.variableNotFound(name) {
+            #expect(name == "V(out)")
+        }
+    }
+
     @Test func explicitEventReportsCardinalityAndKeepsTheSampleUnit() throws {
         #expect(MeasurementCrossing(direction: .fall, ordinal: 0) == nil)
         let falling = try #require(MeasurementCrossing(direction: .fall, ordinal: 2))
