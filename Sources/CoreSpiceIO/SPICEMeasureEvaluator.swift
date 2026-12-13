@@ -49,6 +49,7 @@ public struct SPICEMeasureEvaluator: Sendable {
 
         case .rms(let variable, let from, let to):
             let series = try realSeries(for: variable, waveform: waveform)
+            try validateRMSInput(series, name: measure.resultName)
             let slice = try slicedSeries(series, from: from, to: to, measureName: measure.resultName)
             value = try rms(slice: slice, measureName: measure.resultName)
             unit = series.unit.rawValue
@@ -583,8 +584,17 @@ public struct SPICEMeasureEvaluator: Sendable {
                 return series.values[index + 1]
             }
             if target > x0 && target < x1 {
-                let fraction = (target - x0) / (x1 - x0)
-                return series.values[index] + fraction * (series.values[index + 1] - series.values[index])
+                let span = x1 - x0
+                let fraction = span.isInfinite && x0.isFinite && x1.isFinite
+                    ? (target * 0.5 - x0 * 0.5) / (x1 * 0.5 - x0 * 0.5)
+                    : (target - x0) / span
+                let left = series.values[index]
+                let right = series.values[index + 1]
+                let delta = right - left
+                if delta.isInfinite && left.isFinite && right.isFinite {
+                    return (1 - fraction) * left + fraction * right
+                }
+                return left + fraction * delta
             }
         }
         return series.values[series.values.count - 1]
@@ -608,15 +618,77 @@ public struct SPICEMeasureEvaluator: Sendable {
         return try integral(slice: slice, measureName: measureName) / width
     }
 
+    private func validateRMSInput(_ series: MeasuredSeries, name: String) throws {
+        let axis = series.sweepValues
+        guard axis.count == series.values.count else {
+            throw SPICEMeasurementError.incompatibleWaveforms(series.name, "sweep")
+        }
+        for i in axis.indices {
+            guard axis[i].isFinite, series.values[i].isFinite else {
+                throw SPICEMeasurementError.invalidNumericValue(
+                    measure: name, field: "sample \(i)", value: "\(axis[i]), \(series.values[i])"
+                )
+            }
+            if i > 0, axis[i] <= axis[i - 1] {
+                throw SPICEMeasurementError.invalidRange(name: name, from: axis[i - 1], to: axis[i])
+            }
+        }
+    }
+
     private func rms(slice: MeasuredSeries, measureName: String) throws -> Double {
         let width = try rangeWidth(slice, measureName: measureName)
-        let squared = MeasuredSeries(
-            name: slice.name,
-            unit: slice.unit,
-            sweepValues: slice.sweepValues,
-            values: slice.values.map { $0 * $0 }
-        )
-        return (try integral(slice: squared, measureName: measureName) / width).squareRoot()
+        guard width.isFinite else {
+            throw SPICEMeasurementError.invalidNumericValue(
+                measure: measureName, field: "window width", value: width.description
+            )
+        }
+
+        // Store mean square as a compensated sum times a common power of two.
+        // Individual squares and even the duration ratio may exceed Double's range.
+        var power = 0
+        var sum = 0.0
+        var correction = 0.0
+        var peak = 0.0
+        for i in 1..<slice.values.count {
+            let left = slice.values[i - 1]
+            let right = slice.values[i]
+            let scale = max(abs(left), abs(right))
+            guard scale > 0 else { continue }
+            peak = max(peak, scale)
+            let duration = slice.sweepValues[i] - slice.sweepValues[i - 1]
+            let a = left / scale
+            let b = right / scale
+            let meanSquare = (a * a + a * b + b * b) / 3
+            let term = meanSquare * scale.significand * scale.significand
+                * duration.significand / width.significand
+            let exponent = 2 * scale.exponent + duration.exponent - width.exponent
+            if sum == 0 || exponent > power {
+                let shift = power - exponent
+                sum = Double(sign: .plus, exponent: shift, significand: sum)
+                correction = Double(sign: .plus, exponent: shift, significand: correction)
+                power = exponent
+            }
+            let scaled = Double(sign: .plus, exponent: exponent - power, significand: term)
+            let increment = scaled - correction
+            let next = sum + increment
+            correction = (next - sum) - increment
+            sum = next
+        }
+        guard peak > 0 else { return 0 }
+
+        // Use an even exponent before taking the square root, including negative powers.
+        let odd = power & 1
+        let root = (sum * (odd == 0 ? 1 : 2)).squareRoot()
+        let rootPower = (power - odd) / 2
+        // Bound roundoff by the proven peak before restoring a near-maximum exponent.
+        let peakAtRootPower = Double(sign: .plus, exponent: -rootPower, significand: peak)
+        let result = Double(sign: .plus, exponent: rootPower, significand: min(root, peakAtRootPower))
+        guard result > 0 else {
+            throw SPICEMeasurementError.invalidNumericValue(
+                measure: measureName, field: "RMS", value: "below the representable range"
+            )
+        }
+        return result
     }
 
     private func rangeWidth(_ slice: MeasuredSeries, measureName: String) throws -> Double {

@@ -104,6 +104,29 @@ struct MeasureCommandTests {
   // MARK: Aggregates
 
   @Test
+  func rmsIntegratesTheInterpolatedSignal() async throws {
+    let directory = try makeTemporaryDirectory()
+    defer { removeDirectory(directory) }
+    let csvPath = try writeCSV(rampCSV, in: directory)
+    let summary = try await executeMeasure(
+      waveform: csvPath,
+      specs: ["tran vrms RMS V(out)", "tran irms RMS I(v1) FROM=2.5u TO=7.5u"]
+    )
+    let voltage = try #require(summary.measurements.first)
+    let current = try #require(summary.measurements.last)
+    #expect(summary.measurements.count == 2)
+    #expect(voltage.unit == "V")
+    #expect(current.unit == "A")
+    #expect(abs(voltage.value - (1.0 / 3).squareRoot()) <= 2e-15)
+    #expect(abs(current.value - (13.0 / 12).squareRoot()) <= 2e-15)
+    let failure = try await measureFailure(
+      waveform: csvPath,
+      specs: ["tran invalid RMS V(out) FROM=5u TO=5u"]
+    )
+    #expect(failure.code == "measure.evaluation")
+  }
+
+  @Test
   func maxAndAverageAggregatesEvaluate() async throws {
     let directory = try makeTemporaryDirectory()
     defer { removeDirectory(directory) }

@@ -480,3 +480,24 @@ A supplied legacy bsim4stressiterations option is an explicit unsupported-option
 failure with OSDI migration guidance. Deck coverage marks legacy MOS 49/54 as
 blocked rather than counting them as supported classical devices. Explicit OSDI
 bindings retain their independent typed parameter and source contracts.
+
+### Waveform RMS
+
+The PR10 sweep variable provides the integration measure. For each clipped
+linear segment with endpoints a and b, parameterize by u in [0, 1]. Integrating
+(a + (b - a)u)^2 gives (a^2 + ab + b^2)/3. Weight by segment width divided
+by total width. The sum is nonnegative and bounded by the maximum squared
+endpoint magnitude. This integral is additive under linear subdivision.
+
+Validate finite values and strictly increasing coordinates before clipping
+so that invalid interior rows cannot disappear. Interpolate at the selected
+boundaries. Normalize each segment by its largest endpoint and accumulate
+the weighted energy at a shared binary exponent with compensated addition.
+Carry the exponent through the square root, including subnormal values.
+The evaluation is linear in sample count and uses constant additional
+storage beyond the existing clipped series. No squared sample array is
+required. Nonzero energy rounding entirely to zero fails explicitly.
+
+SPICEMeasureEvaluator owns this rule for every CLI and API caller. Existing
+noise PSD band integration has its own physical definition. See the
+[acceptance criteria](../../SPEC.md) for regression coverage.

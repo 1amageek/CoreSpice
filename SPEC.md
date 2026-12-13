@@ -15,3 +15,22 @@ The counterexample is a second sweep over the same source silently becoming
 one schedule. The existing parsed fields, scalar slots, resource accounting,
 and selected execution policy already represent the required boundary.
 No new lifetime, concurrency, state machine or numerical algorithm is involved.
+
+## PR10 waveform RMS
+
+Compute the root mean square of the piecewise-linear measured series over
+the requested sweep interval. Uniform and irregular subdivisions of the
+same line must agree. Clip both ends by interpolation. A sign change,
+finite large or small values and unequal interval widths must retain their
+correct contribution. Reject nonfinite samples, ambiguous sweep order,
+missing points, invalid windows and nonrepresentable results explicitly.
+Post-hoc CSV, prepared and batch measurements share the IO evaluator and
+units. Existing files and schema are unchanged.
+
+| Owner | Verification |
+|---|---|
+| CoreSpiceIO | SPICEMeasureRMSTests, analytic linear and nonuniform cases, range failures and exponent extremes |
+| CoreSpiceCLI | MeasureCommandTests, standalone CSV and in-deck checks |
+
+This is stateless scalar quadrature over one waveform. No concurrency,
+resource lifetime or solver state changes are required.

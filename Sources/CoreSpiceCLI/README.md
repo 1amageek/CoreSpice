@@ -104,7 +104,7 @@ implements — nothing more is accepted):
 |------|------|--------|
 | `FIND` | `FIND <var> AT=<x>` | Value at sweep point (interpolated) |
 | `AVG` | `AVG <var> [FROM=<x>] [TO=<x>]` | Trapezoidal average over range |
-| `RMS` | `RMS <var> [FROM=<x>] [TO=<x>]` | Root-mean-square over range |
+| `RMS` | `RMS <var> [FROM=<x>] [TO=<x>]` | Root-mean-square of the linearly interpolated waveform, weighted by sweep interval width |
 | `MIN` | `MIN <var> [FROM=<x>] [TO=<x>]` | Minimum over range |
 | `MAX` | `MAX <var> [FROM=<x>] [TO=<x>]` | Maximum over range |
 | `PP` | `PP <var> [FROM=<x>] [TO=<x>]` | Peak-to-peak over range |
