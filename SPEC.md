@@ -186,3 +186,14 @@ Old records must decode with no event. No success record or partial CSV
 is allowed. Check CLI round trips, numbered and LAST refusals, a separate
 measurement error, and replay against independently counted transitions.
 This is a stateless projection. It never changes the request or the design.
+
+## PR10 crossing intervals
+
+For delay, rise time and fall time, order crossings on the piecewise-linear
+segments before rounding. Return the nearest binary64 duration, ties to even.
+This includes distinct events whose reported coordinates coincide. Preserve
+the first strictly later target for unranked searches and reject equal or
+earlier explicit targets. Preserve failure for an overflowing duration and
+the existing JSON, parser and event selection contracts. Exercise adjacent
+coordinates, equal and reversed events, plateaus, extremes and real waveform
+periods against exact rational arithmetic in the IO and CLI paths.

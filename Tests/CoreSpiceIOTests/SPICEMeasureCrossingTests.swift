@@ -86,6 +86,26 @@ struct SPICEMeasureCrossingTests {
         }
     }
 
+    @Test func intervalsRoundOnceAfterExactOrdering() throws {
+        let rise = MeasureType.riseTime(variable: voltage, lowThreshold: 2, highThreshold: 4)
+        let fall = MeasureType.fallTime(variable: voltage, highThreshold: 8, lowThreshold: 6)
+        let axis = [1.0, 1.nextUp]
+        #expect(try measure(rise, axis, [0, 10]) == Double.ulpOfOne / 5)
+        #expect(try measure(fall, axis, [10, 0]) == Double.ulpOfOne / 5)
+        #expect(try measure(rise, [0, .leastNonzeroMagnitude], [0, 10]) == 0)
+        let peak = Double.greatestFiniteMagnitude
+        let wide = MeasureType.riseTime(variable: voltage, lowThreshold: -peak / 2, highThreshold: peak / 2)
+        #expect(try measure(wide, [-peak, peak], [-peak, peak]) == peak)
+        #expect(throws: SPICEMeasurementError.self) {
+            try measure(rise, [-peak, peak], [2, 4])
+        }
+        let delay = MeasureType.delay(
+            variable1: voltage, value1: .numeric(2), variable2: voltage, value2: .numeric(4)
+        )
+        #expect(try measure(delay, [1, 1.nextUp, 2, 3], [0, 10, 10, 0]) == Double.ulpOfOne / 5)
+        #expect(try measure(delay, [0, 1, 2], [2, 2, 4]) == 2)
+    }
+
     @Test func roundingAndDirection() throws {
         let tiny = Double.leastNonzeroMagnitude
         #expect(try measure(when(0), [0, tiny], [-1, 1]) == 0)

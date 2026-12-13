@@ -188,6 +188,25 @@ struct MeasureCommandTests {
   }
 
   @Test
+  func delayOrdersExactEventsEvenWhenTheCoordinatesRoundTogether() async throws {
+    let directory = try makeTemporaryDirectory()
+    defer { removeDirectory(directory) }
+    let path = try writeCSV("""
+      time [s],V(a) [V],V(b) [V]
+      1,0,0
+      1.0000000000000002,10,20
+      """, in: directory)
+    let trigger = "tran dt TRIG V(a) VAL=2 RISE=1 TARG V(b)"
+    let summary = try await executeMeasure(waveform: path, specs: [trigger + " VAL=8 RISE=LAST"])
+    #expect(summary.measurements.map(\.value) == [Double.ulpOfOne / 5])
+    for stop in [4, 2] {
+      let failure = try await measureFailure(waveform: path, specs: [trigger + " VAL=\(stop) RISE=1"])
+      #expect(failure.code == "measure.evaluation")
+      #expect(failure.message.contains("invalid range"))
+    }
+  }
+
+  @Test
   func selectedEventsRespectOrderDirectionAndPlateaus() async throws {
     let directory = try makeTemporaryDirectory()
     defer { removeDirectory(directory) }

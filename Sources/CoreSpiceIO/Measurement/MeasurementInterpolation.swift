@@ -11,8 +11,8 @@ enum MeasurementInterpolation {
         if end.0 == end.1 { return last }
         if first == last { return first }
 
-        var numerator = Sum()
-        var denominator = Sum()
+        var numerator = Sum<67>()
+        var denominator = Sum<67>()
         numerator.add(first, timesDistance: end)
         numerator.add(last, timesDistance: start)
         denominator.add(1, timesDistance: start)
@@ -20,21 +20,63 @@ enum MeasurementInterpolation {
         return roundedQuotient(numerator, denominator)
     }
 
+    struct Crossing {
+        let first: Double
+        let last: Double
+        let start: (Double, Double)
+        let end: (Double, Double)
+
+        var coordinate: Double {
+            MeasurementInterpolation.value(from: first, to: last, start: start, end: end)
+        }
+
+        // A flat segment on the threshold selects its first endpoint.
+        private var endWeight: (Double, Double) {
+            start.0 == start.1 && end.0 == end.1 ? (1, 0) : end
+        }
+
+        /// A nil result means an earlier or simultaneous event, even when
+        /// the two reported coordinates have the same binary64 value.
+        func duration(since earlier: Crossing) -> Double? {
+            let a = earlier.endWeight
+            let b = endWeight
+            var numerator = Sum<99>()
+            // Cross multiply the barycentric coordinates before subtracting.
+            numerator.add(first, times: b, and: a)
+            numerator.add(first, times: b, and: earlier.start)
+            numerator.add(last, times: start, and: a)
+            numerator.add(last, times: start, and: earlier.start)
+            numerator.add(-earlier.first, times: a, and: b)
+            numerator.add(-earlier.first, times: a, and: start)
+            numerator.add(-earlier.last, times: earlier.start, and: b)
+            numerator.add(-earlier.last, times: earlier.start, and: start)
+            guard numerator.minus.less(than: numerator.plus) else { return nil }
+            var denominator = Sum<99>()
+            denominator.add(1, times: b, and: a)
+            denominator.add(1, times: b, and: earlier.start)
+            denominator.add(1, times: start, and: a)
+            denominator.add(1, times: start, and: earlier.start)
+            return roundedQuotient(numerator, denominator)
+        }
+    }
+
     /// The evaluator supplies at least two finite samples on a strictly increasing axis.
     static func trapezoids(sweep: [Double], values: [Double], normalized: Bool) -> Double {
-        var twiceArea = Sum()
+        var twiceArea = Sum<67>()
         for index in 1..<sweep.count {
             let span = (sweep[index], sweep[index - 1])
             twiceArea.add(values[index - 1], timesDistance: span)
             twiceArea.add(values[index], timesDistance: span)
         }
         let width = normalized ? (sweep[sweep.count - 1], sweep[0]) : (1.0, 0.0)
-        var denominator = Sum()
+        var denominator = Sum<67>()
         denominator.add(2, timesDistance: width)
         return roundedQuotient(twiceArea, denominator)
     }
 
-    private static func roundedQuotient(_ numerator: borrowing Sum, _ denominator: borrowing Sum) -> Double {
+    private static func roundedQuotient<let Count: Int>(
+        _ numerator: borrowing Sum<Count>, _ denominator: borrowing Sum<Count>
+    ) -> Double {
         let negative = numerator.plus.less(than: numerator.minus)
         var dividend = numerator.magnitude()
         var divisor = denominator.magnitude()
@@ -71,9 +113,9 @@ enum MeasurementInterpolation {
         return Double(sign: sign, exponent: exponent - bits + 1, significand: Double(significand))
     }
 
-    private struct Sum {
-        var plus = Magnitude()
-        var minus = Magnitude()
+    private struct Sum<let Count: Int> {
+        var plus = Magnitude<Count>()
+        var minus = Magnitude<Count>()
 
         mutating func add(_ value: Double, timesDistance pair: (Double, Double)) {
             addProduct(value, max(pair.0, pair.1))
@@ -88,7 +130,26 @@ enum MeasurementInterpolation {
             }
         }
 
-        func magnitude() -> Magnitude {
+        mutating func add(_ x: Double, times a: (Double, Double), and b: (Double, Double)) where Count == 99 {
+            let u = max(a.0, a.1)
+            let v = -min(a.0, a.1)
+            let w = max(b.0, b.1)
+            let z = -min(b.0, b.1)
+            addTriple(x, u, w)
+            addTriple(x, u, z)
+            addTriple(x, v, w)
+            addTriple(x, v, z)
+        }
+
+        private mutating func addTriple(_ x: Double, _ y: Double, _ z: Double) where Count == 99 {
+            if (x.sign != y.sign) != (z.sign == .minus) {
+                minus.addTriple(x, y, z)
+            } else {
+                plus.addTriple(x, y, z)
+            }
+        }
+
+        func magnitude() -> Magnitude<Count> {
             let negative = plus.less(than: minus)
             var result = negative ? minus : plus
             result.subtract(negative ? plus : minus)
@@ -96,8 +157,8 @@ enum MeasurementInterpolation {
         }
     }
 
-    private struct Magnitude {
-        private var words = InlineArray<67, UInt64>(repeating: 0)
+    private struct Magnitude<let Count: Int> {
+        private var words = InlineArray<Count, UInt64>(repeating: 0)
 
         var leadingBit: Int? {
             for i in words.indices.reversed() where words[i] != 0 {
@@ -113,14 +174,31 @@ enum MeasurementInterpolation {
             return false
         }
 
+        private func significand(_ x: Double) -> UInt64 {
+            x.significandBitPattern | (x.isNormal ? 1 << 52 : 0)
+        }
+
+        // Subnormals and the first normal binade share the 2^-1074 scale.
+        private func offset(_ x: Double) -> Int {
+            max(1, Int(x.exponentBitPattern)) - 1
+        }
+
         mutating func addProduct(_ x: Double, _ y: Double) {
             if x == 0 || y == 0 { return }
-            let a = x.significandBitPattern | (x.isNormal ? 1 << 52 : 0)
-            let b = y.significandBitPattern | (y.isNormal ? 1 << 52 : 0)
-            // The least subnormal is one unit of 2^-1074. Subnormals and
-            // the first normal binade have the same significand scale.
-            let offset = max(1, Int(x.exponentBitPattern)) + max(1, Int(y.exponentBitPattern)) - 2
-            let product = a.multipliedFullWidth(by: b)
+            let product = significand(x).multipliedFullWidth(by: significand(y))
+            add(product, offset: offset(x) + offset(y))
+        }
+
+        mutating func addTriple(_ x: Double, _ y: Double, _ z: Double) where Count == 99 {
+            if x == 0 || y == 0 || z == 0 { return }
+            let pair = significand(x).multipliedFullWidth(by: significand(y))
+            let scale = offset(x) + offset(y) + offset(z)
+            let factor = significand(z)
+            add(pair.low.multipliedFullWidth(by: factor), offset: scale)
+            add(pair.high.multipliedFullWidth(by: factor), offset: scale + 64)
+        }
+
+        private mutating func add(_ product: (high: UInt64, low: UInt64), offset: Int) {
             let index = offset / 64
             let shift = offset % 64
             add(product.low << shift, at: index)

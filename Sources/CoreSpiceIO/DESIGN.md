@@ -600,3 +600,31 @@ Name lookup uses the existing header order. The expression output still
 owns its N values. The former V and I path recreated N values on every
 visit. A differential reference can model this as rechecking the whole
 column every time. A malformed later row must fail even on first use.
+
+## Crossing intervals
+
+The [interval contract](../../SPEC.md#pr10-crossing-intervals) uses the two
+selected segments only. For each crossing let s and e be the absolute
+residuals at the start and end. The exact coordinate is N/D with
+N = x0 e + x1 s and D = s + e. For a plateau at threshold the existing
+first endpoint convention gives s = 0 and e = 1. The evaluator retains
+the operand pairs until the final duration is formed.
+
+For events A and B the numerator N_B D_A - N_A D_B determines strict
+order because both denominators are positive. Divide by D_A D_B and
+round once. For a search following A skip nonpositive numerators, while
+an explicit selection with that sign fails. A positive duration below
+half the smallest subnormal reports zero after selection. Nonfinite
+rounded results use the existing result validation.
+
+| Operation | Fixed bound per call |
+|---|---|
+| Expand each signed distance product | Four triples, each with a significand below 2^159 |
+| Duration numerator or denominator (using 1 as the third factor) | At most 32 triples on the 2^-3222 lattice, each magnitude below 2^6294 lattice units |
+| Normalize and round | Absolute sum below 2^6299, plus two carry bits fits 99 words of 64 bits. Existing two-factor paths retain 67 words. |
+
+All storage is local to the synchronous evaluation. No scan state escapes.
+An unranked search can skip any segment ending at or before the trigger
+segment's lower bound. Counting an explicit rank remains independent of
+the trigger. The time bound is linear in the samples with fixed arithmetic
+per candidate. No external state, persistence or synchronization changes.
