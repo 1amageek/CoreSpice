@@ -349,6 +349,12 @@ public struct SPICESerializer: NetlistSerializer {
             parts.append(serializeValue(spec.startValue, options))
             parts.append(serializeValue(spec.stopValue, options))
             parts.append(serializeValue(spec.stepValue, options))
+            if let source = spec.source2 {
+                parts.append(source)
+                if let start = spec.startValue2 { parts.append(serializeValue(start, options)) }
+                if let stop = spec.stopValue2 { parts.append(serializeValue(stop, options)) }
+                if let step = spec.stepValue2 { parts.append(serializeValue(step, options)) }
+            }
             return parts.joined(separator: " ")
 
         case .ac(let spec):

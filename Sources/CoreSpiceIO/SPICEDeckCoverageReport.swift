@@ -171,6 +171,13 @@ public struct SPICEDeckCoverageReport: Sendable, Hashable, Codable {
                 status: .supported,
                 message: "Operating point analysis is supported"
             )
+        case .dc(let spec) where spec.source2 != nil:
+            return SPICEDeckCoverageItem(
+                kind: .analysis,
+                name: "dc",
+                status: .preserved,
+                message: "Nested DC sweep is preserved but cannot be executed"
+            )
         case .dc:
             return SPICEDeckCoverageItem(
                 kind: .analysis,

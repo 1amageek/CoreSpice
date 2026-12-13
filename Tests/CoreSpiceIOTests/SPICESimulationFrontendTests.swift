@@ -249,6 +249,29 @@ struct SPICESimulationFrontendTests {
             withExtendedLifetime((live, temporary)) {}
         }
     }
+    @Test func nestedSweepIsPreservedButCannotExecuteAsOneAxis() async throws {
+        let circuit = "Sweep\nV1 out 0 0\nR1 out 0 1k\n"
+        let nested = circuit + ".dc V1 0 1 .5 V1 0 2 1\n.end\n"
+        let parsed = await SPICEIO.parse(nested)
+        let netlist = try parsed.get()
+        let coverage = SPICEDeckCoverageReport.generate(from: netlist)
+        let item = try #require(coverage.items.first { $0.kind == .analysis && $0.name == "dc" })
+        #expect(item.status == .preserved)
+        let owner = try resources()
+        do {
+            _ = try await prepare(nested, resources: owner)
+            Issue.record("Nested sweep prepared as a single axis")
+        } catch let error as SPICESimulationPreparationError {
+            guard case .unsupportedCapability("Nested DC sweep") = error else { throw error }
+        }
+        let single = try await prepare(circuit + ".dc V1 0 1 .5 ; single axis\n.end\n", resources: owner)
+        guard case .dc(_, let values, _) = single.configuration.analysis else {
+            Issue.record("Missing single sweep after refusal")
+            return
+        }
+        #expect(values == [0, 0.5, 1])
+    }
+
     @Test func sharedDCScheduleIncludesDecimalEndpointsWithoutNongridOvershoot() async throws {
         let cases: [(String, [Double])] = [
             (".5 .6 .1", [0.5, 0.6]),

@@ -2324,12 +2324,35 @@ private struct SPICEParserImpl {
             step = value
         }
 
+        let second: (source: String, start: ParsedParameterValue, stop: ParsedParameterValue, step: ParsedParameterValue)?
+        if isCardLineEnd {
+            second = nil
+        } else {
+            guard case .identifier(let name) = currentToken else {
+                throw ParserDiagnostic.error("Expected second DC sweep source", at: currentLocation)
+            }
+            try advance()
+            guard let secondStart = try parseParameterValueIfPresent(),
+                  let secondStop = try parseParameterValueIfPresent(),
+                  let secondStep = try parseParameterValueIfPresent() else {
+                throw ParserDiagnostic.error("Expected start, stop and step for second DC sweep", at: currentLocation)
+            }
+            guard isCardLineEnd else {
+                throw ParserDiagnostic.error("Unexpected input after second DC sweep", at: currentLocation)
+            }
+            second = (name, secondStart, secondStop, secondStep)
+        }
+
         let analysisReservation = try profileStorage?.reservePayload(of: DCAnalysisSpec.self)
         let command: ParsedAnalysisCommand = .dc(DCAnalysisSpec(
             source: source,
             startValue: start,
             stopValue: stop,
-            stepValue: step
+            stepValue: step,
+            source2: second?.source,
+            startValue2: second?.start,
+            stopValue2: second?.stop,
+            stepValue2: second?.step
         ))
 
         if let analysisReservation { try profileStorage!.retain(command, reservation: analysisReservation) }

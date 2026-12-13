@@ -31,6 +31,11 @@ belongs to Analysis; numerical MOS preparation belongs to native composition.
 
 The [Touchstone codec](Touchstone/DESIGN.md) owns bounded network-parameter exchange. Imported network records do not manufacture a DC operating point or source identity.
 
+For [DC sweep identity](../../SPEC.md), coverage distinguishes a supported
+single axis from preserved nested syntax. Selection in SimulationPreparation
+owns the typed nested-sweep refusal. An unselected nested sweep does not
+globally block another directive.
+
 ## Architecture
 
 ```mermaid

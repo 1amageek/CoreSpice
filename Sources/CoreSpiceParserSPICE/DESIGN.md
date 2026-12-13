@@ -8,6 +8,15 @@ This SwiftPM module owns the SPICE frontend. Parent: [CoreSpice](../../DESIGN.md
 
 The lexer preserves dotted version literals; parser retains an exact model version string and MOS IC vector coordinates. Numerical model admission remains downstream.
 
+### DC sweep grammar
+
+The top-level `.dc` parser consumes the first source and its existing scalar
+positions, followed optionally by a second identifier and three required
+scalars. Only a card terminator may follow. The ordinary and accounted parser
+share the same per-invocation cursor and existing `DCAnalysisSpec` reservation.
+The serializer emits the second tuple in order. [Acceptance](../../SPEC.md)
+requires the scalar slots to reach the execution owner without truncation.
+
 ## Related Designs
 
 | Design | Relationship | Contract Used | Summary | Cautions |

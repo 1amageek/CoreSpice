@@ -1,0 +1,17 @@
+# CoreSpice acceptance
+
+[Product requirements](DESIGN.md) govern PR01–PR20. The following regression
+applies to source fidelity and prepared execution in PR14.
+
+## DC sweep identity
+
+| Owner | Guarantee | Verification |
+|---|---|---|
+| [SPICE parser and serializer](Sources/CoreSpiceParserSPICE/DESIGN.md) | A top-level DC card with a second source preserves both names and all six scalar fields through parsing and serialization. Reject partial second sweeps and extra tokens. Preserve single-axis defaults, comments and existing Monte Carlo syntax. | DCSweepSerializationTests and existing sweep grammar tests |
+| [IO](Sources/CoreSpiceIO/DESIGN.md) | Report two-axis DC as preserved. Selected preparation refuses it as unsupported before a schedule or result can be published. A valid single-axis sweep remains executable. | SPICESimulationFrontendTests |
+| [CLI](Sources/CoreSpiceCLI/DESIGN.md) | Both catalog-backed entry points refuse a nested sweep without a completed CSV. | OSDICLIExecutionTests |
+
+The counterexample is a second sweep over the same source silently becoming
+one schedule. The existing parsed fields, scalar slots, resource accounting,
+and selected execution policy already represent the required boundary.
+No new lifetime, concurrency, state machine or numerical algorithm is involved.
