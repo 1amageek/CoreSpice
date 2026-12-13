@@ -140,6 +140,20 @@ struct MeasureCommandTests {
   }
 
   @Test
+  func areaAndMeanRetainCancellation() async throws {
+    let directory = try makeTemporaryDirectory()
+    defer { removeDirectory(directory) }
+    let csv = try writeCSV("time [s],V(out) [V]\n0,1e250\n1,1\n2,0\n3,-1e250\n", in: directory)
+    let specs = ["tran mean AVG V(out)", "tran area INTEG V(out)"]
+    let summary = try await executeMeasure(waveform: csv, specs: specs)
+    #expect(summary.measurements.map(\.value) == [1.0 / 3, 1])
+    #expect(summary.measurements.map(\.unit) == ["V", "V*s"])
+    let large = try writeCSV("time [s],V(out) [V]\n0,1e308\n2,1e308\n", in: directory)
+    let failure = try await measureFailure(waveform: large, specs: specs)
+    #expect(failure.code == "measure.evaluation")
+  }
+
+  @Test
   func maxAndAverageAggregatesEvaluate() async throws {
     let directory = try makeTemporaryDirectory()
     defer { removeDirectory(directory) }

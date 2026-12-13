@@ -44,11 +44,24 @@ public struct SPICEMeasureEvaluator: Sendable {
             value = try interpolate(series: series, at: x)
             unit = series.unit.rawValue
 
-        case .average(let variable, let from, let to):
+        case .average(let variable, let from, let to), .integral(let variable, let from, let to):
             let series = try realSeries(for: variable, waveform: waveform)
+            try validateSamples(series, name: measure.resultName)
             let slice = try slicedSeries(series, from: from, to: to, measureName: measure.resultName)
-            value = try average(slice: slice, measureName: measure.resultName)
-            unit = series.unit.rawValue
+            guard slice.values.count >= 2 else {
+                throw SPICEMeasurementError.insufficientPoints(name: measure.resultName)
+            }
+            let normalized: Bool
+            if case .average = measure.measureType {
+                normalized = true
+                unit = series.unit.rawValue
+            } else {
+                normalized = false
+                unit = "\(series.unit.rawValue)*\(waveform.sweepVariable.unit.rawValue)"
+            }
+            value = MeasurementInterpolation.trapezoids(
+                sweep: slice.sweepValues, values: slice.values, normalized: normalized
+            )
 
         case .rms(let variable, let from, let to):
             let series = try realSeries(for: variable, waveform: waveform)
@@ -75,12 +88,6 @@ public struct SPICEMeasureEvaluator: Sendable {
             let extrema = try extrema(slice.values, measureName: measure.resultName)
             value = extrema.max - extrema.min
             unit = series.unit.rawValue
-
-        case .integral(let variable, let from, let to):
-            let series = try realSeries(for: variable, waveform: waveform)
-            let slice = try slicedSeries(series, from: from, to: to, measureName: measure.resultName)
-            value = try integral(slice: slice, measureName: measure.resultName)
-            unit = "\(series.unit.rawValue)*\(waveform.sweepVariable.unit.rawValue)"
 
         case .riseTime(let variable, let lowThreshold, let highThreshold):
             let series = try realSeries(for: variable, waveform: waveform)
@@ -597,24 +604,6 @@ public struct SPICEMeasureEvaluator: Sendable {
             )
         }
         throw SPICEMeasurementError.pointOutsideWaveform(name: series.name, point: target)
-    }
-
-    private func integral(slice: MeasuredSeries, measureName: String) throws -> Double {
-        guard slice.sweepValues.count >= 2 else {
-            throw SPICEMeasurementError.insufficientPoints(name: measureName)
-        }
-        var sum = 0.0
-        for index in 0..<(slice.sweepValues.count - 1) {
-            let dx = slice.sweepValues[index + 1] - slice.sweepValues[index]
-            let averageY = 0.5 * (slice.values[index] + slice.values[index + 1])
-            sum += dx * averageY
-        }
-        return sum
-    }
-
-    private func average(slice: MeasuredSeries, measureName: String) throws -> Double {
-        let width = try rangeWidth(slice, measureName: measureName)
-        return try integral(slice: slice, measureName: measureName) / width
     }
 
     private func validateSamples(

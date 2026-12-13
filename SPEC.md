@@ -97,3 +97,19 @@ Use the same interpolation for FIND, a WHEN target and clipped boundaries.
 
 Durations subtract the two reported coordinates. Expression evaluation before
 the comparison and rounding of the input waveform remain separate operations.
+
+## PR10 waveform area and mean
+
+AVG and INTEG use the piecewise-linear interpolant on an increasing sweep.
+Validate finite samples and strictly increasing coordinates across the input
+before clipping to a positive-width interval. Interpolated endpoints use the
+crossing contract above. For those binary64 points round the exact area or
+the exact area divided by the exact width once to nearest, ties to even.
+An unrepresentable large area must fail INTEG without preventing a finite
+AVG. Exact cancellation and underflow follow binary64 rounding. Retain the
+existing units, CLI error code and absence of partial measurements on failure.
+
+| Owner | Evidence |
+|---|---|
+| IO | SPICEMeasureAreaTests, independent rational sums, cancellation, subdivision, exponent extremes and invalid sweeps |
+| CLI | MeasureCommandTests, batch and prepared runs, post-hoc CSV, invalid chronology and overflow |

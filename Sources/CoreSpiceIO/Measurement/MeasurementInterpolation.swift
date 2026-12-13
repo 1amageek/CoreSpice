@@ -1,4 +1,4 @@
-/// Exact linear interpolation of finite binary64 endpoints. The fixed storage
+/// Exact arithmetic for piecewise-linear binary64 samples. The fixed storage
 /// and rounding bounds are derived in CoreSpiceIO/DESIGN.md.
 enum MeasurementInterpolation {
     /// Distances from each endpoint to the comparison line are supplied as
@@ -17,6 +17,24 @@ enum MeasurementInterpolation {
         numerator.add(last, timesDistance: start)
         denominator.add(1, timesDistance: start)
         denominator.add(1, timesDistance: end)
+        return roundedQuotient(numerator, denominator)
+    }
+
+    /// The evaluator supplies at least two finite samples on a strictly increasing axis.
+    static func trapezoids(sweep: [Double], values: [Double], normalized: Bool) -> Double {
+        var twiceArea = Sum()
+        for index in 1..<sweep.count {
+            let span = (sweep[index], sweep[index - 1])
+            twiceArea.add(values[index - 1], timesDistance: span)
+            twiceArea.add(values[index], timesDistance: span)
+        }
+        let width = normalized ? (sweep[sweep.count - 1], sweep[0]) : (1.0, 0.0)
+        var denominator = Sum()
+        denominator.add(2, timesDistance: width)
+        return roundedQuotient(twiceArea, denominator)
+    }
+
+    private static func roundedQuotient(_ numerator: borrowing Sum, _ denominator: borrowing Sum) -> Double {
         let negative = numerator.plus.less(than: numerator.minus)
         var dividend = numerator.magnitude()
         var divisor = denominator.magnitude()
@@ -79,7 +97,7 @@ enum MeasurementInterpolation {
     }
 
     private struct Magnitude {
-        private var words = InlineArray<66, UInt64>(repeating: 0)
+        private var words = InlineArray<67, UInt64>(repeating: 0)
 
         var leadingBit: Int? {
             for i in words.indices.reversed() where words[i] != 0 {

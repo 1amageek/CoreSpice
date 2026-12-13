@@ -531,3 +531,23 @@ workspace in Analysis owns row certificates and supplies no interpolation
 API. Direct subtraction in Double can overflow even for a midpoint. Verify
 the fixed bound and rounding with independent integer fractions. This
 calculation changes no state machine, ABI, saved format or execution owner.
+
+### Waveform area and mean
+
+For the [area contract](../../SPEC.md#pr10-waveform-area-and-mean), validate
+the original series before slicing. Integrating the line through adjacent
+samples gives twice the area as the sum of (x1 - x0) times (y0 + y1).
+Accumulate each endpoint contribution with the interpolation distance
+primitive. Divide once by 2 for INTEG or twice the distance between the
+outer coordinates for AVG. This preserves cancellation even when the exact
+area or width would overflow a Double. The public evaluator rejects an
+infinite rounded result. The noise integrator remains independent.
+
+Each segment expands to four products, bounded as above. With fewer than
+2^63 segments the sum of absolute products on the integer lattice is below
+2^4261. One normalization or remainder shift stays below 2^4262. Allocate
+67 words (4288 bits) for the shared magnitude primitive, also sufficient for
+the interpolation bound. Each addition touches at most 67 words. Time is
+linear in samples, with constant extra storage after clipping. The denominator
+is positive by the validated window. All arithmetic is local to one call,
+without an execution state transition, persistent state or ABI change.
