@@ -172,10 +172,12 @@ struct RunRecordTests {
     }
     var incomplete = try #require(JSONSerialization.jsonObject(with: Data(contentsOf: fixtureURL)) as? [String: Any])
     var legacySolver = incomplete
-    legacySolver["solverIdentity"] = "CoreSpice.SparseLU.Accelerate.v1"
-    let legacySolverData = try JSONSerialization.data(withJSONObject: legacySolver)
-    #expect(throws: DecodingError.self) {
-      try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: legacySolverData)
+    for unsupported in ["CoreSpice.SparseLU.Accelerate.v1", "CoreSpice.SparseLU.SwiftCSC.v2"] {
+      legacySolver["solverIdentity"] = unsupported
+      let legacySolverData = try JSONSerialization.data(withJSONObject: legacySolver)
+      #expect(throws: DecodingError.self) {
+        try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: legacySolverData)
+      }
     }
     incomplete.removeValue(forKey: "diodeModels")
     let missingEvidence = try JSONSerialization.data(withJSONObject: incomplete)
@@ -217,7 +219,7 @@ struct RunRecordTests {
     let summary = try await cli.executeBatch(options: options, session: &session)
 
     #expect(summary.status == "succeeded")
-    #expect(summary.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v2")
+    #expect(summary.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v3")
     #expect(summary.invocation.mode == .externalProcess)
     #expect(summary.invocation.executable == "corespice")
     #expect(summary.invocation.arguments == arguments)
@@ -253,8 +255,8 @@ struct RunRecordTests {
     let measurement = try #require(summary.measurements.first)
     #expect(measurement.analysis == "tran")
     #expect(measurement.name == "vfinal")
-    // At t = 400 us (4 tau), V(out) = 5 * (1 - e^-4) ~ 4.9 V.
-    #expect(measurement.value > 4.5 && measurement.value < 5.0)
+    // Without UIC, the initial DC solution already charges the capacitor to 5 V.
+    #expect(abs(measurement.value - 5.0) < 1e-12)
 
     let json = try decodeJSONObject(CoreSpiceCLIJSON.encode(summary))
     #expect(json["status"] as? String == "succeeded")

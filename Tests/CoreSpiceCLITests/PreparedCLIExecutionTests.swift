@@ -78,7 +78,7 @@ struct PreparedCLIExecutionTests {
         let completed = try await CoreSpicePreparedCommand(arguments: [root.path]).executeWithRecord()
         let bytes = Data(try CoreSpiceCLIJSON.encode(completed.record).utf8)
         let restored = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: bytes)
-        #expect(restored.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v2")
+        #expect(restored.solverIdentity == "CoreSpice.SparseLU.SwiftCSC.v3")
         #expect(restored.configurationIdentity == completed.output.configurationIdentity.hexadecimalValue)
         var fields = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
         fields.removeValue(forKey: "solverIdentity")
@@ -86,10 +86,12 @@ struct PreparedCLIExecutionTests {
             from: JSONSerialization.data(withJSONObject: fields))
         #expect(legacy.solverIdentity == nil)
         #expect(legacy.executionProfile == nil && legacy.executionProfileReference == nil)
-        fields["solverIdentity"] = "CoreSpice.SparseLU.Accelerate.v1"
-        let wrongIdentity = try JSONSerialization.data(withJSONObject: fields)
-        #expect(throws: DecodingError.self) {
-            try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: wrongIdentity)
+        for unsupported in ["CoreSpice.SparseLU.Accelerate.v1", "CoreSpice.SparseLU.SwiftCSC.v2"] {
+            fields["solverIdentity"] = unsupported
+            let wrongIdentity = try JSONSerialization.data(withJSONObject: fields)
+            #expect(throws: DecodingError.self) {
+                try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: wrongIdentity)
+            }
         }
     }
 

@@ -188,7 +188,7 @@ capacity. Copy-on-write and replacement capacity are admitted before mutation.
 See [factorization](SparseFactorization/DESIGN.md), [ordering](SparseOrdering/DESIGN.md)
 and [Analysis composition](../CoreSpiceAnalysis/SparseExecution/DESIGN.md) for the
 normative numerical, ownership, failure and verification contracts. Native solver
-identity is CoreSpice.SparseLU.SwiftCSC.v2; previous evidence is not silently relabeled.
+identity is CoreSpice.SparseLU.SwiftCSC.v3; previous evidence is not silently relabeled.
 
 ## Verification Scope
 

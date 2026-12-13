@@ -736,9 +736,12 @@ nongrid stops never add an overshooting point.
 ### Sparse solver execution identity
 
 Actual batch and prepared-command completion summaries emit the real sparse
-solver's `CoreSpice.SparseLU.SwiftCSC.v2` identity. The optional additive field
+solver's `CoreSpice.SparseLU.SwiftCSC.v3` identity. The optional additive field
 is absent on legacy records and remains nil on reload; explicit unsupported
-identities are rejected. A batch summary's solver field does not manufacture
+identities, including SwiftCSC.v2, are rejected. Verify this for both
+decoders. A constant DC source driving an unloaded RC circuit without UIC
+starts at its settled bias. The persisted FIND result must match that bias.
+A batch summary's solver field does not manufacture
 Native source/configuration commitments: ordinary Session batch provenance
 continues to bind captured input artifacts and invocation, while the prepared
 command retains its actual Native source/configuration identity. Precision replay
