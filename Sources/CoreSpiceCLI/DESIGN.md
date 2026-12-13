@@ -34,6 +34,14 @@ accepts the ordinary exact catalog and emits only a completed identity/count
 summary after numerical execution; failures use the existing failure record and
 exit code 2. No resource policy is increased, no partial result is serialized.
 
+| Typed cause | JSON suggested actions | Check |
+|---|---|---|
+| Native capacity exceeded | Inspect the complete source budget including matrix dimension, then the CLI device and allocation ceilings. No single cause is inferred. | PreparedCLIExecutionTests and batch/prepared network replay |
+| Resolver retained-byte limit | Inspect the profile's resolver and live storage limits. A wrapped invocation resource cause retains precedence. | PreparedCLIExecutionTests and batch/prepared network replay |
+
+The failure adapter derives these hints from the typed cause only. It retains
+no state and leaves invalid-policy, unrelated resolver and text output unchanged.
+
 ## Architecture
 
 `deck explicit option -> resolved options -> lowering + configured registry -> analysis -> run record`

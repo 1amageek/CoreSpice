@@ -197,3 +197,13 @@ earlier explicit targets. Preserve failure for an overflowing duration and
 the existing JSON, parser and event selection contracts. Exercise adjacent
 coordinates, equal and reversed events, plateaus, extremes and real waveform
 periods against exact rational arithmetic in the IO and CLI paths.
+
+## CLI preparation capacity feedback
+
+The existing JSON failure envelope must identify actionable capacity controls
+for a native capacity refusal and for a resolver retained-byte limit. Preserve
+the typed owner's code, message, stage, resource-cause precedence and exit status.
+A generic refusal cannot identify which individual ceiling failed. Guidance
+must distinguish source numerical options from explicit CLI profile controls
+without changing execution policy or automatically retrying. Verify both
+refusals and successful caller-sized retries on extracted passive networks.

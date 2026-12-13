@@ -68,6 +68,34 @@ struct PreparedCLIExecutionTests {
         }
     }
 
+    @Test func preparationCapacityFeedbackPreservesCauseAndPolicyBoundary() throws {
+        let native = CoreSpiceCLIFailure(error: SPICENativePreparationError.capacityExceeded)
+        let bytes = try JSONEncoder().encode(native)
+        let decoded = try JSONDecoder().decode(CoreSpiceCLIFailure.self, from: bytes)
+        #expect(decoded == native)
+        #expect(decoded.code == "preparation.capacity" && decoded.stage == "preparation")
+        #expect(decoded.message == "capacityExceeded")
+        let hints = decoded.suggestedActions?.joined(separator: " ") ?? ""
+        for field in ["tranmaxdimension", "--execution-profile", "maximumElements", "maximumNativeAllocationBytes"] {
+            #expect(hints.contains(field))
+        }
+        let retained = MOSResolutionFailure.limitExceeded(.retainedBytes)
+        let lower = SPICESimulationPreparationError.resolution(retained, resourceCause: nil)
+        let resolution = CoreSpiceCLIFailure(error: lower)
+        #expect(resolution.code == "mos.resolution" && resolution.stage == "lower")
+        let limits = resolution.suggestedActions?.joined(separator: " ") ?? ""
+        #expect(limits.contains("maximumResolutionRetainedBytes"))
+        #expect(limits.contains("maximumLiveOwnedBytes"))
+        #expect(!limits.contains("tranmaxdimension"))
+        let first = SPICESimulationResources.ResourceError.workLimit
+        let wrapped = SPICESimulationPreparationError.resolution(retained, resourceCause: first)
+        let failure = CoreSpiceCLIFailure(error: wrapped)
+        #expect(failure.code == "invocation.work-limit")
+        #expect(failure.suggestedActions == CoreSpiceCLIFailure(error: first).suggestedActions)
+        #expect(CoreSpiceCLIFailure(error: MOSResolutionFailure.invalidRequest).suggestedActions == nil)
+        #expect(CoreSpiceCLIFailure(error: SPICENativePreparationError.invalidLimits).suggestedActions == nil)
+    }
+
     @Test func preparedSolverIdentityReloadsAndRejectsExplicitLegacyIdentity() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("prepared-solver-\(UUID().uuidString).cir")
         defer {

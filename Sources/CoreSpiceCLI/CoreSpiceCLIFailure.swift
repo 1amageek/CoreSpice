@@ -189,7 +189,14 @@ extension CoreSpiceCLIFailure {
       case .mosPreparation(let cause): self.init(code: "mos.preparation", message: Self.describe(cause), stage: "preparation")
       case .mosBinding(let cause): self.init(code: "mos.binding", message: Self.describe(cause), stage: "preparation")
       case .evaluationEnvironment: self.init(code: "native.environment-mismatch", message: "Operating conditions differ from source evaluation", stage: "preparation")
-      case .invalidLimits, .capacityExceeded: self.init(code: "preparation.capacity", message: Self.describe(preparation), stage: "preparation")
+      case .invalidLimits:
+        self.init(code: "preparation.capacity", message: Self.describe(preparation), stage: "preparation")
+      case .capacityExceeded:
+        self.init(code: "preparation.capacity", message: Self.describe(preparation), stage: "preparation",
+          suggestedActions: [
+            "compare the circuit matrix dimension with tranmaxdimension in the complete set of seven .options execution limits",
+            "check maximumElements and maximumNativeAllocationBytes in the batch or prepared --execution-profile"
+          ])
       case .unsupportedCapability(let detail): self.init(code: "preparation.unsupported-capability", message: detail, stage: "preparation")
       }
 
@@ -239,6 +246,11 @@ extension CoreSpiceCLIFailure {
         self.init(code: "mos.osdi-binding-required",
           message: "MOS level \(level) version \(version ?? "unspecified") requires an explicit OSDI catalog/model binding at \(location)",
           stage: "lower", suggestedActions: ["provide an OSDI catalog and bind the external model"])
+      } else if case .limitExceeded(.retainedBytes) = failure {
+        self.init(code: "mos.resolution", message: Self.describe(failure), stage: "lower",
+          suggestedActions: [
+            "check maximumResolutionRetainedBytes and maximumLiveOwnedBytes in the batch or prepared --execution-profile"
+          ])
       } else {
         self.init(code: "mos.resolution", message: Self.describe(failure), stage: "lower")
       }
