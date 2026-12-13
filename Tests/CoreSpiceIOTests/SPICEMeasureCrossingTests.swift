@@ -1,0 +1,91 @@
+import CoreSpiceIO
+import Testing
+
+@Suite
+struct SPICEMeasureCrossingTests {
+    private let voltage = OutputVariable.voltage(node: "out", reference: nil)
+    private let signal = ParsedExpression.functionCall(name: "V", arguments: [.identifier("out")])
+
+    private func measure(
+        _ type: MeasureType, _ axis: [Double], _ samples: [Double], dc: Bool = false
+    ) throws -> Double {
+        let waveform = WaveformData(
+            metadata: SimulationMetadata(
+                title: "Crossing", analysisType: dc ? .dc : .transient, pointCount: axis.count, variableCount: 1
+            ),
+            sweepVariable: .time(), sweepValues: axis,
+            variables: [.voltage(node: "out", index: 0)], realData: samples.map { [$0] }
+        )
+        let spec = MeasureSpec(analysisType: dc ? .dc : .transient, resultName: "cross", measureType: type)
+        let result = try SPICEMeasureEvaluator().evaluate(measure: spec, waveform: waveform)
+        return result.value
+    }
+
+    private func when(_ threshold: Double) -> MeasureType {
+        .when(condition: .binaryOperation(.equal, signal, .literal(threshold)), target: nil)
+    }
+
+    @Test func finiteEndpointsAndCancellation() throws {
+        let peak = Double.greatestFiniteMagnitude
+        let tiny = Double.leastNonzeroMagnitude
+        #expect(try measure(when(0), [0, 1], [-peak, peak]) == 0.5)
+        #expect(try measure(when(peak), [0, 1], [-peak, peak]) == 1)
+        #expect(try measure(when(1), [-peak, peak], [-peak, peak]) == 1)
+        #expect(try measure(when(-1), [-peak, peak], [peak, -peak]) == 1)
+        #expect(try measure(when(tiny), [-peak, peak], [-peak, peak]) == tiny)
+        #expect(try measure(when(0), [0, 1e300], [-1e-300, 1e300]) == 1e-300)
+        let find = MeasureType.find(variable: voltage, at: .numeric(1))
+        #expect(try measure(find, [-peak, peak], [-peak, peak]) == 1)
+        let target = MeasureType.when(condition: .binaryOperation(.equal, signal, .literal(1)), target: signal)
+        #expect(try measure(target, [-peak, peak], [-peak, peak]) == 1)
+    }
+
+    @Test func roundingAndDirection() throws {
+        let tiny = Double.leastNonzeroMagnitude
+        #expect(try measure(when(0), [0, tiny], [-1, 1]) == 0)
+        #expect(try measure(when(0), [tiny, 2 * tiny], [-1, 1]) == 2 * tiny)
+        #expect(try measure(when(0), [1, 1.nextUp], [-1, 1]) == 1)
+        #expect(try measure(when(0), [2, 1], [3, -1], dc: true) == 1.25)
+        #expect(try measure(when(0), [2, 3], [0, 0]) == 2)
+        let rise = MeasureType.riseTime(variable: voltage, lowThreshold: -5e307, highThreshold: 5e307)
+        let fall = MeasureType.fallTime(variable: voltage, highThreshold: 5e307, lowThreshold: -5e307)
+        #expect(try measure(rise, [0, 1], [-1e308, 1e308]) == 0.5)
+        #expect(try measure(fall, [0, 1], [1e308, -1e308]) == 0.5)
+    }
+
+    @Test func twoMovingSignalsAndMismatchedStorage() throws {
+        let peak = Double.greatestFiniteMagnitude
+        let waveform = WaveformData(
+            metadata: SimulationMetadata(
+                title: "Moving threshold", analysisType: .transient, pointCount: 2, variableCount: 2
+            ),
+            sweepVariable: .time(), sweepValues: [1, 7],
+            variables: [.voltage(node: "out", index: 0), .voltage(node: "ref", index: 1)],
+            realData: [[-peak, peak], [peak, 0]]
+        )
+        let reference = ParsedExpression.functionCall(name: "V", arguments: [.identifier("ref")])
+        let spec = MeasureSpec(
+            analysisType: .transient, resultName: "moving",
+            measureType: .when(condition: .binaryOperation(.greaterThan, signal, reference), target: nil)
+        )
+        let result = try SPICEMeasureEvaluator().evaluate(measure: spec, waveform: waveform)
+        #expect(result.value == 5)
+        #expect(throws: SPICEMeasurementError.self) {
+            try measure(when(0), [0, 1, 2], [-1, 1])
+        }
+    }
+
+    @Test func invalidTailCannotBeHiddenByAnEarlyCrossing() {
+        for axis in [[0.0, 1, 1], [0, 1, 0], [0, 1, .infinity]] {
+            #expect(throws: SPICEMeasurementError.self) {
+                try measure(when(0), axis, [-1, 1, 2])
+            }
+        }
+        #expect(throws: SPICEMeasurementError.self) {
+            try measure(when(0), [0, 1, 2], [-1, 1, .nan])
+        }
+        #expect(throws: SPICEMeasurementError.self) {
+            try measure(when(2), [0, 1], [-1, 1])
+        }
+    }
+}

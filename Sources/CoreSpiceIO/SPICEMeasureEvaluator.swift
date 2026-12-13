@@ -34,6 +34,9 @@ public struct SPICEMeasureEvaluator: Sendable {
         let value: Double
         let unit: String
 
+        guard waveform.sweepValues.count == waveform.pointCount else {
+            throw SPICEMeasurementError.incompatibleWaveforms(measure.resultName, "sweep")
+        }
         switch measure.measureType {
         case .find(let variable, let at):
             let series = try realSeries(for: variable, waveform: waveform)
@@ -49,7 +52,7 @@ public struct SPICEMeasureEvaluator: Sendable {
 
         case .rms(let variable, let from, let to):
             let series = try realSeries(for: variable, waveform: waveform)
-            try validateRMSInput(series, name: measure.resultName)
+            try validateSamples(series, name: measure.resultName)
             let slice = try slicedSeries(series, from: from, to: to, measureName: measure.resultName)
             value = try rms(slice: slice, measureName: measure.resultName)
             unit = series.unit.rawValue
@@ -132,6 +135,8 @@ public struct SPICEMeasureEvaluator: Sendable {
             let crossing = try firstCrossing(
                 series: crossingInput.series,
                 threshold: crossingInput.threshold,
+                comparison: crossingInput.comparison,
+                allowDescending: measure.analysisType == .dc,
                 direction: crossingInput.direction,
                 after: nil,
                 measureName: measure.resultName
@@ -274,14 +279,15 @@ public struct SPICEMeasureEvaluator: Sendable {
             let lhsSeries = try expressionSeries(for: lhs, waveform: waveform, measureName: measureName)
             let rhsSeries = try expressionSeries(for: rhs, waveform: waveform, measureName: measureName)
             try ensureCompatible(lhsSeries, rhsSeries)
-            let residual = MeasuredSeries(
+            let left = MeasuredSeries(
                 name: expression.description,
                 unit: .dimensionless,
                 sweepValues: lhsSeries.sweepValues,
-                values: zip(lhsSeries.values, rhsSeries.values).map { pair in pair.0 - pair.1 }
+                values: lhsSeries.values
             )
             return ConditionCrossingInput(
-                series: residual,
+                series: left,
+                comparison: rhsSeries.values,
                 threshold: 0,
                 direction: operation.conditionCrossingDirection
             )
@@ -289,9 +295,9 @@ public struct SPICEMeasureEvaluator: Sendable {
 
         let series = try expressionSeries(for: expression, waveform: waveform, measureName: measureName)
         if expression.returnsBoolean {
-            return ConditionCrossingInput(series: series, threshold: 0.5, direction: .rising)
+            return ConditionCrossingInput(series: series, comparison: nil, threshold: 0.5, direction: .rising)
         }
-        return ConditionCrossingInput(series: series, threshold: 0, direction: .any)
+        return ConditionCrossingInput(series: series, comparison: nil, threshold: 0, direction: .any)
     }
 
     private func expressionSeries(
@@ -526,7 +532,7 @@ public struct SPICEMeasureEvaluator: Sendable {
         var xValues: [Double] = []
         var yValues: [Double] = []
 
-        appendBoundaryPoint(start, series: series, xValues: &xValues, yValues: &yValues)
+        try appendBoundaryPoint(start, series: series, xValues: &xValues, yValues: &yValues)
         for index in 0..<series.sweepValues.count {
             let x = series.sweepValues[index]
             if x > start && x < end {
@@ -535,7 +541,7 @@ public struct SPICEMeasureEvaluator: Sendable {
             }
         }
         if end != start {
-            appendBoundaryPoint(end, series: series, xValues: &xValues, yValues: &yValues)
+            try appendBoundaryPoint(end, series: series, xValues: &xValues, yValues: &yValues)
         }
 
         return MeasuredSeries(
@@ -551,53 +557,46 @@ public struct SPICEMeasureEvaluator: Sendable {
         series: MeasuredSeries,
         xValues: inout [Double],
         yValues: inout [Double]
-    ) {
+    ) throws {
         if let last = xValues.last, last == x {
             return
         }
+        let value = try Self.interpolateInRange(series: series, at: x)
         xValues.append(x)
-        yValues.append(Self.interpolateUnchecked(series: series, at: x))
+        yValues.append(value)
     }
 
     private func interpolate(series: MeasuredSeries, at target: Double) throws -> Double {
         guard !series.sweepValues.isEmpty else {
             throw SPICEMeasurementError.emptyWaveform(series.name)
         }
-        guard target >= series.sweepValues[0],
-              target <= series.sweepValues[series.sweepValues.count - 1] else {
+        let first = series.sweepValues[0]
+        let last = series.sweepValues[series.sweepValues.count - 1]
+        guard target >= min(first, last), target <= max(first, last) else {
             throw SPICEMeasurementError.pointOutsideWaveform(name: series.name, point: target)
         }
-        return Self.interpolateUnchecked(series: series, at: target)
+        return try Self.interpolateInRange(series: series, at: target)
     }
 
-    private static func interpolateUnchecked(series: MeasuredSeries, at target: Double) -> Double {
-        if series.sweepValues.count == 1 {
-            return series.values[0]
-        }
-        for index in 0..<(series.sweepValues.count - 1) {
+    private static func interpolateInRange(series: MeasuredSeries, at target: Double) throws -> Double {
+        for index in series.sweepValues.indices {
             let x0 = series.sweepValues[index]
+            if target == x0 { return series.values[index] }
+            guard index + 1 < series.sweepValues.count else { break }
             let x1 = series.sweepValues[index + 1]
-            if target == x0 {
-                return series.values[index]
+            guard target > min(x0, x1), target < max(x0, x1) else { continue }
+            let left = series.values[index]
+            let right = series.values[index + 1]
+            guard x0.isFinite, x1.isFinite, left.isFinite, right.isFinite else {
+                throw SPICEMeasurementError.invalidNumericValue(
+                    measure: series.name, field: "interpolation", value: "nonfinite endpoint"
+                )
             }
-            if target == x1 {
-                return series.values[index + 1]
-            }
-            if target > x0 && target < x1 {
-                let span = x1 - x0
-                let fraction = span.isInfinite && x0.isFinite && x1.isFinite
-                    ? (target * 0.5 - x0 * 0.5) / (x1 * 0.5 - x0 * 0.5)
-                    : (target - x0) / span
-                let left = series.values[index]
-                let right = series.values[index + 1]
-                let delta = right - left
-                if delta.isInfinite && left.isFinite && right.isFinite {
-                    return (1 - fraction) * left + fraction * right
-                }
-                return left + fraction * delta
-            }
+            return MeasurementInterpolation.value(
+                from: left, to: right, start: (x0, target), end: (x1, target)
+            )
         }
-        return series.values[series.values.count - 1]
+        throw SPICEMeasurementError.pointOutsideWaveform(name: series.name, point: target)
     }
 
     private func integral(slice: MeasuredSeries, measureName: String) throws -> Double {
@@ -618,18 +617,21 @@ public struct SPICEMeasureEvaluator: Sendable {
         return try integral(slice: slice, measureName: measureName) / width
     }
 
-    private func validateRMSInput(_ series: MeasuredSeries, name: String) throws {
+    private func validateSamples(
+        _ series: MeasuredSeries, name: String, allowDescending: Bool = false
+    ) throws {
         let axis = series.sweepValues
         guard axis.count == series.values.count else {
             throw SPICEMeasurementError.incompatibleWaveforms(series.name, "sweep")
         }
+        let descending = allowDescending && axis.count >= 2 && axis[1] < axis[0]
         for i in axis.indices {
             guard axis[i].isFinite, series.values[i].isFinite else {
                 throw SPICEMeasurementError.invalidNumericValue(
                     measure: name, field: "sample \(i)", value: "\(axis[i]), \(series.values[i])"
                 )
             }
-            if i > 0, axis[i] <= axis[i - 1] {
+            if i > 0, descending ? axis[i] >= axis[i - 1] : axis[i] <= axis[i - 1] {
                 throw SPICEMeasurementError.invalidRange(name: name, from: axis[i - 1], to: axis[i])
             }
         }
@@ -741,10 +743,28 @@ public struct SPICEMeasureEvaluator: Sendable {
     private func firstCrossing(
         series: MeasuredSeries,
         threshold: Double,
+        comparison: [Double]? = nil,
+        allowDescending: Bool = false,
         direction: CrossingDirection,
         after: Double?,
         measureName: String
     ) throws -> Double {
+        try validateSamples(series, name: measureName, allowDescending: allowDescending)
+        guard threshold.isFinite else {
+            throw SPICEMeasurementError.invalidNumericValue(
+                measure: measureName, field: "threshold", value: threshold.description
+            )
+        }
+        if let comparison {
+            guard comparison.count == series.values.count else {
+                throw SPICEMeasurementError.incompatibleWaveforms(series.name, "comparison")
+            }
+            if let index = comparison.firstIndex(where: { !$0.isFinite }) {
+                throw SPICEMeasurementError.invalidNumericValue(
+                    measure: measureName, field: "comparison sample \(index)", value: comparison[index].description
+                )
+            }
+        }
         guard series.sweepValues.count >= 2 else {
             throw SPICEMeasurementError.insufficientPoints(name: measureName)
         }
@@ -758,10 +778,12 @@ public struct SPICEMeasureEvaluator: Sendable {
 
             let y0 = series.values[index]
             let y1 = series.values[index + 1]
-            guard direction.matches(y0: y0, y1: y1, threshold: threshold) else {
-                continue
-            }
-            let crossing = crossingTime(x0: x0, y0: y0, x1: x1, y1: y1, threshold: threshold)
+            let reference0 = comparison?[index] ?? threshold
+            let reference1 = comparison?[index + 1] ?? threshold
+            guard direction.matches(y0, reference0, y1, reference1) else { continue }
+            let crossing = MeasurementInterpolation.value(
+                from: x0, to: x1, start: (y0, reference0), end: (y1, reference1)
+            )
             if let after, crossing <= after {
                 continue
             }
@@ -773,20 +795,6 @@ public struct SPICEMeasureEvaluator: Sendable {
             variable: series.name,
             threshold: threshold
         )
-    }
-
-    private func crossingTime(
-        x0: Double,
-        y0: Double,
-        x1: Double,
-        y1: Double,
-        threshold: Double
-    ) -> Double {
-        if y1 == y0 {
-            return x0
-        }
-        let fraction = (threshold - y0) / (y1 - y0)
-        return x0 + fraction * (x1 - x0)
     }
 
     private func numericValue(
@@ -1035,6 +1043,7 @@ private struct MeasuredSeries: Sendable {
 
 private struct ConditionCrossingInput: Sendable {
     let series: MeasuredSeries
+    let comparison: [Double]?
     let threshold: Double
     let direction: CrossingDirection
 }
@@ -1044,15 +1053,13 @@ private enum CrossingDirection {
     case rising
     case falling
 
-    func matches(y0: Double, y1: Double, threshold: Double) -> Bool {
+    func matches(_ y0: Double, _ reference0: Double, _ y1: Double, _ reference1: Double) -> Bool {
+        let rising = y0 <= reference0 && y1 >= reference1
+        let falling = y0 >= reference0 && y1 <= reference1
         switch self {
-        case .any:
-            return (y0 <= threshold && y1 >= threshold)
-                || (y0 >= threshold && y1 <= threshold)
-        case .rising:
-            return y0 <= threshold && y1 >= threshold && y1 != y0
-        case .falling:
-            return y0 >= threshold && y1 <= threshold && y1 != y0
+        case .any: return rising || falling
+        case .rising: return rising && !falling
+        case .falling: return falling && !rising
         }
     }
 }

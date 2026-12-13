@@ -501,3 +501,33 @@ required. Nonzero energy rounding entirely to zero fails explicitly.
 SPICEMeasureEvaluator owns this rule for every CLI and API caller. Existing
 noise PSD band integration has its own physical definition. See the
 [acceptance criteria](../../SPEC.md) for regression coverage.
+
+### Measurement interpolation
+
+The [crossing contract](../../SPEC.md#pr10-waveform-crossings) is owned by
+SPICEMeasureEvaluator. It scans samples in input order, compares the two
+operands directly and passes just the selected segment to MeasurementInterpolation.
+If the endpoint residual magnitudes are a and b, linearity gives the coordinate
+(b x0 + a x1) / (a + b). For direct interpolation x0 and x1 denote the
+sample values and the residuals are distances along the sweep. Exact endpoints
+take precedence. Comparisons and diagnostic identifiers keep the original
+meaning. No scan history or mutable shared storage survives a call.
+
+Each finite binary64 number is an integer significand below 2^53 times
+2^k, with -1074 <= k <= 971. Expanding the two differences gives at most
+four products on a common 2^-2148 lattice. Their absolute sum is below
+2^2050, requiring at most 4198 magnitude bits. The same bound holds for
+the denominator by multiplying each term by one. Separate positive and
+negative sums prevent cancellation before the final subtraction. Align the
+leading bits of the two magnitudes. At most one extra shift normalizes the
+ratio to [1,2). Each binary division step leaves a remainder smaller than
+the divisor before doubling, so 66 64-bit words suffice including the carry.
+Extract at most 53 bits, stopping at exponent -1074. Comparing twice the
+remainder with the divisor resolves nearest-even rounding, including the
+half-minimum subnormal case. The result lies between the finite endpoints.
+
+These are bounded, per-interpolation integer operations. The row-algebra
+workspace in Analysis owns row certificates and supplies no interpolation
+API. Direct subtraction in Double can overflow even for a midpoint. Verify
+the fixed bound and rounding with independent integer fractions. This
+calculation changes no state machine, ABI, saved format or execution owner.

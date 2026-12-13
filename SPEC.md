@@ -77,3 +77,23 @@ model equations. No new state, platform or capability is introduced.
 | MOSFETPhysicsTests | Both polarities and orientations, linear and saturated, coordinate and CSR current, body derivative, AC real and intrinsic gate capacitance |
 | MOSPreparationTests | Updated native identity and exact receipt validation |
 | CLI | Independent DC perturbations and AC drive agree in active and clamped regions |
+
+## PR10 waveform crossings
+
+For a bracketing sample pair, report the nearest binary64 value of the
+piecewise-linear crossing coordinate, with ties to even. The operands are
+the finite binary64 samples of the two expressions, or a series and a
+threshold. Comparing expressions must not lose the sign or magnitude of
+a residual through overflow or prior subtraction rounding. Preserve first
+eligible segment, comparison direction, equality at the first endpoint,
+and strict ordering of the second crossing for rise, fall and delay.
+Use the same interpolation for FIND, a WHEN target and clipped boundaries.
+
+| Boundary | Verification |
+|---|---|
+| Sweep and signal | Reject mismatched sample counts, nonfinite crossing inputs, duplicate or reversing coordinates before a successful crossing. A single descending DC WHEN remains supported. |
+| Numerical range | Opposite finite extremes, tiny weights, cancellation, ties at zero, exact endpoints, ordinary and missed crossings |
+| Public entry | SPICEMeasureEvaluator and post-hoc CLI with independent rational comparison and typed failure. Retain existing RMS clipping behavior. |
+
+Durations subtract the two reported coordinates. Expression evaluation before
+the comparison and rounding of the input waveform remain separate operations.

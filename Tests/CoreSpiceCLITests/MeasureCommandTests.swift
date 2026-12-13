@@ -127,6 +127,19 @@ struct MeasureCommandTests {
   }
 
   @Test
+  func crossingPreservesFiniteRangeAndRejectsReversedTime() async throws {
+    let directory = try makeTemporaryDirectory()
+    defer { removeDirectory(directory) }
+    let path = try writeCSV("time [s],V(out) [V]\n0,-1e308\n1,1e308\n", in: directory)
+    let specs = ["tran cross WHEN V(out)=5e307"]
+    let summary = try await executeMeasure(waveform: path, specs: specs)
+    #expect(summary.measurements.first?.value == 0.75)
+    let badPath = try writeCSV("time [s],V(out) [V]\n0,-1e308\n1,1e308\n0,0\n", in: directory)
+    let failure = try await measureFailure(waveform: badPath, specs: specs)
+    #expect(failure.code == "measure.evaluation")
+  }
+
+  @Test
   func maxAndAverageAggregatesEvaluate() async throws {
     let directory = try makeTemporaryDirectory()
     defer { removeDirectory(directory) }
