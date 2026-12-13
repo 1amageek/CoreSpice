@@ -21,7 +21,7 @@ owns source/profile admission, schedule selection and independent replay.
 |---|---|---|---|---|
 | [CoreSpice](../../DESIGN.md) | parent | Released OSDI adoption | Consumer evidence | Host macOS 27 arm64 |
 | [Latest SOI tool](../../tools/OSDIPrecisionSOIQualification/DESIGN.md) | depends on | Four frozen inputs and exact new worker | Independent same-candidate replay | No legacy SOI substitution |
-| [Signoff process control](../../../SignoffToolSupport/DESIGN.md) | depends on | TimedProcessRunner, control, typed failure and cleanup handle | Bounded actual CLI process tree | Failed cleanup retains its owner |
+| [Signoff process control](../../../../Foundation/SignoffToolSupport/DESIGN.md) | depends on | TimedProcessRunner, control, typed failure and cleanup handle | Bounded actual CLI process tree | Failed cleanup retains its owner |
 | [Native execution](../../Sources/CoreSpice/NativeExecution/DESIGN.md) | verification target | Prepare, execute, cancellation and close | Real public API | Completed execution must release foreign owners |
 
 ## Architecture

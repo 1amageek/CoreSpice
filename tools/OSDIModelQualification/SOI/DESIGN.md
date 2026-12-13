@@ -20,7 +20,7 @@ CoreSpice owns production consumption. No model equations or source are modified
 |---|---|---|---|---|
 | [Family qualification](../DESIGN.md) | parent | Exact family fragments | Aggregate capture | SOI101 and historical 4.7 remain distinct |
 | [Direct ABI oracle](../../OSDIDCVerification/DESIGN.md) | depends on | Explicit circuits and strict physical residual | Independent DC reference | No relative inflation of A/V/W residual thresholds |
-| [swift-osdi](../../../../swift-osdi/DESIGN.md) | coordinates with | Pinned OSDI 0.4 model profile | Production model boundary | Point evaluation is not a solved circuit |
+| [swift-osdi](../../../../../Foundation/swift-osdi/DESIGN.md) | coordinates with | Pinned OSDI 0.4 model profile | Production model boundary | Point evaluation is not a solved circuit |
 
 ## Architecture
 

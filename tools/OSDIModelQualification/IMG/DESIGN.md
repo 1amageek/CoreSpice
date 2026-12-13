@@ -21,7 +21,7 @@ and physical residual acceptance; production comparison belongs to its consumer.
 |---|---|---|---|---|
 | [Qualification](../DESIGN.md) | parent | Exact model-family admission | Fourth-terminal semantics remain explicit | No physics approximation |
 | [DC oracle](../../OSDIDCVerification/DESIGN.md) | depends on | dc-inputs/result v1 and strict physical tolerances | Independent solve/validate | Same exact native image |
-| [swift-osdi](../../../../swift-osdi/DESIGN.md) | coordinates with | OSDI 0.4 generated metadata | Native arm64 artifact | No WASM claim |
+| [swift-osdi](../../../../../Foundation/swift-osdi/DESIGN.md) | coordinates with | OSDI 0.4 generated metadata | Native arm64 artifact | No WASM claim |
 
 ## Architecture
 

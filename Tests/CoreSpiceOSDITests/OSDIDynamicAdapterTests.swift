@@ -292,7 +292,8 @@ struct OSDIDynamicAdapterTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { do { try FileManager.default.removeItem(at: directory) } catch { Issue.record("Bound fixture cleanup failed") } }
         let compiler = ProcessInfo.processInfo.environment["OSDI_OPENVAF_COMPILER"]
-            ?? root.deletingLastPathComponent().appendingPathComponent("swift-osdi/.verification/s2-compiler/build-attempt-4-release/products/openvaf-r").path
+            ?? root.deletingLastPathComponent().deletingLastPathComponent()
+                .appendingPathComponent("Foundation/swift-osdi/.verification/s2-compiler/build-attempt-4-release/products/openvaf-r").path
         let source = root.appendingPathComponent(".build/checkouts/swift-osdi/Tests/OSDIEvaluationTests/Fixtures/dynamic_profile.va")
         let output = directory.appendingPathComponent("bound.osdi")
         let process = Process()

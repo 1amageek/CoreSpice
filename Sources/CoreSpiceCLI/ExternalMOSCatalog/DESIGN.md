@@ -23,7 +23,7 @@ No C source manifest, source parser, device equation, new command or facade exis
 | [CLI](../DESIGN.md) | parent | Existing catalog, captured sources, publication and policy | Host composition | Existing schemas retain their contract |
 | [MOS Bin Preparation](../../CoreSpiceIO/ExternalModelPreparation/MOSBinPreparation/DESIGN.md) | depends on | Public profile/rules and resource-bound MOSBinExternalPreparer | Sole normalization/bin owner | No rules or Given facts are inferred by CLI |
 | [Simulation Preparation](../../CoreSpiceIO/SimulationPreparation/DESIGN.md) | depends on | externalMOSPreparers and original-source provenance | Existing request path | Exact source/configuration identities survive |
-| [SDK point preparation](../../../../swift-osdi/Sources/OSDIRuntime/PointEvaluation/DESIGN.md) | depends on | Actual descriptor and parameter metadata | Bounded bootstrap | Metadata bootstrap is not circuit qualification |
+| [SDK point preparation](../../../../../Foundation/swift-osdi/Sources/OSDIRuntime/PointEvaluation/DESIGN.md) | depends on | Actual descriptor and parameter metadata | Bounded bootstrap | Metadata bootstrap is not circuit qualification |
 
 ## Architecture
 

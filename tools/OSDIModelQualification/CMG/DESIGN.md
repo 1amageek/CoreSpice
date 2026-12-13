@@ -20,7 +20,7 @@ agreement with that independent result; compilation alone is not qualification.
 |---|---|---|---|---|
 | [Model qualification](../DESIGN.md) | parent | Explicit family evidence | Four-family integration | No support inference from enum cases |
 | [DC oracle](../../OSDIDCVerification/DESIGN.md) | depends on | DC input/result schemas | Independent equations | Strict absolute A/V/W residual tolerances |
-| [swift-osdi](../../../../swift-osdi/DESIGN.md) | verification target | OSDI 0.4 metadata and evaluation | Native consumer | No model physics certification |
+| [swift-osdi](../../../../../Foundation/swift-osdi/DESIGN.md) | verification target | OSDI 0.4 metadata and evaluation | Native consumer | No model physics certification |
 
 ## Architecture
 

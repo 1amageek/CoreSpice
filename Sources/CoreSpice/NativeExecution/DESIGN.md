@@ -23,11 +23,11 @@ measurement acceptance and ledger. No new universal Engine or AgentHarness wrapp
 | [Analysis](../../CoreSpiceAnalysis/DESIGN.md) | depends on | Existing DC/transient limits and results | Numerical behavior | No numerical-policy fallback |
 | [ValidatedTransient](../../CoreSpiceAnalysis/ValidatedTransient/DESIGN.md) | coordinates with | Conditional finite Picard numerical checks | Future same-source slab composition uses the existing chart/evolution contracts | Input-family admission, initial physical roots and continuation are separate obligations |
 | [Devices](../../CoreSpiceDevices/DESIGN.md) | depends on | Actual selected model/device semantics | Physics capability | Loaded declarations are not executed model proof |
-| [SDK controlled snapshots](../../../../swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Concrete checked preparation comparison, bounded construction and immutable backing leases | Same-model source/setup capture | Arbitrary preparer conformance is not setup authority |
+| [SDK controlled snapshots](../../../../../Foundation/swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Concrete checked preparation comparison, bounded construction and immutable backing leases | Same-model source/setup capture | Arbitrary preparer conformance is not setup authority |
 | [OSDI RangeExecution](../../CoreSpiceOSDI/RangeExecution/DESIGN.md) | depends on | Actual-bound conditional capture and cleanup | Internal source-proof execution on the retained snapshot | A point, local identity or callback value supplies no circuit-flow authority |
 | [PrescribedVoltageFlow](PrescribedVoltageFlow/DESIGN.md) | child | Conditional finite same-family slab composition | Uses this owner's controlled preparation and retained inputs | Its physical-family and initial-root obligations are not granted by preparation |
 | [PrescribedVoltageInputFamily](PrescribedVoltageInputFamily/DESIGN.md) | child | Constructive normalized source families bound to actual source and SI window | Supplies nonempty all-phase input projections to finite Flow | Does not establish circuit initial sets, continuation or entire-history existence |
-| [Host](../../../../Xcircuite/Sources/Xcircuite/ProfileExecution/DESIGN.md) | used by | Prepared plan, observations and output | PDK-before-execution match | Evidence is not release approval |
+| [Host](../../../../../Platform/Xcircuite/Sources/Xcircuite/ProfileExecution/DESIGN.md) | used by | Prepared plan, observations and output | PDK-before-execution match | Evidence is not release approval |
 
 ## Architecture
 

@@ -36,11 +36,11 @@ these proofs.
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [CoreSpiceOSDI](../DESIGN.md) | parent | Prepared model and execution lifetime | Owns foreign model binding | Existing point sessions are unchanged |
-| [SDK range contract](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#causal-range-contract) | depends on | Absolute F/Q and raw spatial G/C | Released smooth-box operation | No flow or branch-continuation authority |
-| [SDK conditional chart](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#conditional-chart-contract) | depends on | Source decision tape, formula planes and guards | Published protocol 3 | Formula closure is distinct from actual equality values |
-| [SDK complete cover](../../../../swift-osdi/Sources/OSDIRuntime/DecisionCover/DESIGN.md) | depends on | Independently checked original-box tree and all leaves | Published protocol 4 | Coverage does not prove guard feasibility or circuit roots |
-| [SDK conditional identities](../../../../swift-osdi/Sources/OSDIRuntime/ConstitutiveIdentities/DESIGN.md) | depends on | Full raw-row exact dyadic relations bound to source and coordinate quotient | Published protocol 5 | D-intersect-E authority requires the circuit to establish E |
-| [SDK controlled snapshot](../../../../swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Controlled immutable source/setup construction | Same request work/storage owner | Public byte-array extraction is separate caller-owned storage |
+| [SDK range contract](../../../../../Foundation/swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#causal-range-contract) | depends on | Absolute F/Q and raw spatial G/C | Released smooth-box operation | No flow or branch-continuation authority |
+| [SDK conditional chart](../../../../../Foundation/swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md#conditional-chart-contract) | depends on | Source decision tape, formula planes and guards | Published protocol 3 | Formula closure is distinct from actual equality values |
+| [SDK complete cover](../../../../../Foundation/swift-osdi/Sources/OSDIRuntime/DecisionCover/DESIGN.md) | depends on | Independently checked original-box tree and all leaves | Published protocol 4 | Coverage does not prove guard feasibility or circuit roots |
+| [SDK conditional identities](../../../../../Foundation/swift-osdi/Sources/OSDIRuntime/ConstitutiveIdentities/DESIGN.md) | depends on | Full raw-row exact dyadic relations bound to source and coordinate quotient | Published protocol 5 | D-intersect-E authority requires the circuit to establish E |
+| [SDK controlled snapshot](../../../../../Foundation/swift-osdi/Sources/OSDIRuntime/SnapshotConstruction/DESIGN.md) | depends on | Controlled immutable source/setup construction | Same request work/storage owner | Public byte-array extraction is separate caller-owned storage |
 | [Timing causal authority](../../../../TimingEngine/Sources/STAEngine/NativeExecution/ConservativeCoupling/DESIGN.md#causal-operating-domain-charge-tube-and-event-admission) | used by, pending downstream composition | Core numerical tubes and exact source/PVT identity | Separate threshold/event/STA admission | Timing completion is independent of standalone Core release; finite traces cannot close either guarantee |
 | [ValidatedTransient](../../CoreSpiceAnalysis/ValidatedTransient/DESIGN.md) | coordinates with | Conditional scalar barrier | One lower numerical lemma | No physical certificate |
 | [NativeExecution intake](../../CoreSpice/NativeExecution/DESIGN.md#additive-public-controlled-intake) | used by | Same-owner controlled preparation and public policy intake | Existing Native owner composes these internal captures | Public policy or error visibility does not publish a certificate factory |
@@ -480,7 +480,7 @@ mutating access for evaluation, and its private shared state never bypasses Mute
 
 The caller must qualify the exact worker artifact and canonical numeric-profile
 artifact together before constructing capture inputs. The SDK
-[PrecisionExecution contract](../../../../swift-osdi/Sources/OSDIRuntime/PrecisionExecution/DESIGN.md)
+[PrecisionExecution contract](../../../../../Foundation/swift-osdi/Sources/OSDIRuntime/PrecisionExecution/DESIGN.md)
 retains that declared qualified-profile assumption; it does not attest a compiled
 worker profile from the caller's digest. The Core join checks the returned
 session's explicit facts against the qualified request and is not an independent

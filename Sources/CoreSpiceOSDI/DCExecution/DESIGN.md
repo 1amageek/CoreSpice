@@ -136,7 +136,7 @@ Precision is selected only by explicit preparation inputs. Ordinary DC/AC/noise
 and nil-precision transient behavior retain the preceding contract. The bound
 precise residual protocol refuses a missing precision owner; it never derives a
 certificate from ordinary F/G/C. Model arithmetic is solely the lower
-[precision runtime](../../../../swift-osdi/Sources/OSDIRuntime/PrecisionExecution/DESIGN.md).
+[precision runtime](../../../../../Foundation/swift-osdi/Sources/OSDIRuntime/PrecisionExecution/DESIGN.md).
 Twofold enclosure operations are solely [Devices NumericalState](../../CoreSpiceDevices/NumericalState/DESIGN.md).
 
 The mapping retains each typed active MNAVariable and its exact bound global

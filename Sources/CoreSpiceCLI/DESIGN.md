@@ -165,7 +165,7 @@ successful publication.
 ### Required selected-model receipts
 
 Completed records derive the selected source/model/version binding required by
-[case-bound qualification](../../../ToolQualification/DESIGN.md) from the actual lowered and bound
+[case-bound qualification](../../../../Foundation/ToolQualification/DESIGN.md) from the actual lowered and bound
 instances and verified input sources, retaining effective geometry, temperature,
 analysis profile and original result identity. It must not copy requested model
 IDs or infer execution from included declarations. Rebinding observations belong

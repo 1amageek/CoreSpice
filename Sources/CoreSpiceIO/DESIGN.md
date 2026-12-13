@@ -236,7 +236,7 @@ failures cannot be hidden by a partial parser result. This path uses the same
 SPICEParser, library projection and coverage gate as ordinary loading.
 
 The CoreSpice-owned work interface is independent of PDK; the optional
-[PDK adapter](../../../PDKKit/Sources/PDKSpiceProfileInspection/DESIGN.md)
+[PDK adapter](../../../../Foundation/PDKKit/Sources/PDKSpiceProfileInspection/DESIGN.md)
 forwards costs/checks to the invocation accountant. Text/projection byte counts and
 retained element counts use that work policy. They are not live/temp capacity
 reservations; the bounded-profile design below owns that missing guarantee. Parsed input references
@@ -247,7 +247,7 @@ Domain execution still checks model/options/capability and records actual model
 selection; this intake cannot qualify unsupported BSIM or other numerical paths.
 
 Source capture/discovery from the future public
-[Foundation API](../../../CircuiteFoundation/Sources/CircuiteFoundationFileSystem/SourceDiscovery/DESIGN.md)
+[Foundation API](../../../../Foundation/CircuiteFoundation/Sources/CircuiteFoundationFileSystem/SourceDiscovery/DESIGN.md)
 is generic acquisition, not a PDK selection authority. Ordinary source discovery
 may adopt it independently; exact profile intake uses supplied expected sources.
 No CoreSpice target depends on PDKKit. CoreSpiceIOTests owns real source-factory,

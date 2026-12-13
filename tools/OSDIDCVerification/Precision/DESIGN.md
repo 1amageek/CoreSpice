@@ -17,8 +17,8 @@ The parent tool retains ordinary C ABI DC/AC/noise and historical references.
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
 | [Parent](../DESIGN.md) | parent | Independent verification identity and limits | Ordinary numerical authority | Preserve old receipts |
-| [Model precision](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md) | depends on | Complete F/DeltaQ contract | Model-owned semantics | Stateless profile only |
-| [Compiler program](../../../../swift-osdi/Sources/COSDI/CompilerPrecision/DESIGN.md) | depends on | Pointer-free program/setup schema | No arithmetic implementation shared | Exact schema/profile bound |
+| [Model precision](../../../../../Foundation/swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md) | depends on | Complete F/DeltaQ contract | Model-owned semantics | Stateless profile only |
+| [Compiler program](../../../../../Foundation/swift-osdi/Sources/COSDI/CompilerPrecision/DESIGN.md) | depends on | Pointer-free program/setup schema | No arithmetic implementation shared | Exact schema/profile bound |
 | [Qualification](../../OSDIModelQualification/DESIGN.md) | used by | Immutable captures | Actual API/CLI evidence | Source-level adversaries required |
 
 ## Architecture
@@ -43,9 +43,9 @@ No model equations enter the production simulator through this reference tool.
 The reference is a separate standalone MPFR-directed evaluator with its own
 bounded program parser, register/CFG/phi execution, setup and endpoint evaluation.
 It shares only the published
-[compiler program schema](../../../../swift-osdi/Sources/COSDI/include/OSDICompilerPrecision.h)
+[compiler program schema](../../../../../Foundation/swift-osdi/Sources/COSDI/include/OSDICompilerPrecision.h)
 and the model-owned
-[precision mathematical contract](../../../../swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md).
+[precision mathematical contract](../../../../../Foundation/swift-osdi/Sources/OSDIContracts/PrecisionEvaluation/DESIGN.md).
 It does not link COSDIPrecision, call the production worker, reuse its interpreter
 or use rounded native Q as an acceptance input. Installed public MPFR 4.2.2 and
 GMP 6.3.0 headers/libraries provide the primitive arithmetic; their exact files,

@@ -12,7 +12,7 @@ ownership in the thrown failure rather than dropping or stringifying it.
 ## Related Designs
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
-| [SignoffToolSupport](../../../SignoffToolSupport/DESIGN.md) | depends on | TimedProcessRunning, TimedProcessFailure, cleanup handle | Bounded process-tree execution | A pending handle requires close or explicit transfer |
+| [SignoffToolSupport](../../../../Foundation/SignoffToolSupport/DESIGN.md) | depends on | TimedProcessRunning, TimedProcessFailure, cleanup handle | Bounded process-tree execution | A pending handle requires close or explicit transfer |
 | [CoreSpice](../../DESIGN.md) | parent | Optional external evidence | Captured process artifacts | Process success does not issue qualification |
 
 ## Architecture

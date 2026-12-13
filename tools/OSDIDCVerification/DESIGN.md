@@ -26,8 +26,8 @@ caller policy remain separate identities. Evaluation never invokes a compiler.
 | [Fixtures](../../Tests/CoreSpiceOSDITests/Fixtures/DESIGN.md) | depends on | Exact circuit requests and analytic laws | Discriminating inputs | Tolerances freeze before execution |
 | [OSDI adapter](../../Sources/CoreSpiceOSDI/DESIGN.md) | verification target | Setup projection and equation contribution | Production path under test | No implementation sharing |
 | [Equation convergence](../../Sources/CoreSpiceAnalysis/EquationConvergence/DESIGN.md) | verification target | Explicit unknown/equation units | Success and failure gates | Do not use electrical units for thermal equations |
-| [Point oracle](../../../swift-osdi/Tools/OSDIEvaluationVerification/DESIGN.md) | coordinates with | Header and direct ABI calling convention | Existing point evidence | S2 expected point values are not DC circuit solutions |
-| [Compiler profile](../../../swift-openvaf/Tools/OpenVAFCompilerProfile/DESIGN.md) | depends on | Exact full-residuals compiler profile | All-coordinate F/G | Compiler defaults do not satisfy this profile |
+| [Point oracle](../../../../Foundation/swift-osdi/Tools/OSDIEvaluationVerification/DESIGN.md) | coordinates with | Header and direct ABI calling convention | Existing point evidence | S2 expected point values are not DC circuit solutions |
+| [Compiler profile](../../../../Foundation/swift-openvaf/Tools/OpenVAFCompilerProfile/DESIGN.md) | depends on | Exact full-residuals compiler profile | All-coordinate F/G | Compiler defaults do not satisfy this profile |
 
 ## Architecture
 

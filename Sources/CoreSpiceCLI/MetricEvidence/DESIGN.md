@@ -14,7 +14,7 @@ Owns original observation meaning and metric-definition publication; numerical u
 |---|---|---|---|---|
 | [CLI](../DESIGN.md) | parent | Actual completed phase and atomic publication | Host composition | Completion precedes emission |
 | [Native](../../CoreSpice/NativeExecution/DESIGN.md) | depends on | Actual execution facts | Exact owner evidence | Prepared-only is not completed |
-| [ToolQualification](../../../../ToolQualification/DESIGN.md) | used by | Original canonical schemas | Independent trust decision | Never issue qualification |
+| [ToolQualification](../../../../../Foundation/ToolQualification/DESIGN.md) | used by | Original canonical schemas | Independent trust decision | Never issue qualification |
 
 ## Architecture
 

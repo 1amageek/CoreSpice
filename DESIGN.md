@@ -3,7 +3,7 @@
 ## Purpose and Scope
 
 This directory is both the package and system root for CoreSpice. The parent is
-the [LSI system design](../DESIGN.md). Device implementation contracts are owned
+the [LSI system design](../../DESIGN.md). Device implementation contracts are owned
 by the [CoreSpiceDevices module](Sources/CoreSpiceDevices/DESIGN.md).
 
 ## Responsibilities and Boundaries
@@ -69,7 +69,7 @@ digests or provenance.
 
 ## Sole Compact-Model Boundary and Retired Physics
 
-The adopted model boundary is [swift-osdi](../swift-osdi/DESIGN.md), consumed by
+The adopted model boundary is [swift-osdi](../../Foundation/swift-osdi/DESIGN.md), consumed by
 [CoreSpiceOSDI](Sources/CoreSpiceOSDI/DESIGN.md). Official Verilog-A models and
 external OpenVAF-generated evaluation code own compact-model physics. Those
 external implementations need not be Swift. CoreSpice owns circuit assembly,
@@ -125,7 +125,7 @@ circuit solver becomes the native default through this separation.
 
 | Design | Relationship | Contract Used | Summary | Cautions |
 |---|---|---|---|---|
-| [LSI](../DESIGN.md) | parent | Simulation domain ownership | Platform composition | Numerical evidence is not signoff approval |
+| [LSI](../../DESIGN.md) | parent | Simulation domain ownership | Platform composition | Numerical evidence is not signoff approval |
 | [CoreSpiceParsedIR](Sources/CoreSpiceParsedIR/DESIGN.md) | child | Ordered parsed numeric vectors | SPICE source identity | Scalar consumers reject vectors |
 | [CoreSpiceIO](Sources/CoreSpiceIO/DESIGN.md) | child | Explicit transient caller policy | Typed and CLI intent | Missing limits fail before execution |
 | [CoreSpice module](Sources/CoreSpice/DESIGN.md) | child | Artifact backend and native prepared execution | Domain dispatch composition | Prepared native execution has bounded CPU/runtime evidence; physical qualification remains separate |
@@ -169,7 +169,7 @@ and [exact OSDI preparation](Sources/CoreSpiceOSDI/Preparation/DESIGN.md).
 These contracts record current gaps; they do not assert completed Sky130 support.
 The [CLI](Sources/CoreSpiceCLI/DESIGN.md) owns receipts generated from actual
 selected/bound models. Trust and application criteria remain with
-[ToolQualification](../ToolQualification/DESIGN.md) and their domain/application
+[ToolQualification](../../Foundation/ToolQualification/DESIGN.md) and their domain/application
 authorities. Loaded declarations cannot supply executed-model coverage.
 
 Native L3 MOS DC, AC, and transient analyses use the same device current and its
@@ -320,7 +320,7 @@ schemas and numerical/Metal sources are unchanged. The fixed Swift 6.4.0 build
 consumes clean normal checkouts without automatic resolution. The existing diode
 operating-point CLI exports a CSV with reloaded input/output content identities
 and Kirchhoff current consistency; unsupported series resistance remains an
-explicit preparation failure. [Compatibility evidence](../.verification/runs/s3-stageIII-20261013-2e1f3af7/s3m-core-native/proof.json)
+explicit preparation failure. [Compatibility evidence](../../.verification/runs/s3-stageIII-20261013-2e1f3af7/s3m-core-native/proof.json)
 records this Native CPU scope and reuses the unchanged `spice07C` proofs without
 extending Metal, portable numerical or physical qualification.
 
@@ -479,7 +479,7 @@ Status: implemented and behaviorally verified for the Native operating-point pro
 through the existing typed API and both CLI command paths. This is numerical
 execution evidence, not model/foundry certification or release qualification.
 Parent system policy is
-[the OSDI model boundary](../DESIGN.md#device-model-connection-authority).
+[the OSDI model boundary](../../DESIGN.md#device-model-connection-authority).
 Model-family source acquisition and qualification are owned by
 [OSDI model qualification](tools/OSDIModelQualification/DESIGN.md).
 The user-selected criterion is the latest obtainable official stable source.
@@ -494,7 +494,7 @@ manifest values for the separate adapter/API/CLI witnesses.
 
 Children: [portable OSDI integration values](Sources/CoreSpiceOSDIContracts/DESIGN.md)
 and [native OSDI adapter](Sources/CoreSpiceOSDI/DESIGN.md). S2 native model evaluation
-is owned and independently verified by [swift-osdi](../swift-osdi/DESIGN.md).
+is owned and independently verified by [swift-osdi](../../Foundation/swift-osdi/DESIGN.md).
 
 ```text
 explicit OSDI N instance + model catalog / typed CircuitIR
@@ -577,7 +577,7 @@ enclosure, README and evidence edits remain outside this task and are preserved.
 
 Status: implementation contract; S3 DC evidence alone does not establish dynamic
 behavior. Parent model authority remains the system's
-[OSDI boundary](../DESIGN.md#device-model-connection-authority). The user extended
+[OSDI boundary](../../DESIGN.md#device-model-connection-authority). The user extended
 the S3 immutable local Git exact-revision exception to S4 explicitly. Uncommitted
 state, editable overrides, implicit latest, publication and release eligibility
 are not final dependency evidence.
@@ -586,7 +586,7 @@ The user-authorized S4D precision extension preserves this completion scope and
 its equation tolerances. [NumericalState](Sources/CoreSpiceDevices/NumericalState/DESIGN.md)
 owns represented high/low coordinates; [CompensatedTransient](Sources/CoreSpiceAnalysis/CompensatedTransient/DESIGN.md)
 owns their Newton/integration/history propagation. The linked
-[swift-osdi precision boundary](../swift-osdi/Sources/OSDIContracts/ModelEvaluation/DESIGN.md#s4d-precision-boundary--d1-proposal)
+[swift-osdi precision boundary](../../Foundation/swift-osdi/Sources/OSDIContracts/ModelEvaluation/DESIGN.md#s4d-precision-boundary--d1-proposal)
 owns original nonlinear F and model-derived DeltaQ enclosures. A dedicated native
 arithmetic worker is a model-runtime implementation detail, not a second circuit
 solver. Rounded total-Q subtraction or an uncertified first-order correction
@@ -598,7 +598,7 @@ required; the precision design alone is not completion evidence.
 
 | Owner | Contract used by composition | Verification responsibility |
 |---|---|---|
-| [swift-osdi](../swift-osdi/DESIGN.md) | Typed evaluation mode, absolute time, explicit IC, fresh noise PSD and bound-step output | Actual ABI flags/data, bounded scoped views and unchanged model/storage lifetime |
+| [swift-osdi](../../Foundation/swift-osdi/DESIGN.md) | Typed evaluation mode, absolute time, explicit IC, fresh noise PSD and bound-step output | Actual ABI flags/data, bounded scoped views and unchanged model/storage lifetime |
 | [Analysis](Sources/CoreSpiceAnalysis/DESIGN.md) | Existing Newton, complex LU, BE/TR integration, accepted-step decisions and finalization barrier | UIC, unit-aware rows, reject/retry and accepted-step numerical audit |
 | [Devices](Sources/CoreSpiceDevices/DESIGN.md) | Existing stamp/session requirements plus narrow noise/trial-bound/physical residual interfaces | Canonical equation identities, source units and immutable accepted history |
 | [OSDI adapter](Sources/CoreSpiceOSDI/DESIGN.md) | Project actual F/Q/G/C, native state and source PSD into the fixed compiled graph | No Q=Cx approximation, no name-based topology or noise identity |
@@ -753,14 +753,14 @@ certification. [PROGRESS.md](PROGRESS.md) is the sole task control ledger.
 
 ## Verified OSDI Runtime Adoption
 
-The cross-package task ledger is [swift-osdi/PROGRESS.md](../swift-osdi/PROGRESS.md).
+The cross-package task ledger is [swift-osdi/PROGRESS.md](../../Foundation/swift-osdi/PROGRESS.md).
 The changed test contract is [OSDI adapter tests](Tests/CoreSpiceOSDITests/DESIGN.md).
 
 The earlier S4 continuation adopted swift-osdi's exact committed latest-family
 runtime qualification under its local immutable Git exception. That snapshot did
 not publish dependencies or establish release eligibility. The current dependency
 authority is [released OSDI adoption](#migration-scope-and-dependency-authority). Its
-[package qualification](../swift-osdi/DESIGN.md#four-family-completion-and-performance-qualification)
+[package qualification](../../Foundation/swift-osdi/DESIGN.md#four-family-completion-and-performance-qualification)
 owns the precise supported Native point envelope, signed fixed-bias noise
 interpretation, precision semantics and arithmetic equivalence. CoreSpice owns
 regression of the affected circuit/API/CLI composition. SOI101's six-terminal
@@ -1018,7 +1018,7 @@ is CoreSpice's explicitly adopted PR20 history semantics. That child is the sole
 authority for admissible responses, initial-set and continuation obligations, and
 the assume-guarantee relation to the existing public finite-flow implementation.
 Adopting this contract does not qualify its unresolved numerical composition.
-The [official-source precision tool](../tools/OfficialBSIM4Provider/SourcePrecision/DESIGN.md)
+The [official-source precision tool](../../tools/OfficialBSIM4Provider/SourcePrecision/DESIGN.md)
 is one source-authority dependency, including its open full-program checking,
 differentiation and export obligations. Its component results do not establish a
 circuit trajectory or close this package gate.

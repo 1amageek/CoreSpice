@@ -672,7 +672,7 @@ flowchart LR
 
 ### Complete Admitted Runtime Resistor Profile
 
-Status: contract fixed by [pinned-source and concrete-path analysis](../../../../.verification/runs/b865-runtime-resistor-20261009/contract-analysis.json);
+Status: contract fixed by [pinned-source and concrete-path analysis](../../../../../.verification/runs/b865-runtime-resistor-20261009/contract-analysis.json);
 implementation is present with [RuntimeResistorTests](../../../Tests/CoreSpiceDevicesTests/RuntimeResistorTests.swift);
 behavioral execution proof remains B8.6.5.13-owned. This profile closes
 the previously unresolved auxiliary-noise/multiplicity algorithm. It does not
@@ -1141,7 +1141,7 @@ establish constancy. IO owns source/time/condition identity and its retained bud
 
 Status: implemented and qualified for the finite Native CPU input/source profile
 at source commit `dd56aa517add9bd699cdb115681c4c4345b3951b`. The existing
-[qualification manifest](../../../../.worktrees/corespice-source-waveforms-20261023/.verification/source-waveform-qualification-20261023/verification-manifest.json)
+[qualification manifest](../../../../../.worktrees/corespice-source-waveforms-20261023/.verification/source-waveform-qualification-20261023/verification-manifest.json)
 (SHA-256 `6205e3a0a586381f832fae63f5621940f8b0da84cb6b917a594e7dec4a1cbf5c`)
 and [main-tree adoption receipt](../../../.verification/source-waveform-adoption-20261023.json)
 (SHA-256 `33e4f024444cd8dafb732cc13e8071759212c1ce610196451c5f2627f461bb01`)

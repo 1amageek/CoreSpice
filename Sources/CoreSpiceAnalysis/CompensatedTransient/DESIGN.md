@@ -16,7 +16,7 @@ Analysis owns compensated state updates, immutable accepted references, integrat
 | [Numerical state](../../CoreSpiceDevices/NumericalState/DESIGN.md) | depends on | Finite normalized high/low pairs | Preserve sub-ULP corrections and histories | Rounded scalar access does not certify precision |
 | [Equation convergence](../EquationConvergence/DESIGN.md) | coordinates with | Original residual correction and per-row absolute tolerances | Same strict physical equation gates | A reconstructed matrix residual is not the final certificate |
 | [Transient validation](../TransientValidation/DESIGN.md) | coordinates with | Fresh candidate validation and accepted records | Same trial/commit/finalization sequence | Preserve exact integration context and native accepted history |
-| [OSDI model precision](../../../../swift-osdi/Sources/OSDIContracts/ModelEvaluation/DESIGN.md#s4d-precision-boundary--d1-proposal) | depends on | Versioned source-faithful enclosed F/DeltaQ response | Model owns nonlinear evaluation and precision semantics | New capability is not implemented by the existing binary64 backend |
+| [OSDI model precision](../../../../../Foundation/swift-osdi/Sources/OSDIContracts/ModelEvaluation/DESIGN.md#s4d-precision-boundary--d1-proposal) | depends on | Versioned source-faithful enclosed F/DeltaQ response | Model owns nonlinear evaluation and precision semantics | New capability is not implemented by the existing binary64 backend |
 
 ## Architecture
 
