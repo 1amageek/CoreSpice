@@ -33,9 +33,11 @@ inventory with unpublished history, pending changes and evidence preserved.
 Compact-model physics now has one production boundary: swift-osdi.
 Historical native-BSIM/Sky130 receipts do not establish current OSDI model support.
 
-CoreSpice must own its circuit/solver/analysis algorithms in Swift. Newton vDSP
-and PZ LAPACK remain explicit replacement gaps until the next numerical sprint is
-qualified. Model-boundary cleanup alone does not complete PR20, PVT, RF or release.
+CoreSpice owns its circuit/solver/analysis algorithms in Pure Swift: `Accelerate`,
+Newton `vDSP` operations, and external PZ LAPACK calls have been removed from
+`Sources/` and replaced with Pure Swift implementations (including
+`GeneralizedSchur` for pole/zero QZ). Model-boundary cleanup and Pure Swift
+numerical replacement alone do not complete PR20, PVT, RF or release.
 
 The post-removal candidate passed all 1,378 tests in fifteen affected owner
 products and all eight selected actual-model Native/API and production CLI

@@ -97,11 +97,11 @@ binding for the original PDK equations; modern BSIM-BULK cards are not a substit
 The [RangeExecution contract](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md)
 owns the remaining causal-model obligations.
 
-The Pure Swift numerical boundary is a requirement, not a completion claim:
-existing Newton vDSP operations and the pole/zero LAPACK pencil path must be
-replaced and behaviorally qualified before this package meets that boundary.
-External model workers and optional Metal/photonic execution remain explicitly
-separate capabilities.
+The Pure Swift numerical boundary for owned circuit, sparse-solver, Newton, and
+pole/zero algorithms is implemented in `Sources/` without `Accelerate`, `vDSP`,
+or external LAPACK calls (the pole/zero generalized eigenvalue pencil path uses
+the Pure Swift `GeneralizedSchur` QZ implementation). External model workers and
+optional Metal/photonic execution remain explicitly separate capabilities.
 
 The electrical `CoreSpice`, `CoreSpiceAnalysis` and CLI targets do not depend on
 or reexport the photonic backend. `CoreSpiceBackend` is an explicit optional
