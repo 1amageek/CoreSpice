@@ -305,7 +305,7 @@ struct CLI {
         try publication.chargeHash(path: target, maximumBytes: precision.executionBudget.maximumEvidenceBytes, resources: resources)
         outputArtifacts.append(try artifactReferencer.output(path: target, kind: .waveform, format: .csv))
       }
-      if let csvPath = options.outputs.csv {
+      if options.outputs.csv != nil {
         guard let target = stagedOutputs.csv else { throw CLIError.state("Missing CSV staging") }
         _ = try await SPICEIO.exportToCSV(waveform, path: target)
         try publication.chargeHash(path: target, maximumBytes: precision.executionBudget.maximumEvidenceBytes, resources: resources)
@@ -440,7 +440,6 @@ struct CLI {
         catch let cleanup { primary = CoreSpiceCLICaseError.incompleteOutput("Batch output failed: \(error); case cleanup failed: \(cleanup)") }
       }
       try publication.failed(primary)
-      throw error
     }
   }
 

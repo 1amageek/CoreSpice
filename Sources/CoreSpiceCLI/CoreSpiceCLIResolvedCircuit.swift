@@ -54,7 +54,7 @@ struct CoreSpiceCLIResolvedCircuit: Sendable {
         do {
             initial = try resolver.resolve(.initialConditions, compiled: compiled, session: &session, circuit: circuit)
             nodeset = try resolver.resolve(.nodeSets, compiled: compiled, session: &session, circuit: circuit)
-        } catch let error as SPICENodeVoltageResolutionError {
+        } catch {
             switch error {
             case .unknownNode(let name): throw CLIError.invalidArguments("node assignment references unknown node '\(name)'")
             case .nonfiniteValue(let name, let value): throw CLIError.invalidArguments("node assignment \(name) must be finite: \(value)")

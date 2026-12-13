@@ -70,7 +70,6 @@ final class CoreSpiceCLIPhaseCollector: Sendable {
                 waveform: WaveformData, poleZeroResult: PoleZeroResult? = nil) throws {
         try Task.checkCancellation()
         guard waveform.pointCount > 0, facts.completedPointCount > 0 else { throw CoreSpiceCLICaseError.incompleteOutput("empty phase waveform") }
-        let instances = facts.instances
         var observations: [String: Double] = [:]
         var semantics: [String: CoreSpiceCLIMetricSemantics] = [:]
         if let result = poleZeroResult {

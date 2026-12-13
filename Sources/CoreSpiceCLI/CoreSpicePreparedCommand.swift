@@ -304,7 +304,6 @@ struct CoreSpicePreparedCommand {
             try publication.publish()
         } catch {
             try publication.failed(error)
-            throw error
         }
         return (output, record, serializedPrecisionJSON, serializationReservation)
     }
