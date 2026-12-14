@@ -13,14 +13,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('qualification', 'base-request', 'analysis-manifest', 'worker-receipt', 'osdi-root', 'output'):
         parser.add_argument('--' + name, required=True, type=Path)
+    parser.add_argument('--current', action='store_true')
+    driver.relocation_arguments(parser)
     args = parser.parse_args()
+    args.command = 'prepare-current' if args.current else 'prepare'
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     qualification = driver.read(args.qualification)
     baseline = driver.read(args.base_request)
     analysis = driver.read(args.analysis_manifest)
     worker = driver.read(args.worker_receipt)
-    wrong_numeric = copy.deepcopy(driver.read(driver.fact(worker['numericProfile'])['path']))
+    numeric = driver.read(driver.fact(worker['numericProfile'], args.relocate)['path'])
+    wrong_numeric = copy.deepcopy(numeric)
     wrong_numeric['worker']['sha256'] = '0' * 64
     wrong_numeric_path = output / 'wrong-worker-numeric-profile.json'
     driver.save(wrong_numeric_path, wrong_numeric)
@@ -38,6 +42,28 @@ def main():
     )
     originals = {'qualification': qualification, 'base_request': baseline, 'worker_receipt': worker,
                  'analysis_manifest': analysis}
+    if args.current:
+        def remove_header(value):
+            source = next(s for s in value['sources'] if s['path'].endswith('/OSDICompilerPrecision.h'))
+            value['sources'].remove(source)
+
+        def missing_source(value):
+            changed = copy.deepcopy(numeric)
+            changed['sources'].pop()
+            path = output / 'missing-profile-source.json'
+            driver.save(path, changed)
+            value['numericProfile'] = driver.identity(path)
+
+        controls += (
+            ('duplicate-selector', 'qualification', lambda v: v['cases'].append(v['cases'][0]), 'four_polarity_mode_selectors'),
+            ('missing-worker-header', 'worker_receipt', remove_header, 'worker_source_coverage'),
+            ('duplicate-worker-source', 'worker_receipt', lambda v: v['sources'].append(v['sources'][0]), 'duplicate_worker_input'),
+            ('profile-source-coverage', 'worker_receipt', missing_source, 'numeric_profile_source_binding'),
+            ('missing-build-tool', 'worker_receipt', lambda v: v['buildTools'].pop(), 'worker_build_tools'),
+            ('missing-archive', 'worker_receipt', lambda v: v['numericArchives'].pop(), 'numeric_library_binding'),
+            ('wrong-compiler', 'worker_receipt', lambda v: v['compiler'].update(sha256='0' * 64), 'worker_build_profile'),
+        )
+
     for name, key, mutate, expected in controls:
         altered = copy.deepcopy(originals[key])
         mutate(altered)
@@ -56,10 +82,42 @@ def main():
             checks.append({'case': name, 'mutation': driver.identity(mutation), 'refusal': str(error)})
         else:
             raise RuntimeError(name + ':invalid_authority_accepted')
+    other = copy.copy(args)
+    other.command = 'prepare' if args.current else 'prepare-current'
+    other.output = output / 'other-release'
+    try:
+        driver.prepare(other)
+    except ValueError as error:
+        driver.require(str(error) == 'released_osdi_commit', 'unexpected_sdk_refusal:' + str(error))
+        driver.require(not (other.output / 'inputs.json').exists(), 'other_release_published')
+        checks.append({'case': 'other-release', 'refusal': str(error)})
+    else:
+        raise RuntimeError('other_release_accepted')
+
+    # Resolve path components, including symlinks, before checking the retained hash.
+    origin = output / 'old'
+    destination = output / 'new'
+    destination.mkdir()
+    (destination / 'outside').symlink_to(wrong_numeric_path)
+    pair = (origin, destination)
+    for name, path, mappings in (
+        ('absolute_relocation_roots', origin / 'outside', [(Path('relative'), destination)]),
+        ('ambiguous_relocation', origin / 'outside', [pair, pair]),
+        ('invalid_receipt_path', origin / '..' / 'outside', [pair]),
+        ('relocation_outside_root', origin / 'outside', [pair]),
+    ):
+        try:
+            driver.relocated(path, mappings)
+        except ValueError as error:
+            driver.require(str(error) == name, 'unexpected_relocation_refusal:' + str(error))
+            checks.append({'case': name, 'refusal': str(error)})
+        else:
+            raise RuntimeError(name + ':invalid_relocation_accepted')
+
     driver.save(output / 'receipt.json', {'schema': 'corespice.soi101.precision-admission-controls.v1',
                 'status': 'passed', 'checks': checks,
                 'sources': [driver.identity(__file__), driver.identity(driver.__file__)]})
-    print('Eight latest SOI qualification authority controls passed; no model/worker execution.')
+    print(f'{len(checks)} {args.command} controls passed without model or worker execution.')
 
 
 if __name__ == '__main__':

@@ -312,3 +312,16 @@ pairs, unknown versions, unsupported settings and stale commitments before point
 evaluation. Require exact candidate equality across API and CLI and check every
 accepted step against its saved equation gates with the independent 512-bit
 oracle. Historical records keep their original version and provenance.
+
+### SOI 101 preparation and replay on the selected SDK
+
+Keep the historical 1.0.1 preparation entry point and its source layout pinned.
+A separate current entry point must bind the public 2.0.0 commit, build tools,
+worker, full SDK source set and numeric profile before publishing inputs.
+Historical SOI evidence supplies the original model and circuit authority only.
+Reproduce the four original decks byte for byte. Allow explicit path relocation
+of retained evidence only after verifying each referenced digest. Replay must
+bind the selected precision and analysis manifests and actual saved source
+bytes to those inputs before numerical evaluation. Each API, batch and
+prepared record must report success and agree on source, configuration, model
+and solver identities as well as the complete precision execution.

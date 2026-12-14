@@ -9,7 +9,9 @@ ordinary/legacy qualification profiles remain independent and immutable.
 ## Responsibilities and Boundaries
 
 `driver.py prepare` admits the released SOI source/model/program evidence and a
-caller-selected exact 1.0.1 worker build receipt. It freezes four explicit loaded
+caller-selected exact 1.0.1 worker build receipt. `prepare-current` uses
+the current exact 2.0.0 release in the parent contract. Both share one circuit
+generator. It freezes four explicit loaded
 circuits and the original 2 ns PWL gate schedule. Only TYPE, SOIMOD and signed
 supply/gate/initial electrical potentials vary from the retained n-DD circuit.
 Original current/voltage/thermal equation tolerances remain 1e-12 A, 1e-10 V and
@@ -64,6 +66,20 @@ fail explicitly. API/CLI candidate equality permits independent replay once per
 bit-identical trajectory, retaining each lane's identity. Each distinct candidate
 must otherwise receive its own complete replay.
 
+### Current release and relocated evidence
+
+| Input | Admission before publication |
+|---|---|
+| Historical point qualification | Validate all four distinct selectors, original source, program and model. Keep the original qualification digest. |
+| Current SDK | Compare HEAD against the parent pin. Derive all worker C and header paths from the committed tree plus the two COSDI interface headers selected by the SDK build script. Verify the two builder scripts against the same commit. |
+| Build and numeric profile | Require complete, duplicate-free source identities in both. Bind worker, compiler identity, sanitizer selection and MPFR/GMP headers and archives. |
+| Relocated receipt | An explicit pair of absolute directory prefixes maps nested artifact locations. Reject ambiguous mappings, parent traversal, escape from a destination, missing files and mismatched identities. Keep original receipts unchanged. |
+| Replay | Check four distinct case IDs, manifest path and digest, identical analysis cases and captured deck bytes. Require successful API, batch and prepared records with equal source, configuration, model, solver and execution values. Historical records may omit the outer solver together. Project the retained oracle build into the new run directory only when relocation is requested. Retain both build identities. |
+
+A caller supplies trusted top-level receipts. Digest verification detects mismatched
+artifacts but cannot authenticate the issuer. Qualification still requires the
+executed candidate, separate independent replay and the lifecycle checks below.
+
 ## State, Ownership, and Lifecycle
 
 One serialized test suite owns each fresh case directory. Metadata preparation
@@ -99,6 +115,16 @@ environment variable; it is never automatic path/existence reuse. Its 24-minute
 per-test deadline changes no numerical or resource ceiling.
 
 ## Verification and Change Impact
+
+Use `driver.py prepare-current` with the public 2.0.0 checkout and its worker
+receipt for current runs. The original `prepare` command below only accepts
+1.0.1. Pass repeated `--relocate OLD_ROOT NEW_ROOT` pairs when retained
+receipts contain earlier directory names. Use the same mappings on `replay`
+for nested oracle inputs. Top-level arguments always name actual files.
+Run `check_admission.py --current` with the same inputs to exercise current
+source, profile, version and relocation refusals. Run `check_replay.py` with
+`--inputs` pointing to the completed four-case run to check lane disagreement
+and failed records before point evaluation.
 
 Run prepare, then the separately filterable four `OSDISoi101PrecisionCLITests`
 methods using the emitted input manifest, newly built CLI and an external timeout.
