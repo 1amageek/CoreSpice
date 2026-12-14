@@ -6,6 +6,60 @@ import Testing
 
 @Suite("AC Sensitivity Tests")
 struct ACSensitivityTests {
+    @Test(arguments: [1e-6, 1e-12, 1e-15])
+    func scaledShuntCapacitanceUsesRelativeSteps(_ capacitance: Double) async throws {
+        var netlist = Netlist()
+        let _ = netlist.node("in")
+        let output = netlist.node("out")
+        let _ = netlist.branch(name: "V1")
+        try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["v": .real(0), "ac": .real(1)])
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "out"],
+            parameters: ["r": .real(1000)])
+        try netlist.addInstance(name: "C1", typeName: "capacitor", nodes: ["out", "0"],
+            parameters: ["c": .real(capacitance)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let frequency = 1e-4 / capacitance
+        let automatic = ACSensitivityAnalysis(outputPositiveNode: output, sweep: .single(frequency))
+        let result = try await automatic.run(plan: plan, devices: devices, solver: SparseLUSolver(),
+            observer: nil, cancellation: .init())
+        let zero = try #require(result.sensitivities.first { $0.deviceName == "V1" && $0.parameterName == "v" })
+        #expect(zero.perturbedValue == 1e-12)
+        let entry = try #require(result.sensitivities.first { $0.deviceName == "C1" })
+        #expect(entry.perturbedValue == capacitance + capacitance * 1e-6)
+        let observed = try #require(entry.sensitivities.first)
+        let factor = 2 * Double.pi * frequency * 1000
+        let denominator = ComplexPair(real: 1, imag: factor * capacitance)
+        let expected = ComplexPair(imag: -factor) / (denominator * denominator)
+        #expect(abs(observed.real - expected.real) < max(1e-10, abs(expected.real) * 1e-3))
+        #expect(abs(observed.imag - expected.imag) < max(1e-10, abs(expected.imag) * 1e-3))
+
+        let explicit = ACSensitivityAnalysis(outputPositiveNode: output, sweep: .single(frequency),
+            minimumPerturbation: 1e-12)
+        let prior = try await explicit.run(plan: plan, devices: devices, solver: SparseLUSolver(),
+            observer: nil, cancellation: .init())
+        let floored = try #require(prior.sensitivities.first { $0.deviceName == "C1" })
+        #expect(floored.perturbedValue == capacitance + max(1e-12, capacitance * 1e-6))
+    }
+
+    @Test
+    func relativeStepRefusesAnUnchangedReplacement() async throws {
+        var netlist = Netlist()
+        let output = netlist.node("out")
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["out", "0"],
+            parameters: ["r": .real(1)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let analysis = ACSensitivityAnalysis(outputPositiveNode: output, sweep: .single(10),
+            perturbationFraction: Double.leastNonzeroMagnitude)
+        do {
+            _ = try await analysis.run(plan: plan, devices: devices, solver: SparseLUSolver(),
+                observer: nil, cancellation: .init())
+            Issue.record("Accepted an unrepresentable relative step")
+        } catch AnalysisError.invalidConfiguration(let reason) {
+            #expect(reason.contains("not representable"))
+        }
+    }
+
     @Test
     func feedForwardCapacitanceRetainsSmallInPhaseDerivative() async throws {
         var netlist = Netlist()

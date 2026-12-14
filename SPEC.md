@@ -369,3 +369,12 @@ both AC components. Reject coordinated changes to the evidence and waveform
 as well as changes to standalone evidence. Preserve valid schema 1 records
 and the analysis algorithm. SensitivityCasePublicationTests exercises the
 DC, AC and unavailable paths.
+
+## PR10 AC sensitivity across parameter scales
+
+When an AC caller omits the absolute minimum, use the positive relative
+increment for every nonzero nominal value and 1e-12 at zero. Preserve the
+explicit floor option, including 1e-12, and the DC policy. Reject a rounded
+replacement identical to its input or outside finite range. Divide by the
+actual represented change. Verify the component limits above on a shunt RC
+at microfarad, picofarad and femtofarad scales through the API and CLI.

@@ -12,10 +12,18 @@ struct CircuitParameterPerturbation: Sendable {
     let effectiveIncrement: CompensatedValue
     let perturbedInstance: Instance
 
+    private static func step(_ nominal: Double, fraction: Double, minimum: Double,
+                             relativeForNonzero: Bool) -> Double {
+        let relative = abs(nominal) * fraction
+        if relativeForNonzero && nominal != 0 { return relative }
+        return max(relative, minimum)
+    }
+
     static func makeAll(
         instances: [Instance],
         fraction: Double,
         minimumDelta: Double,
+        relativeForNonzero: Bool = false,
         cancellation: CancellationToken? = nil
     ) throws -> [CircuitParameterPerturbation] {
         // Ordinary IR rebinding cannot re-resolve immutable MOS inputs; source-backed callers use makeSourceResolved.
@@ -50,7 +58,7 @@ struct CircuitParameterPerturbation: Sendable {
                        let value = DiodeNumericPerturbation.instanceValue(resolved.input, id: id) { inputs.append((.instance(id), value)) }
                 }
                 for (parameter, nominal) in inputs {
-                    let delta = max(abs(nominal) * fraction, minimumDelta)
+                    let delta = step(nominal, fraction: fraction, minimum: minimumDelta, relativeForNonzero: relativeForNonzero)
                     let replacement = nominal + delta
                     guard replacement.isFinite, replacement != nominal else {
                         throw AnalysisError.invalidConfiguration("Diode sensitivity perturbation is not representable")
@@ -79,7 +87,7 @@ struct CircuitParameterPerturbation: Sendable {
                         "Sensitivity parameter \(instance.name).\(parameterName) must be finite"
                     )
                 }
-                let delta = max(abs(nominalValue) * fraction, minimumDelta)
+                let delta = step(nominalValue, fraction: fraction, minimum: minimumDelta, relativeForNonzero: relativeForNonzero)
                 let perturbedValue = nominalValue + delta
                 guard perturbedValue.isFinite, perturbedValue != nominalValue else {
                     throw AnalysisError.invalidConfiguration(
@@ -118,6 +126,7 @@ struct CircuitParameterPerturbation: Sendable {
     static func makeSourceResolved(
         parameters: [CircuitSensitivityParameter],
         instances: [Instance], fraction: Double, minimumDelta: Double,
+        relativeForNonzero: Bool = false,
         cancellation: CancellationToken
     ) throws -> [CircuitParameterPerturbation] {
         guard fraction.isFinite, fraction > 0, minimumDelta.isFinite, minimumDelta > 0 else {
@@ -136,7 +145,7 @@ struct CircuitParameterPerturbation: Sendable {
                 throw AnalysisError.invalidConfiguration("Source sensitivity parameter identity is invalid or ambiguous")
             }
             let nominal = parameter.nominalValue
-            let delta = max(abs(nominal) * fraction, minimumDelta)
+            let delta = step(nominal, fraction: fraction, minimum: minimumDelta, relativeForNonzero: relativeForNonzero)
             let value = nominal + delta
             guard value.isFinite, value != nominal else {
                 throw AnalysisError.invalidConfiguration("Source sensitivity perturbation is not representable")

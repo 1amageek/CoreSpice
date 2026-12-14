@@ -22,10 +22,9 @@ extension ACSensitivityAnalysis {
                 let budget = try NativeCircuitExecution.budget(record)
                 let scratch = try NativeDiodeSensitivityBinding.reserve(record: record, storage: reservation)
                 defer { withExtendedLifetime(scratch) {} }
-                var analysis = ACSensitivityAnalysis(outputPositiveNode: outputPositiveNode, outputReferenceNode: outputReferenceNode,
-                    sweep: sweep, dcConfig: dcConfig, nodeInitialGuess: nodeInitialGuess, perturbationFraction: perturbationFraction,
-                    minimumPerturbation: minimumPerturbation,
-                    deviceBinding: try NativeDiodeSensitivityBinding.binding(deviceBinding, record: record, capabilities: [.dc, .ac]))
+                var analysis = self
+                analysis.deviceBinding = try NativeDiodeSensitivityBinding.binding(
+                    deviceBinding, record: record, capabilities: [.dc, .ac])
                 analysis.executionBudget = budget
                 analysis.resultStorage = reservation
                 let result = try await analysis.run(plan: record.plan, devices: devices, solver: solver,

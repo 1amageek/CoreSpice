@@ -15,9 +15,12 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
     public let dcConfig: ConvergenceConfig
     public let nodeInitialGuess: [Node: Double]
     public let perturbationFraction: Double
+    /// Applied at zero and, for an explicit minimum, to every parameter.
     public let minimumPerturbation: Double
-    public let deviceBinding: any CircuitDeviceBinding
+    public private(set) var usesRelativeStepForNonzeroValues = false
+    public package(set) var deviceBinding: any CircuitDeviceBinding
 
+    /// Use a relative step away from zero, regardless of the parameter's units.
     public init(
         outputPositiveNode: Node,
         outputReferenceNode: Node = .ground,
@@ -25,7 +28,23 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
         dcConfig: ConvergenceConfig = ConvergenceConfig(),
         nodeInitialGuess: [Node: Double] = [:],
         perturbationFraction: Double = 1e-6,
-        minimumPerturbation: Double = 1e-12,
+        deviceBinding: any CircuitDeviceBinding = StandardCircuitDeviceBinding()
+    ) {
+        self.init(outputPositiveNode: outputPositiveNode, outputReferenceNode: outputReferenceNode,
+            sweep: sweep, dcConfig: dcConfig, nodeInitialGuess: nodeInitialGuess,
+            perturbationFraction: perturbationFraction, minimumPerturbation: 1e-12, deviceBinding: deviceBinding)
+        usesRelativeStepForNonzeroValues = true
+    }
+
+    /// Apply an explicit absolute floor to all steps, including nonzero parameters.
+    public init(
+        outputPositiveNode: Node,
+        outputReferenceNode: Node = .ground,
+        sweep: FrequencySweep,
+        dcConfig: ConvergenceConfig = ConvergenceConfig(),
+        nodeInitialGuess: [Node: Double] = [:],
+        perturbationFraction: Double = 1e-6,
+        minimumPerturbation: Double,
         deviceBinding: any CircuitDeviceBinding = StandardCircuitDeviceBinding()
     ) {
         self.outputPositiveNode = outputPositiveNode
@@ -52,10 +71,12 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
             perturbations = try CircuitParameterPerturbation.makeSourceResolved(
                 parameters: resolver.sensitivityParameters(in: plan, cancellation: cancellation),
                 instances: plan.ir.instances, fraction: perturbationFraction,
-                minimumDelta: minimumPerturbation, cancellation: cancellation)
+                minimumDelta: minimumPerturbation,
+                relativeForNonzero: usesRelativeStepForNonzeroValues, cancellation: cancellation)
         } else {
             perturbations = try CircuitParameterPerturbation.makeAll(instances: plan.ir.instances,
-                fraction: perturbationFraction, minimumDelta: minimumPerturbation, cancellation: cancellation)
+                fraction: perturbationFraction, minimumDelta: minimumPerturbation,
+                relativeForNonzero: usesRelativeStepForNonzeroValues, cancellation: cancellation)
         }
         let analysisID = AnalysisID()
         let startTimestamp = Timestamp()

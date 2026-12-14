@@ -2035,3 +2035,11 @@ The PR05 configured resolution travels with the transient configuration.
 Precision settings with an explicit resolution use a separate graded
 transient tag and encode the exact count. The CLI saves and reconstructs
 that field for verification. Missing selection preserves earlier receipts.
+
+### AC sensitivity binding and step policy
+
+Prepared execution copies the requested analysis and replaces its binding,
+budget and reservation for this run. Preserve the chosen step policy from
+CoreSpiceAnalysis through rebinding. The CLI uses the omitted-minimum
+initializer. Verify its saved replacements and derivatives on scaled RC
+decks and exercise explicit floors on the prepared diode path.

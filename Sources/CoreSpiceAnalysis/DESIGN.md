@@ -1171,3 +1171,17 @@ and other errors retain their original path. This describes the DC
 subanalysis, without asserting a specific solver or device inside it.
 A per-call argument and an immutable error carry the information. There
 is no event listener, new mutable state, vector copy or extra evaluation.
+
+### AC perturbation selection
+
+The initializer without an absolute minimum selects relative steps. With
+nominal x and finite positive fraction f, use abs(x) * f for nonzero x.
+A universal absolute floor can exceed the entire capacitance. At zero keep
+the prior 1e-12 step. Passing minimumPerturbation explicitly selects the
+original max(abs(x) * f, minimumPerturbation) rule, as does DC. The analysis
+exposes which policy applies. CircuitParameterPerturbation owns this pure
+choice for ordinary, diode and source inputs before the existing checks for
+finite distinct replacements and computation of the represented difference.
+No retries, extra solves or changes to storage or synchronization are needed.
+ACSensitivityTests covers the analytic derivative, zero, the explicit
+floor and an unrepresentable step. Source execution preserves raw units.
