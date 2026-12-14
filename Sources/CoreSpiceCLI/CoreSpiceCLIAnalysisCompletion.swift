@@ -95,7 +95,7 @@ public struct CoreSpiceCLIAnalysisCompletion: Codable, Sendable, Hashable {
                 throw CoreSpiceCLICaseError.incompleteOutput("Encoded source completion content identity differs")
             }
             guard let saved = preparedRecord else { throw CoreSpiceCLICaseError.incompleteOutput("Missing validated source completion") }
-            guard saved.schemaVersion == (analysis == "network" ? 9 : 7), saved.analysis == analysis, let full = saved.savedWaveform,
+            guard (analysis == "network" ? [9, 10].contains(saved.schemaVersion) : saved.schemaVersion == 7), saved.analysis == analysis, let full = saved.savedWaveform,
                   full.coordinates.count == waveform.points, waveform.runs == nil,
                   waveform.variables.allSatisfy({ name in full.variables.contains { $0.name == name } }),
                   (analysis == "sens" ? saved.sensitivityEvidence != nil : analysis == "network" ? saved.network != nil : saved.transferFunction != nil) else {

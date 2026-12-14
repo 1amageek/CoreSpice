@@ -411,3 +411,15 @@ Keep ordinary AC observations and saved Y-to-S/Z replay unchanged.
 Check the impedance of a lightly loaded port against the series solution
 of the represented circuit to relative error at most 1e-10, and compare
 loaded model ports with independent high-precision stamped solves.
+
+## PR19 network boundary replay
+
+Reject a dependent set of voltage ports on execution and import.
+Bind new CLI records to the exact ordered source declarations, input
+and configuration identities, analysis index and stored operating point.
+Reject a missing binding, a mismatched schema pair and single-field
+changes under unchanged evidence. Keep valid historical records readable
+for inspection with their original evidence limits. Preserve numerical
+replay, cancellation and cumulative admission. Verify prepared and batch
+paths and actual model records. A local consistency check cannot prove
+authenticity against a replacement of the entire record.

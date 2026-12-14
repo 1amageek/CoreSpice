@@ -103,6 +103,7 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
             residualTolerance: Double(bitPattern: residualToleranceBits), executionLimits: executionLimits) }
     }
     let schemaVersion: Int
+    let boundaryDigest: String?
     let profile: String
     let excitation: String
     let currentConvention: String
@@ -119,7 +120,7 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
     let limits: Limits
     private let reservation: SPICESourceStorageReservation?
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, profile, excitation, currentConvention, matrixAxes, stabilityScope,
+        case schemaVersion, boundaryDigest, profile, excitation, currentConvention, matrixAxes, stabilityScope,
              sourceInputIdentity, configurationIdentity, analysisIndex, sourceArtifacts, osdiInstances, ports, points, operatingPoint, limits
     }
 
@@ -140,7 +141,7 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
         bytes = try CoreSpiceCLIPrecisionExecution.add(bytes,
             CoreSpiceCLIPrecisionExecution.multiply(UInt64(output.prepared.input.sources.count), 1024))
         reservation = try output.prepared.input.resources.reserveStorage(kind: .liveOwnedBytes, byteCount: bytes)
-        schemaVersion = 1; profile = "voltage-controlled.real-power-wave.v1"
+        schemaVersion = 2; profile = "voltage-controlled.real-power-wave.v1"
         excitation = "unit-port-voltage.other-independent-ac-zero"
         currentConvention = "into-dut.negative-source-branch"
         matrixAxes = "row-response.column-excitation"
@@ -165,12 +166,16 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
         points = result.points.map(Point.init)
         operatingPoint = try .init(operatingPoint: result.operatingPoint)
         limits = .init(policy)
+        boundaryDigest = try Self.digest(source: sourceInputIdentity, configuration: configurationIdentity,
+            index: analysisIndex, ports: ports, op: operatingPoint, maximumBytes: limits.maximumTemporaryBytes,
+            resources: output.prepared.input.resources)
         try validate()
     }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
+        boundaryDigest = try c.decodeIfPresent(String.self, forKey: .boundaryDigest)
         profile = try c.decode(String.self, forKey: .profile)
         excitation = try c.decode(String.self, forKey: .excitation)
         currentConvention = try c.decode(String.self, forKey: .currentConvention)
@@ -190,12 +195,59 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
         guard let context = decoder.userInfo[CoreSpiceCLINetworkVerification.key] as? CoreSpiceCLINetworkVerification else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("RF cold import requires CoreSpiceCLIJSON.networkDecoder and explicit verification resources")
         }
+        if let boundaryDigest {
+            let actual = try Self.digest(source: sourceInputIdentity, configuration: configurationIdentity,
+                index: analysisIndex, ports: ports, op: operatingPoint, maximumBytes: limits.maximumTemporaryBytes,
+                resources: context.source)
+            guard boundaryDigest == actual else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Saved network boundary differs from its binding")
+            }
+        }
         try validateSavedMathematics(context)
+    }
+
+    private static func digest(
+        source: String, configuration: String, index: Int, ports: [Port], op: SPICENativeStoredDCResult,
+        maximumBytes: Int, resources: any SPICESourceResourceAccounting
+    ) throws -> String {
+        guard index >= 0, maximumBytes > 0, op.analysis == "op", op.points.count == 1,
+              let point = op.points.first else {
+            throw CoreSpiceCLIOSDIError.incompleteReceipt("Invalid network boundary inputs")
+        }
+        let digest = try SPICEPreparationEncoding.digest(domain: "CoreSpice.network-boundary.v2",
+            maximumBytes: UInt64(maximumBytes), resources: resources) { encoder in
+            try encoder.field(source)
+            try encoder.field(configuration)
+            try encoder.integer(UInt64(index))
+            try encoder.integer(UInt64(ports.count))
+            for port in ports {
+                guard port.branch >= 0, port.positiveNode >= 0, port.referenceNode >= 0 else {
+                    throw CoreSpiceCLIOSDIError.incompleteReceipt("Invalid network port identifier")
+                }
+                try encoder.field(port.source)
+                try encoder.integer(UInt64(port.branch))
+                try encoder.integer(UInt64(port.positiveNode))
+                try encoder.integer(UInt64(port.referenceNode))
+                try encoder.integer(port.referenceImpedanceBits)
+                try encoder.integer(port.prescribedDCBits)
+            }
+            try encoder.field(point.representation.rawValue)
+            try encoder.integer(UInt64(point.iterations))
+            try encoder.integer(UInt64(op.rows.count))
+            for (row, entry) in op.rows.enumerated() {
+                try encoder.field(entry.kind.rawValue)
+                try encoder.integer(UInt64(entry.identifier))
+                try encoder.integer(point.highBits[row])
+                if let low = point.lowBits { try encoder.integer(low[row]) }
+            }
+        }
+        return digest.hexadecimalValue
     }
 
     func validate() throws {
         try limits.value.validate()
-        guard schemaVersion == 1, profile == "voltage-controlled.real-power-wave.v1",
+        guard (schemaVersion == 1 && boundaryDigest == nil) || (schemaVersion == 2 && boundaryDigest != nil),
+              profile == "voltage-controlled.real-power-wave.v1",
               excitation == "unit-port-voltage.other-independent-ac-zero",
               currentConvention == "into-dut.negative-source-branch", matrixAxes == "row-response.column-excitation",
               stabilityScope == "pointwise-two-port-algebra.internal-stability-assumed.no-broadband-claim",
@@ -244,6 +296,23 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
         }
     }
 
+    private func validateIndependence(
+        square: Int, budget: TransientExecutionBudget, context: CoreSpiceCLINetworkVerification
+    ) throws {
+        let (work, overflow) = square.multipliedReportingOverflow(by: 8)
+        guard !overflow else { throw SPICESourceStorageError.arithmeticOverflow }
+        try budget.chargeWork(work)
+        let bytes = try CoreSpiceCLIPrecisionExecution.multiply(UInt64(ports.count), 64 * 8)
+        let scratch = try context.storage.reserveTemporaryBytes(bytes)
+        defer { withExtendedLifetime(scratch) {} }
+        var forest = NetworkPortForest()
+        for port in ports {
+            try context.source.checkCancellation()
+            if context.cancellation.isCancelled || Task.isCancelled { throw CancellationError() }
+            try forest.insert(positive: port.positiveNode, reference: port.referenceNode)
+        }
+    }
+
     private func validateSavedMathematics(_ context: CoreSpiceCLINetworkVerification) throws {
         guard context.numerical.limits == limits.executionLimits else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("RF cold verification policy differs from saved numerical limits")
@@ -253,6 +322,7 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
         let (square, overflow) = ports.count.multipliedReportingOverflow(by: ports.count)
         guard !overflow else { throw SPICESourceStorageError.arithmeticOverflow }
         let budget = try context.numerical.budget(dimension: ports.count, nonZeroCount: square, deviceCount: 0)
+        try validateIndependence(square: square, budget: budget, context: context)
         for point in points {
             try context.source.checkCancellation()
             let bytes = try CoreSpiceCLIPrecisionExecution.add(256,

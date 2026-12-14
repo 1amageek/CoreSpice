@@ -204,3 +204,12 @@ For a series feed of conductance g with a shunt, let d be the stamped
 diagonal of the intermediate node. Elimination gives inward current
 g*(d-g)/d for unit drive, hence Z = 1/g + 1/(d-g). Check this represented
 circuit in NetworkParametersTests and retain failure on exhausted quotas.
+
+### Port independence on reload
+
+Execution and inspection share a run-local forest of node identifiers.
+An edge between components joins them. An edge within a component closes
+a loop in which voltage differences must sum to zero, contradicting unit
+excitation of that edge with all other drives zero. Refuse either
+orientation, including parallel sources. The forest stores at most one
+link per port and requires at most a quadratic number of parent visits.

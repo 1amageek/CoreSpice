@@ -42,7 +42,7 @@ struct NetworkParameterCLITests {
         let cases = try #require(saved.cases); try #require(cases.count == 1)
         let actual = try #require(completed.output.networkResult)
         let rf = try #require(cases[0].completion.network)
-        #expect(saved.schemaVersion == 6 && cases[0].completion.schemaVersion == 9)
+        #expect(saved.schemaVersion == 6 && cases[0].completion.schemaVersion == 10)
         #expect(rf.ports.map(\.source) == ["v1", "v2"])
         #expect(rf.operatingPoint.analysis == "op")
         for (index, point) in actual.points.enumerated() {
@@ -64,6 +64,67 @@ struct NetworkParameterCLITests {
         #expect(rows.count == expectedRowCount)
         #expect(rows[0].contains("availability"))
         try rf.validateWaveform(cases[0].waveform)
+    }
+
+    @Test func boundaryBindingAndIndependentPortsAreRequiredOnImport() async throws {
+        let (directory, path) = try fixture()
+        defer { cleanup(directory) }
+        let run = try await CoreSpicePreparedCommand(arguments: [path.path] + flags + ["--json"]).executeWithRecord()
+        let leaf = try #require(run.record.cases?.first?.completion)
+        let bytes = try JSONEncoder().encode(leaf)
+        let original = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        let waveform = try #require(leaf.savedWaveform)
+        let waveformBytes = try JSONEncoder().encode(waveform)
+        for change in ["clean", "bias", "branch", "name", "reverse", "loop", "op", "missing", "leaf", "legacyLoop", "legacy"] {
+            var object = original
+            var network = try #require(object["network"] as? [String: Any])
+            var ports = try #require(network["ports"] as? [[String: Any]])
+            switch change {
+            case "clean": break
+            case "bias": ports[0]["prescribedDCBits"] = 1.0.nextUp.bitPattern
+            case "branch":
+                let branch = ports[0]["branch"]
+                ports[0]["branch"] = ports[1]["branch"]
+                ports[1]["branch"] = branch
+            case "name": ports[0]["source"] = "other"
+            case "reverse":
+                ports[0]["referenceNode"] = ports[0]["positiveNode"]
+                ports[0]["positiveNode"] = 0
+            case "loop": ports[0]["positiveNode"] = ports[1]["positiveNode"]
+            case "op":
+                var op = try #require(network["operatingPoint"] as? [String: Any])
+                var points = try #require(op["points"] as? [[String: Any]])
+                var bits = try #require(points[0]["highBits"] as? [UInt64])
+                bits[0] ^= 1
+                points[0]["highBits"] = bits
+                op["points"] = points
+                network["operatingPoint"] = op
+            case "missing": network.removeValue(forKey: "boundaryDigest")
+            case "leaf": object["schemaVersion"] = 9
+            case "legacy", "legacyLoop":
+                object["schemaVersion"] = 9
+                network["schemaVersion"] = 1
+                network.removeValue(forKey: "boundaryDigest")
+                if change == "legacyLoop" { ports[1]["positiveNode"] = ports[0]["positiveNode"] }
+            default: Issue.record("Unknown fixture mutation")
+            }
+            network["ports"] = ports
+            object["network"] = network
+            // JSONSerialization can round waveform doubles or turn -0 into 0.
+            object["savedWaveform"] = "waveform-slot"
+            var data = try JSONSerialization.data(withJSONObject: object)
+            let slot = try #require(data.range(of: Data(#""waveform-slot""#.utf8)))
+            data.replaceSubrange(slot, with: waveformBytes)
+            let reader = try decoder()
+            if change == "legacy" || change == "clean" {
+                let restored = try reader.decode(CoreSpiceCLIPreparedRunRecord.self, from: data)
+                #expect(restored.network?.ports == leaf.network?.ports)
+            } else {
+                #expect(throws: (any Error).self, "Accepted \(change)") {
+                    try reader.decode(CoreSpiceCLIPreparedRunRecord.self, from: data)
+                }
+            }
+        }
     }
 
     @Test func requiredNetworkRecordPortReferenceMatrixAndZAvailabilityCannotBeTampered() async throws {

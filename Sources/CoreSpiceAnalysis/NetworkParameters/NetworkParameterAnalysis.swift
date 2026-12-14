@@ -178,12 +178,7 @@ public struct NetworkParameterAnalysis: Analysis, Sendable {
             variableMap: plan.topology.variableMap, config: dcConfig)
         var indices = [Int]()
         indices.reserveCapacity(ports.count)
-        var parents = [Node: Node]()
-        func root(_ node: Node) -> Node {
-            var current = node
-            while let next = parents[current], next != current { current = next }
-            return current
-        }
+        var forest = NetworkPortForest()
         for port in ports {
             var sourceIndex: Int?
             for (index, instance) in plan.ir.instances.enumerated()
@@ -212,9 +207,7 @@ public struct NetworkParameterAnalysis: Analysis, Sendable {
                 try equationPolicy?.requireElectricalEndpoint(node, variableMap: plan.topology.variableMap,
                     context: "Network port")
             }
-            let positiveRoot = root(source.nodes[0]), negativeRoot = root(source.nodes[1])
-            guard positiveRoot != negativeRoot else { throw NetworkParameterError.dependentPorts }
-            parents[positiveRoot] = negativeRoot
+            try forest.insert(positive: source.nodes[0].id, reference: source.nodes[1].id)
             indices.append(index)
         }
         return indices

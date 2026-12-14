@@ -77,7 +77,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         if let network, let savedWaveform { try network.validateWaveform(savedWaveform) }
         if let transferFunction, let savedWaveform { try transferFunction.validateWaveform(savedWaveform) }
         nativeDCResult = (general && phase == "dc") || output.storedDCResult?.points.contains(where: { $0.representation == .compensated }) == true ? output.storedDCResult : nil
-        schemaVersion = phase == "network" ? 9 : general ? (phase == "four" && budget != nil ? 8 : 7) : nativeDCResult != nil ? 5 : budget != nil ? 4 : !output.prepared.circuitPreparation.osdiPreparationRecords.isEmpty && output.waveform.metadata.analysisType != .operatingPoint ? 3 : 2; status="succeeded"
+        schemaVersion = phase == "network" ? 10 : general ? (phase == "four" && budget != nil ? 8 : 7) : nativeDCResult != nil ? 5 : budget != nil ? 4 : !output.prepared.circuitPreparation.osdiPreparationRecords.isEmpty && output.waveform.metadata.analysisType != .operatingPoint ? 3 : 2; status="succeeded"
         solverIdentity = output.prepared.solverIdentity
         sourceInputIdentity=output.sourceInputIdentity.hexadecimalValue
         configurationIdentity=output.configurationIdentity.hexadecimalValue
@@ -262,7 +262,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
     init(from decoder: any Decoder) throws {
         let c=try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion=try c.decode(Int.self,forKey: .schemaVersion); status=try c.decode(String.self,forKey: .status)
-        guard [2, 3, 4, 5, 6, 7, 8, 9].contains(schemaVersion), status=="succeeded" else {
+        guard [2, 3, 4, 5, 6, 7, 8, 9, 10].contains(schemaVersion), status=="succeeded" else {
             throw DecodingError.dataCorruptedError(forKey: .schemaVersion,in: c,debugDescription: "Unsupported prepared completion schema/status")
         }
         prescribedSupplyAnalysis = try c.decodeIfPresent(AnalysisKind.self, forKey: .prescribedSupplyAnalysis)
@@ -325,7 +325,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         guard cases == nil, expectedCaseCount == nil, temperatureCount == nil, numericalUsage == nil else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Spurious prepared family fields")
         }
-        if schemaVersion == 7 || schemaVersion == 8 || schemaVersion == 9 {
+        if (7...10).contains(schemaVersion) {
             guard let analysis, ["dc", "tf", "pz", "sens", "four", "network"].contains(analysis), let savedWaveform,
                   savedWaveform.analysis.rawValue == analysis, savedWaveform.coordinates.count == points,
                   (nativeDCResult == nil || analysis == "dc"), osdiExecution == nil, osdiVariables == nil,
@@ -336,12 +336,14 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
             if analysis == "dc" { try validateOSDIDC(savedWaveform) }
             guard (analysis == "tf") == (transferFunction != nil), (analysis == "sens") == (sensitivityEvidence != nil),
                   (schemaVersion == 8) == (fourierTransientExecution != nil), schemaVersion != 8 || analysis == "four",
-                  (schemaVersion == 9) == (network != nil), (analysis == "network") == (network != nil) else {
+                  (schemaVersion == 9 || schemaVersion == 10) == (network != nil), (analysis == "network") == (network != nil) else {
                 throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing or spurious general derivation evidence")
             }
             if let network {
                 try network.validateWaveform(savedWaveform)
-                guard network.sourceInputIdentity == sourceInputIdentity,
+                guard (schemaVersion == 9 && network.schemaVersion == 1) ||
+                      (schemaVersion == 10 && network.schemaVersion == 2),
+                      network.sourceInputIdentity == sourceInputIdentity,
                       network.configurationIdentity == configurationIdentity else {
                     throw CoreSpiceCLIOSDIError.incompleteReceipt("Network completion identity differs")
                 }
