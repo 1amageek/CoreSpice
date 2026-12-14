@@ -315,16 +315,22 @@ framing. It does not accept a saved facts digest or hash the JSON as a substitut
 This is internal record consistency, not a signature or external authentication;
 an expected complete artifact digest remains a separate caller trust boundary.
 
-The replay admits two exact algorithm/solver pairs under the unchanged facts-v1
-and final-binding-v6 framing: current `precision.v3` with
-`CoreSpice.SparseLU.SwiftCSC.v2`, and historical `precision.v3` with
-`CoreSpice.SparseLU.Accelerate.v1`. Here `precision.v3` abbreviates the complete
-`CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3` identifier. The current
-Native verifier owns the former; the latter preserves the independently qualified
-historical artifacts. The actual recorded solver bytes always enter the facts
-commitment, so switching even between these supported pairs without recomputing
-the exact configuration must fail. Unknown algorithm/solver versions refuse;
-`precision.v2` was not admitted and receives no implicit upgrade. Model, source,
+The replay admits exact pairs under the unchanged facts-v1 and final-binding-v6
+framing. The algorithm prefix is `CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.`.
+
+| Algorithm suffix | Solver | Evidence |
+|---|---|---|
+| v5 | `CoreSpice.SparseLU.SwiftCSC.v3` | Current Native producer |
+| v3 | `CoreSpice.SparseLU.SwiftCSC.v2` | Historical |
+| v3 | `CoreSpice.SparseLU.Accelerate.v1` | Historical |
+
+The pair list applies to independent transient qualification. Native record
+reconstruction alone does not qualify additional combinations. A supplied outer
+solver must agree with the precision record. Graded grids and nonempty simulation
+overrides require additional Native frames and are outside this fixture profile.
+Reject them before evaluating points. Both recorded identifiers enter the facts
+commitment. Changing to another accepted pair with the previous digest must fail.
+Reject all other pairs, including `precision.v2`. Model, source,
 setup, row, gate, settings and both configuration identity checks are unchanged.
 `verify_binding.py` checks the actual saved current binding before any point call,
 plus explicit historical consistency and forged-version/commitment refusals. This

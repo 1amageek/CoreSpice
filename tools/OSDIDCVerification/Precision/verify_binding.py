@@ -48,9 +48,11 @@ def main():
         checks.append(dict(case='actual-saved-current-binding', passed=True,
                            configurationIdentity=record['configurationIdentity']))
 
-        def reject(name, mutate, reason):
+        def reject(name, changes, reason, outer=None):
             damaged = copy.deepcopy(record)
-            mutate(damaged['osdiExecution']['precision'])
+            damaged['osdiExecution']['precision'].update(changes)
+            if outer is not None:
+                damaged['solverIdentity'] = outer
             try:
                 a.decode(damaged, manifest, case)
             except a.Refusal as error:
@@ -59,31 +61,39 @@ def main():
             else:
                 raise AssertionError('binding_corruption_accepted:' + name)
 
-        reject('unknown-solver-version', lambda p: p.__setitem__('solverIdentity', 'CoreSpice.SparseLU.SwiftCSC.v3'),
-               'binding_algorithm_solver')
-        reject('unknown-historical-solver-version', lambda p: p.__setitem__('solverIdentity', 'CoreSpice.SparseLU.Accelerate.v2'),
-               'binding_algorithm_solver')
-        reject('unsupported-old-algorithm', lambda p: p.__setitem__('algorithmIdentity',
-               'CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v2'), 'precision_algorithm_context')
-        reject('unknown-algorithm-version', lambda p: p.__setitem__('algorithmIdentity',
-               'CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v4'), 'precision_algorithm_context')
-        reject('supported-solver-with-unchanged-commitment',
-               lambda p: p.__setitem__('solverIdentity', binding.LEGACY_SOLVER), 'native_v6_configuration_mismatch')
-        reject('changed-legacy-base', lambda p: p.__setitem__('legacyBaseDigest', '0' * 64),
-               'native_v6_configuration_mismatch')
+        for solver in ('CoreSpice.SparseLU.SwiftCSC.v4', 'CoreSpice.SparseLU.Accelerate.v2',
+                       binding.LEGACY_SOLVER, binding.PREVIOUS_SOLVER):
+            reject('wrong-solver-' + solver, dict(solverIdentity=solver), 'binding_algorithm_solver', solver)
+        for version in ('v2', 'v4', 'v6'):
+            algorithm = 'CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.' + version
+            reject('unsupported-algorithm-' + version, dict(algorithmIdentity=algorithm), 'precision_algorithm_context')
+        reject('crossed-pair', dict(algorithmIdentity=a.HISTORICAL_ALGORITHM), 'binding_algorithm_solver')
+        reject('outer-solver', {}, 'outer_solver_mismatch', binding.PREVIOUS_SOLVER)
+        reject('changed-legacy-base', dict(legacyBaseDigest='0' * 64), 'native_v6_configuration_mismatch')
+        settings = copy.deepcopy(precision['settings'])
+        settings['transient']['gradedGridResolution'] = 2
+        reject('unbound-graded-grid', dict(settings=settings), 'unsupported_graded_grid')
+        settings['transient'] = None
+        reject('null-transient-settings', dict(settings=settings), 'malformed_transient_settings')
+        models = copy.deepcopy(precision['coldModels'])
+        models[0]['simulationParameters'] = [dict(name='gmin', type='real', value=1e-3)]
+        reject('unbound-simulation-parameters', dict(coldModels=models), 'unsupported_simulation_parameters')
 
-        # A separately framed historical contract is a consistency control, not
-        # a claim that this current trace was produced by the historical solver.
-        historical = copy.deepcopy(record)
-        historical_precision = historical['osdiExecution']['precision']
-        historical_precision['solverIdentity'] = binding.LEGACY_SOLVER
-        historical_identity, _ = binding.expected_identity(replace(admitted, record=historical,
-            execution=historical['osdiExecution'], precision=historical_precision))
-        assert historical_identity != record['configurationIdentity']
-        historical_precision['configurationSHA256'] = historical['configurationIdentity'] = historical_identity
-        a.decode(historical, manifest, case)
-        checks.append(dict(case='separately-framed-historical-contract', passed=True,
-                           configurationIdentity=historical_identity, numericalReplay=False))
+        # Reframed controls check version binding only. They never establish numerical provenance.
+        for solver in (binding.LEGACY_SOLVER, binding.PREVIOUS_SOLVER):
+            changes = dict(algorithmIdentity=a.HISTORICAL_ALGORITHM, solverIdentity=solver)
+            reject('stale-commitment-' + solver, changes, 'native_v6_configuration_mismatch', solver)
+            historical = copy.deepcopy(record)
+            historical['solverIdentity'] = solver
+            historical_precision = historical['osdiExecution']['precision']
+            historical_precision.update(changes)
+            historical_identity, _ = binding.expected_identity(replace(admitted, record=historical,
+                execution=historical['osdiExecution'], precision=historical_precision))
+            assert historical_identity != record['configurationIdentity']
+            historical_precision['configurationSHA256'] = historical['configurationIdentity'] = historical_identity
+            a.decode(historical, manifest, case)
+            checks.append(dict(case='separately-framed-' + solver, passed=True,
+                               configurationIdentity=historical_identity, numericalReplay=False))
     finally:
         caller.point = original_point
     assert point_calls == 0

@@ -4,9 +4,14 @@ import artifact as a
 
 FACTS_DOMAIN = 'CoreSpice.native-precision-replay-facts.v1'
 FINAL_DOMAIN = 'CoreSpice.native-configuration.v6.osdi-precision-binding'
-SOLVER = 'CoreSpice.SparseLU.SwiftCSC.v2'
+SOLVER = 'CoreSpice.SparseLU.SwiftCSC.v3'
+PREVIOUS_SOLVER = 'CoreSpice.SparseLU.SwiftCSC.v2'
 LEGACY_SOLVER = 'CoreSpice.SparseLU.Accelerate.v1'
-ALGORITHM_SOLVER_CONTRACTS = ((a.ALGORITHM, SOLVER), (a.ALGORITHM, LEGACY_SOLVER))
+ALGORITHM_SOLVER_CONTRACTS = (
+    (a.ALGORITHM, SOLVER),
+    (a.HISTORICAL_ALGORITHM, PREVIOUS_SOLVER),
+    (a.HISTORICAL_ALGORITHM, LEGACY_SOLVER),
+)
 
 
 class Encoder:
@@ -138,6 +143,8 @@ def expected_identity(decoded):
     precision = decoded.precision
     a.require((precision['algorithmIdentity'], precision['solverIdentity']) in ALGORITHM_SOLVER_CONTRACTS,
               'binding_algorithm_solver')
+    a.require(decoded.record.get('solverIdentity', precision['solverIdentity']) == precision['solverIdentity'],
+              'outer_solver_mismatch')
     maximum = min(a.MAX_JSON, precision['executionBudget']['maximumEvidenceBytes'])
     facts = Encoder(FACTS_DOMAIN, maximum)
     facts.digest(precision['sourceInputIdentity'])

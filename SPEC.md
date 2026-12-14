@@ -301,3 +301,14 @@ a timestep or integration-method retry. Preserve applicable Newton and
 GMIN proposals, legacy inputs, and unrelated diagnostics in mixed reports.
 Test a failed initial solve, failure after initialization, UIC, successful
 output, original API errors, round-trip planning and incompatible targets.
+
+## PR06 independent precision replay
+
+For the existing flat, ungraded transient qualification profile with no simulation
+overrides, admit the current Native precision v5 and SwiftCSC v3 pair alongside
+the two historically qualified v3 algorithm pairs. Preserve exact identifiers
+in the reconstructed facts and require any outer solver to agree. Reject crossed
+pairs, unknown versions, unsupported settings and stale commitments before point
+evaluation. Require exact candidate equality across API and CLI and check every
+accepted step against its saved equation gates with the independent 512-bit
+oracle. Historical records keep their original version and provenance.

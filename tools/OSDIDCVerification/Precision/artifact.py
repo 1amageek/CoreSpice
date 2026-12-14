@@ -13,7 +13,8 @@ MAX_JSON = 64*1024*1024
 MAX_SOURCE = 8*1024*1024
 MAX_ROWS = 128
 MAX_STEPS = 1000
-ALGORITHM = 'CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3'
+ALGORITHM = 'CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v5'
+HISTORICAL_ALGORITHM = 'CoreSpice.NativeCPU.OSDI.op-ac-tran-noise.precision.v3'
 NONE = 0xffffffff
 
 
@@ -445,8 +446,12 @@ def _decode(record, manifest, case=None):
     require(type(execution['schemaVersion']) is int and execution['schemaVersion'] == 2 and
             execution['analysis'] == 'tran' and type(precision['schemaVersion']) is int and
             precision['schemaVersion'] == 1, 'precision_schema')
-    require(precision['algorithmIdentity'] == ALGORITHM and precision['displayRepresentation'] == 'rounded-binary64' and bits(precision['endpointLowComponent']) == 0, 'precision_algorithm_context')
+    require(precision['algorithmIdentity'] in (ALGORITHM, HISTORICAL_ALGORITHM) and
+            precision['displayRepresentation'] == 'rounded-binary64' and bits(precision['endpointLowComponent']) == 0, 'precision_algorithm_context')
     require(digest(precision['configurationSHA256']) == record['configurationIdentity'] and digest(precision['sourceInputIdentity']) == record['sourceInputIdentity'], 'outer_identity_mismatch')
+    transient = precision['settings']['transient']
+    require(isinstance(transient, dict), 'malformed_transient_settings')
+    require(transient.get('gradedGridResolution') is None, 'unsupported_graded_grid')
     budget = precision['executionBudget']
     for name in ('maximumNativeAllocationBytes', 'maximumLiveOwnedBytes', 'maximumTemporaryBytes', 'maximumHashedBytes', 'maximumEvidenceBytes'):
         require(integer(budget[name], (1<<63)-1) > 0, 'execution_budget')
@@ -546,6 +551,7 @@ def _decode(record, manifest, case=None):
     qualified = {x['sha256']: x for x in manifest['models']}
     models, owned_rows = [], set()
     for cold in precision['coldModels']:
+        require(cold.get('simulationParameters', []) == [], 'unsupported_simulation_parameters')
         name = cold['instanceName'].casefold()
         require(name in outer and all(x.name != name for x in models), 'cold_instance_identity')
         original = outer[name]
