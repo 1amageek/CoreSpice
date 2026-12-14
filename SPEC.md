@@ -100,8 +100,10 @@ SPICEMeasureCrossingTests and MeasureCommandTests.
 | Numerical range | Opposite finite extremes, tiny weights, cancellation, ties at zero, exact endpoints, ordinary and missed crossings |
 | Public entry | SPICEMeasureEvaluator and post-hoc CLI with independent rational comparison and typed failure. Retain existing RMS clipping behavior. |
 
-Durations subtract the two reported coordinates. Expression evaluation before
-the comparison and rounding of the input waveform remain separate operations.
+For durations, use the exact event order and single rounding specified in
+[PR10 crossing intervals](#pr10-crossing-intervals). Expression evaluation
+before the comparison and rounding of the input waveform remain separate
+operations.
 
 ## PR10 waveform area and mean
 
