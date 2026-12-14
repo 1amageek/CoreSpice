@@ -108,6 +108,58 @@ struct TransientGradedGridTests {
         #expect(abs(observed - expected) <= 1e-9)
     }
 
+    @Test func shortRampUsesRecordedTimeForEulerCurrent() async throws {
+        let delay = 1e-3
+        let rise = 1e-12
+        let capacitance = 1e-15
+        let (result, out) = try await run(4096, delay: delay, rise: rise,
+            capacitance: capacitance, stop: delay + 2 * rise, minimum: 1e-22)
+        let edge = try #require(result.timePoints.firstIndex(of: delay))
+        for index in edge..<(edge + 2) {
+            let step = result.acceptedSteps[index]
+            let time = result.timePoints[index]
+            let end = result.timePoints[index + 1]
+            let elapsed = end - time
+            #expect(step.method == .backwardEuler)
+            #expect(step.timeStep == elapsed)
+            #expect(time + elapsed / 4 - time == elapsed / 4)
+            #expect(time + elapsed / 2 - time == elapsed / 2)
+            let initial = try result.voltage(at: out, timeIndex: index)
+            let voltage = try result.voltage(at: out, timeIndex: index + 1)
+            let source = (end - delay) / rise
+            let current = capacitance * (voltage - initial) / elapsed
+            #expect(abs((source - voltage) / 1000 - current) < 1e-15)
+        }
+        #expect(result.timePoints.contains(delay + rise))
+        #expect(result.timePoints.last == delay + 2 * rise)
+    }
+
+    @Test func clockAlignmentPreservesCapsAndForcedEndpoints() {
+        let base = 1.0
+        let tick = base.ulp
+        let end = base + 11 * tick
+        var schedule = BreakpointManager()
+        schedule.addBreakpoints([base, end])
+        _ = schedule.constrainTimeStep(currentTime: base, proposedStep: tick)
+        func aligned(_ ticks: Double, minimum: Double = 1, stop: Double = 2, bootstrap: Bool = true) -> Double {
+            schedule.clockAlignedStep(at: base, proposedStep: ticks * tick,
+                minimum: minimum * tick, stop: stop, bootstrap: bootstrap)
+        }
+        #expect(aligned(7.75) == 4 * tick)
+        #expect(aligned(7.75, bootstrap: false) == 7 * tick)
+        #expect(aligned(7.75, minimum: 5) == 7 * tick)
+        #expect(aligned(7.75, minimum: 7.5) == 7.75 * tick)
+        #expect(aligned(11) == end - base)
+        #expect(aligned(7, stop: base + 7 * tick) == 7 * tick)
+
+        let crossing = BreakpointManager()
+        let time = base.nextDown
+        let step = crossing.clockAlignedStep(at: time, proposedStep: 8 * tick,
+            minimum: tick, stop: 2, bootstrap: true)
+        #expect(step == 7.5 * tick)
+        #expect(time + step - time == step)
+    }
+
     @Test func shortRampProtectsQuarterStep() {
         let boundary = 1.0
         for time in [boundary.nextDown, boundary, boundary.nextUp] {

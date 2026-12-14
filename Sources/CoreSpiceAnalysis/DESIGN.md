@@ -1224,6 +1224,28 @@ is at most T. A terminal interval without a right breakpoint retains the
 global grade. This adds no target-waveform dependence. The new constraint
 may add samples or exhaust the original budget on event-dense inputs.
 
+Ordinary binary64 stamping uses the proposed step. The waveform source
+uses the rounded absolute endpoint. At large times a short proposed step
+can differ appreciably from the elapsed time visible to the source.
+During an explicitly graded short segment (span below elapsed time), or
+when the adjacent event reduces the elapsed restart cap, apply an
+additional clock constraint before each ordinary trial. Compensated
+integration already forms an interval from both endpoints.
+
+For a free proposal h smaller than the positive accepted time t, choose
+the largest represented endpoint at or below t+h in real arithmetic.
+Subtract t to get the step. During bootstrap do this first for h/4,
+scaling back by four only if the half and full offsets are exact too.
+When that subdivision cannot fit, use the full-step rule. Keep the
+original proposal when alignment cannot advance within the minimum,
+when it hits a forced endpoint, or when a subdivision would leave a
+new subminimum remainder. The operation never enlarges the proposal.
+Subtraction of two represented times within a factor of two is exact.
+This arithmetic uses constant local storage and no new accepted state.
+Rejections retry from the same accepted time with the same bounds.
+TransientGradedGridTests checks the represented BE equation, minimum
+and binade boundaries. The clock rule does not remove BE truncation error.
+
 The start of a short ramp uses first-order Euler. The later trapezoidal
 steps can otherwise grow to a large fraction of the ramp width and undo
 the reduction in endpoint error. Scaling the grid this way limits the

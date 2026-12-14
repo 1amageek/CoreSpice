@@ -267,6 +267,16 @@ ungraded clock, error and work limits, and version graded transient,
 Fourier and precision identities. See TransientGradedGridTests and
 SPICESimulationFrontendTests.
 
+In a short graded segment, use representable ordinary trial intervals
+when shortening is admissible. The [clock rule](Sources/CoreSpiceAnalysis/DESIGN.md#graded-transient-grid)
+must preserve minimum and maximum constraints, forced endpoints, rejection
+history and the original ungraded and compensated clocks. For a 1 ps ramp
+at 1 ms driving a 1 ps RC at resolution 4096, check the first two BE steps
+against the recorded times and circuit equation. Require a first-step
+current residual below 1e-15 A. Check the minimum and clock boundaries
+and distinguish prior graded receipts. This is an integration consistency
+check, independent of the continuous-time accuracy gate.
+
 The nominal count is a spacing parameter. It is not a capacity grant or
 a global error certificate. Compare independent observations separately.
 

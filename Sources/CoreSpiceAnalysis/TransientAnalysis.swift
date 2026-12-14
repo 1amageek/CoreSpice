@@ -366,12 +366,15 @@ public struct TransientAnalysis: Analysis, Sendable {
                     }
                 }
                 dt = min(dt, config.maxTimeStep, deviceMaximumTimeStep)
+                var alignShortSegment = false
                 if let grid {
                     var cap = grid.extent * (currentTime / config.stopTime).squareRoot()
                     if previousDt == nil && currentTime > 0 {
                         let restart = breakpointMgr.gradedRestartLimit(at: currentTime, fraction: grid.fraction)
+                        alignShortSegment = restart < currentTime * grid.fraction
                         cap = min(cap, restart)
                     } else if let span = breakpointMgr.enclosingSpan(at: currentTime), span < currentTime {
+                        alignShortSegment = true
                         // Keep growth within a late ramp on the scale of that segment.
                         let local = grid.extent * (span / config.stopTime).squareRoot()
                         cap = min(cap, max(4 * currentTime.nextUp.ulp, local))
@@ -414,8 +417,12 @@ public struct TransientAnalysis: Analysis, Sendable {
                         throw AnalysisError.cancelled
                     }
 
-                    try Self.validateAdvance(time: currentTime, step: dt)
                     let bootstrapping = smoothHistoryCount < 3
+                    if alignShortSegment && !compensated {
+                        dt = breakpointMgr.clockAlignedStep(at: currentTime, proposedStep: dt,
+                            minimum: config.minTimeStep, stop: config.stopTime, bootstrap: bootstrapping)
+                    }
+                    try Self.validateAdvance(time: currentTime, step: dt)
                     let quarterTime = currentTime + dt / 4
                     let halfTime = currentTime + dt / 2
                     var embeddedBootstrap = bootstrapping && acceptedSteps > 0 && !(currentTime < quarterTime

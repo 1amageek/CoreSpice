@@ -69,6 +69,33 @@ public struct BreakpointManager: Sendable {
         return breakpoints[currentIndex] - breakpoints[currentIndex - 1]
     }
 
+    /// After breakpoint clipping, align a free short interval to the source clock.
+    /// This reads the cursor for the accepted time and never advances trial history.
+    func clockAlignedStep(at time: Double, proposedStep step: Double, minimum: Double,
+                          stop: Double, bootstrap: Bool) -> Double {
+        guard step > minimum, step < time else { return step }
+        let boundary = currentIndex < breakpoints.count ? min(stop, breakpoints[currentIndex]) : stop
+        guard time + step < boundary else { return step }
+
+        // Since the endpoint is between time and twice time, subtraction is exact.
+        // Rounding down also preserves device, grid and retry upper bounds.
+        func offset(_ limit: Double) -> Double {
+            let end = time + limit
+            let delta = end - time
+            return delta > limit ? end.nextDown - time : delta
+        }
+        if bootstrap {
+            let aligned = 4 * offset(step / 4)
+            if aligned >= minimum, aligned <= step,
+               time + aligned / 2 - time == aligned / 2,
+               time + aligned - time == aligned {
+                return aligned
+            }
+        }
+        let full = offset(step)
+        return full >= minimum ? full : step
+    }
+
     private mutating func advance(past time: Double) {
         while currentIndex < breakpoints.count && breakpoints[currentIndex] <= time {
             currentIndex += 1
