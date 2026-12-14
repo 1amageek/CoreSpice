@@ -238,19 +238,35 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
                 let real = try CompensatedValue(high: changed.real, low: Double(bitPattern: changed.lowBits ?? 0))
                     .subtracting(CompensatedValue(high: base.real, low: Double(bitPattern: base.lowBits ?? 0)))
                     .divided(by: increment)
-                guard child.absolute[index].realBits == (real.high + real.low).bitPattern else {
+                let absolute: Sample
+                let normalized: Sample?
+                if complex {
+                    guard let changedBits = changed.imaginaryBits, let baseBits = base.imaginaryBits else {
+                        throw CoreSpiceCLICaseError.incompleteOutput("AC sensitivity requires complex observations")
+                    }
+                    let baseImaginary = Double(bitPattern: baseBits)
+                    let imaginary = try CompensatedValue(high: Double(bitPattern: changedBits))
+                        .subtracting(CompensatedValue(high: baseImaginary)).divided(by: increment)
+                    let derivative = ComplexPair(real: real.high + real.low, imag: imaginary.high + imaginary.low)
+                    absolute = Sample(real: derivative.real, imaginary: derivative.imag)
+                    let voltage = ComplexPair(real: base.real, imag: baseImaginary)
+                    if voltage.magnitude > 1e-30 {
+                        let value = derivative * ComplexPair(real: nominal) / voltage
+                        normalized = Sample(real: value.real, imaginary: value.imag)
+                    } else {
+                        normalized = nil
+                    }
+                } else {
+                    let derivative = real.high + real.low
+                    absolute = Sample(scalar: derivative)
+                    let voltage = base.real + Double(bitPattern: base.lowBits ?? 0)
+                    normalized = abs(voltage) > 1e-30 ? Sample(scalar: derivative * nominal / voltage) : nil
+                }
+                guard child.absolute[index] == absolute else {
                     throw CoreSpiceCLICaseError.incompleteOutput("Sensitivity derivative differs from its original solved observations")
                 }
-                if complex {
-                    let imaginary = try CompensatedValue(high: Double(bitPattern: changed.imaginaryBits!))
-                        .subtracting(CompensatedValue(high: Double(bitPattern: base.imaginaryBits!))).divided(by: increment)
-                    guard child.absolute[index].imaginaryBits == (imaginary.high + imaginary.low).bitPattern else {
-                        throw CoreSpiceCLICaseError.incompleteOutput("AC sensitivity derivative differs from its original solved observations")
-                    }
-                }
-                if baseline[index].real == 0 && (baseline[index].imaginaryBits.map { Double(bitPattern: $0) == 0 } ?? true) &&
-                    (baseline[index].lowBits.map { Double(bitPattern: $0) == 0 } ?? true) && child.normalized[index] != nil {
-                    throw CoreSpiceCLICaseError.incompleteOutput("Normalized sensitivity is defined for a zero baseline")
+                guard child.normalized[index] == normalized else {
+                    throw CoreSpiceCLICaseError.incompleteOutput("Normalized sensitivity differs from its original solved observations")
                 }
             }
         }

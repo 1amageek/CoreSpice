@@ -888,6 +888,21 @@ retains its exact source-numeric-unit meaning; unavailable physical units are
 explicitly marked. A normalized value for a zero baseline is unavailable and is
 never replaced by zero.
 
+The CLI verifies schema 1 using the [completed observations](../CoreSpiceAnalysis/DESIGN.md#completed-sensitivity-observations)
+before accepting saved metrics. Recompute the derivative from the child and
+baseline using the recorded effective increment, then reproduce the analysis
+operation order for normalization.
+
+| Domain | Baseline | Stored normalized sample |
+|---|---|---|
+| DC | Sum of the high and low components | Scalar derivative times nominal, divided by baseline, with zero low bits |
+| AC | Selected complex voltage at this frequency | Complex derivative times the real nominal as a complex scalar, divided by baseline |
+
+Require a sample exactly when the baseline magnitude exceeds 1e-30. Match
+all component bits. A waveform agreeing with a changed derived sample cannot
+authorize it. This is a stateless check in the existing per-sample pass with
+constant extra space and no change to publication or storage ownership.
+
 A CoreSpice-owned versioned sensitivity artifact owns raw baseline/child outputs,
 source/configuration identities, exact patches, model inputs, effective increments
 and derivation identity. The existing Foundation artifact references and

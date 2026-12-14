@@ -82,6 +82,44 @@ struct SensitivityCasePublicationTests {
         }
     }
 
+    @Test(arguments: [false, true])
+    func replayRejectsChangedOrMissingNormalization(ac: Bool) async throws {
+        let root = try directory(); defer { cleanup(root) }
+        let analysis = ac ? ".sens V(out) ac lin 2 100 200" : ".sens V(out)"
+        let source = """
+        Normalization
+        V1 in 0 dc 1 ac 1
+        R1 in out 1k
+        R2 out 0 2k
+        C1 out 0 1u
+        \(analysis)
+        .end
+
+        """
+        let (_, evidence) = try await run(source, root: root)
+        let index = try #require(evidence.children.firstIndex { $0.instance.lowercased() == "r1" })
+        let encoded = try JSONEncoder().encode(evidence)
+        var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        var children = try #require(object["children"] as? [[String: Any]])
+        let original = try #require(children[index]["normalized"] as? [[String: Any]])
+        let point = ac ? 1 : 0
+        for field in ["realBits", ac ? "imaginaryBits" : "lowBits", "missing"] {
+            var samples: [Any] = original
+            var sample = original[point]
+            sample[field] = Double(23).bitPattern
+            samples[point] = field == "missing" ? NSNull() : sample
+            children[index]["normalized"] = samples
+            object["children"] = children
+            let changed = try JSONSerialization.data(withJSONObject: object)
+            do {
+                _ = try JSONDecoder().decode(CoreSpiceCLISensitivityEvidence.self, from: changed)
+                Issue.record("Accepted changed normalized sensitivity: \(field)")
+            } catch CoreSpiceCLICaseError.incompleteOutput(let reason) {
+                #expect(reason.contains("Normalized sensitivity"))
+            }
+        }
+    }
+
     @Test func zeroBaselineKeepsNormalizationUnavailable() async throws {
         let root = try directory(); defer { cleanup(root) }
         let (_, evidence) = try await run("Zero\nV1 out 0 0\nR1 out 0 1k\n.sens V(out)\n.end\n", root: root)

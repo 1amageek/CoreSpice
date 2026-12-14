@@ -346,3 +346,14 @@ The receipt must identify the exact manifest and candidate bytes evaluated,
 including when the input paths change during replay.
 Adaptive transient schedules must cover the requested interval through the
 exact stop time. A prefix with valid residuals is incomplete.
+
+
+## PR10 sensitivity replay
+
+Admit a saved source sensitivity only if every absolute and normalized sample
+is derivable from the original observations and parameter values. Reproduce
+the original presence rule and exact bits, including DC scalar padding and
+both AC components. Reject coordinated changes to the evidence and waveform
+as well as changes to standalone evidence. Preserve valid schema 1 records
+and the analysis algorithm. SensitivityCasePublicationTests exercises the
+DC, AC and unavailable paths.
