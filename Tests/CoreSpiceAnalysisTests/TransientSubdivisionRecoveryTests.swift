@@ -38,8 +38,9 @@ struct TransientSubdivisionRecoveryTests {
     fileprivate func failedSubdivisionUsesUnchangedFullIntervalAndCommitsOnlyBE(_ phase: SubdivisionPrecisionProbe.Phase) async throws {
         let (plan, devices, probe, output) = try fixture(phase: phase)
         let events = try BufferingObserver(capacity: 100)
+        let solver = RefinementCountingSolver()
         let result = try await TransientAnalysis(config: config(), convergenceConfig: convergence).run(
-            plan: plan, devices: devices, solver: SparseLUSolver(), observer: EventDispatcher(observers: [events]),
+            plan: plan, devices: devices, solver: solver, observer: EventDispatcher(observers: [events]),
             cancellation: probe.cancellation)
         #expect(result.timePoints == [0, 1, 2])
         #expect(abs(try result.voltage(at: output, timeIndex: 1) - 0.5) < 1e-12)
@@ -50,8 +51,9 @@ struct TransientSubdivisionRecoveryTests {
         #expect(!probe.snapshot.historyMismatch)
         #expect(result.rejectedSteps == 1)
         let statistics = try #require(result.executionStatistics)
-        #expect(statistics.solveAttempts == (phase == .quarter ? 6 : 7))
-        #expect(statistics.newtonIterations == 2 * statistics.solveAttempts)
+        let primary = phase == .quarter ? 6 : 7
+        #expect(statistics.solveAttempts == primary + solver.corrections)
+        #expect(statistics.newtonIterations == 2 * primary)
         let rejection = try #require(events.events.compactMap { event -> TimeStepRejectInfo? in
             if case .timeStepRejected(let info) = event { return info }; return nil
         }.first)
@@ -94,15 +96,34 @@ struct TransientSubdivisionRecoveryTests {
     }
 
     @Test func recoveryCannotBypassTheExistingSolveQuota() async throws {
-        let (plan, devices, probe, _) = try fixture()
-        do {
-            _ = try await TransientAnalysis(config: config(maximumSolves: 4), convergenceConfig: convergence).run(
-                plan: plan, devices: devices, solver: SparseLUSolver(), observer: nil, cancellation: probe.cancellation)
-            Issue.record("The embedded trial must require another admitted solve")
-        } catch let error as TransientExecutionError {
-            #expect(error == .limitExceeded(resource: "solveAttempts", limit: 4, requested: 5))
+        // Keep the four-solve refusal and locate the first quota that reaches recovery.
+        // Extra refinement solves can exhaust the quota before the first commit.
+        let limits = try config().requiredExecutionLimits()
+        for quota in 4...limits.maximumSolveAttempts {
+            let (plan, devices, probe, _) = try fixture()
+            let events = try BufferingObserver(capacity: 100)
+            do {
+                _ = try await TransientAnalysis(config: config(maximumSolves: quota), convergenceConfig: convergence).run(
+                    plan: plan, devices: devices, solver: SparseLUSolver(),
+                    observer: EventDispatcher(observers: [events]), cancellation: probe.cancellation)
+                Issue.record("The embedded trial must require another admitted solve")
+                return
+            } catch let error as TransientExecutionError {
+                #expect(error == .limitExceeded(resource: "solveAttempts", limit: quota, requested: quota + 1))
+            }
+            let state = probe.snapshot
+            #expect(state.ends == 1 && !state.historyMismatch)
+            #expect(state.trapezoidalTrials == 0)
+            if events.events.contains(where: { event in
+                if case .timeStepRejected(let info) = event { return info.reason.contains("same-interval BE/TR") }
+                return false
+            }) {
+                #expect(state.commits == 1)
+                return
+            }
+            #expect(state.commits <= 1)
         }
-        #expect(probe.snapshot.commits == 1 && probe.snapshot.ends == 1)
+        Issue.record("No refusal reached the transition to the embedded trial")
     }
 }
 

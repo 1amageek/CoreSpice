@@ -38,7 +38,7 @@ struct NewtonLinearRefinementTests {
         for i in 0..<dimension { map[branches.contains(i) ? .branchCurrent(Branch(id: i)) : .nodeVoltage(Node(id: i + 1))] = i }
         let config = try ConvergenceConfig(abstol: number(fixture.config.abstolHex), reltol: number(fixture.config.reltolHex), vntol: number(fixture.config.vntolHex), maxIterations: 3, gmin: 0)
         let counts = Counts()
-        var solver: any LinearSolver = CountingSolver(inner: SparseLUSolver(), counts: counts)
+        var solver: any LinearSolver = RefinementCountingSolver(inner: SparseLUSolver(), counts: counts)
         let budget = try TransientExecutionBudget(limits: limits(), dimension: dimension,
             nonZeroCount: values.count, deviceCount: 0)
         var newton = NewtonRaphsonSolver(config: config)
@@ -87,28 +87,7 @@ struct NewtonLinearRefinementTests {
             maximumMatrixDimension: 1000, maximumWorkUnits: work, maximumBreakpoints: 100)
     }
 
-    private final class Counts: Sendable {
-        struct State: Sendable { var solves = 0; var factors = 0 }
-        let value = Mutex(State())
-        var snapshot: State { value.withLock { $0 } }
-    }
-
-    private struct CountingSolver: LinearSolver {
-        var inner: SparseLUSolver
-        let counts: Counts
-        mutating func configureExecution(_ control: (any LinearSolverExecutionControlling)?) throws {
-            try inner.configureExecution(control)
-        }
-        mutating func factorize(matrix: SparseMatrix) throws {
-            counts.value.withLock { $0.factors += 1 }
-            try inner.factorize(matrix: matrix)
-        }
-        func solve(rhs: [Double]) throws -> [Double] { try inner.solve(rhs: rhs) }
-        mutating func solve(rhs: [Double], into result: inout [Double]) throws {
-            counts.value.withLock { $0.solves += 1 }
-            try inner.solve(rhs: rhs, into: &result)
-        }
-    }
+    private typealias Counts = RefinementCountingSolver.Counts
 
     private struct InjectedSolver: LinearSolver {
         let counts: Counts

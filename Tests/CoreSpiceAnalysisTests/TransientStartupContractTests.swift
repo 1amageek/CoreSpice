@@ -155,9 +155,10 @@ struct TransientStartupContractTests {
             initialTimeStep: initialStep, minTimeStep: 1, preferredMethod: .backwardEuler,
             useInitialConditions: true, gminSteppingThreshold: Int.max)
         do {
+            let solver = RefinementCountingSolver()
             let result = try await TransientAnalysis(config: config,
                 convergenceConfig: .init(reltol: 1e-12, vntol: 0.2, maxIterations: 2, gmin: 0)).run(
-                    plan: plan, devices: wrapped, solver: SparseLUSolver(),
+                    plan: plan, devices: wrapped, solver: solver,
                     observer: EventDispatcher(observers: [observer]), cancellation: CancellationToken())
             #expect(maximumConvergingStep == 1)
             // The initial remaining interval permits the oversized trial; endpoint
@@ -170,7 +171,7 @@ struct TransientStartupContractTests {
             #expect(abs(try result.voltage(at: output, timeIndex: 3) - 2.125) < 1e-12)
             #expect(probe.snapshot.commits.count == 3)
             let statistics = try #require(result.executionStatistics)
-            #expect(statistics.solveAttempts == 12)
+            #expect(statistics.solveAttempts == 12 + solver.corrections)
             #expect(statistics.newtonIterations == 24)
             #expect(statistics.acceptedSteps == 3 && statistics.rejectedSteps == 1)
         } catch let error as AnalysisError {

@@ -95,9 +95,10 @@ struct BoundedTransientContractTests {
             let config = TransientConfig(stopTime: 8e-9, executionLimits: limits(), maxTimeStep: step,
                 initialTimeStep: step, minTimeStep: 1e-18, useInitialConditions: true,
                 initialNodeVoltages: initial, gminSteppingThreshold: Int.max)
+            let solver = RefinementCountingSolver()
             let result = try await TransientAnalysis(config: config,
                 convergenceConfig: ConvergenceConfig(reltol: 1e-5, vntol: 1e-9, maxIterations: 20, gmin: 0)).run(
-                    plan: plan, devices: devices, solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken())
+                    plan: plan, devices: devices, solver: solver, observer: nil, cancellation: CancellationToken())
             #expect(result.timePoints.last == config.stopTime)
             #expect(result.timePoints.contains(1e-10))
             #expect(result.timePoints.count == result.timeSteps + 1)
@@ -128,8 +129,10 @@ struct BoundedTransientContractTests {
                 + result.acceptedSteps.count * auditScalars + (result.operatingPoint?.variables.count ?? 0)
             #expect(statistics.savedScalars == expectedScalars)
             #expect(statistics.acceptedSteps == result.timeSteps)
-            #expect(statistics.solveAttempts >= statistics.acceptedSteps)
-            #expect(statistics.newtonIterations >= statistics.solveAttempts)
+            let primary = statistics.solveAttempts - solver.corrections
+            #expect(primary >= statistics.acceptedSteps)
+            #expect(statistics.newtonIterations >= primary)
+            #expect(statistics.newtonIterations == solver.counts.snapshot.factors)
             #expect(statistics.workUnits <= (try config.requiredExecutionLimits().maximumWorkUnits))
             print("BOUNDED_RC_GRID sections=\(sections) falling=\(falling) maximumStep=\(step) accepted=\(statistics.acceptedSteps) rejected=\(statistics.rejectedSteps) breakpoint=1e-10 firstSteps=\(Array(result.timePoints.prefix(4)))")
         }
