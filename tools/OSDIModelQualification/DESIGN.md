@@ -204,6 +204,21 @@ Prior captures remain unchanged; API/CLI agreement is still the integration owne
 `--protocol-source`, and one fresh `--output` directory. `dynamic.py validate`
 consumes `--manifest`, `--case-id`, a complete `--candidate` JSON result and one
 fresh output directory. The manifest records the complete command prefixes.
+Only a passed `corespice.osdi.analysis-result.v1` matching the selected case
+and request kind can enter replay. Reject ambiguous case selection and repeated
+JSON fields. The independent executable must return a passed result of that
+same schema and kind before publication.
+
+| Evidence | Required correspondence |
+|---|---|
+| Operating point and AC or transient samples | Match the independent result by unique semantic row ID and physical unit, permitting row reordering. Keep the existing physical residual checks. UIC has no operating point. When present, initialization must match the request. |
+| Transient coverage | Check the last accepted time against the final requested time before substituting the actual adaptive audit. Reject missing, truncated and extended schedules. Preserve the independent time, step size and method checks. |
+| Noise | At each frequency match unique source IDs, integer indices, names, residual units and PSD contributions. OSDI names are exact. For a resistor the independent name is `thermal` and Swift uses the lowercased resistor ID followed by `_thermal`. The same source ID and index are required in both formats. |
+| Publication | A mismatch fails validation without a passing receipt. Each file read owns one bounded byte snapshot. Parse and hash that same snapshot, release the bytes, and carry the digest through replay. The validator never modifies or rereads the input paths to certify a result. |
+
+Run `check_candidate.py` with an admitted manifest and a fresh output directory
+to exercise complete replay and isolated metadata changes. The Swift Native
+and CLI suites separately supply their actual candidates to `dynamic.py validate`.
 Analysis manifest/result JSON reads are bounded at eight MiB; request/fragment
 JSON remains bounded at one MiB. The historical flattened C candidate and driver
 are bounded at one MiB and 256 steps respectively; exceeding either fails explicitly.

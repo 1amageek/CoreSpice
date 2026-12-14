@@ -4,6 +4,7 @@ from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import copy
+import hashlib
 import importlib.util
 import json
 import math
@@ -77,13 +78,29 @@ def validation_receipt(output, value):
     temporary.replace(output / 'receipt.json')
 
 
-def read_analysis_json(path):
-    path = Path(path)
-    if path.stat().st_size > 8 * 1024 * 1024:
+def unique_fields(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError('Duplicate dynamic JSON field')
+    return fields
+
+
+def analysis_snapshot(path):
+    limit = 8 * 1024 * 1024
+    with Path(path).open('rb') as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
         raise ValueError('Dynamic manifest/candidate JSON exceeds eight MiB.')
+
     def reject(value):
         raise ValueError('Nonfinite JSON token: ' + value)
-    return json.loads(path.read_text(), parse_constant=reject)
+
+    value = json.loads(data.decode('utf-8'), parse_constant=reject, object_pairs_hook=unique_fields)
+    return value, hashlib.sha256(data).hexdigest()
+
+
+def read_analysis_json(path):
+    return analysis_snapshot(path)[0]
 
 
 def guard():
@@ -458,13 +475,81 @@ def migrate_fixed_bias_noise(args):
                       'unchangedReferences': 46}))
 
 
+def require_result(result, kind):
+    if (result.get('schema') != 'corespice.osdi.analysis-result.v1'
+            or result.get('status') != 'passed' or result.get('kind') != kind):
+        raise ValueError('Invalid dynamic result identity')
+
+
+def indexed_rows(rows):
+    indexed = {row['id']: row for row in rows}
+    if len(rows) != len(indexed):
+        raise ValueError('Duplicate dynamic row identity')
+    return indexed
+
+
+def compare_units(actual, expected):
+    def units(rows):
+        return {key: row['unit'] for key, row in indexed_rows(rows).items()}
+
+    if units(actual) != units(expected):
+        raise ValueError('Dynamic equation identity mismatch')
+
+
+def compare_noise(actual, expected):
+    def compare(value, reference, label):
+        if (type(value) not in (int, float) or not math.isfinite(value)
+                or not math.isclose(value, reference, rel_tol=1e-8, abs_tol=0)):
+            raise ValueError('Noise candidate differs from independent ' + label)
+
+    compare(actual['integratedOutputNoise'], expected['integratedOutputNoise'], 'integral')
+    for point, reference in zip(actual['points'], expected['points'], strict=True):
+        for key in ('outputDensity', 'inputReferredDensity'):
+            compare(point[key], reference[key], key)
+        if point['inputReferredUnit'] != reference['inputReferredUnit']:
+            raise ValueError('Noise input quantity mismatch')
+        channels = indexed_rows(point['channels'])
+        sources = indexed_rows(reference['channels'])
+        if channels.keys() != sources.keys():
+            raise ValueError('Noise source identity mismatch')
+        for key, source in sources.items():
+            channel = channels[key]
+            names = {source['name']}
+            if key.startswith('resistor:') and key.endswith(':thermal') and source['name'] == 'thermal':
+                # BoundResistor includes the normalized instance name in its thermal source label.
+                names.add(key[len('resistor:'):-len(':thermal')].lower() + '_thermal')
+            if (type(channel['index']) is not int or channel['index'] != source['index']
+                    or channel['name'] not in names or channel['residualUnit'] != source['residualUnit']):
+                raise ValueError('Noise source identity mismatch')
+            for field in ('density', 'outputDensity'):
+                compare(channel[field], source[field], 'source ' + field)
+
+
+def compare_result(candidate, validated, kind):
+    require_result(validated, kind)
+    if candidate.get('operatingPoint') is not None:
+        compare_units(candidate['operatingPoint'], validated['operatingPoint'])
+    if kind == 'noise':
+        compare_noise(candidate, validated)
+    else:
+        for point, reference in zip(candidate['points'], validated['points'], strict=True):
+            compare_units(point['unknowns'], reference['unknowns'])
+
+
 def validate(args):
-    manifest = read_analysis_json(args.manifest);FAMILIES.checked_file(manifest['oracle'])
+    manifest, manifest_digest = analysis_snapshot(args.manifest)
+    FAMILIES.checked_file(manifest['oracle'])
     validation_oracle = manifest.get('validationOracle', manifest['oracle'])
     FAMILIES.checked_file(validation_oracle)
     candidate_bytes = manifest.get('validationProfile', {}).get('maximumCandidateFileBytes', BASE.MAX_INPUT_BYTES)
-    case = next(c for c in manifest['cases'] if c['id'] == args.case_id)
-    candidate = read_analysis_json(args.candidate)
+    selected = [case for case in manifest['cases'] if case['id'] == args.case_id]
+    if len(selected) != 1:
+        raise ValueError('Expected one dynamic case')
+    case = selected[0]
+    candidate, candidate_digest = analysis_snapshot(args.candidate)
+    if case['kind'] != case['input']['analysis']['kind']:
+        raise ValueError('Dynamic case kind mismatch')
+    require_result(candidate, case['kind'])
     if case['expectedOutcome'] != 'passed':
         raise ValueError('An expected native failure has no completed candidate result.')
     output = args.output.resolve();profile = validation_profile(output, candidate_bytes)
@@ -476,7 +561,13 @@ def validate(args):
     if not needs_op and candidate.get('operatingPoint') is not None:
         raise ValueError('UIC must not publish a manufactured operating point.')
     if kind == 'transient':
-        request['analysis']['steps'] = candidate['acceptedSteps']
+        if 'initialization' in candidate and candidate['initialization'] != request['analysis']['initialization']:
+            raise ValueError('Transient initialization mismatch')
+        requested = request['analysis']['steps']
+        accepted = candidate['acceptedSteps']
+        if not requested or not accepted or accepted[-1]['timeSeconds'] != requested[-1]['timeSeconds']:
+            raise ValueError('Transient candidate stop time mismatch')
+        request['analysis']['steps'] = accepted
         request['analysis'].pop('forcedRejectedTrialIndex', None)
         if len(candidate['points']) != len(candidate['acceptedSteps']) + 1:
             raise ValueError('Transient candidate point/accepted-step counts disagree.')
@@ -508,27 +599,15 @@ def validate(args):
         validation_receipt(output, {'status': 'failed', 'commands': receipts, 'ioProfile': profile,
                                     'failure': {'stage': 'validation', 'reason': reason}})
         raise
-    validated = json.loads(raw)
-    if kind == 'noise':
-        reference = validated
-        for actual, expected in zip(candidate['points'], reference['points'], strict=True):
-            for key in ('outputDensity', 'inputReferredDensity'):
-                if not math.isclose(actual[key], expected[key], rel_tol=1e-8, abs_tol=0):
-                    raise AssertionError('Noise candidate differs from independent ' + key)
-            if actual['inputReferredUnit'] != expected['inputReferredUnit']:
-                raise AssertionError('Noise input quantity mismatch')
-            if len(actual['channels']) != len(expected['channels']):raise AssertionError('Noise source count mismatch')
-            actual_channels = {row['id']: row for row in actual['channels']}
-            expected_channels = {row['id']: row for row in expected['channels']}
-            if set(actual_channels) != set(expected_channels):raise AssertionError('Noise source identity mismatch')
-            for key, e in expected_channels.items():
-                a = actual_channels[key]
-                if a['residualUnit'] != e['residualUnit'] or not math.isclose(a['density'], e['density'], rel_tol=1e-8, abs_tol=0) or not math.isclose(a['outputDensity'], e['outputDensity'], rel_tol=1e-8, abs_tol=0):
-                    raise AssertionError('Noise source identity or contribution mismatch')
-        if not math.isclose(candidate['integratedOutputNoise'], reference['integratedOutputNoise'], rel_tol=1e-8, abs_tol=0):
-            raise AssertionError('Noise integral mismatch')
+    try:
+        validated = json.loads(raw, object_pairs_hook=unique_fields)
+        compare_result(candidate, validated, kind)
+    except ValueError:
+        validation_receipt(output, {'status': 'failed', 'commands': receipts, 'ioProfile': profile,
+                                    'failure': {'stage': 'validation', 'reason': 'result_mismatch'}})
+        raise
     validation_receipt(output, {'status': 'passed', 'commands': receipts, 'ioProfile': profile,
-              'candidateSHA256': BASE.digest(args.candidate), 'manifestSHA256': BASE.digest(args.manifest)})
+              'candidateSHA256': candidate_digest, 'manifestSHA256': manifest_digest})
     print(json.dumps({'status': validated['status'], 'receipt': str(output / 'receipt.json')}))
 
 

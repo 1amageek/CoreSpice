@@ -325,3 +325,17 @@ bind the selected precision and analysis manifests and actual saved source
 bytes to those inputs before numerical evaluation. Each API, batch and
 prepared record must report success and agree on source, configuration, model
 and solver identities as well as the complete precision execution.
+
+### PR04, PR05, PR07 and PR14 dynamic candidate admission
+
+Independent replay may certify only a successful analysis result of the requested
+kind. Bind the result schema, operating point and each AC or transient unknown
+to the independent equation identities and units. Bind every noise source to
+its index, name and residual unit as well as its contribution. A failed result
+or altered metadata must never earn a passing receipt, even with unchanged
+numbers. Preserve the existing numerical and resource limits, historical
+captures, and Native and CLI result formats.
+The receipt must identify the exact manifest and candidate bytes evaluated,
+including when the input paths change during replay.
+Adaptive transient schedules must cover the requested interval through the
+exact stop time. A prefix with valid residuals is incomplete.
