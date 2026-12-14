@@ -2058,3 +2058,26 @@ preserves it when installing OSDI validation. The Native algorithm ID
 distinguishes a refined direct sweep, with and without OSDI. Execution
 uses the same cumulative owner, fixed-bias stamps and completion checks.
 Replay reads the captured option from the prepared input.
+
+## Native model preparation and immutable input reuse
+
+NativeCircuitPreparer validates stage identities and counts before reserving
+storage. An empty family passes its input circuit through unchanged and leaves
+its owner table empty. A present family uses the existing ordered preparation
+and one optional slot per instance. The compiler preserves instance order.
+Binding tests for an available table before consuming the slot at that index.
+An absent table cannot override the OSDI device or registry selection, and the
+registry still rejects any unresolved model stage. An OSDI batch only replaces
+OSDI instances and cannot introduce a native diode or MOS assignment.
+
+| Path | Required evidence |
+|---|---|
+| Neither family | Identical input and plan array storage, no native receipts, real solve and reservation release |
+| Either or both | Prepared receipts, exact topology, execution, refusal and release |
+| OSDI | Preserve the prepared batch, model binding and cleanup |
+
+Keep existing live and scratch reservations even when no transformation is
+needed. Check cancellation at the empty stage boundary. Nonempty transformations
+continue to check every instance. This changes neither the public lifecycle nor
+the ownership of a prepared device. Recheck cold and reused extracted RC
+execution against the unchanged numerical and resource gates.

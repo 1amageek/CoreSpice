@@ -483,3 +483,13 @@ DC iteration or AC frequency. Preserve the instance, finite-current checks
 before writes, compensated voltage evaluation, separate AC conductance and
 typed errors. Compare emitted copy requests and complete execution with the
 same inputs, build settings and numerical acceptance gates.
+
+## PR17 preparation of absent device families
+
+When the admitted circuit contains neither native MOS nor native diode stages,
+Native preparation must retain the immutable instance array received after
+any required OSDI substitution through compilation.
+A missing family requires no per-instance owner table. Preserve validation and
+admission limits, cancellation, device order, typed failures and the exact
+receipts and binding of every present family. Exercise passive circuits, each
+family alone, mixed circuits and OSDI through the existing public paths.

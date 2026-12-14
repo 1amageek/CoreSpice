@@ -234,8 +234,19 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing, NativeConstitutiveC
         let preparedCircuit: CircuitIR = try {
             let scratch = try resources.reserveStorage(kind: .temporaryBytes, byteCount: preparationTemporaryBytes)
             defer { withExtendedLifetime(scratch) {} }
-            mosOwners.reserveCapacity(circuit.instances.count)
-            let mosCircuit = try prepareMOSCircuit(circuit, resources: resources, limits: limits, owners: &mosOwners)
+            // Only a present family rewrites instances and needs an index-aligned owner table.
+            let mosCircuit: CircuitIR
+            if mosCount == 0 {
+                try resources.checkCancellation()
+                mosCircuit = circuit
+            } else {
+                mosOwners.reserveCapacity(circuit.instances.count)
+                mosCircuit = try prepareMOSCircuit(circuit, resources: resources, limits: limits, owners: &mosOwners)
+            }
+            guard diodeCount > 0 else {
+                try resources.checkCancellation()
+                return mosCircuit
+            }
             return try prepareDiodeCircuit(mosCircuit, resources: resources, limits: limits, owners: &diodeOwners)
         }()
         try constitutiveControl?.setPreparingFloor(preparationBytes)
@@ -372,9 +383,9 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing, NativeConstitutiveC
         var devices: [any BoundDevice] = []; devices.reserveCapacity(plan.ir.instances.count)
         for (index, instance) in plan.ir.instances.enumerated() {
             try resources.checkCancellation()
-            if let owner = mosOwners[index].take() {
+            if !mosOwners.isEmpty, let owner = mosOwners[index].take() {
                 devices.append(try owner.bind(instance: instance, context: &context))
-            } else if let owner = diodeOwners[index].take() {
+            } else if !diodeOwners.isEmpty, let owner = diodeOwners[index].take() {
                 do { devices.append(try owner.bind(instance: instance, context: &context)) }
                 catch { throw SPICENativePreparationError.diodePreparation(error) }
             } else if let bound = try takeAndBindOSDIDevice(batch: &osdiBatch, at: index, context: &context) {
