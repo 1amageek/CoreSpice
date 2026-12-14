@@ -113,7 +113,7 @@ history. This separates runs with different admission outcomes at extreme
 time scales. Bootstrap v2 identifies
 the ordinary common-voltage cancellation rule for direct transient and
 derived Fourier preparation. For an explicit graded resolution the transient and
-derived Fourier settings use transient.graded-grid.v2 to bind the
+derived Fourier settings use transient.graded-grid.v3 to bind the
 [restart cap](../../CoreSpiceAnalysis/DESIGN.md#graded-transient-grid).
 Omission keeps the ungraded identity. The original-startup retry marker
 identifies the final unregularized solve after exhausted legacy startup

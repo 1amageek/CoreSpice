@@ -42,17 +42,37 @@ public struct BreakpointManager: Sendable {
         currentTime: Double,
         proposedStep: Double
     ) -> Double {
-        // Advance past breakpoints that are at or before the current time
-        while currentIndex < breakpoints.count &&
-              breakpoints[currentIndex] <= currentTime {
-            currentIndex += 1
-        }
+        advance(past: currentTime)
 
         guard currentIndex < breakpoints.count else { return proposedStep }
 
         let nextBP = breakpoints[currentIndex]
         let distToBP = nextBP - currentTime
         return Self.constrainApproach(distance: distToBP, proposedStep: proposedStep)
+    }
+
+    /// Called only at a committed positive breakpoint. Limit the first Euler
+    /// interval on either side of a short ramp, even if it starts late.
+    mutating func gradedRestartLimit(at time: Double, fraction: Double) -> Double {
+        advance(past: time)
+        let left = currentIndex > 1 ? time - breakpoints[currentIndex - 2] : time
+        let right = currentIndex < breakpoints.count ? breakpoints[currentIndex] - time : time
+        // Keep quarter, half and full trials distinct when the clock permits.
+        let clock = 4 * time.nextUp.ulp
+        return min(time * fraction, max(clock, min(left, right) * fraction))
+    }
+
+    /// Returns the width only when both ends are explicit waveform events.
+    mutating func enclosingSpan(at time: Double) -> Double? {
+        advance(past: time)
+        guard currentIndex > 0, currentIndex < breakpoints.count else { return nil }
+        return breakpoints[currentIndex] - breakpoints[currentIndex - 1]
+    }
+
+    private mutating func advance(past time: Double) {
+        while currentIndex < breakpoints.count && breakpoints[currentIndex] <= time {
+            currentIndex += 1
+        }
     }
 
     /// Approaches an exact endpoint without leaving an avoidable tiny remainder.

@@ -367,11 +367,16 @@ public struct TransientAnalysis: Analysis, Sendable {
                 }
                 dt = min(dt, config.maxTimeStep, deviceMaximumTimeStep)
                 if let grid {
-                    let cap = grid.extent * (currentTime / config.stopTime).squareRoot()
-                    // After a breakpoint the first Euler step has no smooth history.
-                    // Limit it relative to elapsed time, even when the stop time is far away.
-                    let proposal = previousDt == nil ? min(cap, currentTime * grid.fraction) : cap
-                    dt = min(dt, max(config.minTimeStep, proposal))
+                    var cap = grid.extent * (currentTime / config.stopTime).squareRoot()
+                    if previousDt == nil && currentTime > 0 {
+                        let restart = breakpointMgr.gradedRestartLimit(at: currentTime, fraction: grid.fraction)
+                        cap = min(cap, restart)
+                    } else if let span = breakpointMgr.enclosingSpan(at: currentTime), span < currentTime {
+                        // Keep growth within a late ramp on the scale of that segment.
+                        let local = grid.extent * (span / config.stopTime).squareRoot()
+                        cap = min(cap, max(4 * currentTime.nextUp.ulp, local))
+                    }
+                    dt = min(dt, max(config.minTimeStep, cap))
                 }
 
                 let remaining = config.stopTime - currentTime

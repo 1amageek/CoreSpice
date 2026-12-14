@@ -1202,7 +1202,41 @@ max(m, t * (2 / N)). Retain the smaller of both caps. The global grade
 scales as the geometric mean of elapsed and total time. At an early slope
 change, that can dominate elapsed time during the backward Euler restart.
 Apply the same normalized initial spacing to the elapsed span itself.
-Only this first restart is restricted. Subsequent growth follows LTE.
+
+For a late, short ramp, elapsed time can exceed its width by orders of
+magnitude. Let d be the smaller distance from the accepted breakpoint t
+to its immediate neighbors, using zero as the left boundary and ignoring
+a missing right neighbor. Also cap this first proposal by
+
+    max(m, 4 * ulp(nextUp(t)), d * (2 / N))
+
+The left neighbor protects the end of a ramp and the right protects its
+start. For the first positive event with no closer neighbor, d = t.
+The clock term protects a quarter step even across a binade boundary.
+It affects only the new cap. The minimum with all previous caps still
+applies, so shorter forced intervals retain existing admission checks.
+On subsequent proposals inside two consecutive breakpoints a and b,
+use min(t, b - a) in place of t under the square root. If b - a < t,
+the added limit is bounded below by the same clock term. The global cap
+can be smaller than this floor at very early times and always wins.
+The restart limit already bounds this local grade since the right span
+is at most T. A terminal interval without a right breakpoint retains the
+global grade. This adds no target-waveform dependence. The new constraint
+may add samples or exhaust the original budget on event-dense inputs.
+
+The start of a short ramp uses first-order Euler. The later trapezoidal
+steps can otherwise grow to a large fraction of the ramp width and undo
+the reduction in endpoint error. Scaling the grid this way limits the
+maximum interval relative to that segment without resetting the clock.
+A small absolute error starting from zero
+does not guarantee a small relative error in the first Euler steps.
+
+The invocation's sorted, unique schedule advances past the same accepted
+time before reading either neighbor. A second advance at the same time
+is idempotent. The cursor still moves at most once per breakpoint and the
+neighbor lookup needs two indexed reads and no allocations. No rejected
+candidate moves the cursor. TransientGradedGridTests covers a delayed
+ramp, a tight pair across a binade boundary and repeated admission.
 This is a resolution choice, not a bound on physical or integration error.
 
 An absent previous accepted interval at positive time already distinguishes
@@ -1225,7 +1259,7 @@ by m. Taking the minimum with the existing proposal cannot increase it.
 Subsequent clipping, representability checks, rejection, work and storage
 admission and accepted-state commit retain their existing owners. The bound
 takes constant time and space per proposal. The continuous integral of
-the reciprocal uncapped step gives N. Discrete startup, the minimum step,
+the reciprocal global step before local constraints gives N. Discrete startup, the minimum step,
 device events and LTE can change the actual count. No new transition or
 shared mutable state is involved. See the PR05 sampling contract in SPEC.md.
 

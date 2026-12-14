@@ -101,6 +101,11 @@ struct SPICESimulationFrontendTests {
     @Test func gradedGridBindsRestartSemantics() async throws {
         let text = "graded restart\n.options trangridresolution=4096\nV1 in 0 PULSE(0 1 0 1p 1p 1 2)\nR1 in out 1k\nC1 out 0 100n\n.tran 100u 500u\n.end\n"
         let result = try await prepare(text, resources: resources())
+        // The same request when restart spacing depended only on elapsed time.
+        let elapsedOnly = "f3b521a939309e45ba581b7e91d46b66c5a9775db27c46ed07320cd4929210a7"
+        #expect(result.configuration.identity.hexadecimalValue != elapsedOnly)
+        let replay = try await prepare(text, resources: resources())
+        #expect(result.configuration.identity == replay.configuration.identity)
         // The same request under the original absolute-time grid.
         let previous = "b000725a0cd623eab457314448ed846c77989db5a2ad8a1718ad3f57c8b6e0fc"
         #expect(result.configuration.identity.hexadecimalValue != previous)

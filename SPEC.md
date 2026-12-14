@@ -256,6 +256,17 @@ after a 1 ps rise on a 100 microsecond RC, the minimum floor, graded identity
 and ungraded compatibility. This additional cap can require more steps.
 Keep numerical limits, breakpoints, trial rejection and publication unchanged.
 
+When a short ramp starts late, bound the first graded proposal at each
+end of the ramp by the adjacent breakpoint spacing as well as elapsed
+time. During a bounded segment also limit grid growth using its width
+when it is shorter than elapsed time. Respect the minimum step, the advancing clock required for bootstrap
+subdivision, and all existing caps. At resolution 4096 verify a 1 us ramp
+starting at 1 ms on a 1 ms RC. Check both restarts and require the ramp
+endpoint voltage within 1e-9 V of the independent solution. Preserve the
+ungraded clock, error and work limits, and version graded transient,
+Fourier and precision identities. See TransientGradedGridTests and
+SPICESimulationFrontendTests.
+
 The nominal count is a spacing parameter. It is not a capacity grant or
 a global error certificate. Compare independent observations separately.
 

@@ -4,12 +4,13 @@ import CoreSpiceEvent
 import CoreSpiceIR
 import Foundation
 import Testing
-import CoreSpiceAnalysis
+@testable import CoreSpiceAnalysis
 
 @Suite(.timeLimit(.minutes(1)))
 struct TransientGradedGridTests {
     private func run(_ resolution: UInt32?, scale: Double = 1, configured: UInt32? = nil,
-                     capacitance: Double = 1e-6, stop: Double = 0.005, minimum: Double = 1e-18,
+                     delay: Double = 0, rise: Double = 1e-12, capacitance: Double = 1e-6,
+                     stop: Double = 0.005, minimum: Double = 1e-18,
                      limits: TransientExecutionLimits = .validationFixture,
                      token: CancellationToken = .init()) async throws -> (TransientResult, Node) {
         var netlist = Netlist()
@@ -17,8 +18,8 @@ struct TransientGradedGridTests {
         let out = netlist.node("out")
         _ = netlist.branch()
         try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"],
-            parameters: ["v1": .real(0), "v2": .real(1), "td": .real(0),
-                         "tr": .real(1e-12 * scale), "tf": .real(1e-12 * scale),
+            parameters: ["v1": .real(0), "v2": .real(1), "td": .real(delay * scale),
+                         "tr": .real(rise * scale), "tf": .real(1e-12 * scale),
                          "pw": .real(scale), "per": .real(2 * scale)])
         try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "out"],
             parameters: ["r": .real(1000)])
@@ -81,6 +82,49 @@ struct TransientGradedGridTests {
         let (limited, _) = try await run(128, stop: 8e-12, minimum: 2e-14)
         let limitedEdge = try #require(limited.timePoints.firstIndex(of: rise))
         #expect(limited.acceptedSteps[limitedEdge].timeStep == 2e-14)
+    }
+
+    @Test func delayedRampLimitsBothRestarts() async throws {
+        let delay = 1e-3
+        let rise = 1e-6
+        let end = delay + rise
+        let fraction = 2.0 / 4096
+        let width = end - delay
+        let (result, out) = try await run(4096, delay: delay, rise: rise)
+        for time in [delay, end] {
+            let index = try #require(result.timePoints.firstIndex(of: time))
+            let restart = result.acceptedSteps[index]
+            #expect(restart.previousTimeStep == nil)
+            #expect(restart.timeStep > 0 && restart.timeStep <= width * fraction)
+        }
+        let first = try #require(result.timePoints.firstIndex(of: delay))
+        let last = try #require(result.timePoints.firstIndex(of: end))
+        let localCap = 0.005 * fraction * sqrt(width / 0.005)
+        let largest = try #require(result.acceptedSteps[first..<last].map(\.timeStep).max())
+        #expect(largest <= localCap)
+        let observed = try result.voltage(at: out, timeIndex: last)
+        let ratio = rise / 1e-3
+        let expected = 1 + expm1(-ratio) / ratio
+        #expect(abs(observed - expected) <= 1e-9)
+    }
+
+    @Test func shortRampProtectsQuarterStep() {
+        let boundary = 1.0
+        for time in [boundary.nextDown, boundary, boundary.nextUp] {
+            var schedule = BreakpointManager()
+            let end = time + 32 * time.ulp
+            schedule.addBreakpoints([end, time, time, 0.0])
+            let fraction = 2 / Double(UInt32.max)
+            let step = schedule.gradedRestartLimit(at: time, fraction: fraction)
+            #expect(time < time + step / 4)
+            #expect(time + step / 4 < time + step / 2)
+            #expect(time + step / 2 < time + step)
+            #expect(time + step <= end)
+            let repeated = schedule.gradedRestartLimit(at: time, fraction: fraction)
+            #expect(repeated == step)
+            let clipped = schedule.constrainTimeStep(currentTime: time, proposedStep: 1)
+            #expect(clipped == end - time)
+        }
     }
 
     @Test func configuredAndExplicitGridsAgreeOrFail() async throws {
