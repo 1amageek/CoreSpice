@@ -7,6 +7,38 @@ import CoreSpiceIR
 
 @Suite("Transient endpoint clock grid", .timeLimit(.minutes(1)))
 struct TransientEndpointGridTests {
+    @Test(arguments: [(0.3, 0.801), (0.013, 0.029)])
+    func clippedTrialUsesExactSourceAndStopTimes(initial: Double, boundary: Double) async throws {
+        let distance = boundary - initial
+        #expect(initial + distance != boundary)
+        for isSourceEdge in [false, true] {
+            var netlist = Netlist()
+            let input = netlist.node("in")
+            _ = netlist.branch()
+            let stop = isSourceEdge ? boundary + initial : boundary
+            let delay = isSourceEdge ? boundary : 2 * boundary
+            try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"],
+                parameters: ["v1": .real(0), "v2": .real(1), "td": .real(delay),
+                             "tr": .real(initial), "tf": .real(initial), "pw": .real(1), "per": .real(5)])
+            try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "0"],
+                parameters: ["r": .real(1000)])
+            let plan = try StandardCompiler().compile(ir: netlist.build())
+            let circuit = try StandardCircuitDeviceBinding().bind(plan: plan, instances: plan.ir.instances)
+            let config = TransientConfig(stopTime: stop, executionLimits: .validationFixture,
+                maxTimeStep: 2 * initial, initialTimeStep: initial)
+            let result = try await TransientAnalysis(config: config).run(plan: plan,
+                devices: circuit.devices, solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken())
+            #expect(Array(result.timePoints.prefix(3)) == [0, initial, boundary])
+            #expect(result.timePoints.last == stop)
+            #expect(result.timePoints.count == (isSourceEdge ? 4 : 3))
+            let step = try #require(result.acceptedSteps.dropFirst().first)
+            #expect(step.time == boundary)
+            #expect(step.timeStep == distance)
+            let voltage = try result.voltage(at: input, timeIndex: 2)
+            #expect(voltage == 0)
+        }
+    }
+
     @Test func terminalApproachAvoidsAccumulatedClockRemainder() async throws {
         let step = 1e-10
         let endpoint = 1e-8

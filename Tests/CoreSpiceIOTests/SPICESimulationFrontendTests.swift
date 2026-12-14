@@ -144,6 +144,9 @@ struct SPICESimulationFrontendTests {
         // The previous smooth LTE multiplied by an unscaled power of the physical time step.
         let unscaledHistory = "bb3cc6a6358326a5fab16a8db524eaa473ea1c3a1f411a92c2030b6db0c1266e"
         #expect(first.configuration.identity.hexadecimalValue != unscaledHistory)
+        // Same settings before the full trial used the clipped endpoint directly.
+        let beforeExactEndpoint = "881bb5880a0f5098fbd3dcb0c3277d262c8bc562d87ee018c3ea87e739535550"
+        #expect(first.configuration.identity.hexadecimalValue != beforeExactEndpoint)
         print("TRANSIENT_EFFECTIVE_RULE_DIGEST \(first.configuration.identity)")
     }
 

@@ -103,7 +103,7 @@ digest can override computed identity. Paths, run IDs, timestamps, source budget
 ceilings and scheduling observations stay outside semantic configuration identity.
 Defaulted effective values carry an algorithm/default-rule version; they are not
 presented as observations from source text. Transient encoding additionally binds
-`transient.checked-be-bootstrap.v2.preferred-method.v1.voltage-lte-d3.v2.minimum-step-admission.v1.newton-minimum-retry.v1.original-startup-retry.v1` to the
+`transient.checked-be-bootstrap.v2.preferred-method.v1.voltage-lte-d3.v2.minimum-step-admission.v1.newton-minimum-retry.v1.original-startup-retry.v1.exact-endpoint.v1` to the
 [Analysis startup and local-error contract](../../CoreSpiceAnalysis/DESIGN.md#checked-variable-step-lte-and-startup).
 This separates the former first-step-only method semantics from the preferred
 steady method, checked bootstrap, and minimum-bounded accepted proposals and
@@ -115,7 +115,9 @@ the ordinary common-voltage cancellation rule for direct transient and
 derived Fourier preparation. For an explicit graded resolution the transient and
 derived Fourier settings use transient.graded-grid.v4 to bind the
 [restart cap and short-segment clock](../../CoreSpiceAnalysis/DESIGN.md#graded-transient-grid).
-Omission keeps the ungraded identity. The original-startup retry marker
+Omission keeps the ungraded path. The common exact-endpoint marker
+distinguishes the source and stop clock rule in both paths, including
+derived Fourier analyses. Native replay binds this prepared identity. The original-startup retry marker
 identifies the final unregularized solve after exhausted legacy startup
 recovery. Retain previous identities on historical records.
 Changes to these numerical rules require a

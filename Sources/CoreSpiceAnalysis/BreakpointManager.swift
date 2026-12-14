@@ -69,12 +69,17 @@ public struct BreakpointManager: Sendable {
         return breakpoints[currentIndex] - breakpoints[currentIndex - 1]
     }
 
+    /// Read the next boundary after constraining a proposal at the accepted time.
+    func nextBoundary(stop: Double) -> Double {
+        currentIndex < breakpoints.count ? min(stop, breakpoints[currentIndex]) : stop
+    }
+
     /// After breakpoint clipping, align a free short interval to the source clock.
     /// This reads the cursor for the accepted time and never advances trial history.
     func clockAlignedStep(at time: Double, proposedStep step: Double, minimum: Double,
                           stop: Double, bootstrap: Bool) -> Double {
         guard step > minimum, step < time else { return step }
-        let boundary = currentIndex < breakpoints.count ? min(stop, breakpoints[currentIndex]) : stop
+        let boundary = nextBoundary(stop: stop)
         guard time + step < boundary else { return step }
 
         // Since the endpoint is between time and twice time, subtraction is exact.

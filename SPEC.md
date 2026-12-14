@@ -293,6 +293,19 @@ Version the prepared transient and derived Fourier identities together.
 See LTEEstimatorTests, BoundedTransientContractTests and
 SPICESimulationFrontendTests. Preserve the separate paired estimator.
 
+### Transient endpoint identity
+
+When a proposal reaches a device breakpoint or the stop time, solve at
+that exact stored time. Use the same time for source evaluation, the
+accepted integration record, the saved point and observer notification.
+In particular, with an initial step of 0.3 and a limit of 0.6, reach
+0.801 exactly even though adding the rounded distance crosses the target.
+Cover rounding in both directions, a shorter retry, an adjacent event,
+and the exact endpoint exception to minimum-step admission. Preserve
+device and retry caps. Bind the rule to direct transient and derived
+Fourier preparation, including ungraded requests. Check
+TransientEndpointGridTests, SPICESimulationFrontendTests and CLI replay.
+
 ### Candidate rejection and replay
 
 On a driven RC circuit, a step shortened after trial evaluation must

@@ -463,6 +463,18 @@ scheduling. It does so only when both halves fit the already constrained proposa
 and remain at least the minimum. This preserves the full interval and exact final
 time without increasing a max/device bound or snapping the accepted clock. A
 genuinely shorter terminal interval retains its existing solve/refusal contract.
+The next endpoint is the earlier of the stop and the first source
+breakpoint after the accepted time. The breakpoint cursor is advanced
+only for the accepted time. Keep this boundary fixed across retries.
+If the step equals its rounded distance from the accepted time, use
+the boundary itself as the full trial time. Adding a rounded distance
+can miss in either direction. A shorter trial uses its own sum. Check
+the actual trial time for advancement and use it in both full solves,
+device validation and publication. Keep the ordinary step and form
+the compensated interval from its two endpoints as before. No accepted
+clock is adjusted after solving. This is scalar arithmetic with no
+new history, allocation or additional solve.
+
 The endpoint clock-grid regression uses 100 successive 100 ps proposals to detect
 an avoidable rounding-sized terminal interval.
 

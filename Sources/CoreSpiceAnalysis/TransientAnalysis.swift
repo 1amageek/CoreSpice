@@ -394,18 +394,12 @@ public struct TransientAnalysis: Analysis, Sendable {
                     currentTime: currentTime,
                     proposedStep: dt
                 )
-                // Optional half-distance approaches must not invalidate an admitted proposal.
+                let boundary = breakpointMgr.nextBoundary(stop: config.stopTime)
+                let distance = boundary - currentTime
+                // An optional half-distance approach must not invalidate an admitted proposal.
                 if proposedDt >= config.minTimeStep, dt < config.minTimeStep,
-                   currentTime + dt != config.stopTime,
-                   !breakpointMgr.isAtBreakpoint(currentTime + dt) {
+                   dt != distance, currentTime + dt != boundary {
                     dt = proposedDt
-                }
-
-                // Guard against zero or negative timestep
-                try Self.validateAdvance(time: currentTime, step: dt)
-                if dt < config.minTimeStep, currentTime + dt != config.stopTime,
-                   !breakpointMgr.isAtBreakpoint(currentTime + dt) {
-                    throw AnalysisError.timestepTooSmall(dt)
                 }
 
                 // Attempt Newton-Raphson for this timestep
@@ -422,14 +416,20 @@ public struct TransientAnalysis: Analysis, Sendable {
                         dt = breakpointMgr.clockAlignedStep(at: currentTime, proposedStep: dt,
                             minimum: config.minTimeStep, stop: config.stopTime, bootstrap: bootstrapping)
                     }
-                    try Self.validateAdvance(time: currentTime, step: dt)
+                    // Adding a rounded distance can cross the event or leave a spurious
+                    // one-ulp interval. Re-evaluate after every trial reduction.
+                    let trialTime = dt == distance ? boundary : currentTime + dt
+                    try Self.validateAdvance(time: currentTime, step: dt, endpoint: trialTime)
+                    if dt < config.minTimeStep, trialTime != boundary {
+                        throw AnalysisError.timestepTooSmall(dt)
+                    }
                     let quarterTime = currentTime + dt / 4
                     let halfTime = currentTime + dt / 2
                     var embeddedBootstrap = bootstrapping && acceptedSteps > 0 && !(currentTime < quarterTime
-                        && quarterTime < halfTime && halfTime < currentTime + dt)
+                        && quarterTime < halfTime && halfTime < trialTime)
                     let method: IntegrationMethod = bootstrapping ? .backwardEuler : config.preferredMethod
                     let currentIntegration = try integrationState(method: method, acceptedTime: currentTime,
-                        candidateTime: currentTime + dt, proposedStep: dt, previousTimeStep: previousDt,
+                        candidateTime: trialTime, proposedStep: dt, previousTimeStep: previousDt,
                         previousLow: previousDtLow)
                     let allowGmin = try TransientExecutionBudget.add(reductions, 1, "recovery threshold") == config.gminSteppingThreshold
                     var newtonIterations = 0
@@ -491,7 +491,7 @@ public struct TransientAnalysis: Analysis, Sendable {
                                 evaluator: evaluator, opticalNetwork: plan.opticalNetwork, matrix: &matrix, rhs: &rhs,
                                 devices: devices, variableMap: variableMap, solver: &mutableSolver,
                                 integration: try integrationState(method: .trapezoidal, acceptedTime: currentTime,
-                                    candidateTime: currentTime + dt, proposedStep: dt,
+                                    candidateTime: trialTime, proposedStep: dt,
                                     previousTimeStep: previousDt, previousLow: previousDtLow),
                                 allowGmin: allowGmin, observer: observer, analysisID: analysisID,
                                 cancellation: cancellation, executionBudget: budget,
@@ -662,7 +662,7 @@ public struct TransientAnalysis: Analysis, Sendable {
                     previousDt = currentIntegration.timeStep
                     previousDtLow = compensated ? currentIntegration.timeStepLowComponent : nil
                     smoothHistoryCount = min(3, smoothHistoryCount + 1)
-                    currentTime += dt
+                    currentTime = trialTime
                     acceptedSteps += 1
                     timePoints.append(currentTime)
                     try currentBuf.withUnsafeBufferPointer { try solutionTrace.append($0) }
@@ -1023,9 +1023,10 @@ public struct TransientAnalysis: Analysis, Sendable {
         return solution
     }
 
-    static func validateAdvance(time: Double, step: Double) throws {
+    static func validateAdvance(time: Double, step: Double, endpoint: Double? = nil) throws {
         guard step.isFinite, step > 0 else { throw TransientExecutionError.invalidTimeStep(step) }
-        guard (time + step).isFinite, time + step > time else {
+        let end = endpoint ?? (time + step)
+        guard end.isFinite, end > time else {
             throw TransientExecutionError.nonProgressingTime(time: time, timeStep: step)
         }
     }
