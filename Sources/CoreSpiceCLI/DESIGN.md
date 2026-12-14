@@ -1160,3 +1160,24 @@ component independently, even when zero. The canonical residual is the
 signed enclosure center, not a claim about the enclosure radius.
 Existing records without this object still decode. Unrelated errors
 omit it. Wrapped and direct failures project identically.
+
+## Newton failure handoff
+
+The CLI copies the positive performed iteration count and finite
+nonnegative residual norm from AnalysisError.convergenceFailure into an
+optional immutable convergence detail. A wrapped numerical error follows
+the same path. Keep the stable code, message, status and exit code.
+Do not recover absent numbers from legacy messages.
+
+| Input to the recovery command | Interpretation |
+|---|---|
+| Existing diagnostic report | Decode directly and retain the builder's analysis match and field checks |
+| Failed analysis.convergence-failure at stage analysis with valid convergence detail | Project one error diagnostic using the supplied options' analysis type as the requested target |
+| Conflicting report and failure fields, other causes or invalid detail | Refuse before building or writing |
+
+Use one decoder pass over the file. Do not infer the failed subanalysis,
+device, time, identity or unit from the target or the magnitude. Retain
+the input path as a source reference. The caller remains responsible for
+matching the deck and options to the failure. No new execution state,
+shared storage or retry loop is introduced. Verify with the command,
+typed and wrapped errors, malformed inputs and a real prepared failure.

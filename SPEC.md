@@ -274,3 +274,14 @@ work and iteration limits, cancellation and commit ordering unchanged.
 Verify on adjacent same-sign errors and a switching extracted inverter
 with default solver tolerances. Check other methods and single checks
 retain their original convergence decisions.
+
+## PR14 convergence recovery input
+
+A typed Newton convergence failure written by the JSON CLI must be usable
+directly as the diagnostic input of the advertised recovery objective.
+Preserve the performed iteration count and final residual norm without
+parsing explanatory text. Retain the structured report input and its
+analysis-type check. Reject ambiguous, incomplete or unrelated failures
+without writing a plan. [CLI](Sources/CoreSpiceCLI/DESIGN.md#newton-failure-handoff)
+owns the distinction between a requested retry target and a failing stage.
+A proposed retry never authorizes execution, relaxation or acceptance.

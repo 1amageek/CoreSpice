@@ -379,12 +379,21 @@ Inputs:
 
 | Input | Contract |
 |-------|----------|
-| `diagnostic-report` | JSON object with `analysisType` and structured convergence diagnostics |
+| `diagnostic-report` | Structured report with `analysisType` and diagnostics, or a JSON CLI Newton failure with `convergence` |
 | `netlist` | SPICE netlist reference used as the retry target |
 | `analysis-options` | JSON object with analysis options such as tolerance, iteration, timestep, and integration method |
 | `retry-policy` | Optional JSON object bounding generated retry options |
 
 Output artifact: `CoreSpiceConvergenceRecoveryPlanningProblem`.
+
+For an `analysis.convergence-failure` from a JSON invocation, pass the
+saved failure directly to `--diagnostic-report`. Use the same netlist and
+analysis options. The command reads `convergence.iterations` and
+`convergence.residualNorm`. Older failures without this detail require
+a separate structured report. The analysis type in the options names
+the requested retry target. The failure may have occurred during
+initialization. The command only writes a plan and does not establish
+that the supplied files belong to the same run or that a retry succeeds.
 
 ## Interactive Shell
 

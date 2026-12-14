@@ -69,8 +69,8 @@ struct CoreSpiceConvergenceRecoveryObjectiveCommand: Sendable {
 
     func run() throws {
         let decoder = JSONDecoder()
-        let diagnosticReport = try Self.readJSON(
-            CoreSpiceConvergenceDiagnosticReport.self,
+        let input = try Self.readJSON(
+            ConvergenceRecoveryInput.self,
             from: diagnosticReportPath,
             decoder: decoder
         )
@@ -79,6 +79,7 @@ struct CoreSpiceConvergenceRecoveryObjectiveCommand: Sendable {
             from: analysisOptionsPath,
             decoder: decoder
         )
+        let diagnosticReport = input.report(retryTarget: analysisOptions.analysisType)
         let retryPolicy: CoreSpiceConvergenceRetryPolicy
         if let retryPolicyPath {
             retryPolicy = try Self.readJSON(

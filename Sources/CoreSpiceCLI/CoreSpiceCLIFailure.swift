@@ -19,6 +19,7 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
   public let suggestedActions: [String]?
   public let missingEvent: CoreSpiceCLIMissingEvent?
   public let physicalResidual: CoreSpiceCLIPhysicalResidual?
+  public let convergence: CoreSpiceCLIConvergenceFailure?
 
   public init(
     code: String,
@@ -27,6 +28,7 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
     suggestedActions: [String]? = nil
   ) {
     self.status = "failed"
+    self.convergence = nil
     self.code = code
     self.message = message
     self.stage = stage
@@ -35,8 +37,22 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
     self.physicalResidual = nil
   }
 
+  private init(convergence: CoreSpiceCLIConvergenceFailure, message: String) {
+    self.status = "failed"
+    self.code = "analysis.convergence-failure"
+    self.stage = "analysis"
+    self.message = message
+    self.convergence = convergence.isValid ? convergence : nil
+    self.suggestedActions = convergence.isValid ? [
+      "pass this JSON as --diagnostic-report to 'corespice convergence-recovery-objective' with the matching netlist and analysis options"
+    ] : nil
+    self.missingEvent = nil
+    self.physicalResidual = nil
+  }
+
   private init(physical: CoreSpiceCLIPhysicalResidual) {
     self.status = "failed"
+    self.convergence = nil
     self.code = "analysis.physical-residual"
     self.stage = "analysis"
     self.message = "Original physical equation gate failed at row \(physical.row) (\(physical.kind)): residual \(physical.residual) \(physical.unit), absolute tolerance \(physical.absoluteTolerance) \(physical.unit)"
@@ -47,6 +63,7 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
 
   private init(measurementError: SPICEMeasurementError, message: String) {
     self.status = "failed"
+    self.convergence = nil
     self.code = "measure.evaluation"
     self.message = message
     self.stage = "measure"
@@ -496,11 +513,10 @@ extension CoreSpiceCLIFailure {
     let code: String
     var suggestedActions: [String]? = nil
     switch analysisError {
-    case .convergenceFailure:
-      code = "analysis.convergence-failure"
-      suggestedActions = [
-        "generate a recovery plan with 'corespice convergence-recovery-objective'"
-      ]
+    case .convergenceFailure(let iterations, let residualNorm):
+      let detail = CoreSpiceCLIConvergenceFailure(iterations: iterations, residualNorm: residualNorm)
+      self.init(convergence: detail, message: Self.describe(analysisError))
+      return
     case .nonFiniteSolution:
       code = "analysis.non-finite-solution"
       suggestedActions = [

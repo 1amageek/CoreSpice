@@ -5,6 +5,68 @@ import Testing
 
 @Suite("CoreSpice convergence recovery objective command")
 struct ConvergenceRecoveryObjectiveCommandTests {
+    @Test func plansFromTheActualNewtonFailureWithoutParsingItsMessage() throws {
+        let root = try makeTemporaryRoot("newton-failure")
+        defer { removeTemporaryRoot(root) }
+        let failureURL = root.appending(path: "failure.json")
+        let optionsURL = root.appending(path: "options.json")
+        let output = root.appending(path: "plan.json")
+        let cause = AnalysisError.convergenceFailure(iterations: 50, residualNorm: 1.25e-14)
+        let failure = CoreSpiceCLIFailure(error: SPICENativeExecutionError.numerical(cause))
+        #expect(failure == CoreSpiceCLIFailure(error: cause))
+        let bytes = try JSONEncoder().encode(failure)
+        var fields = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        fields["message"] = "Newton failed"
+        let changed = try JSONSerialization.data(withJSONObject: fields)
+        try changed.write(to: failureURL)
+        try writeJSON(CoreSpiceConvergenceAnalysisOptions(analysisType: "tran", maxIterations: 50), to: optionsURL)
+        let command = try CoreSpiceConvergenceRecoveryObjectiveCommand(arguments: [
+            "--diagnostic-report", failureURL.path, "--netlist", root.appending(path: "deck.cir").path,
+            "--analysis-options", optionsURL.path, "--output", output.path,
+        ])
+        try command.run()
+        let plan = try readJSON(CoreSpiceConvergenceRecoveryPlanningProblem.self, from: output)
+        let diagnostic = try #require(plan.diagnostics.first)
+        #expect(plan.diagnostics.count == 1 && plan.analysisType == "tran")
+        #expect(diagnostic.code == failure.code && diagnostic.message == "Newton failed")
+        #expect(diagnostic.iteration == 50 && diagnostic.residualNorm == 1.25e-14)
+        #expect(diagnostic.component == nil && diagnostic.time == nil)
+        #expect(plan.retryOptions.contains { $0.optionID == "increase-max-iterations" && $0.proposedValue == 100 })
+        #expect(plan.sourceRefs.contains { $0.path == failureURL.path })
+    }
+
+    @Test func refusesIncompleteOrAmbiguousFailuresBeforeWritingAPlan() throws {
+        let root = try makeTemporaryRoot("rejected-failure")
+        defer { removeTemporaryRoot(root) }
+        let failureURL = root.appending(path: "failure.json")
+        let optionsURL = root.appending(path: "options.json")
+        let output = root.appending(path: "plan.json")
+        try writeJSON(CoreSpiceConvergenceAnalysisOptions(analysisType: "tran"), to: optionsURL)
+        let command = try CoreSpiceConvergenceRecoveryObjectiveCommand(arguments: [
+            "--diagnostic-report", failureURL.path, "--netlist", root.appending(path: "deck.cir").path,
+            "--analysis-options", optionsURL.path, "--output", output.path,
+        ])
+        let original: [String: Any] = [
+            "status": "failed", "stage": "analysis", "code": "analysis.convergence-failure",
+            "message": "Newton failed", "convergence": ["iterations": 50, "residualNorm": 0.1],
+        ]
+        let mutations: [[String: Any]] = [
+            ["convergence": NSNull()], ["stage": "measure"], ["status": "succeeded"],
+            ["code": "analysis.cancelled"], ["convergence": ["iterations": 0, "residualNorm": 1]],
+            ["convergence": ["iterations": 2, "residualNorm": -1]],
+            ["analysisType": "tran", "diagnostics": [
+                ["severity": "error", "code": "other", "message": "Other failure", "suggestedActions": []]
+            ]],
+        ]
+        for mutation in mutations {
+            let fields = original.merging(mutation) { _, value in value }
+            let bytes = try JSONSerialization.data(withJSONObject: fields)
+            try bytes.write(to: failureURL)
+            #expect(throws: (any Error).self) { try command.run() }
+            #expect(!FileManager.default.fileExists(atPath: output.path))
+        }
+    }
+
     @Test func commandWritesConvergenceRecoveryPlanningProblem() throws {
         let root = try makeTemporaryRoot("convergence-recovery-command")
         defer { removeTemporaryRoot(root) }
