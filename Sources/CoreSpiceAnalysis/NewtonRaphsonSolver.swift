@@ -223,6 +223,8 @@ public struct NewtonRaphsonSolver: Sendable {
         var lastDamping = 1.0
         let hasVoltageLimiters = preparedVoltageLimiters.map { !$0.isEmpty }
             ?? devices.contains { $0 is any VoltageLimitingDevice }
+        let coupled = equationPolicy != nil && config.gmin == 0
+            && (physicalResidualEvaluator as? TransientStepPhysicalResidualEvaluator)?.combinesAdjacentResiduals == true
         var performedIterations = 0
         var limitingExhausted = false
         let collectFailureDiagnostics = observer != nil
@@ -447,7 +449,15 @@ public struct NewtonRaphsonSolver: Sendable {
                     nonZeroCount: localMatrix.structure.nonZeroCount, cancellation: cancellation)
                 for i in 0..<n {
                     let tolerance = equationTolerance(at: i, rhs: localRHS[i], branchCurrentIndices: branchCurrentIndices)
-                    if abs(residualProduct[i]) > tolerance { converged = false; break }
+                    let magnitude = abs(residualProduct[i])
+                    if magnitude > tolerance { converged = false; break }
+                    // Adjacent residuals can add in a trapezoidal balance. Refine on entry
+                    // into the upper half of the band, never on a stationary residual.
+                    if coupled && iter + 1 < config.maxIterations && abs(localRHS[i]) > tolerance
+                        && magnitude > 0.5 * tolerance {
+                        converged = false
+                        break
+                    }
                 }
             } else if converged, let candidateState {
                 residualMatrix.clear()

@@ -1283,6 +1283,11 @@ Every tracked baseline/child image must close after the schedule.
 
 ## Dual Original Transient Gates
 
+The ordinary validator opts into [adjacent residual refinement](../../CoreSpiceAnalysis/TransientValidation/DESIGN.md#adjacent-residuals)
+when the canonical validator is present. This affects Newton candidate
+selection before validation. Neither acceptance check supplies a retry
+signal. Enclosed execution retains its own convergence policy.
+
 The failing validator owns the typed gate on SPICEOSDIPhysicalResidualFailure.
 Static validation carries no integration state. Companion and canonical
 validation attach the exact IntegrationState of the rejected trial as a

@@ -4,7 +4,7 @@ import CoreSpiceEvent
 import CoreSpiceOSDI
 
 /// Combines original device transient terms before accepted history is committed.
-internal struct NativeOSDITransientValidator: TransientPhysicalResidualEvaluating {
+internal struct NativeOSDITransientValidator: TrapezoidalResidualCoupling {
     let contributors: [any TransientPhysicalResidualContributing]
     let rows: [DCEquationRowPolicy]
     let workspace: NativePhysicalResidualWorkspace
@@ -13,6 +13,8 @@ internal struct NativeOSDITransientValidator: TransientPhysicalResidualEvaluatin
     var canonical: NativeOSDICanonicalTransientValidator? = nil
     var sourceFactBudget: TransientExecutionBudget? = nil
     var sourceFactWork: Int = 0
+
+    var combinesAdjacentResiduals: Bool { canonical != nil }
 
     func validate(state: SolutionState, integration: IntegrationState) throws {
         defer { canonical?.invalidateSourceFacts() }

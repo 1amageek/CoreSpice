@@ -261,3 +261,16 @@ owns the cause. [CLI](Sources/CoreSpiceCLI/DESIGN.md#original-physical-equation-
 owns the optional JSON projection. A candidate that passes the companion
 check and fails canonical balance must still fail without promoting state
 or publishing a waveform. The mapping adds no state transition.
+
+## PR05 ordinary trapezoidal Newton accuracy
+
+For an ordinary transient with adjacent companion residuals contributing
+to one canonical balance, use remaining Newton iterations to reduce a
+newly in-tolerance residual above its equal share before final validation.
+[Analysis](Sources/CoreSpiceAnalysis/TransientValidation/DESIGN.md#adjacent-residuals)
+owns the numerical predicate. [Native](Sources/CoreSpice/NativeExecution/DESIGN.md#dual-original-transient-gates)
+selects it for the ordinary dual check. Keep both absolute gates, method,
+work and iteration limits, cancellation and commit ordering unchanged.
+Verify on adjacent same-sign errors and a switching extracted inverter
+with default solver tolerances. Check other methods and single checks
+retain their original convergence decisions.
