@@ -971,7 +971,11 @@ values covered by control element stride and require no expression slots.
 
 ### Text accounting in the synchronous frontend
 
-FrontendStorage borrows the existing control for one text reference. Only a
+FrontendStorage binds the optional operation once from the same control as
+its exclusive budget. This immutable function retains that control for the
+storage lifetime. It captures neither the storage nor an input string.
+Do not repeat the capability lookup or form a bound method per reference.
+Verify both CLI allocation counts and the ordinary API input cost. Only a
 NetlistTextCharging control may combine the two equal work charges for each
 byte. Use constant-time UTF-8 length for contiguous strings. Empty strings
 stay free. Noncontiguous strings and ordinary controls retain scalar callbacks.

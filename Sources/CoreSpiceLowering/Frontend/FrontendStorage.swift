@@ -5,9 +5,11 @@ import CoreSpiceParsedIR
 /// Exclusive adapter ledger, shared only within one synchronous construction/session.
 final class FrontendStorage {
     var budget: MOSStorageBudget
+    private let chargeText: ((UInt64) throws(MOSResolutionFailure) -> Bool)?
     let maximumExpressionDepth: Int
     let maximumFunctionDepth: Int
     init(limits: MOSResolutionLimits, control: (any MOSResolutionControlling)?) {
+        chargeText = (control as? any NetlistTextCharging)?.chargeTextIfAvailable
         maximumExpressionDepth = limits.maximumExpressionDepth
         maximumFunctionDepth = limits.maximumFunctionDepth
         budget = MOSStorageBudget(maximumBytes: limits.maximumRetainedBytes,
@@ -34,9 +36,9 @@ final class FrontendStorage {
     }
     func text(_ value: String?) throws(MOSResolutionFailure) {
         guard let value else { return }
-        if value.isContiguousUTF8, let owner = budget.control as? any NetlistTextCharging {
+        if let chargeText, value.isContiguousUTF8 {
             let count = value.utf8.count
-            if try budget.admitText(byteCount: count, charge: owner.chargeTextIfAvailable) { return }
+            if try budget.admitText(byteCount: count, charge: chargeText) { return }
         }
         try budget.addText(value)
     }
