@@ -45,6 +45,53 @@ struct PreparedCLIExecutionTests {
         }
     }
 
+    @Test func gradedRampStartup() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".cir")
+        defer {
+            do { try FileManager.default.removeItem(at: url) }
+            catch { Issue.record("Ramp fixture cleanup failed: \(error)") }
+        }
+        let deck = """
+        Graded startup
+        .options trangridresolution=512 initstep=1e-29
+        V1 in 0 PULSE(0 1 0 1p 1p 1 2)
+        R1 in out 1k
+        C1 out 0 100n
+        .tran 100u 500u
+        .end
+
+        """
+        let command = CoreSpicePreparedCommand(arguments: [url.path])
+        try deck.write(to: url, atomically: true, encoding: .utf8)
+        let ordinary = try await command.execute()
+        let standardTimes = ordinary.waveform.sweepValues
+        try #require(standardTimes.count > 1)
+        #expect(standardTimes[1] == 1e-18)
+
+        let refined = deck.replacingOccurrences(of: ".options", with: ".options minstep=1e-29")
+        try refined.write(to: url, atomically: true, encoding: .utf8)
+        let result = try await command.execute()
+        #expect(result.configurationIdentity != ordinary.configurationIdentity)
+        let waveform = result.waveform
+        let times = waveform.sweepValues
+        let rise = 1e-12
+        let tau = 1e-4
+        let edge = try #require(times.firstIndex(of: rise))
+        try #require(edge > 1)
+        #expect(times[0] == 0 && times[1] == 1e-29)
+        let out = try #require(waveform.variables.firstIndex { $0.name.lowercased() == "v(out)" })
+        for point in 0...edge {
+            let time = times[point]
+            let u = time / tau
+            // Expand (u - 1 + exp(-u)) / (rise / tau) without cancellation.
+            // For u <= 1e-8 the first omitted term is at most 1e-32 / 120 V.
+            let expected = (time / rise) * u * (0.5 - u / 6 + u * u / 24)
+            let actual = try #require(waveform.realValue(variable: out, point: point))
+            let error = abs(actual - expected)
+            #expect(error <= 1e-9 && error <= 1e-9 * max(abs(expected), 1e-30), "Ramp at \(time) s")
+        }
+    }
+
     @Test func gradedGridReplaysFromCapturedInput() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".cir")
         defer {

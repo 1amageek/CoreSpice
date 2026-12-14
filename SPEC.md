@@ -259,6 +259,18 @@ Keep numerical limits, breakpoints, trial rejection and publication unchanged.
 The nominal count is a spacing parameter. It is not a capacity grant or
 a global error certificate. Compare independent observations separately.
 
+### Graded startup regression
+
+For a 1 ps linear 0 to 1 V ramp into 1 kOhm and 100 nF, verify the
+prepared CLI path at resolution 512. An initial proposal below the
+default minimum still starts at 1e-18 s. Selecting a minimum of 1e-29 s
+must change the configuration identity and reach that first step. Check
+the accepted output voltages through the end of the ramp against the
+analytical RC response with absolute and relative limits of 1e-9 and a
+1e-30 V denominator floor. This is a fixture setting, not a new default.
+It makes no claim about linear interpolation between samples or decay
+after the ramp. See PreparedCLIExecutionTests.gradedRampStartup.
+
 ## PR14 external model artifact failures
 
 When the host receives a direct OSDI artifact digest or byte count
