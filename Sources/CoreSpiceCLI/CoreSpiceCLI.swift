@@ -600,6 +600,10 @@ struct CLI {
         corespice measure --waveform <path.csv> --measure "<spec>" [--measure "<spec>" ...] [--json]
         corespice            # interactive shell
 
+      Transient sampling:
+        .options trangridresolution=N caps adaptive steps more tightly near startup.
+        N is an integer from 2 through 4294967295. It does not raise resource limits.
+
       Transient resource policy:
         A complete source .options policy overrides the selected finite developer policy:
         tranmaxaccepted, tranmaxattempts, tranmaxiterations, tranmaxscalars,

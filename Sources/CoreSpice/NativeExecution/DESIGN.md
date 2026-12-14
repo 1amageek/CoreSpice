@@ -2009,3 +2009,8 @@ NativeGradedGridTests checks the initial interval, final time and separate
 operating-point and transient phase counts. The caller retains the chosen
 resolution for replay. Prepared CLI and precision artifact schemas are
 unchanged and cannot identify a separately configured direct invocation.
+
+The PR05 configured resolution travels with the transient configuration.
+Precision settings with an explicit resolution use a separate graded
+transient tag and encode the exact count. The CLI saves and reconstructs
+that field for verification. Missing selection preserves earlier receipts.

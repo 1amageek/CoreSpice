@@ -1119,12 +1119,14 @@ acceptance and scalar events remain unchanged. Status: implementing.
 
 ### Graded transient grid
 
-For an explicit direct invocation the proposal owner limits the step after
+For an explicit direct or configured grid the proposal owner limits the step after
 device constraints and before endpoint and breakpoint admission. For elapsed
 time t, stop T, minimum m and nominal resolution N, the cap is
 max(m, T * (2 / N) * sqrt(t / T)). It starts at m. This distributes more
 samples near startup without inspecting any target waveform or device type.
-The choice belongs to the invocation, including Native validation composition.
+The invocation retains the configured grid unless the direct argument
+supplies it. Two explicit choices must match before solver execution.
+Native validator composition preserves the choices and the same check.
 No state is retained across invocations and the default path does no extra
 floating-point work.
 

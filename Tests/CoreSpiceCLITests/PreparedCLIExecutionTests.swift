@@ -7,6 +7,42 @@ import Testing
 
 @Suite("Prepared CLI owns exact native input", .timeLimit(.minutes(1)))
 struct PreparedCLIExecutionTests {
+    @Test func gradedGridReplaysFromCapturedInput() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".cir")
+        defer {
+            do { try FileManager.default.removeItem(at: root) }
+            catch { Issue.record("Grid fixture cleanup failed: \(error)") }
+        }
+        let source = """
+        Grid replay
+        .options trangridresolution=512
+        V1 in 0 PULSE(0 1 0 1p 1p 1 2)
+        R1 in out 1k
+        C1 out 0 1u
+        .tran 1m 5m
+        .end
+
+        """
+        try source.write(to: root, atomically: true, encoding: .utf8)
+        let command = CoreSpicePreparedCommand(arguments: [root.path])
+        let original = try await command.execute()
+        let changed = source.replacingOccurrences(of: "resolution=512", with: "resolution=2048")
+        try changed.write(to: root, atomically: true, encoding: .utf8)
+        let next = try await command.execute()
+        #expect(next.configurationIdentity != original.configurationIdentity)
+        #expect(next.waveform.pointCount > original.waveform.pointCount)
+        let replay = try await SPICENativeSimulation().execute(
+            SPICENativeSimulation().prepare(original.prepared.input, limits: original.prepared.limits),
+            cancellation: .init())
+        #expect(replay.configurationIdentity == original.configurationIdentity)
+        #expect(replay.waveform.pointCount == original.waveform.pointCount)
+        let out = try #require(original.waveform.variables.firstIndex { $0.name.lowercased() == "v(out)" })
+        for index in 0..<original.waveform.pointCount {
+            let expected = try #require(original.waveform.realValue(variable: out, point: index))
+            #expect(replay.waveform.realValue(variable: out, point: index) == expected)
+        }
+    }
+
     @Test func namedDeveloperTemporaryCeilingRejectsExcessReservation() throws {
         let policy = try CoreSpiceCLIExecutionPolicy.developerV1()
         #expect(policy.maximumTemporaryBytes == 64 * 1024 * 1024)

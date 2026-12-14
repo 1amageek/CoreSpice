@@ -88,7 +88,15 @@ public struct NativePrecisionConfigurationVerification: Sendable {
     }
 
     private static func settings(_ value: NativePrecisionConfigurationFacts.Settings, into e: inout SPICEPreparationEncoding) throws {
-        try e.field("tran"); try count(value.analysisIndex, into: &e); try e.integer(value.seed)
+        if let resolution = value.transient.gradedGridResolution {
+            guard resolution >= 2 else { throw Failure.invalidFacts("Invalid transient grid resolution") }
+            try e.field("tran.graded-grid.v1")
+            try e.integer(UInt64(resolution))
+        } else {
+            try e.field("tran")
+        }
+        try count(value.analysisIndex, into: &e)
+        try e.integer(value.seed)
         let c = value.convergence, t = value.transient, l = value.numericalLimits
         for number in [c.abstol, c.reltol, c.vntol, c.gmin, c.minDamping, c.opticalPowerTolerance] { try e.number(number) }
         try count(c.maxIterations, into: &e)

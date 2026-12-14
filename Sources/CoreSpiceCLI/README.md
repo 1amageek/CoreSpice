@@ -36,12 +36,18 @@ corespice -b <deck.cir> [analysis] [export]
 
 Analysis flags override directives in the netlist. If omitted, the CLI auto-detects the analysis from the deck (first `.tran`, `.ac`, `.dc`, or `.op` found, in that order).
 
-Every transient or Fourier deck, including a `--tran` override, must declare all
-seven positive integer execution limits in `.options`: `tranmaxaccepted`,
-`tranmaxattempts`, `tranmaxiterations`, `tranmaxscalars`, `tranmaxdimension`,
-`tranmaxwork`, and `tranmaxbreakpoints`. The caller selects the ceilings for the
-requested circuit and output. Missing or partial policy fails with
-`analysis.transient-execution`; the CLI does not infer a resource budget.
+Use one optional `.options trangridresolution=N` to limit transient steps
+more tightly near startup, including the transient used for Fourier analysis.
+The resolved integer must be in 2...4294967295. Omission keeps the adaptive
+grid. This number determines a spacing cap. Actual counts and accuracy depend
+on the circuit, integration and breakpoint handling.
+
+The CLI uses finite developer limits when no source budget is given.
+To override the numerical limits supply all seven positive integers in
+`.options`: `tranmaxaccepted`, `tranmaxattempts`, `tranmaxiterations`,
+`tranmaxscalars`, `tranmaxdimension`, `tranmaxwork`, and `tranmaxbreakpoints`.
+Partial policies fail. Sampling never raises any limit. Retain the exact deck,
+included sources and any separate `--execution-profile` for replay.
 [Analysis owns the limits and work-unit definition](../CoreSpiceAnalysis/DESIGN.md).
 PWL sources preserve ordered time/value pairs through parsing, lowering and
 binding; malformed or unsupported source syntax fails before execution.

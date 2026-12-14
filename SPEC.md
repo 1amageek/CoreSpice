@@ -215,8 +215,19 @@ with nominal resolution N >= 2. The analysis owns this immutable option.
 A nil request reproduces the adaptive grid. Reject smaller N before model
 execution. Apply the cap before endpoint and breakpoint handling. Never
 increase an existing step or loosen an execution, LTE or physical limit.
-Honor the same option when Native composes validation. The public prepared
-deck, CLI and serialized configuration retain their original behavior.
+Honor the same option when Native composes validation. Omitting the option preserves prepared and CLI behavior and historical
+configuration identities.
+
+| Input | Admission and propagation |
+|---|---|
+| Deck | Resolve one optional `.options trangridresolution=N` in the invocation scalar session. Require an exact UInt32 in 2...4294967295. Reject duplicate, missing, nonfinite, fractional and out-of-range values. |
+| Swift | Propagate the selection via TransientConfig. An explicit invocation and a configured resolution must agree when both are present. |
+| Native and CLI | Bind the resolution to the prepared transient and Fourier configuration and the precision record. Reject altered evidence. Do not change the source budget or the execution profile. |
+
+Check explicit and omitted grids through batch and prepared execution,
+including saved-input replay, bounds and failure without waveform publication.
+Validate accuracy separately against the independent reference with unchanged
+tolerances. The selected grid and caller budgets are distinct inputs.
 
 | Owner | Required checks |
 |---|---|

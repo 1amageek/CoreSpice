@@ -23,12 +23,14 @@ public struct CoreSpiceCLIPrecisionSettings: Codable, Sendable, Hashable {
     public struct Transient: Codable, Sendable, Hashable {
         public let stopTime: Double, maxTimeStep: Double, minTimeStep: Double, lteTolerance: Double, shrinkFactor: Double
         public let initialTimeStep: Double?
+        public let gradedGridResolution: UInt32?
         public let preferredMethod: String
         public let useInitialConditions: Bool
         public let maxTimeStepReductions: Int, gminSteppingThreshold: Int
         public let initialGmin: Double, finalGmin: Double, gminReductionFactor: Double
         public let maximumGminSteps: Int
         init(_ value: TransientConfig) {
+            gradedGridResolution = value.gradedGridResolution
             stopTime = value.stopTime; maxTimeStep = value.maxTimeStep; minTimeStep = value.minTimeStep
             lteTolerance = value.lteTolerance; shrinkFactor = value.shrinkFactor; initialTimeStep = value.initialTimeStep
             preferredMethod = value.preferredMethod == .backwardEuler ? "backwardEuler" : "trapezoidal"
@@ -39,6 +41,7 @@ public struct CoreSpiceCLIPrecisionSettings: Codable, Sendable, Hashable {
         }
         func validate() throws {
             guard [stopTime, maxTimeStep, minTimeStep, lteTolerance].allSatisfy({ $0.isFinite && $0 > 0 }),
+                  gradedGridResolution.map({ $0 >= 2 }) ?? true,
                   initialTimeStep.map({ $0.isFinite && $0 > 0 }) ?? true,
                   ["backwardEuler", "trapezoidal"].contains(preferredMethod), minTimeStep <= maxTimeStep,
                   shrinkFactor.isFinite, shrinkFactor > 0, shrinkFactor < 1, maxTimeStepReductions >= 0,

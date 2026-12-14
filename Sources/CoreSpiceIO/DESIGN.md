@@ -137,6 +137,13 @@ inspect one option independently without fabricating a complete execution policy
 callers distinguish absent policy from partial policy before selecting their own limits.
 Scalar options and measurements reject numeric vectors.
 
+For PR05 in the package SPEC, the scalar session resolves the optional
+`trangridresolution` exactly once. The resolved value follows the ordinary
+transient controls into transient and Fourier execution. The prepared
+configuration encodes a distinct graded algorithm identifier and its UInt32
+value as an unsigned integer. Absent selection keeps the previous encoding.
+No separate execution state, resource grant or profile field is introduced.
+
 ## Failure, Concurrency, and Constraints
 
 ### Circuit nominal temperature composition

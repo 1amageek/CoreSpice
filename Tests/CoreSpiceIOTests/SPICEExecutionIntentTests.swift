@@ -5,6 +5,31 @@ import Foundation
 @Suite
 struct SPICEExecutionIntentTests {
 
+    @Test(arguments: ["1", "-1", "2.5", "4294967296", "2 tran_grid_resolution=2"])
+    func invalidGridOption(_ raw: String) async throws {
+        let result = await SPICEIO.parse("grid\n.options trangridresolution=\(raw)\n.tran 1u 5u\n.end\n", fileName: "grid.cir")
+        let netlist = try result.get()
+        do {
+            _ = try IOTestFrontend.options(netlist)
+            Issue.record("Invalid grid was accepted")
+        } catch SPICEAnalysisOptionError.invalidOptionValue(let name, _, _) {
+            #expect(name.replacingOccurrences(of: "_", with: "") == "trangridresolution")
+        }
+    }
+
+    @Test(arguments: [UInt32(2), 4096, UInt32.max])
+    func gridUsesTheScalarSession(_ n: UInt32) async throws {
+        let source = "grid\n.param size=\(n)\n.options trangridresolution={size}\n.tran 1u 5u\n.end\n"
+        let result = await SPICEIO.parse(source, fileName: "grid.cir")
+        let netlist = try result.get()
+        let options = try IOTestFrontend.options(netlist)
+        #expect(options.diagnostics.isEmpty)
+        #expect(!options.executionLimitOptionsPresent)
+        let config = try options.transientConfig(executionLimits: .validationFixture, stopTime: 5e-6,
+            stepTime: 1e-6, startTime: nil, maxStep: nil, useInitialConditions: false)
+        #expect(config.gradedGridResolution == n)
+    }
+
     @Test
     func resolvesAnalysisOptionsIntoConfiguration() async throws {
         let source = """

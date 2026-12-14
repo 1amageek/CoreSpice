@@ -102,6 +102,38 @@ struct OSDIPrecisionCLIExecutionTests {
         let saved = try JSONEncoder().encode(batch)
         #expect(try JSONDecoder().decode(CoreSpiceCLIBatchRunRecord.self, from: saved) == batch)
     }
+    @Test func gradedPrecisionSettingsBindTheSavedGrid() async throws {
+        let manifest = try manifest()
+        let root = try root("graded-context")
+        let fixture = try await OSDIPrecisionCLIFixture.make(modelID: "context", manifest: manifest, root: root)
+        defer { do { try cleanup(root) } catch { Issue.record("Fixture cleanup failed: \(error)") } }
+        let source = try String(contentsOf: fixture.deck, encoding: .utf8)
+        let graded = source.replacingOccurrences(of: ".options ", with: ".options trangridresolution=8 minstep=1e-18 ")
+        try graded.write(to: fixture.deck, atomically: true, encoding: .utf8)
+        let saved = try await process(["prepared", fixture.deck.path, "--osdi-catalog", fixture.catalog.path,
+            "--json"], output: root.appendingPathComponent("graded.json"))
+        let record = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: saved)
+        let execution = try #require(record.osdiExecution)
+        #expect(execution.precision?.settings.transient.gradedGridResolution == 8)
+        #expect(execution.coordinates.dropFirst().first == 1e-18)
+        var envelope = try #require(JSONSerialization.jsonObject(with: saved) as? [String: Any])
+        var evidence = try #require(envelope["osdiExecution"] as? [String: Any])
+        var paired = try #require(evidence["precision"] as? [String: Any])
+        var settings = try #require(paired["settings"] as? [String: Any])
+        var transient = try #require(settings["transient"] as? [String: Any])
+        for altered: Int? in [9, nil] {
+            transient["gradedGridResolution"] = altered
+            settings["transient"] = transient
+            paired["settings"] = settings
+            evidence["precision"] = paired
+            envelope["osdiExecution"] = evidence
+            let bytes = try JSONSerialization.data(withJSONObject: envelope)
+            #expect(throws: NativePrecisionConfigurationVerification.Failure.self) {
+                try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: bytes)
+            }
+        }
+    }
+
     @Test func bulkActualBatchPreparedAndExactPersistence() async throws { try await family("bsim") }
     @Test func cmgActualBatchPreparedAndExactPersistence() async throws { try await family("cmg") }
     @Test func imgActualBatchPreparedAndExactPersistence() async throws { try await family("img") }

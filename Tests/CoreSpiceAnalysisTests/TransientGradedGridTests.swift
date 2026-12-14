@@ -8,7 +8,7 @@ import CoreSpiceAnalysis
 
 @Suite(.timeLimit(.minutes(1)))
 struct TransientGradedGridTests {
-    private func run(_ resolution: UInt32?, scale: Double = 1,
+    private func run(_ resolution: UInt32?, scale: Double = 1, configured: UInt32? = nil,
                      limits: TransientExecutionLimits = .validationFixture,
                      token: CancellationToken = .init()) async throws -> (TransientResult, Node) {
         var netlist = Netlist()
@@ -26,7 +26,7 @@ struct TransientGradedGridTests {
         let plan = try StandardCompiler().compile(ir: netlist.build())
         let circuit = try StandardCircuitDeviceBinding().bind(plan: plan, instances: plan.ir.instances)
         let config = TransientConfig(stopTime: 0.005 * scale, executionLimits: limits,
-            maxTimeStep: 0.001 * scale, minTimeStep: 1e-18 * scale)
+            maxTimeStep: 0.001 * scale, minTimeStep: 1e-18 * scale, gradedGridResolution: configured)
         let analysis = TransientAnalysis(config: config, gradedGridResolution: resolution)
         let result = try await analysis.run(plan: plan, devices: circuit.devices, solver: SparseLUSolver(),
             observer: nil, cancellation: token)
@@ -55,6 +55,22 @@ struct TransientGradedGridTests {
             if !(step.timeStep > 0 && step.timeStep <= cap && step.timeStep <= 0.001 * scale) {
                 Issue.record("Step outside grid at index \(index)")
                 return
+            }
+        }
+    }
+
+    @Test func configuredAndExplicitGridsAgreeOrFail() async throws {
+        let direct = try await run(512)
+        let configured = try await run(nil, configured: 512)
+        let both = try await run(512, configured: 512)
+        #expect(direct.0.timePoints == configured.0.timePoints)
+        #expect(direct.0.timePoints == both.0.timePoints)
+        for value: UInt32 in [1, 513] {
+            do {
+                _ = try await run(512, configured: value)
+                Issue.record("Invalid grid selection completed")
+            } catch AnalysisError.invalidConfiguration(let message) {
+                #expect(message.contains("gradedGridResolution"))
             }
         }
     }

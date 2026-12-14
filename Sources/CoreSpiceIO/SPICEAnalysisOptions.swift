@@ -268,7 +268,8 @@ public struct SPICEAnalysisOptions: Sendable {
             initialNodeVoltages: initialNodeVoltages,
             nodeVoltageGuesses: nodeVoltageGuesses,
             gminSteppingThreshold: selectedGminSteppingThreshold,
-            gminStepping: selectedGminStepping
+            gminStepping: selectedGminStepping,
+            gradedGridResolution: transient.gradedGridResolution
         )
         do {
             try config.validate()
@@ -341,6 +342,17 @@ public struct SPICEAnalysisOptions: Sendable {
             options.transient.initialTimeStep = try positiveNumericOption(value, name: name)
         case "minstep", "delmin":
             options.transient.minTimeStep = try positiveNumericOption(value, name: name)
+        case "trangridresolution":
+            let number = try numericOption(value, name: name)
+            guard options.transient.gradedGridResolution == nil else {
+                throw SPICEAnalysisOptionError.invalidOptionValue(name: name, value: number.description,
+                    reason: "Specify the transient grid resolution only once")
+            }
+            guard let resolution = UInt32(exactly: number), resolution >= 2 else {
+                throw SPICEAnalysisOptionError.invalidOptionValue(name: name, value: number.description,
+                    reason: "Expected an integer from 2 through 4294967295")
+            }
+            options.transient.gradedGridResolution = resolution
         case "ltetol", "ltetolerance":
             options.transient.lteTolerance = try positiveNumericOption(value, name: name)
         case "maxstepreductions":
@@ -411,7 +423,7 @@ public struct SPICEAnalysisOptions: Sendable {
         switch normalizedOptionName(name) {
         case "scale", "tnom", "abstol", "reltol", "vntol", "gmin", "itl1", "itl4", "itmax", "maxiter", "maxiters",
              "mindamping", "dampmin", "opttol", "opticalpowertol", "opticalpowertolerance", "temp",
-             "maxstep", "delmax", "initstep", "initialstep", "tstep", "minstep", "delmin", "ltetol", "ltetolerance",
+             "trangridresolution", "maxstep", "delmax", "initstep", "initialstep", "tstep", "minstep", "delmin", "ltetol", "ltetolerance",
              "maxstepreductions", "shrink", "shrinkfactor", "gminsteppingthreshold", "gmininitial", "gminfinal", "gminsteps",
              "tranmaxaccepted", "tranmaxattempts", "tranmaxiterations", "tranmaxscalars",
              "tranmaxdimension", "tranmaxwork", "tranmaxbreakpoints": true

@@ -19,7 +19,8 @@ extension CoreSpiceCLIPrecisionExecution {
             lteTolerance: t.lteTolerance, maxTimeStepReductions: t.maxTimeStepReductions, shrinkFactor: t.shrinkFactor,
             useInitialConditions: t.useInitialConditions, initialNodeVoltages: [:], nodeVoltageGuesses: [:],
             gminSteppingThreshold: t.gminSteppingThreshold, gminStepping: .init(initialGmin: t.initialGmin,
-                finalGmin: t.finalGmin, reductionFactor: t.gminReductionFactor, maxSteps: t.maximumGminSteps))
+                finalGmin: t.finalGmin, reductionFactor: t.gminReductionFactor, maxSteps: t.maximumGminSteps),
+            gradedGridResolution: t.gradedGridResolution)
         let values = Facts.Settings(analysisIndex: settings.analysisIndex, seed: settings.seed,
             convergence: convergence, transient: transient, numericalLimits: settings.numericalLimits,
             initialConditions: settings.initialConditions.map { .init(row: $0.row, value: $0.value) },

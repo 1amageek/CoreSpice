@@ -10,6 +10,9 @@ public struct TransientConfig: Sendable {
     /// Whole-run resource policy; applications should supply their explicit unattended limits.
     public var executionLimits: TransientExecutionLimits?
 
+    /// Optional graded timestep cap. This does not grant additional work or storage.
+    public let gradedGridResolution: UInt32?
+
     /// Simulation end time (seconds).
     public var stopTime: Double
 
@@ -74,8 +77,10 @@ public struct TransientConfig: Sendable {
             finalGmin: 1e-12,
             reductionFactor: 10.0,
             maxSteps: 5
-        )
+        ),
+        gradedGridResolution: UInt32? = nil
     ) {
+        self.gradedGridResolution = gradedGridResolution
         self.executionLimits = executionLimits
         self.stopTime = stopTime
         self.maxTimeStep = maxTimeStep ?? stopTime / 50.0
@@ -93,6 +98,9 @@ public struct TransientConfig: Sendable {
     }
 
     public func validate() throws {
+        if let gradedGridResolution, gradedGridResolution < 2 {
+            throw AnalysisError.invalidConfiguration("gradedGridResolution must be at least two")
+        }
         try validatePositiveFinite(stopTime, name: "stopTime")
         try validatePositiveFinite(maxTimeStep, name: "maxTimeStep")
         try validatePositiveFinite(minTimeStep, name: "minTimeStep")

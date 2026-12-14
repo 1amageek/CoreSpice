@@ -69,7 +69,7 @@ public struct TransientAnalysis: Analysis, Sendable {
         self.physicalResidualValidator = physicalResidualValidator
         self.completionFinalizer = completionFinalizer
         self.config = config
-        self.gradedGridResolution = gradedGridResolution
+        self.gradedGridResolution = gradedGridResolution ?? config.gradedGridResolution
         self.convergenceConfig = convergenceConfig
         self.onStepAccepted = onStepAccepted
     }
@@ -102,6 +102,9 @@ public struct TransientAnalysis: Analysis, Sendable {
             if let gradedGridResolution {
                 guard gradedGridResolution >= 2 else {
                     throw AnalysisError.invalidConfiguration("gradedGridResolution must be at least two")
+                }
+                if let configured = config.gradedGridResolution, configured != gradedGridResolution {
+                    throw AnalysisError.invalidConfiguration("Conflicting gradedGridResolution values")
                 }
                 gridExtent = config.stopTime * (2.0 / Double(gradedGridResolution))
             } else {
