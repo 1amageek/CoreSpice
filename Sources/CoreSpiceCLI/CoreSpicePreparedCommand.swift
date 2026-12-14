@@ -34,6 +34,7 @@ struct CoreSpicePreparedCommand {
         var osdiCatalogPath: String?
         var executionProfilePath: String?
         var csvPath: String?
+        var binary64CSV = false
         var pairedCSVPath: String?
         var analysisIndex: Int?
         var supplyBindings: [SPICESupplyBinding] = []
@@ -99,7 +100,7 @@ struct CoreSpicePreparedCommand {
                 }
                 executionProfilePath = arguments[index]; index += 1; continue
             }
-            if flag == "--osdi-catalog" || flag == "--csv" || flag == "--paired-csv" {
+            if flag == "--osdi-catalog" || flag == "--csv" || flag == "--binary64-csv" || flag == "--paired-csv" {
                 guard index < arguments.count, !arguments[index].hasPrefix("--") else {
                     throw CLIError.invalidArguments("Missing value after \(flag)")
                 }
@@ -111,6 +112,14 @@ struct CoreSpicePreparedCommand {
                     pairedCSVPath = arguments[index]
                 } else {
                     guard csvPath == nil else { throw CLIError.invalidArguments("duplicate --csv") }
+                    binary64CSV = flag == "--binary64-csv"
+                    if binary64CSV {
+                        let path = arguments[index]
+                        guard !path.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                              !CoreSpiceCLIArgumentCursor.isOptionToken(path) else {
+                            throw CLIError.invalidArguments("--binary64-csv requires a file path")
+                        }
+                    }
                     csvPath = arguments[index]
                 }
                 index += 1; continue
@@ -229,6 +238,9 @@ struct CoreSpicePreparedCommand {
                 selection.monteCarloIteration != nil || hasMeasures ||
                 ["tf", "pz", "sens", "four", "network"].contains(Self.analysisName(input.configuration.analysis)) ||
                 (Self.analysisName(input.configuration.analysis) == "dc" && input.circuit.instances.contains { $0.osdi != nil })
+            guard !binary64CSV || !recordsFamily else {
+                throw CLIError.invalidArguments("--binary64-csv requires a single waveform")
+            }
             let output = try await Self.execute(input: input, policy: policy, osdiCatalog: osdiCatalog, cancellation: cancellation,
                 executionResources: executionResources)
             let completed = try CoreSpiceCLIPreparedRunRecord(output, budget: osdiCatalog?.executionBudget,
@@ -285,7 +297,8 @@ struct CoreSpicePreparedCommand {
                         maximumBytes: policy.executionProfile?.maximumHashedBytes ?? 64 * 1024 * 1024, cancellation: cancellation)
                 } else {
                     let projected = try SPICEOutputProjector.project(output.waveform, controls: output.prepared.input.netlist.controls)
-                    _ = try await SPICEIO.exportToCSV(projected, path: target)
+                    _ = try await SPICEIO.exportToCSV(projected, path: target,
+                        configuration: binary64CSV ? .highPrecision : .default)
                 }
             }
             if let touchstonePath {

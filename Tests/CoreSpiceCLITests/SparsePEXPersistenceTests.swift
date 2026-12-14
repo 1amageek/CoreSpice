@@ -114,6 +114,47 @@ struct SparsePEXPersistenceTests {
         #expect(!withinDefaultCSVPrecision(Double.leastNonzeroMagnitude, 0))
     }
 
+    @Test func binary64CSVRetainsTheProjectedCurrentInBothCommands() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer {
+            do { try FileManager.default.removeItem(at: directory) }
+            catch { Issue.record("CSV fixture cleanup failed: \(error)") }
+        }
+        let deck = directory.appendingPathComponent("current.cir")
+        let source = """
+        CSV numerical replay
+        V1 out 0 0
+        I1 out 0 1.000287244593695e-6
+        .op
+        .end
+        """
+        try source.write(to: deck, atomically: true, encoding: .utf8)
+        let prepared = directory.appendingPathComponent("prepared.csv").path
+        let batch = directory.appendingPathComponent("batch.csv").path
+        let duplicate = ["--csv", batch, "--binary64-csv", prepared]
+        #expect(throws: CLIError.self) {
+            try CoreSpiceBatchOptions(arguments: ["-b", deck.path] + duplicate)
+        }
+        await #expect(throws: CLIError.self) {
+            try await CoreSpicePreparedCommand(arguments: [deck.path, "--binary64-csv", prepared, "--csv", batch]).executeWithRecord()
+        }
+        #expect(!FileManager.default.fileExists(atPath: batch))
+        #expect(!FileManager.default.fileExists(atPath: prepared))
+        let request = CoreSpicePreparedCommand(arguments: [deck.path, "--binary64-csv", prepared, "--json"])
+        _ = try await request.executeWithRecord()
+        let arguments = ["-b", deck.path, "--binary64-csv", batch, "--json"]
+        var session = try Session(policy: .developerV1())
+        let options = try CoreSpiceBatchOptions(arguments: arguments)
+        _ = try await CLI(arguments: arguments).executeBatch(options: options, session: &session)
+        for path in [batch, prepared] {
+            let saved = try CSVWaveformReader().read(contentsOfFile: path)
+            let column = try #require(saved.variables.firstIndex { $0.name.lowercased() == "i(v1)" })
+            let current = try #require(saved.realValue(variable: column, point: 0))
+            #expect(current.bitPattern == (-1.000287244593695e-6).bitPattern)
+        }
+    }
+
     private func withinDefaultCSVPrecision(_ saved: Double, _ actual: Double) -> Bool {
         actual == 0 ? saved == 0 : abs(saved - actual) <= 5e-15 * abs(actual) + max(actual.ulp, saved.ulp)
     }

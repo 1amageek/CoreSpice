@@ -7,6 +7,54 @@ import CoreSpiceIO
 @Suite("SPICEIO end-to-end tests")
 struct SPICEIOEndToEndTests {
 
+    @Test("CSV preserves adjacent coordinates and finite binary64 samples for real and complex waveforms")
+    func csvPreservesBinary64Samples() async throws {
+        let directory = try makeTemporaryDirectory()
+        defer {
+            do {
+                try FileManager.default.removeItem(at: directory)
+            } catch {
+                Issue.record("Failed to remove temporary directory: \(error)")
+            }
+        }
+
+        let coordinates = [1.0, 1.0.nextUp, 1.0.nextUp.nextUp, 2.0]
+        let values = [Double.leastNonzeroMagnitude, -0.0, Double.greatestFiniteMagnitude, 0.1.nextDown]
+        let variables: [VariableDescriptor] = [.voltage(node: "out", index: 0)]
+        let transient = WaveformData(
+            metadata: SimulationMetadata(analysisType: .transient, pointCount: values.count, variableCount: 1),
+            sweepVariable: .time(), sweepValues: coordinates, variables: variables,
+            realRowMajorData: values, pointCount: values.count, variableCount: 1
+        )
+        let ac = WaveformData(
+            metadata: SimulationMetadata(analysisType: .ac, pointCount: values.count, variableCount: 1, isComplex: true),
+            sweepVariable: .frequency(), sweepValues: coordinates, variables: variables,
+            complexData: values.map { [($0, -$0)] }
+        )
+        for waveform in [transient, ac] {
+            let path = directory.appendingPathComponent(waveform.isComplex ? "ac.csv" : "tran.csv").path
+            let result = try await SPICEIO.exportToCSV(waveform, path: path, configuration: .highPrecision)
+            #expect(result.pointsExported == values.count)
+            let restored = try CSVWaveformReader().read(contentsOfFile: path)
+            #expect(restored.isComplex == waveform.isComplex)
+            for index in values.indices {
+                let coordinate = try #require(restored.sweepValue(at: index))
+                #expect(coordinate.bitPattern == coordinates[index].bitPattern)
+                if waveform.isComplex {
+                    let sample = try #require(restored.complexValue(variable: 0, point: index))
+                    #expect(sample.real.bitPattern == values[index].bitPattern)
+                    #expect(sample.imag.bitPattern == (-values[index]).bitPattern)
+                } else {
+                    let sample = try #require(restored.realValue(variable: 0, point: index))
+                    #expect(sample.bitPattern == values[index].bitPattern)
+                }
+            }
+        }
+        #expect(throws: CSVWaveformReadError.self) {
+            try CSVWaveformReader().read("time,V(out)\n1,broken\n")
+        }
+    }
+
     @Test("Model quote elision preserves flat precedence through scoped execution and roundtrip")
     func modelBracedQuotesRetainScopedNumericalMeaning() async throws {
         let source = """

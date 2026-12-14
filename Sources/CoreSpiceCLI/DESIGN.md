@@ -1294,3 +1294,21 @@ effect on RF or source sensitivity. The output units and axes are unchanged.
 Replay the analysis owner's scaled trapezoidal RMS from recorded output
 densities and coordinates. Keep the same accumulation tolerance and schema.
 A range error during receipt validation is an incomplete receipt.
+
+## Binary64 waveform CSV replay
+
+Batch and prepared commands accept one waveform CSV destination. The
+existing --csv keeps display precision. Selecting --binary64-csv instead
+binds the [IO high precision setting](../CoreSpiceIO/DESIGN.md#waveform-csv-precision)
+to the same staging and publication path. Project first. Paired components
+still require --paired-csv. Neither option changes solver settings.
+
+| Selection | Output |
+|---|---|
+| Single waveform | All finite projected coordinates and components reload bit-exactly in binary64 mode. |
+| Network, parametric or prepared case table | Reject binary64 waveform export. Preserve table export under --csv. |
+| Mixed or repeated waveform flags, invalid path or failed run | Fail without publishing a new file. |
+
+Hash the actual staged bytes wherever the original path records an artifact.
+Keep all resource limits, input protections and existing atomic publication.
+SparsePEXPersistenceTests covers the opt-in and original decimal boundary.

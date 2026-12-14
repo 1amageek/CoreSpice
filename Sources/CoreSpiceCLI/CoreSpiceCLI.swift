@@ -243,6 +243,7 @@ struct CLI {
     let stagedOutputs = OutputTargets(
       raw: try options.outputs.raw.map { try publication.stage(for: $0) },
       csv: try options.outputs.csv.map { try publication.stage(for: $0) },
+      binary64CSV: options.outputs.binary64CSV,
       psf: try options.outputs.psf.map { try publication.stage(for: $0) })
     var outputArtifacts: [ArtifactReference] = []
     if let coveragePath = options.outputs.coverageJSON {
@@ -307,7 +308,8 @@ struct CLI {
       }
       if options.outputs.csv != nil {
         guard let target = stagedOutputs.csv else { throw CLIError.state("Missing CSV staging") }
-        _ = try await SPICEIO.exportToCSV(waveform, path: target)
+        _ = try await SPICEIO.exportToCSV(waveform, path: target,
+          configuration: stagedOutputs.binary64CSV ? .highPrecision : .default)
         try publication.chargeHash(path: target, maximumBytes: precision.executionBudget.maximumEvidenceBytes, resources: resources)
         outputArtifacts.append(try artifactReferencer.output(path: target, kind: .waveform, format: .csv))
       }
@@ -527,7 +529,8 @@ struct CLI {
       artifacts.append(try artifactReferencer.output(path: raw, kind: .waveform, format: .raw))
     }
     if let csv = outputs.csv {
-      _ = try await SPICEIO.exportToCSV(waveform, path: csv)
+      _ = try await SPICEIO.exportToCSV(waveform, path: csv,
+        configuration: outputs.binary64CSV ? .highPrecision : .default)
       artifacts.append(try artifactReferencer.output(path: csv, kind: .waveform, format: .csv))
     }
     if let psf = outputs.psf {
@@ -550,6 +553,9 @@ struct CLI {
   ) async throws -> [ArtifactReference] {
     let artifactReferencer = try CoreSpiceCLIArtifactReferencer()
     var artifacts: [ArtifactReference] = []
+    guard !outputs.binary64CSV else {
+      throw CLIError.invalidArguments("--binary64-csv requires a single waveform")
+    }
     // Export stats to CSV if requested; otherwise export first run for RAW/PSF.
     if let csv = outputs.csv, let firstRun = parametric.runs.first {
       var lines: [String] = []
@@ -592,11 +598,11 @@ struct CLI {
       """
       Usage:
         corespice conditional-flow <root.cir> --request flow-request.json --output flow.json [--replay saved-flow.json] [--osdi-catalog catalog.json] [--json]
-        corespice prepared <root.cir> [--execution-profile profile.json] [--json] [--osdi-catalog catalog.json] [--csv out.csv] [--paired-csv exact.csv] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
+        corespice prepared <root.cir> [--execution-profile profile.json] [--json] [--osdi-catalog catalog.json] [--csv out.csv | --binary64-csv out.csv] [--paired-csv exact.csv] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--source key path] [--include parent route child] [--library parent route child section]
         corespice --action-domain [--json]
         corespice metric-improvement-objective --measurement-report report.json --specification spec.json --parameter-space bounds.json [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
         corespice convergence-recovery-objective --diagnostic-report diagnostics.json --netlist deck.cir --analysis-options options.json [--retry-policy policy.json] [--output problem.json] [--problem-id id] [--created-at timestamp] [--pretty]
-        corespice -b <deck.cir> [--execution-profile profile.json] [--json] [--osdi-catalog catalog.json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv] [--paired-csv exact.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
+        corespice -b <deck.cir> [--execution-profile profile.json] [--json] [--osdi-catalog catalog.json] [--mos-profile profile] [--diode-profile profile] [--seed seed] [--tran tstep tstop | --ac dec|lin points start stop | --dc source start stop step] [-r out.raw] [--csv out.csv | --binary64-csv out.csv] [--paired-csv exact.csv] [--psf out.psf] [--coverage-json report.json] [--case-output new-directory --case-id id]
         corespice measure --waveform <path.csv> --measure "<spec>" [--measure "<spec>" ...] [--json]
         corespice            # interactive shell
 
@@ -615,6 +621,7 @@ struct CLI {
       OSDI native analysis:
         --osdi-catalog selects schema1 ordinary bindings, schema2 explicit precision/budgets, or schema3 simulation parameters with required baseCatalogSchemaVersion 1/2.
         Precision output paths must be fresh; existing files and input/output aliases are refused.
+        --binary64-csv preserves projected Double values for waveform replay. Use --csv for tables.
         --paired-csv saves canonical high/low transient components with exact bit patterns; requires catalog schema2 or schema3 base 2.
         N instances use coefficient-free .model name osdi; catalog keys are exact normalized names.
         Ordinary OSDI supports .op, .ac, .tran, .noise, .tf and source DC/AC .sens.
@@ -1511,6 +1518,7 @@ enum AnalysisCommand {
 struct OutputTargets {
   var raw: String?
   var csv: String?
+  var binary64CSV = false
   var psf: String?
   var coverageJSON: String?
 }

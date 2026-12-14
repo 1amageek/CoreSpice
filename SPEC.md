@@ -538,3 +538,16 @@ Distinguish a true zero transfer from a range failure. Reject a positive
 published quantity that rounds to zero or infinity with an explicit analysis
 error. Validate against resistor thermal noise through an ideal voltage gain,
 including a subnormal output and finite input density.
+
+## Waveform CSV numerical replay
+
+[SPICEIO](Sources/CoreSpiceIO/DESIGN.md#waveform-csv-precision) with explicit high precision must retain
+every finite binary64 sweep coordinate and projected real or complex
+component across CSV save and reload. Adjacent coordinates remain distinct.
+Verify signed zero, subnormals, extreme magnitudes and adjacent points
+through the public API. Compare CLI batch and prepared --binary64-csv exports against
+binary RAW for real and complex sweeps. Keep projection, column order,
+units and the existing failure and publication rules. This is a stateless
+format selection. It does not recover precision discarded before projection.
+Preserve the existing display default and 15-digit boundary regression.
+Reject duplicate CSV choices and incompatible tables without publication.

@@ -79,9 +79,10 @@ struct CoreSpiceBatchOptions {
       case "-r":
         try Self.rejectDuplicate(outputs.raw, argument: argument)
         outputs.raw = try cursor.nonOptionValue(after: argument)
-      case "--csv":
+      case "--csv", "--binary64-csv":
         try Self.rejectDuplicate(outputs.csv, argument: argument)
         outputs.csv = try cursor.nonOptionValue(after: argument)
+        outputs.binary64CSV = argument == "--binary64-csv"
       case "--psf":
         try Self.rejectDuplicate(outputs.psf, argument: argument)
         outputs.psf = try cursor.nonOptionValue(after: argument)
@@ -152,6 +153,9 @@ struct CoreSpiceBatchOptions {
       throw CLIError.invalidArguments("Network outputs and source index require explicit network ports/tolerance")
     }
     guard network == nil || overrideAnalysis == nil else { throw CLIError.invalidArguments("Network extraction requires the selected source AC; analysis override is incompatible") }
+    guard network == nil || !outputs.binary64CSV else {
+      throw CLIError.invalidArguments("--binary64-csv requires a waveform, not a network table")
+    }
     self.touchstonePath = touchstonePath; self.networkDirectory = networkDirectory
     self.profile = profile ?? .pinnedNgspiceNormalV1
     self.diodeProfile = diodeProfile ?? .genericDiodeV1

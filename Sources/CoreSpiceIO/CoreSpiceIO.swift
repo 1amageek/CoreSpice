@@ -143,8 +143,17 @@ public enum SPICEIO {
         _ data: WaveformData,
         path: String
     ) async throws -> ExportResult {
+        try await exportToCSV(data, path: path, configuration: .default)
+    }
+
+    /// Use .highPrecision to preserve the binary64 values of the selected waveform.
+    public static func exportToCSV(
+        _ data: WaveformData,
+        path: String,
+        configuration: ExportConfiguration
+    ) async throws -> ExportResult {
         let exporter = CSVExporter()
-        return try await exporter.export(data, toPath: path)
+        return try await exporter.export(data, toPath: path, configuration: configuration)
     }
 
     /// Exports waveform data to PSF format (Cadence compatible).

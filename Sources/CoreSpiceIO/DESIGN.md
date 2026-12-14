@@ -635,3 +635,14 @@ An unranked search can skip any segment ending at or before the trigger
 segment's lower bound. Counting an explicit rank remains independent of
 the trigger. The time bound is linear in the samples with fixed arithmetic
 per candidate. No external state, persistence or synchronization changes.
+
+## Waveform CSV precision
+
+SPICEIO.exportToCSV with explicit .highPrecision → CSVExporter
+→ CSVWaveformReader. Use at least 17 significant decimal digits for finite
+binary64 values so round-to-nearest parsing restores the original bits.
+The 15-digit general display setting can collapse adjacent sweep points
+before measurement. Keep the original two-argument API on .default.
+The explicit overload forwards the caller configuration including filters.
+No change to the waveform, stream lifetime or publication authority.
+SPICEIOEndToEndTests checks both real and complex paths and reader failures.
