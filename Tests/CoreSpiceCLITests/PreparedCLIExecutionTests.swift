@@ -7,6 +7,44 @@ import Testing
 
 @Suite("Prepared CLI owns exact native input", .timeLimit(.minutes(1)))
 struct PreparedCLIExecutionTests {
+    @Test func refinedACReplaysTheCapturedSelectionAndChargesEveryFrequency() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".cir")
+        defer {
+            do { try FileManager.default.removeItem(at: url) }
+            catch { Issue.record("AC fixture cleanup failed: \(error)") }
+        }
+        let deck = """
+        Weak loading
+        V1 p 0 dc 0 ac 1
+        RF p m 1k
+        RL m 0 1e10
+        .ac lin 2 1e6 2e6
+        .end
+
+        """
+        let command = CoreSpicePreparedCommand(arguments: [url.path])
+        let refined = deck.replacingOccurrences(of: "V1 p", with: ".options corespice_ac_refine=1\nV1 p")
+        try refined.write(to: url, atomically: true, encoding: .utf8)
+        let selected = try await command.execute()
+        try deck.write(to: url, atomically: true, encoding: .utf8)
+        let raw = try await command.execute()
+        #expect(selected.configurationIdentity != raw.configurationIdentity)
+        #expect(selected.prepared.algorithmIdentity != raw.prepared.algorithmIdentity)
+        #expect(selected.statistics.solveAttempts == raw.statistics.solveAttempts + 2)
+        let engine = SPICENativeSimulation()
+        let captured = try engine.prepare(selected.prepared.input, limits: selected.prepared.limits)
+        let replay = try await engine.execute(captured, cancellation: .init())
+        #expect(replay.configurationIdentity == selected.configurationIdentity)
+        let branch = try #require(selected.waveform.variables.firstIndex { $0.name.lowercased() == "i(v1)" })
+        let g = 1.0 / 1e3
+        let expected = 1 / g + 1 / ((g + 1 / 1e10) - g)
+        for index in 0..<2 {
+            let current = try #require(selected.waveform.realValue(variable: branch, point: index))
+            #expect(abs(-1 / current - expected) <= 1e-10 * expected)
+            #expect(replay.waveform.realValue(variable: branch, point: index) == current)
+        }
+    }
+
     @Test func gradedGridReplaysFromCapturedInput() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".cir")
         defer {

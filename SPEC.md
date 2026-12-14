@@ -436,3 +436,19 @@ Version the saved arithmetic and enforce exact replay of each version.
 No broadband or internal stability claim follows from these metrics.
 For equal real S entries t, preserve finite K = 1/(2t²) - 1 and
 mu = 1/t - 1 at the coupling boundary and through t = 1e100.
+
+## Explicit AC solution refinement
+
+Leave ordinary AC, sensitivity observations and RF transforms unchanged.
+Provide an explicit ACAnalysis selection and the source option
+`corespice_ac_refine=1` for a single compensated correction of a direct
+AC sweep. An omitted option or zero preserves the original solve. Refuse
+duplicate, missing, fractional and out-of-range values. Charge one solve
+per frequency before correction, reuse the factors and two admitted
+vectors, poll cancellation and reject nonfinite candidates or exhausted
+resources before publication. Record distinct effective and Native
+identities and honor the selection when rerunning captured inputs.
+Check a lightly loaded port against its represented series equation to
+relative error 1e-10. Use the selected gate and supply drives on the four
+loaded models to check all S, Y and Z components with error at most
+1e-10 times max(1, reference magnitude) against independent stamped solves.

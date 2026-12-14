@@ -560,3 +560,9 @@ Devices-owned `Waveform.sourceSemanticsIdentity` tag
 selected external-MOS/OSDI identity domain. Canonical damped sine laws encode every
 coefficient, including signed damping and phase. Exact captured source identity
 continues to retain source spelling and unused source coefficients.
+
+Direct AC preparation includes the optional compensated solve in the
+effective frequency analysis identity. Absent and disabled settings retain
+the original analysis encoding. The source artifact remains independently
+identified. Other analyses, including a selected network extraction,
+keep their own solve policies.

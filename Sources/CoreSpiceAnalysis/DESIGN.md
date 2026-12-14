@@ -877,7 +877,7 @@ allocation. No selected precision silently falls back to a high-only trace.
 
 | Owner | Input | Guarantee |
 |---|---|---|
-| ACAnalysis | Original CSR, right hand side and the actual unmodified solution x | Only a sensitivity selection requests an additional solve using the current factors. Ordinary AC stays unchanged. |
+| ACAnalysis | Original CSR, right hand side and the actual unmodified solution x | Sensitivity uses an additional solve for the selected voltage. Ordinary AC stays unchanged. Explicit full-solution refinement is separate. |
 | Sensitivity refinement | Same matrix A and factors | Form b − Ax using compensated products and sums. Solve once for a correction and project it onto the selected voltage, including subtraction roundoff for differential output. |
 | ACSensitivityAnalysis | Raw complex voltages and additive corrections | Subtract the original outputs and the corrections in compensated arithmetic before division by the represented increment. Normalize with the recorded original baseline. |
 | ACSensitivityResult | Frequency-aligned observations | Generated results retain one correction per selected output and frequency. Manually constructed legacy results may omit both correction sets. |
@@ -1189,3 +1189,17 @@ floor and an unrepresentable step. Source execution preserves raw units.
 [SparseExecution](SparseExecution/DESIGN.md) evaluates the compensated
 complex equation defect for both AC sensitivity and network extraction.
 Each caller retains its own admission, correction and output policy.
+
+### Explicit direct AC refinement
+
+ACAnalysis owns the opt-in full solution. A raw accepted substitution x
+is corrected once by solving A d = b - A x with the same LU. Publish the
+finite binary64 x + d at every variable. Full correction and sensitivity
+offset selection are mutually exclusive, so no offset can be applied twice.
+The default, source sensitivity and RF paths keep their own policies.
+
+For series conductance g and intermediate diagonal h, the unit-drive
+inward current is g(h-g)/h. A small raw current error is amplified by
+inversion even when absolute residuals are small. The selected mode
+estimates a solution of the stamped equations. It does not bound
+device error, conditioning or rounding of the original coefficients.

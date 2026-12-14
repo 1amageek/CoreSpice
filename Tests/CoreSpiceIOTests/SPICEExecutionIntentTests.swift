@@ -5,6 +5,16 @@ import Foundation
 @Suite
 struct SPICEExecutionIntentTests {
 
+    @Test(arguments: ["=2", "=-1", "=0.5", "", "=1 corespiceacrefine=0"])
+    func rejectsInvalidACRefinement(_ suffix: String) async throws {
+        let source = "mode\n.options corespice_ac_refine\(suffix)\n.ac lin 1 1 1\n.end\n"
+        let parsed = await SPICEIO.parse(source, fileName: "mode.cir")
+        let netlist = try parsed.get()
+        #expect(throws: SPICEAnalysisOptionError.self) {
+            try IOTestFrontend.options(netlist)
+        }
+    }
+
     @Test(arguments: ["1", "-1", "2.5", "4294967296", "2 tran_grid_resolution=2"])
     func invalidGridOption(_ raw: String) async throws {
         let result = await SPICEIO.parse("grid\n.options trangridresolution=\(raw)\n.tran 1u 5u\n.end\n", fileName: "grid.cir")

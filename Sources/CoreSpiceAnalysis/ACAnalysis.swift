@@ -22,6 +22,8 @@ public struct ACAnalysis: Analysis, Sendable {
 
     /// The frequency sweep specification.
     public let sweep: FrequencySweep
+    /// Apply a compensated same-factor correction to the full direct AC solution.
+    public let refineSolution: Bool
 
     /// Convergence configuration for the DC operating point solve.
     public let dcConfig: ConvergenceConfig
@@ -36,9 +38,11 @@ public struct ACAnalysis: Analysis, Sendable {
         nodeInitialGuess: [Node: Double] = [:],
         equationPolicy: DCEquationPolicy? = nil,
         physicalResidualValidator: (any DCPhysicalResidualValidating)? = nil,
-        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil
+        completionFinalizer: (any AnalysisCompletionFinalizing)? = nil,
+        refineSolution: Bool = false
     ) {
         self.sweep = sweep
+        self.refineSolution = refineSolution
         self.dcConfig = dcConfig
         self.nodeInitialGuess = nodeInitialGuess; self.equationPolicy = equationPolicy
         self.physicalResidualValidator = physicalResidualValidator; self.completionFinalizer = completionFinalizer
@@ -61,6 +65,9 @@ public struct ACAnalysis: Analysis, Sendable {
         observer: EventDispatcher?, cancellation: CancellationToken,
         selection: (positive: Node, reference: Node, retainedPerPoint: Int)?
     ) async throws -> (result: ACResult, corrections: [ComplexPair]) {
+        guard !refineSolution || selection == nil else {
+            throw AnalysisError.invalidConfiguration("AC sensitivity requires the unmodified solution")
+        }
         try PreparedCircuit.validate(plan: plan, devices: devices)
         let analysisID = AnalysisID()
         let startTimestamp = Timestamp()
@@ -114,6 +121,10 @@ public struct ACAnalysis: Analysis, Sendable {
                 TransientExecutionBudget.multiply(frequencies.count, TransientExecutionBudget.add(
                     TransientExecutionBudget.multiply(dim, 2, "AC complex storage"), 1, "AC frequency storage"),
                     "AC result storage"), "AC OP storage"))
+            var fullRefinement: ACSolutionRefinement?
+            if refineSolution {
+                fullRefinement = try ACSolutionRefinement(dimension: dim, storage: resultStorage)
+            }
             var refinement: ACVoltageRefinement?
             var corrections: [ComplexPair] = []
             if let selection {
@@ -225,6 +236,8 @@ public struct ACAnalysis: Analysis, Sendable {
                     throw AnalysisError.internalError(message)
                 }
 
+                try fullRefinement?.apply(matrix: matrix, rhs: rhs, solution: &solutionBuf,
+                    solver: &complexSolver, budget: executionBudget, cancellation: cancellation)
                 if let change = try refinement?.selectedCorrection(matrix: matrix, rhs: rhs, solution: solutionBuf,
                     solver: &complexSolver, budget: executionBudget, cancellation: cancellation) {
                     corrections.append(change)
@@ -237,7 +250,7 @@ public struct ACAnalysis: Analysis, Sendable {
                     value: freq,
                     parameterName: "frequency",
                     converged: true,
-                    iterations: 1
+                    iterations: refineSolution ? 2 : 1
                 )))
             }
 

@@ -2043,3 +2043,9 @@ budget and reservation for this run. Preserve the chosen step policy from
 CoreSpiceAnalysis through rebinding. The CLI uses the omitted-minimum
 initializer. Verify its saved replacements and derivatives on scaled RC
 decks and exercise explicit floors on the prepared diode path.
+
+Prepared AC passes the direct refinement setting into ACAnalysis and
+preserves it when installing OSDI validation. The Native algorithm ID
+distinguishes a refined direct sweep, with and without OSDI. Execution
+uses the same cumulative owner, fixed-bias stamps and completion checks.
+Replay reads the captured option from the prepared input.

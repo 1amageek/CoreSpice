@@ -601,6 +601,7 @@ struct CLI {
         corespice            # interactive shell
 
       Transient sampling:
+        .options corespice_ac_refine=1 corrects the direct AC solution once per frequency.
         .options trangridresolution=N caps adaptive steps more tightly near startup.
         N is an integer from 2 through 4294967295. It does not raise resource limits.
 
@@ -856,7 +857,8 @@ struct Session {
     resolved = values
     let owner = try await prepare(values, capabilities: [.dc, .ac])
     let record = owner.record
-    let run = try await ACAnalysis(sweep: sweep, dcConfig: values.options.convergence, nodeInitialGuess: values.nodeSetVoltages).run(
+    let run = try await ACAnalysis(sweep: sweep, dcConfig: values.options.convergence, nodeInitialGuess: values.nodeSetVoltages,
+      refineSolution: values.options.refineACSolution).run(
       circuit: owner, solver: SparseLUSolver(), observer: nil, cancellation: cancellation)
     let waveform = try WaveformData.from(acResult: run.result, variableLayout: variableLayout(record, map: run.result.variableMap), title: "AC")
     try retain(run.phases, record: record, waveform: waveform, prefix: "", operatingPoint: run.result.operatingPoint)
@@ -1253,7 +1255,8 @@ struct Session {
       waveform = try .checkedFrom(transientResult: run.result, variableLayout: variableLayout(record, map: run.result.variableMap), title: "Transient"); phases = run.phases
       operatingPoint = run.result.operatingPoint; transient = run.result
     case .ac(let spec):
-      let run = try await ACAnalysis(sweep: Self.frequencySweep(from: spec), dcConfig: options.convergence, nodeInitialGuess: values.nodeSetVoltages)
+      let run = try await ACAnalysis(sweep: Self.frequencySweep(from: spec), dcConfig: options.convergence,
+        nodeInitialGuess: values.nodeSetVoltages, refineSolution: options.refineACSolution)
         .run(circuit: owner, solver: SparseLUSolver(), observer: nil, cancellation: cancellation)
       waveform = try .from(acResult: run.result, variableLayout: variableLayout(record, map: run.result.variableMap), title: "AC"); phases = run.phases
       operatingPoint = run.result.operatingPoint

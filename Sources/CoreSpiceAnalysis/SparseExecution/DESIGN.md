@@ -162,3 +162,10 @@ products and sums before rounding to the caller's residual buffer.
 Check cancellation on every row and propagate arithmetic failure.
 No state survives the call. AC sensitivity retains its selected offset,
 while network extraction corrects its circuit solution in place.
+
+ACSolutionRefinement owns two complex dimension-sized temporary vectors
+and their lease for one sweep. Sensitivity reads the resulting correction
+at selected nodes. Explicit direct AC adds it in place before saving.
+Each correction debits one solve attempt, compensated CSR work and vector
+work before use. Poll cancellation before solving and on every update.
+A thrown error discards the unpublished sweep and releases scratch.

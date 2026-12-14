@@ -7,9 +7,7 @@ import CoreSpiceIR
 struct ACVoltageRefinement {
     private let positive: Int?
     private let reference: Int?
-    private let lease: (any Sendable)?
-    private var residual: [ComplexPair]
-    private var correction: [ComplexPair]
+    private var refinement: ACSolutionRefinement
 
     init(positive: Node, reference: Node, plan: ExecutionPlan, storage: (any AnalysisResultStorageAccounting)?) throws {
         func index(_ node: Node) throws -> Int? {
@@ -21,30 +19,19 @@ struct ACVoltageRefinement {
         }
         self.positive = try index(positive)
         self.reference = try index(reference)
-        let count = plan.topology.dimension
-        let bytes = try TransientExecutionBudget.multiply(count, 2 * MemoryLayout<ComplexPair>.stride,
-            "AC correction scratch")
-        lease = try storage?.reserveTemporaryBytes(UInt64(bytes))
-        residual = Array(repeating: .zero, count: count)
-        correction = Array(repeating: .zero, count: count)
+        refinement = try ACSolutionRefinement(dimension: plan.topology.dimension, storage: storage)
     }
 
     mutating func selectedCorrection(
         matrix: ComplexSparseMatrix, rhs: [ComplexPair], solution: [ComplexPair],
         solver: inout ComplexSparseLUSolver, budget: TransientExecutionBudget?, cancellation: CancellationToken
     ) throws -> ComplexPair {
-        let structure = matrix.structure
-        try budget?.beginRefinementSolve(complex: true)
-        // Four compensated products and four compensated sums per original nonzero.
-        let work = try TransientExecutionBudget.multiply(structure.nonZeroCount, 256, "AC compensated residual")
-        try budget?.chargeWork(TransientExecutionBudget.add(work, 512, "AC voltage projection"))
-        try CompensatedComplexResidual.evaluate(matrix: matrix, rhs: rhs, solution: solution,
-            into: &residual, cancellation: cancellation)
-        try solver.solve(rhs: residual, into: &correction)
+        try refinement.compute(matrix: matrix, rhs: rhs, solution: solution, solver: &solver,
+            budget: budget, cancellation: cancellation, projectionWork: 512)
         let a = positive.map { solution[$0] } ?? .zero
         let b = reference.map { solution[$0] } ?? .zero
-        let da = positive.map { correction[$0] } ?? .zero
-        let db = reference.map { correction[$0] } ?? .zero
+        let da = positive.map { refinement.correction[$0] } ?? .zero
+        let db = reference.map { refinement.correction[$0] } ?? .zero
         func offset(_ x: Double, _ y: Double, _ dx: Double, _ dy: Double) throws -> Double {
             let original = try CompensatedValue(high: x).subtracting(.init(high: y))
             let change = try CompensatedValue(high: dx).subtracting(.init(high: dy))

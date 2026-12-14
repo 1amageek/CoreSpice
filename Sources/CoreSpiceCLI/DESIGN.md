@@ -1276,3 +1276,10 @@ metrics happen to match RF 2. Inspection selects the saved arithmetic
 before validating the exact stability bits. RF 1 and 2 use the original
 calculation for historical inspection only. Existing case and batch
 envelopes retain their identities and require an updated RF reader.
+
+For direct AC, `.options corespice_ac_refine=1` selects a compensated
+solution for every voltage and branch current. Zero and omission retain
+ordinary AC. Resolve one scalar declaration through SPICEAnalysisOptions
+and refuse invalid or duplicate selections. The prepared, ordinary batch
+and explicit interactive sweeps honor the same selection. It has no
+effect on RF or source sensitivity. The output units and axes are unchanged.

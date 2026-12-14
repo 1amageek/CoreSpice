@@ -18,7 +18,8 @@ extension ACAnalysis {
                         config: dcConfig, cancellation: cancellation, prior: physicalResidualValidator)
                     analysis = ACAnalysis(sweep: sweep, dcConfig: dcConfig, nodeInitialGuess: nodeInitialGuess,
                         equationPolicy: try .init(rows: validator.rows), physicalResidualValidator: validator,
-                        completionFinalizer: NativeOSDICompletionFinalizer(record: record, cancellation: cancellation, prior: completionFinalizer))
+                        completionFinalizer: NativeOSDICompletionFinalizer(record: record, cancellation: cancellation, prior: completionFinalizer),
+                        refineSolution: refineSolution)
                 }
                 analysis.resultStorage = reservation
                 analysis.executionBudget = budget

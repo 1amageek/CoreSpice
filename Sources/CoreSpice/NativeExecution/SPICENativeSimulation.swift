@@ -75,7 +75,8 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting,
         let legacyIdentity = try SPICEPreparationEncoding.digest(domain: SPICENativeSimulationRecord.configurationDomain(for: common),
             maximumBytes: input.maximumTransformBytes, resources: resources) { encoding in
             try encoding.field(input.configuration.identity.hexadecimalValue)
-            try encoding.field(SPICENativeSimulationRecord.algorithmIdentity(for: common, analysis: input.configuration.analysis))
+            try encoding.field(SPICENativeSimulationRecord.algorithmIdentity(for: common, analysis: input.configuration.analysis,
+                refineACSolution: input.configuration.options.refineACSolution))
             try encoding.field(SparseLUSolver.implementationIdentity)
             try encoding.integer(UInt64(limits.maximumDeviceCount)); try encoding.integer(UInt64(limits.maximumMatrixDimension))
             try encoding.integer(limits.maximumAllocationBytes)
@@ -265,7 +266,8 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting,
             guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }
             statistics = actual; reservation = run.reservation; phases = run.phases
         case .ac(let sweep):
-            let run = try await ACAnalysis(sweep: sweep, dcConfig: config.options.convergence, nodeInitialGuess: guesses)
+            let run = try await ACAnalysis(sweep: sweep, dcConfig: config.options.convergence, nodeInitialGuess: guesses,
+                refineSolution: config.options.refineACSolution)
                 .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
             operatingPoint = run.result.operatingPoint
             waveform = try WaveformData.from(acResult: run.result, variableLayout: layout, title: "AC")

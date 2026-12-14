@@ -19,6 +19,30 @@ extension PreparedNativeExecutionTests {
             maximumMatrixDimension: 32, maximumWorkUnits: 100_000_000, maximumBreakpoints: 1000)
     }
 
+    @Test func refinedACRefusesTheExtraSolveAndReleasesScratch() async throws {
+        let input = try await self.input("AC budget\nV1 out 0 1 AC 1\nR1 out 0 1k\n.op\n.end\n")
+        let baseline = try budgetedCircuit(input, limits: operationLimits())
+        let original = try await ACAnalysis(sweep: .single(1000)).run(circuit: baseline,
+            solver: SparseLUSolver(), observer: nil, cancellation: .init())
+        let attempts = try #require(original.statistics?.solveAttempts)
+        let resources = SourceBoundaryTestResources()
+        let live = resources.used(.liveOwnedBytes)
+        let temporary = resources.used(.temporaryBytes)
+        let owner = try budgetedCircuit(input, limits: operationLimits(solves: attempts), resources: resources)
+        do {
+            _ = try await ACAnalysis(sweep: .single(1000), refineSolution: true).run(circuit: owner,
+                solver: SparseLUSolver(), observer: nil, cancellation: .init())
+            Issue.record("Published an uncorrected solution after exhausting the solve budget")
+        } catch SPICENativeExecutionError.numerical(let cause) {
+            guard case TransientExecutionError.limitExceeded(let resource, let limit, let requested) = cause else {
+                throw cause
+            }
+            #expect(resource == "solveAttempts" && limit == attempts && requested == attempts + 1)
+        }
+        #expect(resources.used(.temporaryBytes) == temporary)
+        #expect(resources.used(.liveOwnedBytes) == live)
+    }
+
     @Test func concreteOperationsEnforceEmbeddedNewtonBudget() async throws {
         let input = try await self.input("embedded budget\nV1 out 0 1 AC 1\nR1 out 0 1k\n.op\n.end\n")
         for operation in ["ac", "noise", "tf", "pz", "sens", "sens-ac"] {

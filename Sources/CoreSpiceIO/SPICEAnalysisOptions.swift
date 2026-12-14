@@ -19,6 +19,8 @@ public struct SPICEAnalysisOptions: Sendable {
     public var executionLimits: TransientExecutionLimits?
     /// Whether the source deck declares any execution-limit option, including a partial policy.
     public private(set) var executionLimitOptionsPresent: Bool = false
+    /// One additional same-factor correction for direct AC sweeps.
+    public private(set) var refineACSolution = false
     public var convergence: ConvergenceConfig
     public var transient: SPICETransientOptions
     public var temperatureCelsius: Double?
@@ -67,6 +69,7 @@ public struct SPICEAnalysisOptions: Sendable {
         var diagnostics: [SPICEAnalysisOptionDiagnostic] = []
         let budgetKeys = ["tranmaxaccepted", "tranmaxattempts", "tranmaxiterations", "tranmaxscalars", "tranmaxdimension", "tranmaxwork", "tranmaxbreakpoints"]
         var budgetValues: [String: Int] = [:]
+        var hasACRefinement = false
 
         for (index, control) in netlist.controls.enumerated() {
             switch control {
@@ -81,6 +84,16 @@ public struct SPICEAnalysisOptions: Sendable {
                 if isNumericOption(name), sourceValue != nil {
                     let slot = try compiled.scalarSlot(at: .control(index: index, field: "value"))
                     value = .numeric(try session.evaluateScalar(slot))
+                }
+                if key == "corespiceacrefine" {
+                    let number = try numericOption(value, name: name)
+                    guard !hasACRefinement, number == 0 || number == 1 else {
+                        throw SPICEAnalysisOptionError.invalidOptionValue(name: name, value: number.description,
+                            reason: "Direct AC refinement requires a single zero or one")
+                    }
+                    hasACRefinement = true
+                    options.refineACSolution = number == 1
+                    continue
                 }
                 if key == "bsim4stressiterations" {
                     throw SPICEAnalysisOptionError.unsupportedOptionValue(name: name,
@@ -423,7 +436,7 @@ public struct SPICEAnalysisOptions: Sendable {
         switch normalizedOptionName(name) {
         case "scale", "tnom", "abstol", "reltol", "vntol", "gmin", "itl1", "itl4", "itmax", "maxiter", "maxiters",
              "mindamping", "dampmin", "opttol", "opticalpowertol", "opticalpowertolerance", "temp",
-             "trangridresolution", "maxstep", "delmax", "initstep", "initialstep", "tstep", "minstep", "delmin", "ltetol", "ltetolerance",
+             "corespiceacrefine", "trangridresolution", "maxstep", "delmax", "initstep", "initialstep", "tstep", "minstep", "delmin", "ltetol", "ltetolerance",
              "maxstepreductions", "shrink", "shrinkfactor", "gminsteppingthreshold", "gmininitial", "gminfinal", "gminsteps",
              "tranmaxaccepted", "tranmaxattempts", "tranmaxiterations", "tranmaxscalars",
              "tranmaxdimension", "tranmaxwork", "tranmaxbreakpoints": true

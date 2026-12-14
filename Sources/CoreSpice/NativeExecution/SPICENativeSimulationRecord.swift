@@ -28,12 +28,18 @@ public struct SPICENativeSimulationRecord: Sendable {
         self.input = input; self.circuitPreparation = circuitPreparation
         self.configurationIdentity = configurationIdentity
         self.precisionConfigurationBinding = precisionConfigurationBinding; self.precisionConfigurationFacts = precisionConfigurationFacts
-        algorithmIdentity = Self.algorithmIdentity(for: circuitPreparation, analysis: input.configuration.analysis)
+        algorithmIdentity = Self.algorithmIdentity(for: circuitPreparation, analysis: input.configuration.analysis,
+            refineACSolution: input.configuration.options.refineACSolution)
         solverIdentity = SparseLUSolver.implementationIdentity
     }
 
     internal static func algorithmIdentity(for record: NativeCircuitPreparationRecord,
-                                           analysis: SPICEEffectiveSimulationConfiguration.Analysis? = nil) -> String {
+                                           analysis: SPICEEffectiveSimulationConfiguration.Analysis? = nil,
+                                           refineACSolution: Bool = false) -> String {
+        if case .ac? = analysis, refineACSolution {
+            return record.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.ac.compensated-refinement.v1"
+                : "CoreSpice.NativeCPU.OSDI.ac.compensated-refinement.v1"
+        }
         if case .network? = analysis {
             return record.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.network.voltage-controlled.v2"
                 : "CoreSpice.NativeCPU.OSDI.network.voltage-controlled.v3"

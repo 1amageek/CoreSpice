@@ -983,7 +983,9 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
             case .dc(let source, let values, let supply):
                 try e.field("dc"); try e.field(source); try e.integer(supply ? 1 : 0); try e.integer(UInt64(values.count))
                 for value in values { try e.number(value) }
-            case .ac(let sweep): try e.field("ac"); try encodeFrequencySweep(sweep, encoding: &e)
+            case .ac(let sweep):
+                try e.field(options.refineACSolution ? "ac.compensated-refinement.v1" : "ac")
+                try encodeFrequencySweep(sweep, encoding: &e)
             case .noise(let output, let reference, let input, let sweep):
                 try e.field("noise"); try e.integer(UInt64(output.id)); try e.integer(reference == nil ? 0 : 1)
                 if let reference { try e.integer(UInt64(reference.id)) }
