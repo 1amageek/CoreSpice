@@ -516,6 +516,14 @@ and global-scaled source geometry retain their separate roles. Numerical binding
 uses the selected model and never silently discards it. Unused C declarations are
 not evaluated. R source roles and URC-generated ideal capacitors remain separate.
 
+A single positional numeric capacitance projects to the same component's
+canonical c scalar. With no ordered assignments, reuse its compiled program
+when both number bit patterns agree. The ordered field and its provenance
+remain stored and charged. Only the redundant compilation is removed.
+Each component retains its own binding and evaluation identity. Mixed
+fields, expressions and model candidates keep independent alternatives.
+CapacitorLoweringTests checks exact program admission and refusal.
+
 ## Charge and Runtime Capacitance Source Admission
 
 Selected `q` is always retained as `BehavioralExpression`, including a numeric

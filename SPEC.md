@@ -463,3 +463,14 @@ through prepared families, batch records and the network binding.
 Preserve source identity, numerical results, unrelated analyses and
 inspection of valid older records. Exercise an actual pointwise decision
 reversal and the four loaded model families.
+
+## PR12 and PR17 extracted capacitor program budgets
+
+A capacitor whose only source field is a positional number must not
+consume two expression programs for the same input. Preserve the source
+field, scalar binding, original binary64 value and per-instance evaluation
+identity. Distinct components still count separately. Keep the explicit
+program ceiling, ordered expression and mixed charge semantics, other
+resource limits and all numerical tolerances. Verify exact admission
+and refusal at the program boundary and the original, four-copy and
+sixteen-copy extracted DC and AC decks through Native and CLI.

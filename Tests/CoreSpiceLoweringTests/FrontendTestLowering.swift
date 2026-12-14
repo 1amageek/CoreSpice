@@ -13,11 +13,11 @@ struct FrontendTestLowering {
         static let `default` = Configuration()
     }
     var configuration: Configuration = .default
-    static func limits(maxDepth: Int = 64, maximumRetainedBytes: UInt64 = 32 * 1024 * 1024) throws -> MOSResolutionLimits {
+    static func limits(maxDepth: Int = 64, maximumPrograms: Int = 16384, maximumRetainedBytes: UInt64 = 32 * 1024 * 1024) throws -> MOSResolutionLimits {
         try MOSResolutionLimits(maximumRetainedBytes: maximumRetainedBytes, maximumDiagnosticBytes: 4096,
             maximumScopeDepth: maxDepth, maximumSymbols: 8192, maximumScopes: 1024,
             maximumInvocations: 4096, maximumInvocationBindings: 8192, maximumDeclarations: 1024,
-            maximumPrograms: 16384, maximumBindings: 8192, maximumFunctions: 1024,
+            maximumPrograms: maximumPrograms, maximumBindings: 8192, maximumFunctions: 1024,
             maximumFunctionDepth: 64, maximumExpressionNodes: 16384, maximumExpressionDepth: 128,
             maximumCandidates: 1024, maximumCacheEntries: 16384, maximumEvaluationSteps: 4_000_000)
     }

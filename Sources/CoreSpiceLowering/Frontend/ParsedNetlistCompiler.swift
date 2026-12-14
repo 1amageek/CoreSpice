@@ -328,7 +328,13 @@ struct ParsedNetlistCompiler: ~Copyable {
                 let program: MOSProgramID
                 if case .parameter(let name) = field.role, component.parameters[name] == value,
                    let existing = programs[name] { program = existing }
-                else { program = try compileValue(value) }
+                else if component.capacitorSourceFields.count == 1, component.parameterAssignments.isEmpty,
+                        case .positionalValue = field.role, !field.isExpression,
+                        case .numeric(let number) = value, case .numeric(let projected) = component.parameters["c"],
+                        number.bitPattern == projected.bitPattern, let existing = programs["c"] {
+                    // The parser projects this single literal into c as well as its ordered source field.
+                    program = existing
+                } else { program = try compileValue(value) }
                 try storage.reserve(&capacitorPrograms, capacitorPrograms.count + 1)
                 capacitorPrograms.append(program)
             }

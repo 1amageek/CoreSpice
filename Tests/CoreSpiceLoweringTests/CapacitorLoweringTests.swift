@@ -1,4 +1,5 @@
 import CoreSpiceIR
+import CoreSpiceMOSContracts
 import CoreSpiceParsedIR
 import CoreSpiceParser
 import CoreSpiceParserSPICE
@@ -7,6 +8,31 @@ import Testing
 
 @Suite("Capacitor scoped source admission", .timeLimit(.minutes(1)))
 struct CapacitorLoweringTests {
+    @Test func positionalNumbersUseOneProgramPerCapacitor() async throws {
+        let parsed = try await SPICEParser().parse(source: """
+        Extracted capacitors
+        C1 a 0 2p
+        C2 b a 2p
+        .end
+        """).get()
+        let short = try FrontendTestLowering.limits(maximumPrograms: 1)
+        #expect(throws: MOSResolutionFailure.limitExceeded(.programs)) {
+            try NetlistLowering.compile(parsed, limits: short)
+        }
+        let exact = try FrontendTestLowering.limits(maximumPrograms: 2)
+        let compiled = try NetlistLowering.compile(parsed, limits: exact)
+        #expect(compiled.source == parsed)
+        #expect(compiled.snapshot.programs.count == 2)
+        var session = try NetlistLowering.beginEvaluation(compiled, profile: .pinnedNgspiceNormalV1,
+            limits: exact, seed: 42)
+        try session.lower(diodeProfile: .coreDiodeV1)
+        let result = try session.finish()
+        #expect(result.circuit.instances.count == 2)
+        for instance in result.circuit.instances {
+            #expect(scalar(instance.parameters["c"]) == 2e-12)
+        }
+    }
+
     @Test func parameterPresenceWinsOverSameNameModelInEveryInvocation() async throws {
         let parsed = try await SPICEParser().parse(source: """
         scoped capacitor values
