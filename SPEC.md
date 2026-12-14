@@ -313,6 +313,13 @@ evaluation. Require exact candidate equality across API and CLI and check every
 accepted step against its saved equation gates with the independent 512-bit
 oracle. Historical records keep their original version and provenance.
 
+When a full transient case is selected, bind its requested interval, initial
+and maximum nominal step, initialization, net initial values, device library,
+descriptor and prior state before point evaluation. A correct solution to a
+different request must fail admission. Retain the adaptive accepted history
+and all existing equation limits. Admission without an external case does
+not certify a selected schedule.
+
 ### SOI 101 preparation and replay on the selected SDK
 
 Keep the historical 1.0.1 preparation entry point and its source layout pinned.

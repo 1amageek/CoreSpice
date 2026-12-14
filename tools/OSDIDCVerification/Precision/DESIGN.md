@@ -277,6 +277,21 @@ record and the explicit qualification input. Source scalar parameters and PWL
 knots are compared to the independently supplied manifest circuit when present;
 original source bytes remain primary for assembly. Cold setup given facts and
 Kelvin are checked against original model records, not resolved parameter caches.
+
+For an explicitly selected full case, the same input projection as the Native
+and CLI fixture builders applies before evaluating a point.
+
+| Request | Required saved facts |
+|---|---|
+| Transient analysis | Require a transient case and request, no expected failure, and a nonempty schedule. The first requested interval sets the source step, initial step and maximum step. The final requested time sets the stop. Adaptive interior steps retain their own accepted history. |
+| Initialization | Operating-point initialization uses the requested net nodesets. UIC uses the requested net initial voltages. Match the projected names and binary64 values, including the initialization mode. |
+| Device | Match the requested library ID to the unique selected precision image, the descriptor index to its saved record and previous state to the input. Continue checking model bytes, setup, parameters and terminal mapping independently. |
+
+These checks bind the request to a saved full trace. A short pilot cannot
+certify a full case. The independent point evaluator and numerical bounds are
+unchanged. Exercise both retained and current traces and change individual
+request fields in `verify_binding.py` while keeping the completed artifact fixed.
+
 The current public preparer supplies an empty simulation-parameter list; every
 saved simulation fact must therefore be non-given with zero bits. A supplied
 simulation override is outside this replay profile and refuses.

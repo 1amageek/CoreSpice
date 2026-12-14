@@ -4,6 +4,7 @@ import argparse
 import copy
 from dataclasses import replace
 import json
+import math
 from pathlib import Path
 import signal
 import sys
@@ -47,6 +48,44 @@ def main():
         admitted = a.decode(record, manifest, case)
         checks.append(dict(case='actual-saved-current-binding', passed=True,
                            configurationIdentity=record['configurationIdentity']))
+
+        def reject_request(name, path, value, reason):
+            changed = copy.deepcopy(case)
+            owner = changed
+            for key in path[:-1]:
+                owner = owner[key]
+            owner[path[-1]] = value
+            try:
+                a.decode(record, manifest, changed)
+            except a.Refusal as error:
+                a.require(str(error) == reason, 'unexpected_request_refusal:' + name + ':' + str(error))
+                checks.append(dict(case=name, passed=True, reason=str(error)))
+            else:
+                raise AssertionError('request_corruption_accepted:' + name)
+
+        analysis = case['input']['analysis']
+        schedule = ('input', 'analysis', 'steps')
+        stop = analysis['steps'][-1]['timeSeconds']
+        for label, direction in [('extended', math.inf), ('truncated', 0.0)]:
+            reject_request(label, schedule + (-1, 'timeSeconds'), math.nextafter(stop, direction), 'manifest_stop')
+        reject_request('missing-steps', schedule, [], 'manifest_schedule')
+        reject_request('different-step', schedule + (0, 'timeStepSeconds'),
+                       analysis['steps'][0]['timeStepSeconds'] / 2, 'manifest_step')
+        reject_request('wrong-kind', ('input', 'analysis', 'kind'), 'ac', 'manifest_analysis')
+        reject_request('failed-case', ('expectedOutcome',), 'failed', 'manifest_analysis')
+        reject_request('initialization', ('input', 'analysis', 'initialization'),
+                       'uic' if analysis['initialization'] == 'operatingPoint' else 'operatingPoint',
+                       'manifest_initialization')
+        device = case['input']['circuit']['devices'][0]
+        first = ('input', 'circuit', 'devices', 0)
+        reject_request('other-library', first + ('library',), device['library'] + '-other', 'manifest_library')
+        reject_request('other-selector', first + ('descriptorIndex',), device['descriptorIndex'] + 1, 'manifest_descriptor')
+        reject_request('previous-state', first + ('previousState',), device['previousState'] + [0], 'manifest_previous_state')
+        if analysis['initialization'] == 'operatingPoint':
+            initials = case['input']['circuit']['initialUnknowns']
+            name = next(key for key in initials if key.startswith('net:'))
+            reject_request('initial-net', ('input', 'circuit', 'initialUnknowns', name),
+                           math.nextafter(initials[name], math.inf), 'manifest_initial_values')
 
         def reject(name, changes, reason, outer=None):
             damaged = copy.deepcopy(record)

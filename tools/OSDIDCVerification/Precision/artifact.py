@@ -268,6 +268,8 @@ def parse_source(data):
             values = [number(x) for x in fields[1:-1] if uic] if uic else [number(x) for x in fields[1:]]
             require(len(values) in (2, 3, 4) and values[0] > 0 and values[1] > 0 and (len(values) < 3 or values[2] == 0), 'transient_source_range')
             circuit['transient'] = {'step': values[0], 'stop': values[1], 'uic': uic}
+            if len(values) == 4:
+                circuit['transient']['maximumStep'] = values[3]
         elif command in ('.save', '.print'):
             # Presentation does not contribute an original MNA equation.
             continue
@@ -386,7 +388,27 @@ def check_settings(settings, circuit, rows, node_rows, coordinates, count):
             require(bits(circuit['options'][source_key]+273.15) == bits(settings[setting_key]), 'source_temperature_mismatch')
 
 
-def check_case(circuit, case, models):
+def check_schedule(circuit, case, transient):
+    analysis = case['input']['analysis']
+    require(case['kind'] == analysis['kind'] == 'transient' and
+            ('expectedOutcome' not in case or case['expectedOutcome'] == 'passed'), 'manifest_analysis')
+    steps = analysis['steps']
+    require(isinstance(steps, list) and steps, 'manifest_schedule')
+    source = circuit['transient']
+    require(bits(steps[-1]['timeSeconds']) == bits(source['stop']), 'manifest_stop')
+    first = bits(steps[0]['timeStepSeconds'])
+    require(first == bits(source['step']) == bits(source['maximumStep']) ==
+            bits(transient['initialTimeStep']) == bits(transient['maxTimeStep']), 'manifest_step')
+    uic = source['uic']
+    require(analysis['initialization'] == ('uic' if uic else 'operatingPoint'), 'manifest_initialization')
+    requested = analysis['uicInitialUnknowns'] if uic else case['input']['circuit']['initialUnknowns']
+    nets = [(key[4:].casefold(), bits(value)) for key, value in requested.items() if key.startswith('net:')]
+    actual = circuit['initialConditions' if uic else 'nodeSets']
+    require(len(nets) == len(actual) and dict(nets) == {key: bits(value) for key, value in actual.items()},
+            'manifest_initial_values')
+
+
+def check_case(circuit, case, models, qualified):
     """Cross-bind recorded source equations to the preselected qualification input."""
     expected = case['input']['circuit']
     for key in ('resistors', 'capacitors', 'inductors', 'voltageSources', 'currentSources'):
@@ -407,11 +429,16 @@ def check_case(circuit, case, models):
             else:
                 require('waveform' not in part and bits(part['value']) == bits(source['value']), 'source_manifest_value')
     original_devices = {x['id'].casefold(): x for x in expected['devices']}
-    require(len(original_devices) == len(models), 'manifest_device_count')
+    require(len(expected['devices']) == len(original_devices) == len(models), 'manifest_device_count')
     for model in models:
         outer = model.original
         source = original_devices.get(outer['modelName'].casefold())
         require(source is not None, 'manifest_model_binding')
+        image = qualified[artifact_identity(outer['artifact'])['sha256']]
+        require(source['library'] == image['id'], 'manifest_library')
+        require(integer(source['descriptorIndex']) == integer(outer['descriptorIndex']), 'manifest_descriptor')
+        require([bits(x) for x in source['previousState']] == [bits(x) for x in outer['previousState']],
+                'manifest_previous_state')
         require(bits(source['temperatureKelvin']) == bits(outer['effectiveKelvin']), 'manifest_temperature')
         actual = { (x['scope'], x['name'].casefold()): (x['type'], x['value'])
                   for key in ('modelParameters', 'instanceParameters') for x in outer[key] }
@@ -509,6 +536,8 @@ def _decode(record, manifest, case=None):
     require(len(data) == source_identity['byteCount'] and sha(data) == source_identity['sha256'], 'source_bytes_identity')
     circuit = parse_source(data)
     check_settings(precision['settings'], circuit, rows, node_rows, times, count)
+    if case is not None:
+        check_schedule(circuit, case, transient)
     op = execution.get('operatingPoint')
     use_ic = precision['settings']['transient']['useInitialConditions']
     require(precision['operatingPointRepresentation'] == ('absent-uic' if use_ic else 'binary64'), 'op_representation')
@@ -549,6 +578,9 @@ def _decode(record, manifest, case=None):
     source_instances = {x['id']: x for x in circuit['devices']}
     require(set(source_instances) == set(outer), 'source_instance_binding')
     qualified = {x['sha256']: x for x in manifest['models']}
+    if case is not None:
+        require(len(qualified) == len(manifest['models']) == len({x['id'] for x in manifest['models']}),
+                'ambiguous_manifest_model')
     models, owned_rows = [], set()
     for cold in precision['coldModels']:
         require(cold.get('simulationParameters', []) == [], 'unsupported_simulation_parameters')
@@ -622,7 +654,7 @@ def _decode(record, manifest, case=None):
     if case is not None:
         augmented = dict(case)
         augmented['_rows'] = rows
-        check_case(circuit, augmented, models)
+        check_case(circuit, augmented, models, qualified)
     return Decoded(record, execution, precision, circuit, tuple(models), tuple(highs), tuple(lows), tuple(times), tuple(intervals), tuple(tolerances), node_rows, branch_rows)
 
 
