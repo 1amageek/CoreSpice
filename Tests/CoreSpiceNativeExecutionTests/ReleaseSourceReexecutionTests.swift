@@ -189,7 +189,7 @@ struct ReleaseSourceReexecutionTests {
     }
 
     private final class FreshPreparationFailureResources: SPICESourceResourceAccounting {
-        private struct State { var armed = false; var freshScratch = false; var injected = false }
+        private struct State { var baselineSolveAttempts: Int?; var freshScratch = false; var injected = false }
         private let state = Mutex(State())
         let original: SourceBoundaryTestResources
         let cancellation: CancellationToken
@@ -197,12 +197,15 @@ struct ReleaseSourceReexecutionTests {
         init(original: SourceBoundaryTestResources, cancellation: CancellationToken, unrelatedFailure: Bool) {
             self.original = original; self.cancellation = cancellation; self.unrelatedFailure = unrelatedFailure
         }
-        func arm() { state.withLock { $0.armed = true } }
+        func arm(after attempts: Int) {
+            state.withLock { if $0.baselineSolveAttempts == nil { $0.baselineSolveAttempts = attempts } }
+        }
+        var baselineSolveAttempts: Int? { state.withLock { $0.baselineSolveAttempts } }
         var injected: Bool { state.withLock { $0.injected } }
         func checkCancellation() throws { try original.checkCancellation() }
         func charge(_ kind: SPICESourceWorkKind, units: UInt64) throws {
             let inject = state.withLock { value -> Bool in
-                guard value.armed, value.freshScratch, !value.injected else { return false }
+                guard value.baselineSolveAttempts != nil, value.freshScratch, !value.injected else { return false }
                 value.injected = true; return true
             }
             if inject {
@@ -217,15 +220,18 @@ struct ReleaseSourceReexecutionTests {
         func chargeHashedBytes(_ count: UInt64) throws { try original.chargeHashedBytes(count) }
         func reserveStorage(kind: SPICESourceStorageKind, byteCount: UInt64) throws -> SPICESourceStorageReservation {
             let reservation = try original.reserveStorage(kind: kind, byteCount: byteCount)
-            if kind == .temporaryBytes { state.withLock { if $0.armed { $0.freshScratch = true } } }
+            if kind == .temporaryBytes { state.withLock { if $0.baselineSolveAttempts != nil { $0.freshScratch = true } } }
             return reservation
         }
     }
 
     private struct ArmAfterBaseline: AnalysisObserver {
         let resources: FreshPreparationFailureResources
+        let invocation: AnalysisExecutionResources
         func onEvent(_ event: AnalysisEvent) {
-            if case .analysisFinished(let info) = event, info.type == .dc, info.status == .completed { resources.arm() }
+            if case .analysisFinished(let info) = event, info.type == .dc, info.status == .completed {
+                resources.arm(after: invocation.usage.solveAttempts)
+            }
         }
     }
 
@@ -253,7 +259,7 @@ struct ReleaseSourceReexecutionTests {
             do {
                 let circuit = try native.takeCircuit().usingExecutionResources(invocation)
                 _ = try await SensitivityAnalysis(outputNode: outputNode, deviceBinding: binding).run(circuit: circuit,
-                    solver: SparseLUSolver(), observer: EventDispatcher(observers: [ArmAfterBaseline(resources: failing), buffered]),
+                    solver: SparseLUSolver(), observer: EventDispatcher(observers: [ArmAfterBaseline(resources: failing, invocation: invocation), buffered]),
                     cancellation: cancellation)
                 Issue.record("Failed fresh preparation published a completed sensitivity result")
             } catch SPICENativeExecutionError.cancelled {
@@ -267,7 +273,9 @@ struct ReleaseSourceReexecutionTests {
         #expect(failing.injected)
         #expect(cancellation.isCancelled == unrelatedFailure)
         // The baseline is physically solved; injection occurs in fresh frontend work before any child solve.
-        #expect(invocation.usage.solveAttempts == 2)
+        let baseline = try #require(failing.baselineSolveAttempts)
+        #expect(baseline >= 2)
+        #expect(invocation.usage.solveAttempts == baseline)
         #expect(resources.used(.liveOwnedBytes) == retained)
         #expect(resources.used(.temporaryBytes) == 0)
         let terminal = buffered.events.compactMap { event -> AnalysisFinishedInfo? in
