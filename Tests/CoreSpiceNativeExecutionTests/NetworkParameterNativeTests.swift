@@ -33,6 +33,12 @@ struct NetworkParameterNativeTests {
         let shared = try AnalysisExecutionResources(limits: input.configuration.numericalLimits)
         let output = try await native.execute(owner, cancellation: .init(), executionResources: shared)
         let result = try #require(output.networkResult)
+        #expect(output.prepared.algorithmIdentity == "CoreSpice.NativeCPU.network.voltage-controlled.v3")
+        // This same deck and limits produced the v2 identity before compensated stability.
+        let historical = "1430a3324e2279b80a8eb7a35a7334ea1a220e670cdf4adaf9ad8981b651108d"
+        #expect(output.configurationIdentity.hexadecimalValue != historical)
+        let replay = try native.prepare(input, limits: output.prepared.limits)
+        #expect(replay.configurationIdentity == output.configurationIdentity)
         #expect(output.phases.map(\.analysis) == ["op", "network"])
         #expect(output.phases.map(\.completedPointCount) == [1, 2])
         #expect(result.points.map(\.frequency) == [100, 200])

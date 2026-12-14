@@ -41,8 +41,8 @@ public struct SPICENativeSimulationRecord: Sendable {
                 : "CoreSpice.NativeCPU.OSDI.ac.compensated-refinement.v1"
         }
         if case .network? = analysis {
-            return record.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.network.voltage-controlled.v2"
-                : "CoreSpice.NativeCPU.OSDI.network.voltage-controlled.v3"
+            return record.osdiPreparationRecords.isEmpty ? "CoreSpice.NativeCPU.network.voltage-controlled.v3"
+                : "CoreSpice.NativeCPU.OSDI.network.voltage-controlled.v4"
         }
         if record.osdiPreparationRecords.isEmpty { return "CoreSpice.NativeCPU.source-analyses.v4" }
         return record.osdiRuntimeInputs?.transientPrecision == nil

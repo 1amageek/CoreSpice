@@ -452,3 +452,14 @@ Check a lightly loaded port against its represented series equation to
 relative error 1e-10. Use the selected gate and supply drives on the four
 loaded models to check all S, Y and Z components with error at most
 1e-10 times max(1, reference magnitude) against independent stamped solves.
+
+## PR19 network execution identity
+
+Distinguish the corrected network solve and compensated stability
+calculation from historical executions, including when sampled results
+coincide. For the same captured input, change the Native configuration
+identity for both built-in and OSDI network executions. Propagate it
+through prepared families, batch records and the network binding.
+Preserve source identity, numerical results, unrelated analyses and
+inspection of valid older records. Exercise an actual pointwise decision
+reversal and the four loaded model families.

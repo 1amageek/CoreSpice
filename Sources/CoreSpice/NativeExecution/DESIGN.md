@@ -1452,6 +1452,15 @@ voltage-clamp system or S transform is a typed refusal, not a fabricated matrix.
 No reciprocity/passivity assumption discards active or nonreciprocal values.
 Pointwise two-port criteria do not assert internal-mode or continuous-band stability.
 
+The corrected fixed-bias solve and compensated pointwise stability profile
+advance the Native network algorithm from v2 to v3 and its OSDI counterpart
+from v3 to v4. Both preparation and the immutable record use the same
+algorithm selector. The existing configuration digest includes this field,
+and the prepared family and saved RF boundary bind the resulting digest.
+Input identity, solver, numerical limits and record framing are unchanged.
+Historical configuration digests remain inspection evidence only. A current
+execution must not reuse their qualification.
+
 RF result/presentation metadata capacity is added to the existing Native retained
 reservation with checked arithmetic; lower-owned scratch remains lower-owned.
 No independent budget reset or duplicate physical model preparation is introduced.
