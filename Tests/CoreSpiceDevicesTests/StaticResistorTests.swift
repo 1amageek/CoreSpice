@@ -115,6 +115,22 @@ struct StaticResistorTests {
         }
     }
 
+    @Test func acRejectsOverflowingOperatingCurrentBeforeStamping() throws {
+        let bound = try bind(["r": .real(0.5), "ac": .real(2)])
+        let map: [MNAVariable: Int] = [.nodeVoltage(node): 0]
+        let state = SolutionState(variables: [.greatestFiniteMagnitude], variableMap: map)
+        var stamp = ComplexMatrixStamper(variableMap: map,
+            stampMatrix: { _, _, _, _ in Issue.record("Matrix write before current validation") },
+            stampRHS: { _, _, _ in Issue.record("RHS write before current validation") })
+        do {
+            try bound.stampAC(into: &stamp, state: state, omega: 1)
+            Issue.record("AC accepted an overflowing DC current")
+        } catch DeviceBindingError.invalidParameterValue(let device, let parameter, _) {
+            #expect(device == "R1")
+            #expect(parameter == "current")
+        }
+    }
+
     @Test func invalidSuppliedAndDerivedDomainsRefuse() throws {
         let invalidParameters: [[String: ParameterValue]] = [
             ["r": .real(0)], ["r": .real(-1)], ["r": .real(.infinity)],

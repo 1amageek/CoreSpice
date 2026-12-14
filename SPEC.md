@@ -474,3 +474,12 @@ program ceiling, ordered expression and mixed charge semantics, other
 resource limits and all numerical tolerances. Verify exact admission
 and refusal at the program boundary and the original, four-copy and
 sixteen-copy extracted DC and AC decks through Native and CLI.
+
+## PR17 static resistor dispatch
+
+For the extracted RC workloads in PR12, the optimized native CPU path must
+stamp through BoundDevice without copying the full BoundResistor for every
+DC iteration or AC frequency. Preserve the instance, finite-current checks
+before writes, compensated voltage evaluation, separate AC conductance and
+typed errors. Compare emitted copy requests and complete execution with the
+same inputs, build settings and numerical acceptance gates.

@@ -77,6 +77,9 @@ public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing,
         if let index = negIdx { add(index, current.center.negated(), current.radius) }
     }
 
+    // Inline both stamps and their current check into the protocol witnesses.
+    // Otherwise each dispatch can copy the entire binding, including its IR instance.
+    @inline(__always)
     public func stampDC(into stamper: inout MatrixStamper, state: SolutionState) throws {
         _ = try current(state: state)
         let g = parameters.conductance
@@ -90,6 +93,7 @@ public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing,
         }
     }
 
+    @inline(__always)
     public func stampAC(into stamper: inout ComplexMatrixStamper, state: SolutionState, omega: Double) throws {
         _ = try current(state: state)
         let conductance = parameters.acConductance
@@ -135,6 +139,7 @@ public struct BoundResistor: BoundDevice, TransientPhysicalResidualContributing,
         return result
     }
 
+    @inline(__always)
     private func current(state: SolutionState) throws -> Double {
         if state.variableLowComponents != nil {
             let voltage = try PhysicalResidualState.voltageDifference(state, positive: posNode, negative: negNode,

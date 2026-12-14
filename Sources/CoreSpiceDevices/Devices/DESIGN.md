@@ -391,6 +391,17 @@ This finite fixture does not establish the later full history/physical join.
 
 ## Resistor Execution Contract
 
+### Static stamp dispatch
+
+The static binding retains its full instance for diagnostics and replay.
+Repeated DC and AC protocol calls only need the checked operating current,
+terminal coordinates, stamp indices and the selected conductance. Keep that
+calculation visible at dispatch so the optimized witness can read fields
+directly. Check overflow before the first matrix write, including in AC
+where the current uses DC conductance. The transient path shares the DC law.
+StaticResistorTests cover the law and failures. The PR17 copy measurement
+uses the release witnesses exercised by the extracted sparse RC decks.
+
 ### Static Preparation Ownership
 
 `ResistorPreparation` owns the static parameter-domain and derived-value admission
