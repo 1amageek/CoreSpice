@@ -14,6 +14,25 @@ struct LTEEstimatorTests {
 
     let estimator = LTEEstimator()
 
+    @Test func bootstrapRemovesTheCommonVoltageBeforeWeighting() throws {
+        for baseline in [0.1, -0.1, Double.greatestFiniteMagnitude, -Double.greatestFiniteMagnitude] {
+            let constant = try estimator.estimateBootstrap(current: [baseline], half: [baseline],
+                quarter: [baseline], branchCurrentIndices: [], reltol: 0, vntol: 1e-18)
+            #expect(constant == 0)
+        }
+        let bias = 0.1
+        let step = bias.ulp
+        let change = try estimator.estimateBootstrap(current: [bias.nextUp], half: [bias],
+            quarter: [bias], branchCurrentIndices: [], reltol: 0, vntol: step)
+        #expect(change == 4.0 / 3.0)
+        let linear = try estimator.estimateBootstrap(current: [bias + 4 * step], half: [bias + 2 * step],
+            quarter: [bias + step], branchCurrentIndices: [], reltol: 0, vntol: step)
+        #expect(linear == 0)
+        let invalid = try estimator.estimateBootstrap(current: [.infinity], half: [.infinity],
+            quarter: [.infinity], branchCurrentIndices: [], reltol: 0, vntol: step)
+        #expect(invalid == .infinity)
+    }
+
     // MARK: - Test 1: LTE Formula Accuracy (Backward Euler)
 
     /// Verifies the Backward Euler LTE formula using a known quadratic function.

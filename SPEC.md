@@ -210,6 +210,19 @@ must distinguish source numerical options from explicit CLI profile controls
 without changing execution policy or automatically retrying. Verify both
 refusals and successful caller-sized retries on extracted passive networks.
 
+## PR05 ordinary transient startup accuracy
+
+The ordinary binary64 bootstrap must cancel the common voltage before
+weighting the independent full, half and quarter trials. Equal finite
+trials contribute zero. A change of one representable increment in the
+full trial with identical half and quarter trials contributes that
+increment in magnitude before the existing 4/3 scale and normalization.
+A constant 0.1 V source must survive the minimum step at positive tight
+tolerances. Preserve the failure for genuine error at the minimum,
+excluded variables, device history and compensated enclosure rules.
+Version the [prepared transient and Fourier identity](Sources/CoreSpiceIO/SimulationPreparation/DESIGN.md)
+for the changed [ordinary arithmetic](Sources/CoreSpiceAnalysis/DESIGN.md#checked-variable-step-lte-and-startup).
+
 ## PR05 graded transient sampling
 
 An explicit direct Swift TransientAnalysis request may impose a graded grid

@@ -138,7 +138,12 @@ public struct LTEEstimator: Sendable {
         var maximum = 0.0
         for index in current.indices {
             if branchCurrentIndices.contains(index) { continue }
-            let raw = (4.0 / 3.0) * abs(current[index] - 3 * half[index] + 2 * quarter[index])
+            // Remove the shared voltage before weighting so a rounded 3 * half
+            // cannot invent an error on a constant or erase a small change.
+            let late = current[index] - half[index]
+            let early = half[index] - quarter[index]
+            let defect = late.addingProduct(-2, early)
+            let raw = (4.0 / 3.0) * abs(defect)
             let normalized = raw / (reltol * abs(current[index]) + (variableAbsoluteTolerances?[index] ?? vntol))
             guard normalized.isFinite else { return .infinity }
             maximum = max(maximum, normalized)

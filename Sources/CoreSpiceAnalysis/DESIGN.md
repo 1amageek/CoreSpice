@@ -470,7 +470,18 @@ three smooth accepted samples exist, then use the requested preferred method.
 An explicit preferred BE stays BE after bootstrap. Each bootstrap computes BE at
 h/4, h/2 and h independently from the same accepted electrical/device history and
 accepted optical snapshot, using `(4/3)*abs(full-3*half+2*quarter)` as the leading BE
-local error. Only the full candidate can be accepted/committed/saved. Quarter and half trials
+local error. Ordinary binary64 evaluation uses the equivalent signed defect
+`(full - half) + 2*(quarter - half)` to remove the common voltage before
+weighting. A fused multiply-add avoids overflow in the doubled difference
+when the final sum is representable. This uses two differences and one
+fused operation per included coordinate with no extra vector storage.
+Nonfinite normalized defects still fail. Compensated enclosures and
+same-endpoint embedded estimates keep their own arithmetic.
+`bootstrapRemovesTheCommonVoltageBeforeWeighting` checks constant, affine
+and one-increment cases. `constantVoltageCanStartAtTheMinimumStep` checks
+the solver path alongside `rejectedMinimumStepCannotLoopOrComplete`.
+
+Only the full candidate can be accepted/committed/saved. Quarter and half trials
 are never committed and are not output samples. All trials' Newton/GMIN work,
 retry work, estimator scans and cancellation use the same run budget/control.
 

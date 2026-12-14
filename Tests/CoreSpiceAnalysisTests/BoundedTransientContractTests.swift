@@ -277,6 +277,28 @@ struct BoundedTransientContractTests {
         #expect(!lte.isFinite)
     }
 
+    @Test func constantVoltageCanStartAtTheMinimumStep() async throws {
+        var netlist = Netlist()
+        let input = netlist.node("in")
+        _ = netlist.branch()
+        try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["v": .real(0.1)])
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "0"],
+            parameters: ["r": .real(1)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let config = TransientConfig(stopTime: 2, executionLimits: limits(), maxTimeStep: 1,
+            initialTimeStep: 1, minTimeStep: 1)
+        let convergence = ConvergenceConfig(reltol: 1e-17, vntol: 1e-18, gmin: 0)
+        let result = try await TransientAnalysis(config: config, convergenceConfig: convergence).run(
+            plan: plan, devices: devices, solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken())
+        #expect(result.timePoints == [0, 1, 2])
+        for index in result.timePoints.indices {
+            let voltage = try result.voltage(at: input, timeIndex: index)
+            #expect(voltage == 0.1)
+        }
+        #expect(result.executionStatistics?.rejectedSteps == 0)
+    }
+
     @Test func rejectedMinimumStepCannotLoopOrComplete() async throws {
         let (netlist, _) = try rc(1)
         let (plan, devices) = try CircuitFactory.compile(netlist)

@@ -119,6 +119,9 @@ struct SPICESimulationFrontendTests {
         #expect(first.configuration.identity.hexadecimalValue != previousMinimumProposalIdentity)
         let previousNewtonMinimumIdentity = "aed4de28b3b0807fac3579de5616df74bdea099c679eeebed963a399cfc6eec8"
         #expect(first.configuration.identity.hexadecimalValue != previousNewtonMinimumIdentity)
+        // Same deck before ordinary bootstrap differencing removed the common voltage.
+        let originalBootstrap = "4bfbbf73cb3e3b24b168f22a42f1724f2cef10582c91b5cbd45b70d7c7a7b50f"
+        #expect(first.configuration.identity.hexadecimalValue != originalBootstrap)
         print("TRANSIENT_EFFECTIVE_RULE_DIGEST \(first.configuration.identity)")
     }
 
