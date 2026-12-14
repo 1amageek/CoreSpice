@@ -1185,3 +1185,7 @@ finite distinct replacements and computation of the represented difference.
 No retries, extra solves or changes to storage or synchronization are needed.
 ACSensitivityTests covers the analytic derivative, zero, the explicit
 floor and an unrepresentable step. Source execution preserves raw units.
+
+[SparseExecution](SparseExecution/DESIGN.md) evaluates the compensated
+complex equation defect for both AC sensitivity and network extraction.
+Each caller retains its own admission, correction and output policy.

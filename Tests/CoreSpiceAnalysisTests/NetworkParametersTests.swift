@@ -137,6 +137,75 @@ struct NetworkParametersTests {
         #expect(point.stability?.satisfiesRollettInequalities == nil)
     }
 
+    @Test("A small inward current retains the series impedance of the stamped circuit")
+    func lightlyLoadedPort() async throws {
+        var netlist = Netlist()
+        try addPort(&netlist, name: "V1", positive: "p")
+        try netlist.addInstance(name: "RF", typeName: "resistor", nodes: ["p", "m"],
+            parameters: ["r": .real(1e3)])
+        try netlist.addInstance(name: "RL", typeName: "resistor", nodes: ["m", "0"],
+            parameters: ["r": .real(1e10)])
+        let result = try await run(netlist, frequencies: [1e6], selectedPorts: ports(1))
+        let point = try #require(result.points.first)
+        guard case .defined(let z) = point.z else { Issue.record("Expected finite series impedance"); return }
+        let g = 1.0 / 1e3
+        let diagonal = g + 1.0 / 1e10
+        let expected = 1 / g + 1 / (diagonal - g)
+        expectClose(z.values[0], ComplexPair(real: expected), tolerance: 1e-10)
+        #expect(point.maximumBackwardResidual <= 1e-10)
+    }
+
+    @Test("Circuit refinement respects exact source constraints after pivoting")
+    func exactHomogeneousSourceRow() throws {
+        let structure = try SparseStructure(dimension: 2, rowPointers: [0, 2, 4], columnIndices: [0, 1, 0, 1])
+        var matrix = ComplexSparseMatrix(structure: structure)
+        for (index, value) in [1.0, 0.0, 3.0, 7.0].enumerated() {
+            matrix.addValueDirect(at: index, value: ComplexPair(real: value))
+        }
+        var policy = executionLimits
+        policy.maximumSolveAttempts = 2
+        let budget = try TransientExecutionBudget(limits: policy, dimension: 2, nonZeroCount: 4, deviceCount: 0)
+        let control = NetworkParameterControl(maximumBytes: 100_000, budget: budget,
+            cancellation: CancellationToken(), upstream: nil)
+        try budget.beginLinearSolve(complex: true)
+        var solver = ComplexSparseLUSolver(useAMDOrdering: false)
+        try solver.configureExecution(control)
+        try solver.factorize(matrix: matrix)
+        var solution = [ComplexPair](repeating: .zero, count: 2)
+        var residual = solution, correction = solution
+        let quality = try NetworkParameterTransforms.solveChecked(matrix: matrix, rhs: [.zero, .one],
+            solver: &solver, solution: &solution, residualBuffer: &residual, correctionBuffer: &correction,
+            tolerance: 1e-10, control: control, circuitConstraints: true)
+        #expect(quality <= 1e-10)
+        #expect(solution[0] == .zero)
+        expectClose(solution[1], ComplexPair(real: 1.0 / 7))
+        #expect(solver.statistics.numericFactorizations == 1)
+        #expect(budget.statistics.solveAttempts == 2)
+    }
+
+    @Test("Only a single nonzero coefficient with an exact zero RHS determines a forced zero")
+    func homogeneousRowBoundary() throws {
+        let structure = try SparseStructure(dimension: 4, rowPointers: [0, 2, 3, 5, 6],
+            columnIndices: [0, 2, 1, 0, 3, 3])
+        var matrix = ComplexSparseMatrix(structure: structure)
+        let tiny = ComplexPair(imag: Double.leastNonzeroMagnitude)
+        for (index, value) in [ComplexPair.zero, ComplexPair(imag: -1), .one, .one, tiny, .zero].enumerated() {
+            matrix.addValueDirect(at: index, value: value)
+        }
+        let budget = try TransientExecutionBudget(limits: executionLimits, dimension: 4, nonZeroCount: 6, deviceCount: 0)
+        let token = CancellationToken()
+        let control = NetworkParameterControl(maximumBytes: 100_000, budget: budget, cancellation: token, upstream: nil)
+        var candidate: [ComplexPair] = [.one, tiny, .one, tiny]
+        let rhs: [ComplexPair] = [.zero, tiny, .zero, .zero]
+        try NetworkParameterTransforms.enforceHomogeneousRows(matrix: matrix, rhs: rhs, candidate: &candidate, control: control)
+        #expect(candidate == [.one, tiny, .zero, tiny])
+        #expect(budget.statistics.workUnits > 0)
+        token.cancel()
+        #expect(throws: AnalysisError.self) {
+            try NetworkParameterTransforms.enforceHomogeneousRows(matrix: matrix, rhs: rhs, candidate: &candidate, control: control)
+        }
+    }
+
     @Test("Same-factor correction repairs a homogeneous row without changing its backward-residual gate")
     func homogeneousRowRefinement() throws {
         let structure = try SparseStructure(dimension: 2, rowPointers: [0, 2, 4], columnIndices: [0, 1, 0, 1])

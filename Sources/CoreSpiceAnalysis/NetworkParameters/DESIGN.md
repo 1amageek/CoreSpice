@@ -67,7 +67,7 @@ and recheck the unchanged original matrix. The two correction buffers are alloca
 once per solve owner and reused across RHS and iterations. Correction attempts,
 matrix products, vector work, solver work, cancellation and live storage share the
 same caller budget. No new iteration ceiling or tolerance is inferred: the existing
-finite solve/work ceilings bound the complete loop. An unchanged represented vector,
+finite solve/work ceilings bound the complete loop. An unchanged vector after a failed check,
 nonfinite arithmetic, cancellation or quota failure refuses publication.
 
 Row equilibration was considered, but the counterexample has modest conditioning
@@ -166,3 +166,41 @@ residual class, and verify exact replay, singular replay and shared work/refund.
 Any excitation sign, matrix ordering, source owner or result lifetime change
 requires rechecking those direct consumers. Build/runtime evidence is supplied by
 the task owner; this document alone is not completion evidence.
+
+### Exact homogeneous circuit constraints
+
+A loaded SOI 101 circuit at 1 MHz has a stamped row x[3] = 0. Successive
+corrections changed the represented solution without ever satisfying this
+row before the work ceiling. In the smaller matrix [[1,0],[3,7]] with RHS
+[0,1], the pivoted solution also retains a nonzero first component through
+twelve ordinary corrections. Its backward residual is exactly one.
+
+For each circuit correction, perform the admitted substitution
+and form the corrected candidate in the now disposable residual scratch.
+For an original row with zero RHS and just one finite nonzero complex
+coefficient a in column j, a*x[j] = 0 implies x[j] = 0 because a has a
+multiplicative inverse. Stored zero entries do not contribute. No magnitude
+threshold applies. All other rows retain their computed candidates. Check
+for stagnation after projection and run the complete original residual
+gate again. The scan is linear in rows and stored entries and uses constant
+additional space. Charge the existing work owner before scanning and poll
+cancellation per row. The analysis owns scratch per run. No shared storage
+changes. Matrix conversion and saved-point replay keep their original
+substitution path to preserve existing transform bits.
+
+### Small inward currents
+
+An acceptable backward residual can hide cancellation in a branch
+current that is small relative to opposing conductance terms. Inverting
+the resulting admittance can magnify that error. For every circuit RHS,
+use one compensated original-equation correction before the first gate.
+Reuse that defect calculation for further circuit corrections. Charge
+256 work units per stored entry plus vector and constraint work and one
+solve attempt per correction. A first correction rounding to the original
+solution still requires checking all equations. Transform solves keep
+their prior correction policy. This adds no factorization or vector.
+
+For a series feed of conductance g with a shunt, let d be the stamped
+diagonal of the intermediate node. Elimination gives inward current
+g*(d-g)/d for unit drive, hence Z = 1/g + 1/(d-g). Check this represented
+circuit in NetworkParametersTests and retain failure on exhausted quotas.

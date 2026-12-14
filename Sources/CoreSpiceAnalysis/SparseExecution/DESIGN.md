@@ -152,3 +152,13 @@ capacity/cancelled availability, or an explicitly retained unexpected error. Its
 legacy default is unsupported. No success-path reservation or solver limit changes.
 Native owns the implementation; Analysis never catches arbitrary storage errors and
 discards them. A retained failure event keeps its diagnostic lease until last release.
+
+### Compensated complex defect
+
+The caller supplies a square CSR matrix and dimension-sized vectors,
+reserves scratch, and admits the substitution and arithmetic before use.
+Compute each component of b - A x in CSR order with compensated real
+products and sums before rounding to the caller's residual buffer.
+Check cancellation on every row and propagate arithmetic failure.
+No state survives the call. AC sensitivity retains its selected offset,
+while network extraction corrects its circuit solution in place.

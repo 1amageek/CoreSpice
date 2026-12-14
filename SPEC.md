@@ -392,3 +392,22 @@ For an OSDI DC sweep require the saved real waveform to be the exact
 binary64 projection of the stored Native result in solver row order. Refuse
 a simultaneous change to the two waveform copies and a single-bit change
 to the Native high component. The low component remains part of Native state.
+
+## PR19 exact homogeneous constraints during circuit refinement
+
+When the original two-port or multiport circuit fails a backward residual
+check and undergoes correction, honor each original homogeneous equation
+with exactly one finite nonzero coefficient. Recheck all original equations
+at the caller's unchanged tolerance. Preserve tiny nonzero RHS values and
+coupled rows. Charge the scan and correction to the existing budget and
+retain the existing cancellation, storage and matrix replay contracts.
+Exercise a pivoted two-row case and the loaded SOI 101 gate and supply ports.
+
+For every fixed-bias network circuit excitation, correct the branch
+currents before projection even if the original backward residual is
+small. Use a compensated original-equation residual, the same factors
+and existing scratch. Admit every correction as an additional solve.
+Keep ordinary AC observations and saved Y-to-S/Z replay unchanged.
+Check the impedance of a lightly loaded port against the series solution
+of the represented circuit to relative error at most 1e-10, and compare
+loaded model ports with independent high-precision stamped solves.

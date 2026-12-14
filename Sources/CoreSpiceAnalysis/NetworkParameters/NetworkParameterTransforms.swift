@@ -7,44 +7,102 @@ enum NetworkParameterTransforms {
     static func solveChecked(matrix: ComplexSparseMatrix, rhs: [ComplexPair],
                              solver: inout ComplexSparseLUSolver, solution: inout [ComplexPair],
                              residualBuffer: inout [ComplexPair], correctionBuffer: inout [ComplexPair],
-                             tolerance: Double, control: NetworkParameterControl) throws -> Double {
+                             tolerance: Double, control: NetworkParameterControl,
+                             circuitConstraints: Bool = false) throws -> Double {
         try control.checkCancellation()
         try solver.solve(rhs: rhs, into: &solution)
+        // A small backward error can still mask cancellation in the extracted current.
+        var needsInitialCorrection = circuitConstraints
         while true {
-            do {
-                return try residual(matrix: matrix, rhs: rhs, solution: solution,
-                    tolerance: tolerance, control: control)
-            } catch let failure as NetworkParameterError {
-                guard case .residualExceeded = failure else { throw failure }
-                try control.checkCancellation()
-                // The existing finite cumulative ceilings bound corrections, including a nonconverging sequence.
-                try control.budget.beginRefinementSolve(complex: true)
-                try control.checkpoint(workUnits: TransientExecutionBudget.add(
-                    TransientExecutionBudget.multiply(matrix.structure.nonZeroCount, 24, "network correction product"),
-                    TransientExecutionBudget.multiply(matrix.dimension, 16, "network correction vectors"),
-                    "network correction work"))
-                try matrix.multiply(vector: solution, into: &residualBuffer)
-                for row in rhs.indices {
-                    try control.checkCancellation()
-                    residualBuffer[row] = rhs[row] - residualBuffer[row]
-                    guard residualBuffer[row].real.isFinite, residualBuffer[row].imag.isFinite else {
-                        throw NetworkParameterError.nonFinite("original equation correction RHS")
-                    }
+            let priorFailure: NetworkParameterError?
+            if needsInitialCorrection {
+                needsInitialCorrection = false
+                priorFailure = nil
+            } else {
+                do {
+                    return try residual(matrix: matrix, rhs: rhs, solution: solution,
+                        tolerance: tolerance, control: control)
+                } catch let failure as NetworkParameterError {
+                    guard case .residualExceeded = failure else { throw failure }
+                    priorFailure = failure
                 }
-                try solver.solve(rhs: residualBuffer, into: &correctionBuffer)
-                var changed = false
-                for row in solution.indices {
-                    try control.checkCancellation()
-                    let candidate = solution[row] + correctionBuffer[row]
-                    guard candidate.real.isFinite, candidate.imag.isFinite else {
-                        throw NetworkParameterError.nonFinite("original equation correction")
-                    }
-                    changed = changed || candidate.real.bitPattern != solution[row].real.bitPattern
-                        || candidate.imag.bitPattern != solution[row].imag.bitPattern
-                    solution[row] = candidate
-                }
-                if !changed { throw failure }
             }
+            let changed = try refine(matrix: matrix, rhs: rhs, solver: &solver, solution: &solution,
+                residualBuffer: &residualBuffer, correctionBuffer: &correctionBuffer,
+                control: control, circuitConstraints: circuitConstraints)
+            if !changed, let priorFailure { throw priorFailure }
+        }
+    }
+
+    private static func refine(
+        matrix: ComplexSparseMatrix, rhs: [ComplexPair], solver: inout ComplexSparseLUSolver,
+        solution: inout [ComplexPair], residualBuffer: inout [ComplexPair],
+        correctionBuffer: inout [ComplexPair], control: NetworkParameterControl, circuitConstraints: Bool
+    ) throws -> Bool {
+        try control.checkCancellation()
+        try control.budget.beginRefinementSolve(complex: true)
+        let product = try TransientExecutionBudget.multiply(matrix.structure.nonZeroCount,
+            circuitConstraints ? 256 : 24, "network correction product")
+        let vectors = try TransientExecutionBudget.multiply(matrix.dimension, 16, "network correction vectors")
+        let work = try TransientExecutionBudget.add(product, vectors, "network correction work")
+        try control.checkpoint(workUnits: work)
+        if circuitConstraints {
+            try CompensatedComplexResidual.evaluate(matrix: matrix, rhs: rhs, solution: solution,
+                into: &residualBuffer, cancellation: control.cancellation)
+        } else {
+            try matrix.multiply(vector: solution, into: &residualBuffer)
+            for row in rhs.indices {
+                try control.checkCancellation()
+                residualBuffer[row] = rhs[row] - residualBuffer[row]
+                guard residualBuffer[row].real.isFinite, residualBuffer[row].imag.isFinite else {
+                    throw NetworkParameterError.nonFinite("original equation correction RHS")
+                }
+            }
+        }
+        try solver.solve(rhs: residualBuffer, into: &correctionBuffer)
+        for row in solution.indices {
+            try control.checkCancellation()
+            let candidate = solution[row] + correctionBuffer[row]
+            guard candidate.real.isFinite, candidate.imag.isFinite else {
+                throw NetworkParameterError.nonFinite("original equation correction")
+            }
+            residualBuffer[row] = candidate
+        }
+        if circuitConstraints {
+            try enforceHomogeneousRows(matrix: matrix, rhs: rhs, candidate: &residualBuffer, control: control)
+        }
+        var changed = false
+        for row in solution.indices {
+            try control.checkCancellation()
+            let candidate = residualBuffer[row]
+            changed = changed || candidate.real.bitPattern != solution[row].real.bitPattern
+                || candidate.imag.bitPattern != solution[row].imag.bitPattern
+            solution[row] = candidate
+        }
+        return changed
+    }
+
+    /// An exact homogeneous singleton fixes its unknown, independent of the LU pivot order.
+    static func enforceHomogeneousRows(matrix: ComplexSparseMatrix, rhs: [ComplexPair],
+                                       candidate: inout [ComplexPair], control: NetworkParameterControl) throws {
+        let entries = try TransientExecutionBudget.multiply(matrix.structure.nonZeroCount, 4, "network constraint entries")
+        let rows = try TransientExecutionBudget.multiply(matrix.dimension, 8, "network constraint rows")
+        let work = try TransientExecutionBudget.add(entries, rows, "network constraint scan")
+        try control.checkpoint(workUnits: work)
+        rowsLoop: for row in rhs.indices {
+            try control.checkCancellation()
+            guard rhs[row] == .zero else { continue }
+            var column: Int?
+            for index in matrix.structure.rowPointers[row]..<matrix.structure.rowPointers[row + 1] {
+                let coefficient = matrix.values[index]
+                guard coefficient != .zero else { continue }
+                guard coefficient.real.isFinite, coefficient.imag.isFinite else {
+                    throw NetworkParameterError.nonFinite("network homogeneous constraint")
+                }
+                guard column == nil else { continue rowsLoop }
+                column = matrix.structure.columnIndices[index]
+            }
+            if let column { candidate[column] = .zero }
         }
     }
 

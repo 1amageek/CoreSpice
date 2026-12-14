@@ -38,22 +38,8 @@ struct ACVoltageRefinement {
         // Four compensated products and four compensated sums per original nonzero.
         let work = try TransientExecutionBudget.multiply(structure.nonZeroCount, 256, "AC compensated residual")
         try budget?.chargeWork(TransientExecutionBudget.add(work, 512, "AC voltage projection"))
-        for row in rhs.indices {
-            if cancellation.isCancelled || Task.isCancelled { throw AnalysisError.cancelled }
-            var real = try CompensatedValue(high: rhs[row].real)
-            var imag = try CompensatedValue(high: rhs[row].imag)
-            for i in structure.rowPointers[row]..<structure.rowPointers[row + 1] {
-                let a = matrix.values[i]
-                let x = solution[structure.columnIndices[i]]
-                let ar = try CompensatedValue(high: a.real)
-                let ai = try CompensatedValue(high: a.imag)
-                let xr = try CompensatedValue(high: x.real)
-                let xi = try CompensatedValue(high: x.imag)
-                real = try real.subtracting(ar.multiplied(by: xr)).adding(ai.multiplied(by: xi))
-                imag = try imag.subtracting(ar.multiplied(by: xi)).subtracting(ai.multiplied(by: xr))
-            }
-            residual[row] = ComplexPair(real: real.high + real.low, imag: imag.high + imag.low)
-        }
+        try CompensatedComplexResidual.evaluate(matrix: matrix, rhs: rhs, solution: solution,
+            into: &residual, cancellation: cancellation)
         try solver.solve(rhs: residual, into: &correction)
         let a = positive.map { solution[$0] } ?? .zero
         let b = reference.map { solution[$0] } ?? .zero

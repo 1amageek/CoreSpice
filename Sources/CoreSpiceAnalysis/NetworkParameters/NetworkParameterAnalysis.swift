@@ -139,7 +139,7 @@ public struct NetworkParameterAnalysis: Analysis, Sendable {
                     maximumResidual = max(maximumResidual, try NetworkParameterTransforms.solveChecked(
                         matrix: matrix, rhs: rhs, solver: &complexSolver, solution: &solution,
                         residualBuffer: &residualBuffer, correctionBuffer: &correctionBuffer,
-                        tolerance: limits.residualTolerance, control: control))
+                        tolerance: limits.residualTolerance, control: control, circuitConstraints: true))
                     for row in 0..<n {
                         let current = solution[branchIndices[row]]
                         yValues[row * n + column] = ComplexPair(real: -current.real, imag: -current.imag)
