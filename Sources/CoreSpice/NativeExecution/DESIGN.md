@@ -1243,6 +1243,15 @@ artifacts. Existing full precision transient tests remain the owner of the
 unchanged long high/low schedules; composite tests verify their shared adapter
 selection and the additional schedule lifecycle and numerical relations.
 
+### AC sensitivity correction ownership
+
+The immutable source completion ledger keeps the raw observations of each
+fresh solve unchanged for direct AC comparison. The matching typed analysis
+result owns the per-frequency voltage corrections and their storage. The
+[analysis contract](../../CoreSpiceAnalysis/DESIGN.md#ac-sensitivity-refinement)
+uses the existing execution budget, owner and finalizer. Consumers join each
+result to its ordered raw observation and exact parameter patch before use.
+
 ### Successful Sensitivity Children and OSDI Reexecution
 
 The source binding ledger is private preparation evidence until a successful

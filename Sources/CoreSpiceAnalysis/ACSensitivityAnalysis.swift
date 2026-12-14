@@ -75,12 +75,16 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
                 acAnalysis = try resolver.configureACAnalysis(acAnalysis, plan: plan, devices: devices,
                     cancellation: cancellation)
             }
-            let baseline = try await acAnalysis.run(
+            // Per frequency: baseline and correction, then raw, correction, absolute and normalized per child.
+            let children = try TransientExecutionBudget.multiply(perturbations.count, 8, "AC sensitivity children")
+            let retained = try TransientExecutionBudget.add(children, 4, "AC sensitivity selected outputs")
+            let (baseline, baseCorrections) = try await acAnalysis.solve(
                 plan: plan,
                 devices: devices,
                 solver: solver,
                 observer: nil,
-                cancellation: cancellation
+                cancellation: cancellation,
+                selection: (outputPositiveNode, outputReferenceNode, retained)
             )
             try executionBudget?.admitSavedScalars(TransientExecutionBudget.multiply(baseline.solutions.count, 2, "AC sensitivity baseline scalars"))
             let baselineValues = baseline.solutions.map {
@@ -117,20 +121,23 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
                     perturbedAnalysis = try resolver.configureACAnalysis(perturbedAnalysis, plan: prepared.plan,
                         devices: prepared.devices, cancellation: cancellation)
                 }
-                let perturbed = try await perturbedAnalysis.run(
+                let (perturbed, childCorrections) = try await perturbedAnalysis.solve(
                     plan: prepared.plan,
                     devices: prepared.devices,
                     solver: solver,
                     observer: nil,
-                    cancellation: cancellation
+                    cancellation: cancellation,
+                    selection: (changedPositive, changedReference, retained)
                 )
-                guard perturbed.frequencies == baseline.frequencies else {
+                guard perturbed.frequencies == baseline.frequencies,
+                      baseCorrections.count == baseline.frequencies.count,
+                      childCorrections.count == baseline.frequencies.count else {
                     throw AnalysisError.internalError(
                         "Perturbed AC sensitivity sweep does not match the baseline sweep"
                     )
                 }
 
-                try executionBudget?.chargeWork(TransientExecutionBudget.multiply(baselineValues.count, 256, "AC sensitivity derivative work"))
+                try executionBudget?.chargeWork(TransientExecutionBudget.multiply(baselineValues.count, 512, "AC sensitivity derivative work"))
                 try executionBudget?.admitSavedScalars(TransientExecutionBudget.add(
                     TransientExecutionBudget.multiply(baselineValues.count, 6, "AC sensitivity derivative and child scalars"), 4, "AC sensitivity parameter and increment scalars"))
                 let perturbedValues = perturbed.solutions.map {
@@ -140,11 +147,16 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
                 var normalized: [ComplexPair?] = []
                 derivatives.reserveCapacity(baselineValues.count)
                 normalized.reserveCapacity(baselineValues.count)
-                for (base, changed) in zip(baselineValues, perturbedValues) {
-                    let real = try CompensatedValue(high: changed.real).subtracting(CompensatedValue(high: base.real))
-                        .divided(by: perturbation.effectiveIncrement)
-                    let imaginary = try CompensatedValue(high: changed.imag).subtracting(CompensatedValue(high: base.imag))
-                        .divided(by: perturbation.effectiveIncrement)
+                for point in baselineValues.indices {
+                    let base = baselineValues[point], changed = perturbedValues[point]
+                    let before = baseCorrections[point], after = childCorrections[point]
+                    func quotient(_ x: Double, _ y: Double, _ dx: Double, _ dy: Double) throws -> CompensatedValue {
+                        let difference = try CompensatedValue(high: y).subtracting(.init(high: x))
+                        let adjustment = try CompensatedValue(high: dy).subtracting(.init(high: dx))
+                        return try difference.adding(adjustment).divided(by: perturbation.effectiveIncrement)
+                    }
+                    let real = try quotient(base.real, changed.real, before.real, after.real)
+                    let imaginary = try quotient(base.imag, changed.imag, before.imag, after.imag)
                     let derivative = ComplexPair(real: real.high + real.low, imag: imaginary.high + imaginary.low)
                     derivatives.append(derivative)
                     if base.magnitude > 1e-30 {
@@ -165,7 +177,8 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
                     normalizedSensitivities: normalized,
                     perturbedValue: perturbation.perturbedValue,
                     effectiveIncrement: perturbation.effectiveIncrement,
-                    perturbedValues: perturbedValues, outputPositiveNode: changedPositive,
+                    perturbedValues: perturbedValues,
+                    perturbedCorrections: childCorrections, outputPositiveNode: changedPositive,
                     outputReferenceNode: changedReference,
                     diodePreparation: {
                         if case .prepared(let receipt) = prepared.devices.first(where: { $0.instance.name == perturbation.deviceName })?.instance.diode { return receipt }
@@ -183,6 +196,7 @@ public struct ACSensitivityAnalysis: Analysis, Sendable {
                 outputVariable: outputName(plan: plan),
                 frequencies: baseline.frequencies,
                 baselineValues: baselineValues,
+                baselineCorrections: baseCorrections,
                 sensitivities: entries,
                 outputPositiveNode: outputPositiveNode, outputReferenceNode: outputReferenceNode,
                 operatingPoint: baseline.operatingPoint

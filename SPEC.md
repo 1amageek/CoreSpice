@@ -348,6 +348,18 @@ Adaptive transient schedules must cover the requested interval through the
 exact stop time. A prefix with valid residuals is incomplete.
 
 
+## PR08 and PR10 AC sensitivity accuracy
+
+Keep each ordinary AC observation reproducible with the original child deck.
+Before differencing, retain the selected complex voltage correction from
+the original stamped equations. Keep the actual parameter increment, source
+mapping, existing normalization policy and ordinary AC waveform. Test the
+real and imaginary components of absolute and normalized sensitivities against
+the analytic derivative of a loaded parallel RC branch, including 1 MHz.
+Use max(1e-10, 1e-3 times the absolute reference component). Both CLI paths
+must preserve this derivation and reject missing or altered contributions.
+Keep existing schema 1 sensitivity records readable with their original math.
+
 ## PR10 sensitivity replay
 
 Admit a saved source sensitivity only if every absolute and normalized sample

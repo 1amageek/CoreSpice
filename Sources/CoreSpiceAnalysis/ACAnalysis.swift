@@ -51,6 +51,16 @@ public struct ACAnalysis: Analysis, Sendable {
         observer: EventDispatcher?,
         cancellation: CancellationToken
     ) async throws -> ACResult {
+        let sweep = try await solve(plan: plan, devices: devices, solver: solver, observer: observer,
+            cancellation: cancellation, selection: nil)
+        return sweep.result
+    }
+
+    func solve(
+        plan: ExecutionPlan, devices: [any BoundDevice], solver: any LinearSolver,
+        observer: EventDispatcher?, cancellation: CancellationToken,
+        selection: (positive: Node, reference: Node, retainedPerPoint: Int)?
+    ) async throws -> (result: ACResult, corrections: [ComplexPair]) {
         try PreparedCircuit.validate(plan: plan, devices: devices)
         let analysisID = AnalysisID()
         let startTimestamp = Timestamp()
@@ -96,10 +106,23 @@ public struct ACAnalysis: Analysis, Sendable {
             try executionBudget?.admitSavedScalars(TransientExecutionBudget.multiply(frequencies.count,
                 TransientExecutionBudget.add(TransientExecutionBudget.multiply(dim, 2, "AC complex output scalars"),
                     1, "AC frequency scalar"), "AC saved sweep scalars"))
-            try resultStorage?.reserveResultScalars(TransientExecutionBudget.add(dim,
+            let selected = try TransientExecutionBudget.multiply(frequencies.count, selection?.retainedPerPoint ?? 0,
+                "AC sweep sensitivity storage")
+            let retained = try TransientExecutionBudget.add(dim, selected,
+                "AC sensitivity retained outputs")
+            try resultStorage?.reserveResultScalars(TransientExecutionBudget.add(retained,
                 TransientExecutionBudget.multiply(frequencies.count, TransientExecutionBudget.add(
                     TransientExecutionBudget.multiply(dim, 2, "AC complex storage"), 1, "AC frequency storage"),
                     "AC result storage"), "AC OP storage"))
+            var refinement: ACVoltageRefinement?
+            var corrections: [ComplexPair] = []
+            if let selection {
+                try executionBudget?.admitSavedScalars(TransientExecutionBudget.multiply(
+                    frequencies.count, 2, "AC correction scalars"))
+                refinement = try ACVoltageRefinement(positive: selection.positive,
+                    reference: selection.reference, plan: plan, storage: resultStorage)
+                corrections.reserveCapacity(frequencies.count)
+            }
             var solutions: [[ComplexPair]] = []
             solutions.reserveCapacity(frequencies.count)
 
@@ -202,6 +225,10 @@ public struct ACAnalysis: Analysis, Sendable {
                     throw AnalysisError.internalError(message)
                 }
 
+                if let change = try refinement?.selectedCorrection(matrix: matrix, rhs: rhs, solution: solutionBuf,
+                    solver: &complexSolver, budget: executionBudget, cancellation: cancellation) {
+                    corrections.append(change)
+                }
                 solutions.append(solutionBuf)
 
                 await observer?.emit(.sweepPointFinished(SweepPointResultInfo(
@@ -227,8 +254,8 @@ public struct ACAnalysis: Analysis, Sendable {
                 wallTime: Timestamp().elapsed(since: startTimestamp)
             )))
 
-            if let resultStorage { return result.retainingStorage(resultStorage) }
-            return result
+            if let resultStorage { return (result.retainingStorage(resultStorage), corrections) }
+            return (result, corrections)
         } catch {
             let status: AnalysisStatus
             if let analysisError = error as? AnalysisError,

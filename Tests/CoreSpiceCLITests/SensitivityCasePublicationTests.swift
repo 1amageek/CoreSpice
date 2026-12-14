@@ -120,6 +120,44 @@ struct SensitivityCasePublicationTests {
         }
     }
 
+    @Test func refinedACRequiresMatchingCorrectionEvidence() async throws {
+        let root = try directory(); defer { cleanup(root) }
+        let source = """
+        Sensitivity correction
+        V1 in 0 dc 1 ac 1
+        R1 in out 1k
+        C1 in out 1u
+        R2 out 0 2k
+        .sens V(out) ac lin 2 500000 1000000
+        .end
+
+        """
+        let (_, evidence) = try await run(source, root: root)
+        #expect(evidence.schemaVersion == 2)
+        let baseline = try #require(evidence.baselineCorrections)
+        #expect(baseline.count == 2)
+        let encoded = try JSONEncoder().encode(evidence)
+        for mutation in ["baseline", "count", "child", "real", "imaginary", "version"] {
+            var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+            var children = try #require(object["children"] as? [[String: Any]])
+            var corrections = try #require(children[0]["corrections"] as? [[String: Any]])
+            switch mutation {
+            case "baseline": object.removeValue(forKey: "baselineCorrections")
+            case "count": object["baselineCorrections"] = []
+            case "child": children[0].removeValue(forKey: "corrections")
+            case "version": object["schemaVersion"] = 1
+            default:
+                corrections[1][mutation + "Bits"] = Double(1).bitPattern
+                children[0]["corrections"] = corrections
+            }
+            object["children"] = children
+            let bytes = try JSONSerialization.data(withJSONObject: object)
+            #expect(throws: CoreSpiceCLICaseError.self) {
+                try JSONDecoder().decode(CoreSpiceCLISensitivityEvidence.self, from: bytes)
+            }
+        }
+    }
+
     @Test func zeroBaselineKeepsNormalizationUnavailable() async throws {
         let root = try directory(); defer { cleanup(root) }
         let (_, evidence) = try await run("Zero\nV1 out 0 0\nR1 out 0 1k\n.sens V(out)\n.end\n", root: root)

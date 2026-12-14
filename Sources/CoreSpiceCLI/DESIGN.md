@@ -888,6 +888,16 @@ retains its exact source-numeric-unit meaning; unavailable physical units are
 explicitly marked. A normalized value for a zero baseline is unavailable and is
 never replaced by zero.
 
+Sensitivity evidence schema 2 stores the [AC sensitivity corrections](../CoreSpiceAnalysis/DESIGN.md#ac-sensitivity-refinement)
+alongside the unchanged raw baseline and each child. Require exactly one
+finite complex correction per frequency for each. Verify the corrected
+difference divided by the exact increment and the normalized sample against
+the saved bits, then match the waveform. Each child still matches its raw
+source reexecution. The existing enclosing record versions and physical
+metrics remain unchanged. Reserve the correction payload before building
+the evidence. DC writes schema 1. Legacy schema 1 AC and DC prohibit these
+corrections and retain the original derivative and normalization rules.
+
 The CLI verifies schema 1 using the [completed observations](../CoreSpiceAnalysis/DESIGN.md#completed-sensitivity-observations)
 before accepting saved metrics. Recompute the derivative from the child and
 baseline using the recorded effective increment, then reproduce the analysis

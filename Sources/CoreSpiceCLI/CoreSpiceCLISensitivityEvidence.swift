@@ -33,6 +33,7 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
         let outputNode: Int
         let referenceNode: Int?
         let observations: [Sample]
+        let corrections: [Sample]?
         let absolute: [Sample]
         let normalized: [Sample?]
         let source: CoreSpiceCLIPreparedReexecution
@@ -47,21 +48,23 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
     let referenceNode: Int?
     let frequencies: [Double]
     let baseline: [Sample]
+    let baselineCorrections: [Sample]?
     let children: [Child]
     private var accounting: (any SPICESourceResourceAccounting)? = nil
     private var reservation: SPICESourceStorageReservation? = nil
     private enum CodingKeys: String, CodingKey {
         case sourceArtifacts, schemaVersion, analysis, sourceInputIdentity, configurationIdentity, outputVariable,
-             outputNode, referenceNode, frequencies, baseline, children
+             outputNode, referenceNode, frequencies, baseline, baselineCorrections, children
     }
 
     init(_ output: SPICENativeSimulationOutput) throws {
-        schemaVersion = 1; sourceInputIdentity = output.sourceInputIdentity.hexadecimalValue
+        schemaVersion = output.acSensitivityResult == nil ? 1 : 2
+        sourceInputIdentity = output.sourceInputIdentity.hexadecimalValue
         configurationIdentity = output.configurationIdentity.hexadecimalValue
         let records = output.phases.first(where: { $0.sourceReexecutionLedger != nil })?.sourceReexecutions ?? []
         let sampleCount = output.acSensitivityResult?.frequencies.count ?? 1
         var capacity = try CoreSpiceCLIPrecisionExecution.multiply(UInt64(records.count + 1),
-            CoreSpiceCLIPrecisionExecution.add(4096, CoreSpiceCLIPrecisionExecution.multiply(UInt64(sampleCount), 256)))
+            CoreSpiceCLIPrecisionExecution.add(4096, CoreSpiceCLIPrecisionExecution.multiply(UInt64(sampleCount), schemaVersion == 2 ? 320 : 256)))
         capacity = try CoreSpiceCLIPrecisionExecution.add(capacity,
             CoreSpiceCLIPrecisionExecution.multiply(UInt64(output.prepared.input.sources.count), UInt64(MemoryLayout<ArtifactReference>.stride)))
         for record in records {
@@ -98,7 +101,7 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
         var children: [Child] = []
         if let result = output.sensitivityResult, let selected = result.baselineOutput, let node = result.outputNode {
             analysis = "sens-dc"; outputVariable = result.outputVariable; outputNode = node.id; referenceNode = nil
-            frequencies = []; baseline = [.init(selected)]
+            frequencies = []; baseline = [.init(selected)]; baselineCorrections = nil
             guard records.count == result.sensitivities.count else { throw CoreSpiceCLICaseError.incompleteOutput("Sensitivity child completion count differs") }
             for (index, entry) in result.sensitivities.enumerated() {
                 guard let value = entry.perturbedValue, let increment = entry.effectiveIncrement,
@@ -108,7 +111,7 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
                 children.append(.init(instance: entry.deviceName, parameter: entry.parameterName,
                     nominalBits: entry.nominalValue.bitPattern, replacementBits: value.bitPattern,
                     increment: .init(increment), outputNode: node.id, referenceNode: nil,
-                    observations: [.init(selected)], absolute: [.init(scalar: entry.sensitivity)],
+                    observations: [.init(selected)], corrections: nil, absolute: [.init(scalar: entry.sensitivity)],
                     normalized: [entry.normalizedSensitivity.map { .init(scalar: $0) }],
                     source: try .init(records[index], phase: "sens", completedPoints: 1)))
             }
@@ -116,6 +119,7 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
             analysis = "sens-ac"; outputVariable = result.outputVariable; outputNode = node.id
             referenceNode = result.outputReferenceNode?.id; frequencies = result.frequencies
             baseline = result.baselineValues.map { .init(real: $0.real, imaginary: $0.imag) }
+            baselineCorrections = result.baselineCorrections?.map { .init(real: $0.real, imaginary: $0.imag) }
             guard records.count == result.sensitivities.count else { throw CoreSpiceCLICaseError.incompleteOutput("AC sensitivity child completion count differs") }
             for (index, entry) in result.sensitivities.enumerated() {
                 guard let value = entry.perturbedValue, let increment = entry.effectiveIncrement,
@@ -126,6 +130,7 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
                     nominalBits: entry.nominalValue.bitPattern, replacementBits: value.bitPattern,
                     increment: .init(increment), outputNode: node.id, referenceNode: entry.outputReferenceNode?.id,
                     observations: selected.map { .init(real: $0.real, imaginary: $0.imag) },
+                    corrections: entry.perturbedCorrections?.map { .init(real: $0.real, imaginary: $0.imag) },
                     absolute: entry.sensitivities.map { .init(real: $0.real, imaginary: $0.imag) },
                     normalized: entry.normalizedSensitivities.map { $0.map { .init(real: $0.real, imaginary: $0.imag) } },
                     source: try .init(records[index], phase: "sens-ac", completedPoints: result.frequencies.count)))
@@ -145,7 +150,9 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
         outputVariable = try c.decode(String.self, forKey: .outputVariable); outputNode = try c.decode(Int.self, forKey: .outputNode)
         referenceNode = try c.decodeIfPresent(Int.self, forKey: .referenceNode)
         frequencies = try c.decode([Double].self, forKey: .frequencies)
-        baseline = try c.decode([Sample].self, forKey: .baseline); children = try c.decode([Child].self, forKey: .children)
+        baseline = try c.decode([Sample].self, forKey: .baseline)
+        baselineCorrections = try c.decodeIfPresent([Sample].self, forKey: .baselineCorrections)
+        children = try c.decode([Child].self, forKey: .children)
         reservation = nil; try validate()
     }
 
@@ -204,7 +211,8 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
 
     func validate() throws {
         let complex = analysis == "sens-ac", count = complex ? frequencies.count : 1
-        guard !sourceArtifacts.isEmpty, schemaVersion == 1, ["sens-dc", "sens-ac"].contains(analysis), !outputVariable.isEmpty,
+        let refined = schemaVersion == 2 && complex
+        guard !sourceArtifacts.isEmpty, schemaVersion == 1 || refined, ["sens-dc", "sens-ac"].contains(analysis), !outputVariable.isEmpty,
               outputNode >= 0, referenceNode.map({ $0 >= 0 }) ?? true,
               (complex ? (!frequencies.isEmpty && frequencies.allSatisfy({ $0.isFinite && $0 > 0 })) : frequencies.isEmpty),
               baseline.count == count, !children.isEmpty else { throw CoreSpiceCLICaseError.incompleteOutput("Incomplete original sensitivity derivation") }
@@ -213,6 +221,15 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
         }), zip(frequencies, frequencies.dropFirst()).allSatisfy({ $0.0 < $0.1 }) else {
             throw CoreSpiceCLICaseError.incompleteOutput("Invalid sensitivity identity or frequency order")
         }
+        func checkCorrections(_ values: [Sample]?) throws {
+            guard refined ? values?.count == count : values == nil else {
+                throw CoreSpiceCLICaseError.incompleteOutput("Sensitivity correction version or length differs")
+            }
+            if let values {
+                for sample in values { try sample.validate(complex: true) }
+            }
+        }
+        try checkCorrections(baselineCorrections)
         for sample in baseline { try sample.validate(complex: complex) }
         var identities = Set<String>()
         for child in children {
@@ -231,13 +248,19 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
                 throw CoreSpiceCLICaseError.incompleteOutput("Sensitivity child identity, increment or observation count differs")
             }
             try child.increment.validate(complex: false); try child.source.validate()
+            try checkCorrections(child.corrections)
             for index in 0..<count {
                 try child.observations[index].validate(complex: complex); try child.absolute[index].validate(complex: complex)
                 if let normalized = child.normalized[index] { try normalized.validate(complex: complex) }
                 let base = baseline[index], changed = child.observations[index]
-                let real = try CompensatedValue(high: changed.real, low: Double(bitPattern: changed.lowBits ?? 0))
-                    .subtracting(CompensatedValue(high: base.real, low: Double(bitPattern: base.lowBits ?? 0)))
-                    .divided(by: increment)
+                let original = try CompensatedValue(high: base.real, low: Double(bitPattern: base.lowBits ?? 0))
+                let replacement = try CompensatedValue(high: changed.real, low: Double(bitPattern: changed.lowBits ?? 0))
+                var realDifference = try replacement.subtracting(original)
+                if let before = baselineCorrections?[index], let after = child.corrections?[index] {
+                    let offset = try CompensatedValue(high: after.real).subtracting(.init(high: before.real))
+                    realDifference = try realDifference.adding(offset)
+                }
+                let real = try realDifference.divided(by: increment)
                 let absolute: Sample
                 let normalized: Sample?
                 if complex {
@@ -245,8 +268,15 @@ struct CoreSpiceCLISensitivityEvidence: Codable, Sendable {
                         throw CoreSpiceCLICaseError.incompleteOutput("AC sensitivity requires complex observations")
                     }
                     let baseImaginary = Double(bitPattern: baseBits)
-                    let imaginary = try CompensatedValue(high: Double(bitPattern: changedBits))
-                        .subtracting(CompensatedValue(high: baseImaginary)).divided(by: increment)
+                    var imaginaryDifference = try CompensatedValue(high: Double(bitPattern: changedBits))
+                        .subtracting(.init(high: baseImaginary))
+                    if let before = baselineCorrections?[index].imaginaryBits,
+                       let after = child.corrections?[index].imaginaryBits {
+                        let offset = try CompensatedValue(high: Double(bitPattern: after))
+                            .subtracting(.init(high: Double(bitPattern: before)))
+                        imaginaryDifference = try imaginaryDifference.adding(offset)
+                    }
+                    let imaginary = try imaginaryDifference.divided(by: increment)
                     let derivative = ComplexPair(real: real.high + real.low, imag: imaginary.high + imaginary.low)
                     absolute = Sample(real: derivative.real, imaginary: derivative.imag)
                     let voltage = ComplexPair(real: base.real, imag: baseImaginary)

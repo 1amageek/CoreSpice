@@ -7,6 +7,33 @@ import Testing
 @Suite("AC Sensitivity Tests")
 struct ACSensitivityTests {
     @Test
+    func feedForwardCapacitanceRetainsSmallInPhaseDerivative() async throws {
+        var netlist = Netlist()
+        let _ = netlist.node("in")
+        let output = netlist.node("out")
+        let _ = netlist.branch(name: "V1")
+        try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["v": .real(1), "ac": .real(1)])
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "out"],
+            parameters: ["r": .real(1000)])
+        try netlist.addInstance(name: "C1", typeName: "capacitor", nodes: ["in", "out"],
+            parameters: ["c": .real(1e-6)])
+        try netlist.addInstance(name: "R2", typeName: "resistor", nodes: ["out", "0"],
+            parameters: ["r": .real(2000)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let frequency = 1e6
+        let result = try await ACSensitivityAnalysis(outputPositiveNode: output, sweep: .single(frequency))
+            .run(plan: plan, devices: devices, solver: SparseLUSolver(), observer: nil, cancellation: .init())
+        let entry = try #require(result.sensitivities.first { $0.deviceName == "C1" && $0.parameterName == "c" })
+        let observed = try #require(entry.sensitivities.first)
+        let omega = 2 * Double.pi * frequency
+        let total = ComplexPair(real: 1.0 / 1000 + 1.0 / 2000, imag: omega * 1e-6)
+        let expected = ComplexPair(imag: omega / 2000) / (total * total)
+        #expect(abs(observed.real - expected.real) < max(1e-10, abs(expected.real) * 1e-3))
+        #expect(abs(observed.imag - expected.imag) < max(1e-10, abs(expected.imag) * 1e-3))
+    }
+
+    @Test
     func rcLowPassResistanceSensitivityMatchesAnalyticDerivative() async throws {
         var netlist = Netlist()
         let _ = netlist.node("in")
@@ -59,6 +86,54 @@ struct ACSensitivityTests {
                 && $0.parameterName == "v"
                 && $0.nominalValue == 0.0
         })
+    }
+
+    @Test
+    func differentialRefinementUsesTheExistingSolveBudget() async throws {
+        var netlist = Netlist()
+        let input = netlist.node("in")
+        let output = netlist.node("out")
+        let _ = netlist.branch(name: "V1")
+        try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["v": .real(1), "ac": .real(1)])
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "out"], parameters: ["r": .real(1000)])
+        try netlist.addInstance(name: "R2", typeName: "resistor", nodes: ["out", "0"], parameters: ["r": .real(2000)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        func budget(_ attempts: Int) throws -> TransientExecutionBudget {
+            let limits = TransientExecutionLimits(maximumAcceptedSteps: 100, maximumSolveAttempts: attempts,
+                maximumNewtonIterations: 100, maximumSavedScalars: 1000, maximumMatrixDimension: 8,
+                maximumWorkUnits: 10000000, maximumBreakpoints: 10)
+            return try TransientExecutionBudget(limits: limits, dimension: plan.topology.dimension,
+                nonZeroCount: plan.matrixStructure.nonZeroCount, deviceCount: devices.count)
+        }
+        var analysis = ACAnalysis(sweep: .single(100))
+        let ordinary = try budget(100)
+        analysis.executionBudget = ordinary
+        let raw = try await analysis.run(plan: plan, devices: devices, solver: SparseLUSolver(),
+            observer: nil, cancellation: .init())
+        let attempts = ordinary.statistics.solveAttempts
+        let selected = (positive: output, reference: input, retainedPerPoint: 4)
+        analysis.executionBudget = try budget(attempts)
+        do {
+            _ = try await analysis.solve(plan: plan, devices: devices, solver: SparseLUSolver(),
+                observer: nil, cancellation: .init(), selection: selected)
+            Issue.record("Correction bypassed the solve ceiling")
+        } catch TransientExecutionError.limitExceeded(let resource, let limit, let requested) {
+            #expect(resource == "solveAttempts" && limit == attempts && requested == attempts + 1)
+        }
+        let admitted = try budget(attempts + 1)
+        analysis.executionBudget = admitted
+        let refined = try await analysis.solve(plan: plan, devices: devices, solver: SparseLUSolver(),
+            observer: nil, cancellation: .init(), selection: selected)
+        #expect(refined.result.solutions == raw.solutions)
+        #expect(admitted.statistics.solveAttempts == attempts + 1)
+        #expect(admitted.statistics.savedScalars == ordinary.statistics.savedScalars + 2)
+        #expect(admitted.statistics.workUnits > ordinary.statistics.workUnits)
+        let adjustment = try #require(refined.corrections.first)
+        let positive = try raw.voltage(at: output, frequencyIndex: 0)
+        let reference = try raw.voltage(at: input, frequencyIndex: 0)
+        #expect(abs((positive.real - reference.real) + adjustment.real + 1.0 / 3.0) < 1e-15)
+        #expect(adjustment.imag == 0)
     }
 
     @Test

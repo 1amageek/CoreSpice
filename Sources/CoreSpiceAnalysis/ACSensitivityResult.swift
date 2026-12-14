@@ -16,6 +16,8 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
         public let perturbedValue: Double?
         public let effectiveIncrement: CompensatedValue?
         public let perturbedValues: [ComplexPair]?
+        /// Additive voltage corrections in the same frequency order as the raw observations.
+        public let perturbedCorrections: [ComplexPair]?
         public let outputPositiveNode: Node?
         public let outputReferenceNode: Node?
 
@@ -28,6 +30,7 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
             perturbedValue: Double? = nil,
             effectiveIncrement: CompensatedValue? = nil,
             perturbedValues: [ComplexPair]? = nil,
+            perturbedCorrections: [ComplexPair]? = nil,
             outputPositiveNode: Node? = nil,
             outputReferenceNode: Node? = nil,
             diodePreparation: DiodePreparationReceipt? = nil
@@ -41,6 +44,7 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
             self.perturbedValue = perturbedValue
             self.effectiveIncrement = effectiveIncrement
             self.perturbedValues = perturbedValues
+            self.perturbedCorrections = perturbedCorrections
             self.outputPositiveNode = outputPositiveNode
             self.outputReferenceNode = outputReferenceNode
         }
@@ -49,6 +53,8 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
     public let outputVariable: String
     public let frequencies: [Double]
     public let baselineValues: [ComplexPair]
+    /// Additive corrections for the original AC voltages, absent on legacy results.
+    public let baselineCorrections: [ComplexPair]?
     public let operatingPoint: DCResult?
     public let sensitivities: [ParameterSensitivity]
     public let outputPositiveNode: Node?
@@ -58,6 +64,7 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
         outputVariable: String,
         frequencies: [Double],
         baselineValues: [ComplexPair],
+        baselineCorrections: [ComplexPair]? = nil,
         sensitivities: [ParameterSensitivity],
         outputPositiveNode: Node? = nil,
         outputReferenceNode: Node? = nil,
@@ -103,7 +110,19 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
                 )
             }
         }
+        func checkCorrections(_ values: [ComplexPair]?) throws {
+            guard let values else { return }
+            guard values.count == frequencies.count, values.allSatisfy({ $0.real.isFinite && $0.imag.isFinite }) else {
+                throw AnalysisError.invalidConfiguration("Invalid AC sensitivity voltage corrections")
+            }
+        }
+        try checkCorrections(baselineCorrections)
         for entry in sensitivities {
+            try checkCorrections(entry.perturbedCorrections)
+            guard (baselineCorrections == nil) == (entry.perturbedCorrections == nil),
+                  entry.perturbedCorrections == nil || entry.perturbedValues != nil else {
+                throw AnalysisError.invalidConfiguration("Incomplete AC sensitivity refinement")
+            }
             guard entry.sensitivities.count == frequencies.count,
                   entry.normalizedSensitivities.count == frequencies.count else {
                 throw AnalysisError.invalidConfiguration(
@@ -149,6 +168,7 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
         self.outputVariable = outputVariable
         self.frequencies = frequencies
         self.baselineValues = baselineValues
+        self.baselineCorrections = baselineCorrections
         self.operatingPoint = operatingPoint
         self.sensitivities = sensitivities
         self.outputPositiveNode = outputPositiveNode
@@ -165,6 +185,7 @@ public struct ACSensitivityResult: Sendable, AnalysisResultStorageRetaining {
         self.outputVariable = result.outputVariable
         self.frequencies = result.frequencies
         self.baselineValues = result.baselineValues
+        self.baselineCorrections = result.baselineCorrections
         self.operatingPoint = result.operatingPoint?.retainingStorage(owner)
         self.sensitivities = result.sensitivities
         self.outputPositiveNode = result.outputPositiveNode

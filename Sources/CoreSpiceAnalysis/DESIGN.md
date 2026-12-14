@@ -873,6 +873,27 @@ coefficient fields are binary64 projections and the complete paired trace remain
 in the result. Paired extraction/integration scratch and work are admitted before
 allocation. No selected precision silently falls back to a high-only trace.
 
+## AC sensitivity refinement
+
+| Owner | Input | Guarantee |
+|---|---|---|
+| ACAnalysis | Original CSR, right hand side and the actual unmodified solution x | Only a sensitivity selection requests an additional solve using the current factors. Ordinary AC stays unchanged. |
+| Sensitivity refinement | Same matrix A and factors | Form b − Ax using compensated products and sums. Solve once for a correction and project it onto the selected voltage, including subtraction roundoff for differential output. |
+| ACSensitivityAnalysis | Raw complex voltages and additive corrections | Subtract the original outputs and the corrections in compensated arithmetic before division by the represented increment. Normalize with the recorded original baseline. |
+| ACSensitivityResult | Frequency-aligned observations | Generated results retain one correction per selected output and frequency. Manually constructed legacy results may omit both correction sets. |
+
+A solve owns two reusable temporary vectors of matrix dimension and its
+temporary lease through the sweep. Retained corrections cost two scalars
+per selected point per solve. Admit the combined retained capacity before
+execution and each operation's work, refinement attempt and saved scalars
+before use. Sparse substitutions charge the same execution account. Poll
+cancellation during residual assembly. Reject malformed shapes, nonfinite
+corrections, exhausted budgets and solve failures before completion. The
+existing synchronous numerical path adds no shared state or lifecycle.
+The correction is a numerical estimate for the stamped circuit. It provides
+no enclosure of model or truncation error. ACSensitivityTests owns the
+analytic, differential, invalid-input and failure checks.
+
 ## Completed sensitivity observations
 
 Generated sensitivity results retain the exact baseline selected output and each
