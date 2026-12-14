@@ -8,6 +8,7 @@ import CoreSpiceDevices
 import CoreSpiceExporterCSV
 import CoreSpiceIO
 import Foundation
+import OSDIRuntime
 
 /// Structured failure emitted when a JSON-mode CLI operation cannot complete.
 public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
@@ -64,6 +65,21 @@ extension CoreSpiceCLIFailure {
       case .invalidProfile(let reason): self.init(code: "cli.execution-profile", message: reason, stage: "admission")
       case .conflictingPrecisionBudget: self.init(code: "cli.execution-profile", message: "Execution profile conflicts with OSDI precision execution budget", stage: "admission")
       }
+    case let runtime as OSDIError:
+      let recovery = ["restore the exact model artifact identified by the catalog"]
+      switch runtime {
+      case .artifact(.contentDigestMismatch(let expected, let actual)):
+        self.init(code: "osdi.artifact-digest",
+          message: "Model digest mismatch, expected \(expected.algorithm.rawValue):\(expected.hexadecimalValue), observed \(actual.algorithm.rawValue):\(actual.hexadecimalValue)",
+          stage: "load", suggestedActions: recovery)
+      case .artifact(.byteCountMismatch(let expected, let actual)):
+        self.init(code: "osdi.artifact-size",
+          message: "Model size mismatch, expected \(expected) bytes, observed \(actual) bytes",
+          stage: "load", suggestedActions: recovery)
+      default:
+        self.init(unclassified: runtime)
+      }
+
     case let osdi as CoreSpiceCLIOSDIError:
       switch osdi {
       case .invalidCatalog(let reason): self.init(code: "osdi.catalog", message: reason, stage: "admission")

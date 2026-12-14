@@ -238,3 +238,13 @@ tolerances. The selected grid and caller budgets are distinct inputs.
 
 The nominal count is a spacing parameter. It is not a capacity grant or
 a global error certificate. Compare independent observations separately.
+
+## PR14 external model artifact failures
+
+When the host receives a direct OSDI artifact digest or byte count
+mismatch, the CLI must distinguish the two failures before simulation.
+[CLI failure classification](Sources/CoreSpiceCLI/DESIGN.md#model-artifact-identity)
+owns the codes and recovery guidance. Verify both through JSON decoding
+and actual prepared invocations against a changed catalog reference.
+No completed result may be published. Preserve failures involving cleanup
+as compound causes. This mapping changes no execution state or lifetime.

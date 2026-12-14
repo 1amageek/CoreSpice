@@ -270,6 +270,8 @@ Stable failure codes:
 | `measure.analysis-mismatch` | `measure` | `measure` verb spec declares an analysis type that does not match the waveform sweep domain |
 | `waveform.csv-read` | `load` | `measure` verb waveform CSV is missing columns, ragged, or non-numeric |
 | `export.write` | `export` | Waveform export failure |
+| `osdi.artifact-digest` | `load` | Model digest differs from the catalog reference |
+| `osdi.artifact-size` | `load` | Model byte count differs from the catalog reference |
 | `internal.unhandled` | — | Any error without a dedicated mapping |
 
 ### Completed batch run record

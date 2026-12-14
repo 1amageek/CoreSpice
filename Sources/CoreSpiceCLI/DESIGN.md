@@ -1134,3 +1134,19 @@ and supply a review hint for the agent. Do not reduce the requested ordinal.
 The additional diagnostic retains two existing strings, a direction and
 two counts. Its lifetime is the failure record. It owns no mutable state
 and conveys neither acceptance nor approval.
+
+## Model artifact identity
+
+The host CLI translates a direct OSDIRuntime artifact failure at the
+load boundary. Keep the expected and observed values in that order.
+
+| ArtifactAccessError | JSON code | Stage |
+|---|---|---|
+| contentDigestMismatch | osdi.artifact-digest | load |
+| byteCountMismatch | osdi.artifact-size | load |
+
+Both failures recommend restoring the exact catalog artifact. The CLI
+must never suggest accepting the observed bytes automatically. Nested
+cleanup errors retain the existing classification of the whole error.
+OSDIArtifactFailureTests checks the record and the compound failure path.
+The runtime still owns verification, staging and cleanup.
