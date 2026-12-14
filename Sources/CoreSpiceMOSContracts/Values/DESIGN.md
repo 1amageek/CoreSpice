@@ -153,3 +153,13 @@ manually constructed legacy values; callers requiring fresh source perturbation
 must reject absence. It avoids inverting rounded SI geometry or reevaluating
 random expressions to recover a sensitivity nominal value. Raw and normalized
 parameter arrays are independently accounted immutable evidence.
+
+### Admission of a known frontend text cost
+
+An exclusive budget may admit a contiguous payload of n UTF-8 bytes as one
+operation if both local remainders cover n and the owner accepts all 2n work
+units in one operation. Check cancellation before admission. Only success
+advances both counters by n and takes the maximum of the previous peak and
+the resulting bytes. A declined operation consumes nothing. The caller then
+uses the original alternating step and byte operations, including partial work
+on failure. Shared checked-result validation retains its per-byte protocol.

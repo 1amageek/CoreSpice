@@ -968,3 +968,13 @@ For [PR10](../../../SPEC.md#pr10-measurement-event-selection), traverse
 the event expression and sampled output, and charge both trigger and target
 thresholds through the existing delay slots. Direction and ordinal are inline
 values covered by control element stride and require no expression slots.
+
+### Text accounting in the synchronous frontend
+
+FrontendStorage borrows the existing control for one text reference. Only a
+NetlistTextCharging control may combine the two equal work charges for each
+byte. Use constant-time UTF-8 length for contiguous strings. Empty strings
+stay free. Noncontiguous strings and ordinary controls retain scalar callbacks.
+The existing exclusive budget owns all local checks and updates. No source,
+cache, control or string is retained by the charge. Test multibyte text,
+repeated references, old callbacks, local limits and cancellation.

@@ -1,11 +1,12 @@
 import CoreSpiceEvent
 import CoreSpiceIO
+import CoreSpiceLowering
 import CoreSpiceMOSContracts
 import CoreSpiceMOSResolution
 import Synchronization
 
 /// The source evaluation participates in the same counted invocation resources as preparation.
-final class CoreSpiceCLIResolutionControl: MOSResolutionControlling {
+final class CoreSpiceCLIResolutionControl: NetlistTextCharging {
     private struct ResourceFailure: Sendable {
         let cause: any Error
         let translated: MOSResolutionFailure
@@ -25,6 +26,21 @@ final class CoreSpiceCLIResolutionControl: MOSResolutionControlling {
         try checkCancellation()
         do { try resources.charge(.retainedElements, units: units) }
         catch { record(error, translated: .limitExceeded(kind)); throw .limitExceeded(kind) }
+    }
+    func chargeTextIfAvailable(units: UInt64) throws(MOSResolutionFailure) -> Bool {
+        try checkCancellation()
+        do {
+            try resources.charge(.retainedElements, units: units)
+            return true
+        } catch SPICESimulationResources.ResourceError.workLimit {
+            // The owner rejected the whole debit. Scalar charges identify the failing kind.
+            return false
+        } catch SPICESimulationResources.ResourceError.cancelled {
+            throw .cancelled
+        } catch {
+            record(error, translated: .limitExceeded(.evaluationSteps))
+            throw .limitExceeded(.evaluationSteps)
+        }
     }
     private func record(_ error: any Error, translated: MOSResolutionFailure) {
         firstResourceFailure.withLock { if $0 == nil { $0 = .init(cause: error, translated: translated) } }

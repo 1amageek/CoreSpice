@@ -32,7 +32,14 @@ final class FrontendStorage {
     func reserve<K: Hashable, V>(_ values: inout [K: V], _ required: Int) throws(MOSResolutionFailure) {
         try budget.reserveDictionary(&values, required: required)
     }
-    func text(_ value: String?) throws(MOSResolutionFailure) { try budget.addText(value) }
+    func text(_ value: String?) throws(MOSResolutionFailure) {
+        guard let value else { return }
+        if value.isContiguousUTF8, let owner = budget.control as? any NetlistTextCharging {
+            let count = value.utf8.count
+            if try budget.admitText(byteCount: count, charge: owner.chargeTextIfAvailable) { return }
+        }
+        try budget.addText(value)
+    }
     func retain<T>(_ values: [T]) throws(MOSResolutionFailure) { try budget.addArray(values) }
     func entries<Key: Hashable & Comparable, Value>(_ dictionary: [Key: Value]) throws -> [(Key, Value)] {
         var result: [(Key, Value)] = []

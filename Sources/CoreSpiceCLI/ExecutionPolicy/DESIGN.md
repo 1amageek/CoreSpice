@@ -107,3 +107,13 @@ work-refusal preservation through the actual domain wrappers, and verify diode
 diagnostic-lease final release. Ordinary temperature/diode failures and unrelated
 raw MOS failures retain their categories with or without an earlier resource
 refusal. These focused tests do not assert a whole-process cumulative budget value.
+
+### Netlist text work
+
+Both frontend charges map to retainedElements on the same invocation.
+Admission uses one existing all-or-nothing SPICESimulationResources charge
+after the cancellation check. Its Mutex serializes the debit with other work.
+A work-limit refusal leaves the invocation untouched and unreported until
+scalar accounting identifies the exact failing step or retained byte. Other
+errors propagate. There is no new state or suspension. Verify even and odd
+remaining work, exact exhaustion, cancellation and the original resource cause.

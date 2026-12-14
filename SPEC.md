@@ -493,3 +493,13 @@ A missing family requires no per-instance owner table. Preserve validation and
 admission limits, cancellation, device order, typed failures and the exact
 receipts and binding of every present family. Exercise passive circuits, each
 family alone, mixed circuits and OSDI through the existing public paths.
+
+## PR17 netlist text work
+
+On the host CLI, charge the encoded payload of each retained frontend string
+without per-byte synchronization when its complete cost is known and admissible.
+Keep the scalar accounting order at every local or shared limit, including the
+first rejected kind, consumed prefix and original invocation cause. Preserve
+cancellation, UTF-8 byte counts, peak storage, exact receipts, numerical limits
+and all existing callbacks for controls that do not opt in. Verify refusal
+before publication, successful replay and end-to-end CLI time on the same RC inputs.

@@ -38,6 +38,24 @@ package struct MOSStorageBudget {
     package mutating func addArray<Element>(_ values: [Element]) throws(MOSResolutionFailure) {
         try add(Self.capacityBytes(values.capacity, of: Element.self))
     }
+    /// Admit the full prefix only when both local limits and the combined owner agree.
+    /// A decline preserves the scalar path's partial work and exact first failure.
+    package mutating func admitText(
+        byteCount: Int, charge: (UInt64) throws(MOSResolutionFailure) -> Bool
+    ) throws(MOSResolutionFailure) -> Bool {
+        guard let count = UInt64(exactly: byteCount) else { throw .arithmeticOverflow }
+        guard count > 0 else { return true }
+        guard count <= maximumSteps - steps, count <= maximumBytes - bytes else { return false }
+        let (units, overflow) = count.multipliedReportingOverflow(by: 2)
+        guard !overflow else { throw .arithmeticOverflow }
+        try control?.checkCancellation()
+        guard try charge(units) else { return false }
+        steps += count
+        bytes += count
+        peakBytes = max(peakBytes, bytes)
+        return true
+    }
+
     package mutating func addText(_ text: String?) throws(MOSResolutionFailure) {
         guard let text else { return }
         for _ in text.utf8 { try spend(); try add(1) }
