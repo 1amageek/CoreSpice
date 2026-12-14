@@ -1,0 +1,93 @@
+import CoreSpiceCompile
+import CoreSpiceDevices
+import CoreSpiceEvent
+import CoreSpiceIR
+import Foundation
+import Testing
+import CoreSpiceAnalysis
+
+@Suite(.timeLimit(.minutes(1)))
+struct TransientGradedGridTests {
+    private func run(_ resolution: UInt32?, scale: Double = 1,
+                     limits: TransientExecutionLimits = .validationFixture,
+                     token: CancellationToken = .init()) async throws -> (TransientResult, Node) {
+        var netlist = Netlist()
+        _ = netlist.node("in")
+        let out = netlist.node("out")
+        _ = netlist.branch()
+        try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["v1": .real(0), "v2": .real(1), "td": .real(0),
+                         "tr": .real(1e-12 * scale), "tf": .real(1e-12 * scale),
+                         "pw": .real(scale), "per": .real(2 * scale)])
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "out"],
+            parameters: ["r": .real(1000)])
+        try netlist.addInstance(name: "C1", typeName: "capacitor", nodes: ["out", "0"],
+            parameters: ["c": .real(1e-6 * scale)])
+        let plan = try StandardCompiler().compile(ir: netlist.build())
+        let circuit = try StandardCircuitDeviceBinding().bind(plan: plan, instances: plan.ir.instances)
+        let config = TransientConfig(stopTime: 0.005 * scale, executionLimits: limits,
+            maxTimeStep: 0.001 * scale, minTimeStep: 1e-18 * scale)
+        let analysis = TransientAnalysis(config: config, gradedGridResolution: resolution)
+        let result = try await analysis.run(plan: plan, devices: circuit.devices, solver: SparseLUSolver(),
+            observer: nil, cancellation: token)
+        return (result, out)
+    }
+
+    @Test(arguments: [0.25, 1.0, 8.0])
+    func rampAndDecay(_ scale: Double) async throws {
+        let n: UInt32 = 4096
+        let (result, out) = try await run(n, scale: scale)
+        let stop = 0.005 * scale
+        let minimum = 1e-18 * scale
+        #expect(result.timePoints[1] == minimum)
+        #expect(result.timePoints.last == stop)
+        let index = try #require(result.timePoints.firstIndex(of: 1e-12 * scale))
+        // Integrate the linear ramp with rise / RC = 1e-9. The next term is below 5e-29 V.
+        let ramp = 5e-10 - 1e-18 / 6
+        let measured = try result.voltage(at: out, timeIndex: index)
+        #expect(abs(measured - ramp) <= 1e-9 * ramp)
+        let last = try result.voltage(at: out, timeIndex: result.timePoints.count - 1)
+        let expected = 1 - (1 - ramp) * exp(-5 + 1e-9)
+        #expect(abs(last - expected) < 1e-7)
+        for (index, step) in result.acceptedSteps.enumerated() {
+            let t = result.timePoints[index]
+            let cap = max(minimum, stop * (2 / Double(n)) * sqrt(t / stop))
+            if !(step.timeStep > 0 && step.timeStep <= cap && step.timeStep <= 0.001 * scale) {
+                Issue.record("Step outside grid at index \(index)")
+                return
+            }
+        }
+    }
+
+    @Test func defaultStillUsesTheFirstBreakpoint() async throws {
+        let (result, _) = try await run(nil)
+        #expect(result.timePoints[1] == 1e-12)
+    }
+
+    @Test(arguments: [UInt32(0), 1])
+    func invalidResolution(_ value: UInt32) async throws {
+        do {
+            _ = try await run(value)
+            Issue.record("Invalid grid admitted")
+        } catch AnalysisError.invalidConfiguration(let reason) {
+            #expect(reason.contains("gradedGridResolution"))
+        }
+    }
+
+    @Test func respectsLimitsAndCancellation() async throws {
+        var limits = TransientExecutionLimits.validationFixture
+        limits.maximumAcceptedSteps = 1
+        do {
+            _ = try await run(4096, limits: limits)
+            Issue.record("Accepted too many steps")
+        } catch TransientExecutionError.limitExceeded(let resource, let limit, let requested) {
+            #expect(resource == "acceptedSteps" && limit == 1 && requested == 2)
+        }
+        let token = CancellationToken()
+        token.cancel()
+        do {
+            _ = try await run(4096, token: token)
+            Issue.record("Cancelled grid completed")
+        } catch AnalysisError.cancelled {}
+    }
+}

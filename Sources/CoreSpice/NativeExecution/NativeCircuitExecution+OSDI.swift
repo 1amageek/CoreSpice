@@ -113,7 +113,8 @@ extension NativeCircuitExecution {
             completionFinalizer: NativeOSDICanonicalCompletionFinalizer(validator: canonical,
                 prior: finalizeOnCompletion
                     ? NativeOSDICompletionFinalizer(record: record, cancellation: cancellation, prior: analysis.completionFinalizer) : nil),
-            errorControlVariables: selectedVariables, physicalResidualEncloser: selectedEncloser)
+            errorControlVariables: selectedVariables, physicalResidualEncloser: selectedEncloser,
+            gradedGridResolution: analysis.gradedGridResolution)
     }
 
     static func validateTransientResult(_ result: TransientResult, config: TransientConfig, precision: Bool) throws {

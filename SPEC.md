@@ -207,3 +207,21 @@ A generic refusal cannot identify which individual ceiling failed. Guidance
 must distinguish source numerical options from explicit CLI profile controls
 without changing execution policy or automatically retrying. Verify both
 refusals and successful caller-sized retries on extracted passive networks.
+
+## PR05 graded transient sampling
+
+An explicit direct Swift TransientAnalysis request may impose a graded grid
+with nominal resolution N >= 2. The analysis owns this immutable option.
+A nil request reproduces the adaptive grid. Reject smaller N before model
+execution. Apply the cap before endpoint and breakpoint handling. Never
+increase an existing step or loosen an execution, LTE or physical limit.
+Honor the same option when Native composes validation. The public prepared
+deck, CLI and serialized configuration retain their original behavior.
+
+| Owner | Required checks |
+|---|---|
+| CoreSpiceAnalysis | TransientGradedGridTests checks rise, later voltage, grid bounds, exact endpoint, default, invalid input, cancellation and execution ceilings. |
+| Native | Pass the invocation choice through validator composition. Check the direct circuit entry and existing transient lifecycle tests. |
+
+The nominal count is a spacing parameter. It is not a capacity grant or
+a global error certificate. Compare independent observations separately.

@@ -31,6 +31,12 @@ public struct TransientAnalysis: Analysis, Sendable {
     /// Transient-specific configuration (stop time, timestep limits, LTE tolerance).
     public let config: TransientConfig
 
+    /// Optional nominal resolution of a square-root time grid for this invocation.
+    /// A value of at least two caps the initial proposal at the minimum step and
+    /// later proposals at max(minimum, 2 * stop / resolution * sqrt(time / stop)).
+    /// The actual count depends on adaptive integration and the execution limits.
+    public let gradedGridResolution: UInt32?
+
     /// Convergence configuration for the Newton-Raphson solver at each timestep.
     public let equationPolicy: DCEquationPolicy?
     public let operatingPointValidator: (any DCPhysicalResidualValidating)?
@@ -53,7 +59,8 @@ public struct TransientAnalysis: Analysis, Sendable {
         physicalResidualValidator: (any TransientPhysicalResidualValidating)? = nil,
         completionFinalizer: (any AnalysisCompletionFinalizing)? = nil,
         errorControlVariables: Set<MNAVariable>? = nil,
-        physicalResidualEncloser: (any TransientPhysicalResidualEnclosing)? = nil
+        physicalResidualEncloser: (any TransientPhysicalResidualEnclosing)? = nil,
+        gradedGridResolution: UInt32? = nil
     ) {
         self.physicalResidualEncloser = physicalResidualEncloser
         self.errorControlVariables = errorControlVariables
@@ -62,6 +69,7 @@ public struct TransientAnalysis: Analysis, Sendable {
         self.physicalResidualValidator = physicalResidualValidator
         self.completionFinalizer = completionFinalizer
         self.config = config
+        self.gradedGridResolution = gradedGridResolution
         self.convergenceConfig = convergenceConfig
         self.onStepAccepted = onStepAccepted
     }
@@ -90,6 +98,15 @@ public struct TransientAnalysis: Analysis, Sendable {
 
         do {
             try config.validate()
+            let gridExtent: Double?
+            if let gradedGridResolution {
+                guard gradedGridResolution >= 2 else {
+                    throw AnalysisError.invalidConfiguration("gradedGridResolution must be at least two")
+                }
+                gridExtent = config.stopTime * (2.0 / Double(gradedGridResolution))
+            } else {
+                gridExtent = nil
+            }
             if let errorControlVariables {
                 for variable in errorControlVariables where variableMap[variable] == nil {
                     throw TransientExecutionError.unknownErrorControlVariable(variable)
@@ -327,6 +344,10 @@ public struct TransientAnalysis: Analysis, Sendable {
                     }
                 }
                 dt = min(dt, config.maxTimeStep, deviceMaximumTimeStep)
+                if let gridExtent {
+                    let cap = gridExtent * (currentTime / config.stopTime).squareRoot()
+                    dt = min(dt, max(config.minTimeStep, cap))
+                }
 
                 let remaining = config.stopTime - currentTime
                 if remaining > dt, remaining - dt < config.minTimeStep {

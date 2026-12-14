@@ -1116,3 +1116,24 @@ subthreshold exit was not the complete cause of that circuit's nonconvergence.
 Child: [DC Failure Diagnostics](DCFailureDiagnostics/DESIGN.md). The child owns opt-in
 state/physical capture, capacity, lifecycle and failure correlation. Existing numerical
 acceptance and scalar events remain unchanged. Status: implementing.
+
+### Graded transient grid
+
+For an explicit direct invocation the proposal owner limits the step after
+device constraints and before endpoint and breakpoint admission. For elapsed
+time t, stop T, minimum m and nominal resolution N, the cap is
+max(m, T * (2 / N) * sqrt(t / T)). It starts at m. This distributes more
+samples near startup without inspecting any target waveform or device type.
+The choice belongs to the invocation, including Native validation composition.
+No state is retained across invocations and the default path does no extra
+floating-point work.
+
+For N >= 2, t in [0,T] and T finite and positive, both dimensionless factors
+are in [0,1]. Their product with T cannot overflow. Underflow is bounded
+by m. Taking the minimum with the existing proposal cannot increase it.
+Subsequent clipping, representability checks, rejection, work and storage
+admission and accepted-state commit retain their existing owners. The bound
+takes constant time and space per proposal. The continuous integral of
+the reciprocal uncapped step gives N. Discrete startup, the minimum step,
+device events and LTE can change the actual count. No new transition or
+shared mutable state is involved. See the PR05 sampling contract in SPEC.md.

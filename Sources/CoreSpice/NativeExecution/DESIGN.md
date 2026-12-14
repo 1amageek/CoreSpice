@@ -1998,3 +1998,14 @@ The original Mutex state/isolation is common to all targets; no platform storage
 Child: [Native DC Failure Observation](DCFailureObservation/DESIGN.md). The child owns opt-in
 state/physical capture, capacity, lifecycle and failure correlation. Existing numerical
 acceptance and scalar events remain unchanged. Status: implementing.
+
+### Direct graded-grid invocation
+
+Native validation composition forwards the direct caller's immutable
+TransientAnalysis.gradedGridResolution when installing OSDI validators.
+Only the proposal cap changes. The same execution ceilings, physical
+checks, events, history, failure and release contracts apply.
+NativeGradedGridTests checks the initial interval, final time and separate
+operating-point and transient phase counts. The caller retains the chosen
+resolution for replay. Prepared CLI and precision artifact schemas are
+unchanged and cannot identify a separately configured direct invocation.
