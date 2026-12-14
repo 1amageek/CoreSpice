@@ -262,6 +262,7 @@ Stable failure codes:
 | `analysis.cancelled` | `analysis` | Analysis cancelled |
 | `analysis.invalid-configuration` | `analysis` | Invalid analysis configuration |
 | `analysis.timestep-too-small` | `analysis` | Transient timestep underflow |
+| `analysis.physical-residual` | `analysis` | Inspect [physicalResidual](DESIGN.md#original-physical-equation-failure-diagnostics) for the rejected original equation and transient trial |
 | `analysis.internal` | `analysis` | Internal analysis error |
 | `analysis.result` | `analysis` | Invalid transient result |
 | `waveform.validation` | `analysis` | Waveform shape validation failure |

@@ -248,3 +248,16 @@ owns the codes and recovery guidance. Verify both through JSON decoding
 and actual prepared invocations against a changed catalog reference.
 No completed result may be published. Preserve failures involving cleanup
 as compound causes. This mapping changes no execution state or lifetime.
+
+## PR05 and PR14 original equation rejection
+
+A rejected original physical equation must identify the actual failing
+check, including the trial time, step and integration method for a
+transient check. Preserve the signed residual, tolerance, kind, row, unit
+and existing error classification. A transient request can fail at its
+initial operating point. Inferring the check from the request is invalid.
+[Native](Sources/CoreSpice/NativeExecution/DESIGN.md#dual-original-transient-gates)
+owns the cause. [CLI](Sources/CoreSpiceCLI/DESIGN.md#original-physical-equation-failure-diagnostics)
+owns the optional JSON projection. A candidate that passes the companion
+check and fails canonical balance must still fail without promoting state
+or publishing a waveform. The mapping adds no state transition.

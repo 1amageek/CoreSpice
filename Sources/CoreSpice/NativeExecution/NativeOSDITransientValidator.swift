@@ -17,7 +17,8 @@ internal struct NativeOSDITransientValidator: TransientPhysicalResidualEvaluatin
     func validate(state: SolutionState, integration: IntegrationState) throws {
         defer { canonical?.invalidateSourceFacts() }
         try prior?.validate(state: state, integration: integration)
-        try NativeOSDIPhysicalValidator.validate(state: state, rows: rows, cancellation: cancellation, workspace: workspace) { add in
+        try NativeOSDIPhysicalValidator.validate(state: state, rows: rows, gate: .transientCompanion(integration),
+            cancellation: cancellation, workspace: workspace) { add in
             try accumulateResidual(state: state, integration: integration, add: add)
         }
         try canonical?.validate(state: state, integration: integration)

@@ -1283,6 +1283,13 @@ Every tracked baseline/child image must close after the schedule.
 
 ## Dual Original Transient Gates
 
+The failing validator owns the typed gate on SPICEOSDIPhysicalResidualFailure.
+Static validation carries no integration state. Companion and canonical
+validation attach the exact IntegrationState of the rejected trial as a
+value. Never reconstruct it from the last accepted point. The diagnostic
+retains no device, frame or buffer. NativeCanonicalTransientGateTests
+checks the distinction before promotion and across retries.
+
 OSDI schedules retain the existing companion gate and additionally enforce the
 canonical accepted-step equation on all electrical/flow/thermal rows. The global
 static F buffer includes every admitted native primitive and source. Trial static

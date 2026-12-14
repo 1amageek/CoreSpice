@@ -162,7 +162,8 @@ internal final class NativeOSDICanonicalTransientValidator: Sendable {
                 var residual = try buffers.trial[index].adding(buffers.increment[index])
                 if integration.method == .trapezoidal { residual = try residual.adding(buffers.accepted[index]) }
                 guard residual.absoluteUpperBound <= rows[index].equationAbsoluteTolerance else {
-                    throw SPICEOSDIPhysicalResidualFailure(row: index, kind: rows[index].kind,
+                    throw SPICEOSDIPhysicalResidualFailure(gate: .transientCanonical(integration),
+                        row: index, kind: rows[index].kind,
                         residual: residual.center.high + residual.center.low,
                         absoluteTolerance: rows[index].equationAbsoluteTolerance)
                 }

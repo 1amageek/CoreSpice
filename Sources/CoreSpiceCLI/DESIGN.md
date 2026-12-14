@@ -1150,3 +1150,13 @@ must never suggest accepting the observed bytes automatically. Nested
 cleanup errors retain the existing classification of the whole error.
 OSDIArtifactFailureTests checks the record and the compound failure path.
 The runtime still owns verification, staging and cleanup.
+
+The optional physicalResidual object identifies the failing check. The
+gate is staticEquation, transientCompanion or transientCanonical. It
+carries the row, kind, unit, signed residual and absoluteTolerance.
+Only a transient failure includes method (backwardEuler or trapezoidal),
+timeSeconds, timeStepSeconds and timeStepLowSeconds. Preserve the low
+component independently, even when zero. The canonical residual is the
+signed enclosure center, not a claim about the enclosure radius.
+Existing records without this object still decode. Unrelated errors
+omit it. Wrapped and direct failures project identically.

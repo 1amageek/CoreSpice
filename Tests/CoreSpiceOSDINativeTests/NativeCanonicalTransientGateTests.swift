@@ -79,6 +79,12 @@ struct NativeCanonicalTransientGateTests {
         for _ in 0..<2 {
             do { try validator.validate(state: rejected, integration: tr); Issue.record("Canonical thermal violation passed") }
             catch let error as SPICEOSDIPhysicalResidualFailure {
+                guard case .transientCanonical(let trial) = error.gate else {
+                    Issue.record("Canonical violation attributed to the wrong gate")
+                    return
+                }
+                #expect(trial.currentTime == tr.currentTime && trial.timeStep == tr.timeStep)
+                #expect(trial.method == .trapezoidal)
                 #expect(error.row == 0 && error.absoluteTolerance == 1e-12)
                 #expect(abs(error.residual - 1.0997863722224293e-12) < 1e-21)
             }
@@ -88,6 +94,24 @@ struct NativeCanonicalTransientGateTests {
         #expect(throws: (any Error).self) { try canonical.validateCompletion() }
         canonical.promote(time: 2)
         try canonical.validateCompletion()
+    }
+
+    @Test func companionRejectionIdentifiesTheUncommittedTrial() throws {
+        let validator = NativeOSDITransientValidator(contributors: [Equations()], rows: try rows(),
+            workspace: NativePhysicalResidualWorkspace(count: 1), cancellation: .init())
+        let state = SolutionState(variables: [0], previousVariables: [0], variableMap: map)
+        let trial = IntegrationState(method: .backwardEuler, timeStep: 0.5, currentTime: 1)
+        do {
+            try validator.validate(state: state, integration: trial)
+            Issue.record("Companion violation passed")
+        } catch let error as SPICEOSDIPhysicalResidualFailure {
+            guard case .transientCompanion(let failed) = error.gate else {
+                Issue.record("Companion violation attributed to the wrong gate")
+                return
+            }
+            #expect(failed.currentTime == 1 && failed.timeStep == 0.5 && failed.method == .backwardEuler)
+            #expect(error.residual == -4.1514507428965264e-7 && error.row == 0)
+        }
     }
 
     @Test func pairedStaticLowComponentCannotDisappearFromCanonicalAdmission() throws {

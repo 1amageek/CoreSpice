@@ -103,7 +103,7 @@ internal struct NativeOSDIPhysicalValidator: DCStagePhysicalResidualProviding {
 
     func validate(state: SolutionState) throws {
         try prior?.validate(state: state)
-        try Self.validate(state: state, rows: rows, cancellation: cancellation, workspace: workspace) { add in
+        try Self.validate(state: state, rows: rows, gate: .staticEquation, cancellation: cancellation, workspace: workspace) { add in
             for contributor in contributors {
                 try NativeCircuitExecution.check(cancellation)
                 try contributor.accumulate(state: state, mode: sourceMode, add: add)
@@ -111,12 +111,13 @@ internal struct NativeOSDIPhysicalValidator: DCStagePhysicalResidualProviding {
         }
     }
 
-    static func validate(state: SolutionState, rows: [DCEquationRowPolicy], cancellation: CancellationToken,
+    static func validate(state: SolutionState, rows: [DCEquationRowPolicy],
+                         gate: SPICEOSDIPhysicalResidualFailure.Gate, cancellation: CancellationToken,
                          workspace: NativePhysicalResidualWorkspace, accumulate: ((Int, Double) -> Void) throws -> Void) throws {
         try withResiduals(state: state, rows: rows, cancellation: cancellation, workspace: workspace,
                           accumulate: accumulate) { index, residual in
             guard abs(residual) <= rows[index].equationAbsoluteTolerance else {
-                throw SPICEOSDIPhysicalResidualFailure(row: index, kind: rows[index].kind,
+                throw SPICEOSDIPhysicalResidualFailure(gate: gate, row: index, kind: rows[index].kind,
                     residual: residual, absoluteTolerance: rows[index].equationAbsoluteTolerance)
             }
         }

@@ -18,6 +18,7 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
   public let stage: String?
   public let suggestedActions: [String]?
   public let missingEvent: CoreSpiceCLIMissingEvent?
+  public let physicalResidual: CoreSpiceCLIPhysicalResidual?
 
   public init(
     code: String,
@@ -31,6 +32,17 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
     self.stage = stage
     self.suggestedActions = suggestedActions
     self.missingEvent = nil
+    self.physicalResidual = nil
+  }
+
+  private init(physical: CoreSpiceCLIPhysicalResidual) {
+    self.status = "failed"
+    self.code = "analysis.physical-residual"
+    self.stage = "analysis"
+    self.message = "Original physical equation gate failed at row \(physical.row) (\(physical.kind)): residual \(physical.residual) \(physical.unit), absolute tolerance \(physical.absoluteTolerance) \(physical.unit)"
+    self.suggestedActions = ["inspect the original equation, selected model inputs and operating conditions at the reported row"]
+    self.missingEvent = nil
+    self.physicalResidual = physical
   }
 
   private init(measurementError: SPICEMeasurementError, message: String) {
@@ -38,6 +50,7 @@ public struct CoreSpiceCLIFailure: Codable, Sendable, Hashable {
     self.code = "measure.evaluation"
     self.message = message
     self.stage = "measure"
+    self.physicalResidual = nil
     self.missingEvent = CoreSpiceCLIMissingEvent(measurementError)
     self.suggestedActions = missingEvent == nil ? nil : [
       "check the signal, threshold and crossing direction",
@@ -221,16 +234,7 @@ extension CoreSpiceCLIFailure {
         suggestedActions: ["inspect the selected voltage-source boundaries, positive frequencies, reference resistances and RF resource policy"])
 
     case let physical as SPICEOSDIPhysicalResidualFailure:
-      let kind: String
-      let unit: String
-      switch physical.kind {
-      case .electricalPotential: kind = "electricalPotential"; unit = "A"
-      case .electricalFlow: kind = "electricalFlow"; unit = "V"
-      case .thermalPotential: kind = "thermalPotential"; unit = "W"
-      }
-      self.init(code: "analysis.physical-residual",
-        message: "Original physical equation gate failed at row \(physical.row) (\(kind)): residual \(physical.residual) \(unit), absolute tolerance \(physical.absoluteTolerance) \(unit)",
-        stage: "analysis", suggestedActions: ["inspect the original equation, selected model inputs and operating conditions at the reported row"])
+      self.init(physical: CoreSpiceCLIPhysicalResidual(physical))
 
     case let nativeError as SPICENativeExecutionError:
       switch nativeError {
