@@ -1,5 +1,6 @@
 import CoreSpice
 import CoreSpiceIO
+import CoreSpiceEvaluationContracts
 import CoreSpiceParsedIR
 import CoreSpiceMOSContracts
 import CoreSpiceAnalysis
@@ -145,6 +146,7 @@ struct CoreSpiceCLIPreparedCase: Codable, Sendable {
               Set(measurements.map { $0.analysis + ":" + $0.name }).count == measurements.count else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Incomplete prepared case observations")
         }
+        try validateCompletionObservations()
         if let network = completion.network { try network.validateWaveform(waveform) }
         if let transferFunction = completion.transferFunction { try transferFunction.validateWaveform(waveform) }
         for model in mosModels { try model.validate() }
@@ -152,6 +154,56 @@ struct CoreSpiceCLIPreparedCase: Codable, Sendable {
             try child.validate()
             guard child.sourceInputIdentity == completion.sourceInputIdentity, child.selection == selection else {
                 throw CoreSpiceCLIOSDIError.incompleteReceipt("Sensitivity reexecution belongs to another case")
+            }
+        }
+    }
+
+    private func validateCompletionObservations() throws {
+        for model in completion.osdiModels ?? [] {
+            let kelvin = try TemperatureKelvin(model.effectiveKelvin)
+            let ambient = try kelvin.celsius()
+            guard ambient.value == selection.temperatureCelsius else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("OSDI ambient temperature differs from prepared selection")
+            }
+        }
+
+        func same(_ left: [Double], _ right: [Double]) -> Bool {
+            left.elementsEqual(right) { $0.bitPattern == $1.bitPattern }
+        }
+        func matches(_ coordinates: [Double], _ real: [Double], _ imaginary: [Double]?) -> Bool {
+            guard same(waveform.coordinates, coordinates), same(waveform.real, real) else { return false }
+            switch (waveform.imaginary, imaginary) {
+            case (nil, nil): return true
+            case let (.some(a), .some(b)): return same(a, b)
+            default: return false
+            }
+        }
+
+        if let saved = completion.savedWaveform {
+            guard waveform.analysis == saved.analysis, waveform.options == saved.options,
+                  waveform.sweep == saved.sweep, waveform.variables == saved.variables,
+                  matches(saved.coordinates, saved.real, saved.imaginary) else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Prepared waveform differs from saved completion")
+            }
+        } else if let execution = completion.osdiExecution {
+            guard waveform.analysis.rawValue == execution.analysis,
+                  waveform.sweep.name == execution.sweepName, waveform.sweep.unit.rawValue == execution.sweepUnit,
+                  waveform.variables.elementsEqual(execution.columns, by: {
+                      $0.name == $1.name && $0.unit.rawValue == $1.unit
+                  }), matches(execution.coordinates, execution.real, execution.imaginary) else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Prepared waveform differs from OSDI execution")
+            }
+        } else if let variables = completion.osdiVariables {
+            guard waveform.analysis == .operatingPoint, waveform.imaginary == nil,
+                  variables.count == waveform.variables.count, waveform.coordinates.count == 1 else {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Prepared operating point layout differs")
+            }
+            for variable in variables {
+                guard waveform.variables.indices.contains(variable.row),
+                      waveform.variables[variable.row].unit.rawValue == variable.unit,
+                      waveform.real[variable.row].bitPattern == variable.value.bitPattern else {
+                    throw CoreSpiceCLIOSDIError.incompleteReceipt("Prepared operating point differs from OSDI row")
+                }
             }
         }
     }

@@ -378,3 +378,17 @@ explicit floor option, including 1e-12, and the DC policy. Reject a rounded
 replacement identical to its input or outside finite range. Divide by the
 actual represented change. Verify the component limits above on a shunt RC
 at microfarad, picofarad and femtofarad scales through the API and CLI.
+
+## PR09 and PR14 family readback
+
+Each prepared family member must agree with its embedded completion. Check the
+ambient temperature of every OSDI receipt against that member's selection and
+verify every repeated waveform value in order, including complex components.
+Refuse mismatches on construction and on readback without changing the schema.
+Exercise loaded model DC sweeps with temperature and seed changes, and AC
+and operating-point cases at multiple temperatures.
+
+For an OSDI DC sweep require the saved real waveform to be the exact
+binary64 projection of the stored Native result in solver row order. Refuse
+a simultaneous change to the two waveform copies and a single-bit change
+to the Native high component. The low component remains part of Native state.

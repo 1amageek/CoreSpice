@@ -112,6 +112,61 @@ struct OSDISourceConditionFamilyCLITests {
         }
     }
 
+    @Test(arguments: [".op", ".ac lin 2 100 200", ".dc VG -1.2 -1.2 0.01"])
+    func familyRejectsInconsistentObservationOrTemperature(_ directive: String) async throws {
+        let helper = OSDICLIExecutionTests()
+        let manifest = try helper.manifest()
+        let point = try #require(manifest.cases.first { $0.id == "bsim-p-selfheat-loaded" })
+        let fixture = try helper.fixture(point, manifest: manifest)
+        defer { helper.cleanup(fixture) }
+        let original = try String(contentsOf: fixture.deck, encoding: .utf8)
+        let source = original.replacingOccurrences(of: ".op\n", with: ".temp 56 57\n\(directive)\n")
+        try source.write(to: fixture.deck, atomically: true, encoding: .utf8)
+        let completed = try await CoreSpicePreparedCommand(arguments: [fixture.deck.path,
+            "--osdi-catalog", fixture.catalog.path]).executeWithRecord()
+        let data = try JSONEncoder().encode(completed.record)
+        let clean = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: data)
+        try #require(clean.cases?.count == 2)
+        let fields = directive.hasPrefix(".dc") ? ["real", "temperature", "both", "native"] : ["real", "temperature"]
+        for field in fields {
+            var envelope = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            var cases = try #require(envelope["cases"] as? [[String: Any]])
+            if field == "real" || field == "both" {
+                var waveform = try #require(cases[1]["waveform"] as? [String: Any])
+                var samples = try #require(waveform["real"] as? [Double])
+                samples[0] += 0.01
+                waveform["real"] = samples
+                cases[1]["waveform"] = waveform
+                if field == "both" {
+                    var completion = try #require(cases[1]["completion"] as? [String: Any])
+                    completion["savedWaveform"] = waveform
+                    cases[1]["completion"] = completion
+                }
+            } else if field == "native" {
+                var completion = try #require(cases[1]["completion"] as? [String: Any])
+                var stored = try #require(completion["nativeDCResult"] as? [String: Any])
+                var points = try #require(stored["points"] as? [[String: Any]])
+                var bits = try #require(points[0]["highBits"] as? [UInt64])
+                bits[0] ^= 1
+                points[0]["highBits"] = bits
+                stored["points"] = points
+                completion["nativeDCResult"] = stored
+                cases[1]["completion"] = completion
+            } else {
+                var completion = try #require(cases[1]["completion"] as? [String: Any])
+                var models = try #require(completion["osdiModels"] as? [[String: Any]])
+                for i in models.indices { models[i]["effectiveKelvin"] = 329.15 }
+                completion["osdiModels"] = models
+                cases[1]["completion"] = completion
+            }
+            envelope["cases"] = cases
+            let altered = try JSONSerialization.data(withJSONObject: envelope)
+            #expect(throws: CoreSpiceCLIOSDIError.self) {
+                try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: altered)
+            }
+        }
+    }
+
     private func csvRows(_ path: URL) throws -> [[String: String]] {
         let text = try String(contentsOf: path, encoding: .utf8)
         var records: [[String]] = [], fields: [String] = [], field = "", quoted = false

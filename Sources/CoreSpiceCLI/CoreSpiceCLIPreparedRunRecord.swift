@@ -131,6 +131,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
             osdiVariables = general ? nil : try CoreSpiceCLIOSDIVariableRecord.records(output.prepared.circuitPreparation, waveform: output.waveform)
             if !general { try CoreSpiceCLIOSDIVariableRecord.validate(models: osdiModels, variables: osdiVariables) }
         }
+        if phase == "dc", let savedWaveform { try validateOSDIDC(savedWaveform) }
     }
     init(cases: [CoreSpiceCLIPreparedCase], expectedCaseCount: Int, temperatureCount: Int,
          numericalUsage: AnalysisExecutionUsage, resources: any SPICESourceResourceAccounting) throws {
@@ -229,7 +230,10 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
 
     private func validateOSDIDC(_ waveform: CoreSpiceCLIPreparedWaveform) throws {
         guard let nativeDCResult, nativeDCResult.analysis == "dc", nativeDCResult.points.count == points,
-              let coordinates = nativeDCResult.coordinateBits, coordinates == waveform.coordinates.map(\.bitPattern),
+              nativeDCResult.parameterName == waveform.sweep.name, waveform.imaginary == nil,
+              waveform.coordinates.count == points, waveform.variables.count == nativeDCResult.rows.count,
+              let coordinates = nativeDCResult.coordinateBits,
+              coordinates.elementsEqual(waveform.coordinates, by: { $0 == $1.bitPattern }),
               let osdiModels, !osdiModels.isEmpty else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Missing complete OSDI DC numerical state")
         }
@@ -238,7 +242,14 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
         guard !overflow, osdiModels.count == expected else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Incomplete OSDI DC point/model inventory")
         }
+        // Both validated records retain solver row order. The waveform projects only the high word.
         for point in 0..<points {
+            let start = point * waveform.variables.count
+            for (row, bits) in nativeDCResult.points[point].highBits.enumerated() {
+                guard waveform.real[start + row].bitPattern == bits else {
+                    throw CoreSpiceCLIOSDIError.incompleteReceipt("OSDI DC waveform differs from stored solver values")
+                }
+            }
             let selected = osdiModels.filter { $0.sourcePointIndex == point }
             guard selected.count == instances.count, Set(selected.map(\.instanceName)) == instances,
                   selected.allSatisfy({ $0.phaseSchemaVersion == 4 && $0.phase == "dc" && $0.completedPointCount == 1 &&

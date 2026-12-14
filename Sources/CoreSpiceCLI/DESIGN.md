@@ -1221,3 +1221,30 @@ or run identity. Legacy untagged measurements remain unclassified.
 At the recovery command boundary, malformed JSON schemas and invalid
 planning requests are argument failures. Preserve separate file access
 errors. Reject invalid inputs before writing the planning output.
+
+### Prepared member consistency
+
+CoreSpiceCLIPreparedCase.validate owns the comparison of its selection and
+waveform to the independently validated completion. Convert OSDI ambient
+Kelvin through TemperatureKelvin.celsius as in the frozen environment.
+Compare scalar bit patterns and lengths without allocating a projected array.
+
+| Completion | Repeated observations |
+|---|---|
+| General saved waveform | Analysis, options, sweep, variable descriptors, coordinates, real and optional imaginary values |
+| OSDI dynamic execution | Full columns and sweep names and units, coordinates and complex or real values before display projection |
+| OSDI operating point | Compiled row units and values at the single point |
+
+The linear scan uses constant auxiliary space. It neither creates new stored
+fields nor changes numerical admission, publication order or ownership.
+This check distinguishes a changed copy from the original. The source and
+model inputs still need independent replay to detect a consistent rewrite.
+OSDISourceConditionFamilyCLITests exercises inconsistent members.
+
+The DC completion itself checks the projection before family composition and
+on decode. WaveformData.from(sweepResult:topology:title:) sorts by solver
+index and emits each result.variables entry. SPICENativeStoredDCResult
+retains those words as highBits in the same row order. Compare in place
+after extent validation. Require the same sweep parameter and coordinates
+and real-only data. An internally consistent replacement of every copy still
+requires external identity checks or fresh execution to detect.
