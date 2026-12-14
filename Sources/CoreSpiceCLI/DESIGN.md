@@ -1283,3 +1283,9 @@ ordinary AC. Resolve one scalar declaration through SPICEAnalysisOptions
 and refuse invalid or duplicate selections. The prepared, ordinary batch
 and explicit interactive sweeps honor the same selection. It has no
 effect on RF or source sensitivity. The output units and axes are unchanged.
+
+### Noise RMS replay range
+
+Replay the analysis owner's scaled trapezoidal RMS from recorded output
+densities and coordinates. Keep the same accumulation tolerance and schema.
+A range error during receipt validation is an incomplete receipt.

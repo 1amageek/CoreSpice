@@ -335,11 +335,13 @@ public struct CoreSpiceCLIOSDIExecutionRecord: Codable, Sendable, Hashable {
                 let sum = noise.channels.reduce(0.0) { $0 + $1.outputDensity[point] }
                 try require(sameAccumulation(sum, noise.outputDensity[point], terms: noise.channels.count + 1))
             }
-            var integral = 0.0
-            for point in coordinates.indices.dropFirst() {
-                integral += (noise.outputDensity[point] + noise.outputDensity[point - 1]) / 2 * (coordinates[point] - coordinates[point - 1])
+            let rms: Double
+            do {
+                rms = try NoisePower.integratedRMS(frequencies: coordinates, noiseDensity: noise.outputDensity)
+            } catch {
+                throw CoreSpiceCLIOSDIError.incompleteReceipt("Invalid noise RMS: \(error)")
             }
-            try require(sameAccumulation(sqrt(integral), noise.integratedOutputNoise, terms: coordinates.count * 4))
+            try require(sameAccumulation(rms, noise.integratedOutputNoise, terms: coordinates.count * 4))
         } else {
             try require(noise == nil && columns.count == rows.count && columns.enumerated().allSatisfy { $0.element.compiledRow == $0.offset && $0.element.unit == rows[$0.offset].unit })
             if analysis == "ac" {

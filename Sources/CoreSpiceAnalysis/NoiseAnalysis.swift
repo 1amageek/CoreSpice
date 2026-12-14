@@ -282,7 +282,7 @@ public struct NoiseAnalysis: Analysis, Sendable {
                 }
 
                 // Phase 3: For each noise source, compute transfer function
-                var totalNoisePSD = 0.0
+                var power = NoisePower()
                 var trackerIdx = 0
 
                 for noisyDevice in noisyDevices {
@@ -343,11 +343,9 @@ public struct NoiseAnalysis: Analysis, Sendable {
                         } ?? ComplexPair()
                         let hReal = noiseSolutionBuf[outputIndex].real - reference.real
                         let hImag = noiseSolutionBuf[outputIndex].imag - reference.imag
-                        let hMagSquared = hReal * hReal + hImag * hImag
-
-                        // Output noise contribution = |H(f)|² × S_n(f)
-                        let contribution = hMagSquared * source.currentSpectralDensity
-                        totalNoisePSD += contribution
+                        let contribution = try power.addTransferred(
+                            density: source.currentSpectralDensity, real: hReal, imaginary: hImag
+                        )
 
                         try executionBudget?.admitSavedScalars(2)
                         sourceTrackers[trackerIdx].spectralDensity.append(contribution)
@@ -377,14 +375,12 @@ public struct NoiseAnalysis: Analysis, Sendable {
                             try complexSolver.solve(rhs: noiseRHS, into: &noiseSolutionBuf)
                             let reference = outputReferenceIndex.map { noiseSolutionBuf[$0] } ?? .zero
                             let h = noiseSolutionBuf[outputIndex] - reference
-                            let contribution = (h.real * h.real + h.imag * h.imag) * density
-                            guard contribution.isFinite, contribution >= 0 else {
-                                throw AnalysisError.invalidConfiguration("Nonfinite residual noise transfer")
-                            }
+                            let contribution = try power.addTransferred(
+                                density: density, real: h.real, imaginary: h.imag
+                            )
                             try executionBudget?.admitSavedScalars(2)
                             residualTrackers[residualOffset + index].spectralDensity.append(contribution)
                             residualTrackers[residualOffset + index].sourceSpectralDensity?.append(density)
-                            totalNoisePSD += contribution
                         }
                     }
                     guard calls == 1 else { throw AnalysisError.invalidConfiguration("Residual noise density callback was not invoked") }
@@ -432,7 +428,7 @@ public struct NoiseAnalysis: Analysis, Sendable {
                         try executionBudget?.admitSavedScalars(1)
                         outputTrackers[outputTrackerIndex].spectralDensity.append(contribution)
                         outputTrackerIndex += 1
-                        totalNoisePSD += contribution
+                        try power.addOutput(contribution)
                     }
                 }
                 guard outputTrackerIndex == outputTrackers.count else {
@@ -443,6 +439,7 @@ public struct NoiseAnalysis: Analysis, Sendable {
                     throw AnalysisError.invalidConfiguration("Noise source count changed during sweep")
                 }
                 try executionBudget?.admitSavedScalars(3)
+                let totalNoisePSD = try power.value(named: "Output density")
                 outputNoiseDensity.append(totalNoisePSD)
 
                 if let inputStimulus {
@@ -463,13 +460,13 @@ public struct NoiseAnalysis: Analysis, Sendable {
                         real: inputSolutionBuf[outputIndex].real - reference.real,
                         imag: inputSolutionBuf[outputIndex].imag - reference.imag
                     )
-                    let gainMagnitudeSquared = gain.real * gain.real + gain.imag * gain.imag
-                    guard gainMagnitudeSquared.isFinite, gainMagnitudeSquared > 0 else {
+                    guard gain.real != 0 || gain.imag != 0 else {
                         throw AnalysisError.invalidConfiguration(
                             "Input source '\(inputStimulus.sourceName)' has zero transfer to output node \(outputNode.id)"
                         )
                     }
-                    inputReferredNoiseDensity.append(totalNoisePSD / gainMagnitudeSquared)
+                    let referred = try power.referred(real: gain.real, imaginary: gain.imag)
+                    inputReferredNoiseDensity.append(referred)
                 } else {
                     inputReferredNoiseDensity.append(totalNoisePSD)
                 }
@@ -484,7 +481,7 @@ public struct NoiseAnalysis: Analysis, Sendable {
             }
 
             // Integrate noise over frequency using trapezoidal rule
-            let integratedNoise = integrateNoise(
+            let integratedNoise = try NoisePower.integratedRMS(
                 frequencies: frequencies,
                 noiseDensity: outputNoiseDensity
             )
@@ -668,21 +665,5 @@ public struct NoiseAnalysis: Analysis, Sendable {
             )
         }
         return try device.noiseContributions(state: state, frequency: frequency)
-    }
-
-    /// Integrates noise spectral density over frequency using the trapezoidal rule.
-    /// Returns RMS noise in Vrms.
-    private func integrateNoise(frequencies: [Double], noiseDensity: [Double]) -> Double {
-        guard frequencies.count >= 2 else {
-            return 0
-        }
-
-        var integral = 0.0
-        for i in 1..<frequencies.count {
-            let df = frequencies[i] - frequencies[i - 1]
-            let avg = (noiseDensity[i] + noiseDensity[i - 1]) / 2.0
-            integral += avg * df
-        }
-        return sqrt(integral)
     }
 }

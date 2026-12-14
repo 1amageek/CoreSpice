@@ -34,3 +34,14 @@ Device, source-shape, unit, capacity and cancellation errors propagate. No I/O o
 
 ## Verification and Change Impact
 FrequencyNoiseTests owns A/V/W/ground/collapse transfer, mode separation, canonical input branch, input quantity and completion failures. Native and CLI own original four-model execution and save/reload.
+
+### Range of independent noise contributions
+
+Use a normalized binary significand and exponent for independent current
+and residual transfers, the nonnegative channel sum and input normalization.
+Refer the sum to the input before rounding it to the output format. Device
+owners still supply correlated output power. Integrate published densities
+by the trapezoidal rule with scaled variance through the square root.
+Use constant extra scalar storage and linear work in channels and intervals.
+An exact zero is valid except for the normalizing gain. Nonfinite operands
+and unrepresentable published nonzero values fail with invalidConfiguration.

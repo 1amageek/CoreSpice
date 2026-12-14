@@ -503,3 +503,13 @@ first rejected kind, consumed prefix and original invocation cause. Preserve
 cancellation, UTF-8 byte counts, peak storage, exact receipts, numerical limits
 and all existing callbacks for controls that do not opt in. Verify refusal
 before publication, successful replay and end-to-end CLI time on the same RC inputs.
+
+### Independent noise power range
+
+For finite solved transfers and nonnegative source densities, return the
+representable channel and total PSD, input-referred PSD and band RMS even
+when a squared gain or the integrated variance is outside binary64 range.
+Distinguish a true zero transfer from a range failure. Reject a positive
+published quantity that rounds to zero or infinity with an explicit analysis
+error. Validate against resistor thermal noise through an ideal voltage gain,
+including a subnormal output and finite input density.
