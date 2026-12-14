@@ -122,6 +122,9 @@ struct SPICESimulationFrontendTests {
         // Same deck before ordinary bootstrap differencing removed the common voltage.
         let originalBootstrap = "4bfbbf73cb3e3b24b168f22a42f1724f2cef10582c91b5cbd45b70d7c7a7b50f"
         #expect(first.configuration.identity.hexadecimalValue != originalBootstrap)
+        // Same settings before the final original-equation startup attempt.
+        let beforeOriginalRetry = "f12fb8bb93d829bb2fec6d048755044705ae55af33e0413d68bdaaf2882f351f"
+        #expect(first.configuration.identity.hexadecimalValue != beforeOriginalRetry)
         print("TRANSIENT_EFFECTIVE_RULE_DIGEST \(first.configuration.identity)")
     }
 

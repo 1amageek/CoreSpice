@@ -724,6 +724,29 @@ initialization, initial saved state and accepted history. Ordinary transient
 explicitly selects its existing binary64 operating-point profile. Tests own the
 sub-ULP current sensitivity and nonzero-low OP-to-first-step counterexamples.
 
+## Transient initialization after regularized nonconvergence
+
+A legacy diagonal may perturb a voltage-source equation by Gmin times
+its branch current. For a 0.1 V source across 1 ohm, binary64 may have no
+voltage satisfying that perturbed equation at the requested tolerance.
+The original source equation and current balance admit an exact pair.
+
+| Transition in DCAnalysis | Owner and outcome |
+|---|---|
+| Direct, Gmin schedule, source ramp | Keep existing order and regularized success followed by zero-Gmin polish. |
+| Exhausted source ramp | Only ordinary transient initialization with nil row policy and positive configured Gmin retries a Newton convergence failure. Other errors propagate. |
+| Final original solve | Use the initial guess, full transient-initialization source values and zero Gmin. Keep the same solver, budget, cancellation and observation. At most one additional Newton sequence of at most maxIterations, subject to all existing global limits. |
+| Publication | A successful final solve is already unregularized. Run the normal validation and commit once. Failure escapes without another ramp, a committed DC state or transient samples. |
+
+The retry does not use the failed ramp's scaled state. Explicit policies
+already exclude electrical flow rows from Gmin. Paired precision and
+ordinary DC keep their own recovery schedules. No new persistent storage,
+device lifetime or concurrency primitive is required. The existing
+`DCResult.iterations` counts the successful sequence. Whole-run statistics
+and observer events retain work spent on failures. BoundedTransientContractTests
+checks both a strict constant source and refusal when the shared budget
+runs out. The prepared identity changes for transient and Fourier only.
+
 ## True Sparse Run Composition
 
 [Sparse execution](SparseExecution/DESIGN.md) is the child authority for controlled

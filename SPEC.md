@@ -301,6 +301,18 @@ A proposed retry never authorizes execution, relaxation or acceptance.
 
 ## PR14 transient operating-point recovery
 
+The ordinary binary64 transient initializer with the legacy diagonal
+policy must give the original full-source equations a chance to converge
+when all three regularized approaches fail to converge. With positive
+configured Gmin, make one final zero-Gmin Newton attempt from the original
+guess after source stepping fails to converge. Preserve cumulative work,
+iteration, solve and cancellation controls. Retain the original source
+mode, acceptance gates and failure diagnostics for the actual terminal
+attempt. No additional attempt applies to UIC, explicit row policies,
+paired precision, standalone DC or an initial direct solve at zero Gmin.
+[Analysis](Sources/CoreSpiceAnalysis/DESIGN.md#transient-initialization-after-regularized-nonconvergence)
+owns the transition and verification cases.
+
 A prepared or direct CLI transient whose initial operating-point solve throws
 a typed convergence failure records `convergence.phase` as
 `transient-operating-point`. Preserve the existing status, stage, code,

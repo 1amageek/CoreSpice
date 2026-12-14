@@ -277,7 +277,8 @@ struct BoundedTransientContractTests {
         #expect(!lte.isFinite)
     }
 
-    @Test func constantVoltageCanStartAtTheMinimumStep() async throws {
+    @Test(arguments: [0.0, 1e-12])
+    func constantVoltageCanStartAtTheMinimumStep(_ gmin: Double) async throws {
         var netlist = Netlist()
         let input = netlist.node("in")
         _ = netlist.branch()
@@ -288,15 +289,57 @@ struct BoundedTransientContractTests {
         let (plan, devices) = try CircuitFactory.compile(netlist)
         let config = TransientConfig(stopTime: 2, executionLimits: limits(), maxTimeStep: 1,
             initialTimeStep: 1, minTimeStep: 1)
-        let convergence = ConvergenceConfig(reltol: 1e-17, vntol: 1e-18, gmin: 0)
+        let convergence = ConvergenceConfig(reltol: 1e-17, vntol: 1e-18, gmin: gmin)
+        let events = try BufferingObserver(capacity: 2_000)
+        let observer = EventDispatcher(observers: [events])
         let result = try await TransientAnalysis(config: config, convergenceConfig: convergence).run(
-            plan: plan, devices: devices, solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken())
+            plan: plan, devices: devices, solver: SparseLUSolver(), observer: observer, cancellation: CancellationToken())
         #expect(result.timePoints == [0, 1, 2])
         for index in result.timePoints.indices {
             let voltage = try result.voltage(at: input, timeIndex: index)
             #expect(voltage == 0.1)
         }
         #expect(result.executionStatistics?.rejectedSteps == 0)
+        let trace = events.events
+        let end = try #require(trace.firstIndex { event in
+            if case .analysisFinished(let info) = event { return info.type == .dc && info.status == .completed }
+            return false
+        })
+        let attempts = trace[..<end].count { event in
+            if case .newtonIterationStarted = event { return true }
+            return false
+        }
+        let failures = trace[..<end].count { event in
+            if case .newtonConvergenceFailure = event { return true }
+            return false
+        }
+        #expect(failures == (gmin == 0 ? 0 : 3))
+        guard gmin > 0 else { return }
+
+        // Exhaust the shared counter during the final original-equation solve.
+        try #require(attempts > failures * convergence.maxIterations)
+        var restricted = limits()
+        restricted.maximumNewtonIterations = attempts - 1
+        var retry = config
+        retry.executionLimits = restricted
+        let stopped = try BufferingObserver(capacity: 2_000)
+        do {
+            _ = try await TransientAnalysis(config: retry, convergenceConfig: convergence).run(
+                plan: plan, devices: devices, solver: SparseLUSolver(),
+                observer: EventDispatcher(observers: [stopped]), cancellation: CancellationToken())
+            Issue.record("Recovery exceeded the cumulative Newton limit")
+        } catch let error as TransientExecutionError {
+            guard case .limitExceeded(let resource, let limit, let requested) = error else { throw error }
+            #expect(resource == "newtonIterations")
+            #expect(limit == attempts - 1)
+            #expect(requested == attempts)
+        }
+        let terminal = stopped.events.compactMap { event -> AnalysisFinishedInfo? in
+            if case .analysisFinished(let info) = event { return info }
+            return nil
+        }
+        #expect(terminal.map(\.type) == [.dc, .tran])
+        #expect(terminal.allSatisfy { $0.status == .failed })
     }
 
     @Test func rejectedMinimumStepCannotLoopOrComplete() async throws {

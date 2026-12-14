@@ -208,19 +208,38 @@ public struct DCAnalysis: Analysis, Sendable {
                 } catch let error as AnalysisError {
                     guard case .convergenceFailure = error else { throw error }
                     // Phase 3: Source stepping
-                    result = try await solveWithSourceStepping(
-                        plan: plan,
-                        devices: devices,
-                        initialGuess: initialGuess,
-                        precision: precision,
-                        ordinaryStages: ordinaryStages,
-                        solver: &solver,
-                        variableMap: variableMap,
-                        observer: observer,
-                        analysisID: analysisID,
-                        cancellation: cancellation
-                    )
-                    finalStageGmin = config.gmin
+                    do {
+                        result = try await solveWithSourceStepping(
+                            plan: plan,
+                            devices: devices,
+                            initialGuess: initialGuess,
+                            precision: precision,
+                            ordinaryStages: ordinaryStages,
+                            solver: &solver,
+                            variableMap: variableMap,
+                            observer: observer,
+                            analysisID: analysisID,
+                            cancellation: cancellation
+                        )
+                        finalStageGmin = config.gmin
+                    } catch let failure as AnalysisError {
+                        // Legacy Gmin can perturb a voltage-source equation beyond
+                        // its tolerance even when the original pair is representable.
+                        guard case .convergenceFailure = failure,
+                              case .transientInitialization = independentSourceMode,
+                              precision == nil, equationPolicy == nil, config.gmin > 0 else {
+                            throw failure
+                        }
+                        var original = config
+                        original.gmin = 0
+                        result = try await solveNR(
+                            config: original, initialGuess: initialGuess, initialLowComponents: nil,
+                            precision: nil, ordinaryStages: ordinaryStages,
+                            plan: plan, devices: devices, solver: &solver, variableMap: variableMap,
+                            observer: observer, analysisID: analysisID, cancellation: cancellation
+                        )
+                        finalStageGmin = 0
+                    }
                 }
             }
 
