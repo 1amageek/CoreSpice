@@ -6,6 +6,14 @@ extension TransientAnalysis {
     public func run(circuit: consuming PreparedNativeCircuit, solver: any LinearSolver,
                     observer: EventDispatcher?, cancellation: CancellationToken)
         async throws(SPICENativeExecutionError) -> NativeCircuitRun<TransientResult> {
+        try await run(circuit: circuit, solver: solver, observer: observer, cancellation: cancellation,
+            reportOperatingPointFailure: false)
+    }
+
+    package func run(circuit: consuming PreparedNativeCircuit, solver: any LinearSolver,
+                     observer: EventDispatcher?, cancellation: CancellationToken,
+                     reportOperatingPointFailure: Bool)
+        async throws(SPICENativeExecutionError) -> NativeCircuitRun<TransientResult> {
         let (record, devices) = circuit.takeState()
         do {
             guard try config.requiredExecutionLimits() == record.numericalLimits else {
@@ -19,7 +27,8 @@ extension TransientAnalysis {
                 analysis.executionBudget = budget
                 analysis.resultStorage = reservation
                 let result = try await analysis.run(plan: record.plan, devices: devices, solver: solver,
-                    observer: observer, cancellation: cancellation)
+                    observer: observer, cancellation: cancellation,
+                    reportOperatingPointFailure: reportOperatingPointFailure)
                 try NativeCircuitExecution.check(cancellation)
                 try NativeCircuitExecution.validateTransientResult(result, config: config,
                     precision: analysis.physicalResidualEncloser != nil)

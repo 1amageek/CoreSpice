@@ -1139,3 +1139,14 @@ takes constant time and space per proposal. The continuous integral of
 the reciprocal uncapped step gives N. Discrete startup, the minimum step,
 device events and LTE can change the actual count. No new transition or
 shared mutable state is involved. See the PR05 sampling contract in SPEC.md.
+
+## Transient failure origin
+
+The package caller may request attribution at the initial `runPrepared`
+call. Wrap only an AnalysisError convergence failure thrown by that call.
+Preserve the original cause. The public entry point opts out. UIC skips
+the call. Step failures, cancellation, validation outside that call,
+and other errors retain their original path. This describes the DC
+subanalysis, without asserting a specific solver or device inside it.
+A per-call argument and an immutable error carry the information. There
+is no event listener, new mutable state, vector copy or extra evaluation.

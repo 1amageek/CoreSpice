@@ -767,3 +767,11 @@ canonical DC/PULSE/SINE/PWL laws, full transient/Fourier time coverage and exact
 and condition identities. Other analyses retain the actual DC bias on `0...0`;
 the named DC sweep source keeps its complete override schedule. These inspection
 records grant no phase, initial-set or history guarantee.
+
+### Transient startup failures
+
+A JSON convergence failure with `convergence.phase` equal to
+`transient-operating-point` occurred during the initial DC solve of a
+transient. Supply the original transient options to the recovery command.
+The plan retains that phase and omits timestep and integration-method
+changes for this failure. An absent phase leaves the origin unspecified.

@@ -385,7 +385,8 @@ struct CoreSpicePreparedCommand {
         if let osdiCatalog { prepared = try await native.prepare(input, limits: nativeLimits, osdi: osdiCatalog.runtime) }
         else { prepared = try native.prepare(input, limits: nativeLimits) }
         let shared = try executionResources ?? AnalysisExecutionResources(limits: input.configuration.numericalLimits)
-        let output = try await native.execute(prepared, cancellation: cancellation, executionResources: shared)
+        let output = try await native.execute(prepared, cancellation: cancellation, executionResources: shared,
+            reportOperatingPointFailure: true)
         return output
     }
     private func requireExecutionUsage(_ resources: AnalysisExecutionResources?) throws -> AnalysisExecutionUsage {

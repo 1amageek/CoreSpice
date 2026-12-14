@@ -117,7 +117,12 @@ struct CoreSpiceConvergenceRecoveryObjectiveCommand: Sendable {
                 ),
             ]
         )
-        let problem = try CoreSpiceConvergenceRecoveryObjectiveBuilder().makePlanningProblem(request: request)
+        let problem: CoreSpiceConvergenceRecoveryPlanningProblem
+        do {
+            problem = try CoreSpiceConvergenceRecoveryObjectiveBuilder().makePlanningProblem(request: request)
+        } catch let error as CoreSpiceConvergenceRecoveryObjectiveError {
+            throw CLIError.invalidArguments(error.localizedDescription)
+        }
         let encoder = JSONEncoder()
         if pretty {
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -147,6 +152,10 @@ struct CoreSpiceConvergenceRecoveryObjectiveCommand: Sendable {
         decoder: JSONDecoder
     ) throws -> T {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
-        return try decoder.decode(type, from: data)
+        do {
+            return try decoder.decode(type, from: data)
+        } catch let error as DecodingError {
+            throw CLIError.invalidArguments("Invalid recovery input at \(path): \(error)")
+        }
     }
 }

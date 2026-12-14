@@ -20,6 +20,7 @@ public struct CoreSpiceConvergenceDiagnostic: Codable, Sendable, Hashable {
     public var iteration: Int?
     public var residualNorm: Double?
     public var time: Double?
+    public var phase: CoreSpiceConvergencePhase?
     public var suggestedActions: [String]
 
     public init(
@@ -50,6 +51,7 @@ public struct CoreSpiceConvergenceDiagnostic: Codable, Sendable, Hashable {
         case iteration
         case residualNorm
         case time
+        case phase
         case suggestedActions
     }
 
@@ -62,6 +64,7 @@ public struct CoreSpiceConvergenceDiagnostic: Codable, Sendable, Hashable {
         iteration = try container.decodeIfPresent(Int.self, forKey: .iteration)
         residualNorm = try container.decodeIfPresent(Double.self, forKey: .residualNorm)
         time = try container.decodeIfPresent(Double.self, forKey: .time)
+        phase = try container.decodeIfPresent(CoreSpiceConvergencePhase.self, forKey: .phase)
         suggestedActions = try container.decode([String].self, forKey: .suggestedActions)
     }
 }
@@ -363,6 +366,11 @@ public struct CoreSpiceConvergenceRecoveryObjectiveBuilder: Sendable {
         }
         for (index, diagnostic) in request.diagnosticReport.diagnostics.enumerated() {
             try validate(diagnostic: diagnostic, index: index + 1)
+            if diagnostic.phase == .transientOperatingPoint && reportAnalysisType.lowercased() != "tran" {
+                throw CoreSpiceConvergenceRecoveryObjectiveError.analysisTypeMismatch(
+                    report: "tran", options: optionsAnalysisType
+                )
+            }
         }
         try validate(sourceRef: request.netlistRef, index: 1, emptyPathError: .emptyNetlistRef)
         for (index, sourceRef) in request.sourceRefs.enumerated() {
@@ -424,7 +432,7 @@ public struct CoreSpiceConvergenceRecoveryObjectiveBuilder: Sendable {
     ) -> [CoreSpiceConvergenceDiagnostic] {
         diagnostics.map { diagnostic in
             let providedActions = nonEmptyStrings(diagnostic.suggestedActions)
-            return CoreSpiceConvergenceDiagnostic(
+            var result = CoreSpiceConvergenceDiagnostic(
                 severity: trimmed(diagnostic.severity),
                 code: trimmed(diagnostic.code),
                 message: trimmed(diagnostic.message),
@@ -436,6 +444,8 @@ public struct CoreSpiceConvergenceRecoveryObjectiveBuilder: Sendable {
                     ? suggestedActions(for: diagnostic)
                     : providedActions
             )
+            result.phase = diagnostic.phase
+            return result
         }
     }
 
@@ -560,7 +570,8 @@ public struct CoreSpiceConvergenceRecoveryObjectiveBuilder: Sendable {
                 )
             )
         }
-        if diagnostics.contains(where: isTimestepDiagnostic), let timestep = options.timestep {
+        if diagnostics.contains(where: { $0.phase != .transientOperatingPoint && isTimestepDiagnostic($0) }),
+           let timestep = options.timestep {
             retryOptions.append(
                 CoreSpiceConvergenceRetryOption(
                     optionID: "reduce-timestep",
@@ -574,6 +585,7 @@ public struct CoreSpiceConvergenceRecoveryObjectiveBuilder: Sendable {
             )
         }
         if options.analysisType.lowercased() == "tran"
+            && diagnostics.contains(where: { $0.phase != .transientOperatingPoint })
             && options.integrationMethod?.lowercased() != "backward-euler" {
             retryOptions.append(
                 CoreSpiceConvergenceRetryOption(

@@ -141,12 +141,22 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting,
     public func execute(_ prepared: consuming PreparedNativeSPICESimulation, cancellation: CancellationToken,
                         executionResources: AnalysisExecutionResources?)
         async throws(SPICENativeExecutionError) -> SPICENativeSimulationOutput {
+        try await execute(prepared, cancellation: cancellation, executionResources: executionResources,
+            reportOperatingPointFailure: false)
+    }
+    package func execute(_ prepared: consuming PreparedNativeSPICESimulation, cancellation: CancellationToken,
+                         executionResources: AnalysisExecutionResources?, reportOperatingPointFailure: Bool)
+        async throws(SPICENativeExecutionError) -> SPICENativeSimulationOutput {
         let record = prepared.record.circuitPreparation
-        do { return try await checkedExecute(prepared, cancellation: cancellation, executionResources: executionResources) }
+        do {
+            return try await checkedExecute(prepared, cancellation: cancellation, executionResources: executionResources,
+                reportOperatingPointFailure: reportOperatingPointFailure)
+        }
         catch { throw NativeCircuitExecution.failure(error, closing: record) }
     }
     private func checkedExecute(_ prepared: consuming PreparedNativeSPICESimulation,
-                                cancellation: CancellationToken, executionResources: AnalysisExecutionResources?) async throws -> SPICENativeSimulationOutput {
+                                cancellation: CancellationToken, executionResources: AnalysisExecutionResources?,
+                                reportOperatingPointFailure: Bool) async throws -> SPICENativeSimulationOutput {
         try NativeCircuitExecution.check(cancellation)
         let record = prepared.record
         let input = record.input, plan = record.plan, config = input.configuration
@@ -248,7 +258,8 @@ public struct SPICENativeSimulation: SPICENativePreparing, SPICENativeExecuting,
             statistics = actual; reservation = run.reservation; phases = run.phases
         case .transient(let transient):
             let run = try await TransientAnalysis(config: transient, convergenceConfig: config.options.convergence)
-                .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation)
+                .run(circuit: circuit, solver: solver, observer: nil, cancellation: cancellation,
+                     reportOperatingPointFailure: reportOperatingPointFailure)
             operatingPoint = run.result.operatingPoint; transientResult = run.result
             waveform = try WaveformData.from(transientResult: run.result, variableLayout: layout, title: "Transient")
             guard let actual = run.statistics else { throw SPICENativeExecutionError.invalidOutput }

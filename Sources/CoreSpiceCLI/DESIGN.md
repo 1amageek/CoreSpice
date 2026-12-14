@@ -1181,3 +1181,18 @@ the input path as a source reference. The caller remains responsible for
 matching the deck and options to the failure. No new execution state,
 shared storage or retry loop is introduced. Verify with the command,
 typed and wrapped errors, malformed inputs and a real prepared failure.
+
+### Transient operating-point origin
+
+| Boundary | Evidence and action |
+|---|---|
+| CLI → Native → Analysis | Request the [initial solve origin](../CoreSpiceAnalysis/DESIGN.md#transient-failure-origin) only on CLI transient executions. Native keeps its existing numerical error and cleanup handling. |
+| Failure → diagnostic | Preserve the measured numbers, cause text and stable outer fields. Copy a typed optional phase. Reject unknown phases and incompatible retry targets. |
+| Diagnostic → options | Only diagnostics outside this phase may justify a timestep change. Omit a method switch if all diagnostics identify this phase. Preserve independent proposals and the diagnostic-only outcome. |
+
+The phase describes the failed subanalysis. It carries no time, device
+or run identity. Legacy untagged measurements remain unclassified.
+
+At the recovery command boundary, malformed JSON schemas and invalid
+planning requests are argument failures. Preserve separate file access
+errors. Reject invalid inputs before writing the planning output.

@@ -179,6 +179,35 @@ struct BoundedTransientContractTests {
         #expect(finished.first?.failure != nil)
     }
 
+    @Test func initialNewtonOriginRequiresExplicitOptIn() async throws {
+        let (netlist, _) = try CircuitFactory.resistiveDivider(v: 1, r1: 1_000, r2: 1_000)
+        let analysis = TransientAnalysis(config: TransientConfig(stopTime: 1e-9, executionLimits: limits()),
+            convergenceConfig: ConvergenceConfig(maxIterations: 1, gmin: 0))
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let original: AnalysisError
+        do {
+            _ = try await analysis.run(plan: plan, devices: devices, solver: SparseLUSolver(),
+                observer: nil, cancellation: CancellationToken())
+            Issue.record("Expected initial solve failure")
+            return
+        } catch let error as AnalysisError {
+            original = error
+        }
+        let (nextPlan, nextDevices) = try CircuitFactory.compile(netlist)
+        do {
+            _ = try await analysis.run(plan: nextPlan, devices: nextDevices, solver: SparseLUSolver(),
+                observer: nil, cancellation: CancellationToken(), reportOperatingPointFailure: true)
+            Issue.record("Expected attributed initial solve failure")
+        } catch let failure as TransientOperatingPointFailure {
+            guard case .convergenceFailure(let count, let norm) = original,
+                  case .convergenceFailure(let reportedCount, let reportedNorm) = failure.cause else {
+                Issue.record("Expected Newton convergence failure")
+                return
+            }
+            #expect(count == reportedCount && norm == reportedNorm)
+        }
+    }
+
     @Test func DCRecoveryConsumesSameAttemptBudget() async throws {
         let (netlist, _) = try CircuitFactory.resistiveDivider(v: 1, r1: 1_000, r2: 1_000)
         let (plan, devices) = try CircuitFactory.compile(netlist)

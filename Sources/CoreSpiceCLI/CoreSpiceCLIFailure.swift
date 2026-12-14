@@ -381,6 +381,9 @@ extension CoreSpiceCLIFailure {
     case let waveformError as WaveformError:
       self.init(code: "analysis.waveform-admission", message: Self.describe(waveformError), stage: "analysis")
 
+    case let startup as TransientOperatingPointFailure:
+      self.init(analysisError: startup.cause, phase: .transientOperatingPoint)
+
     case let analysisError as AnalysisError:
       self.init(analysisError: analysisError)
 
@@ -509,12 +512,12 @@ extension CoreSpiceCLIFailure {
     }
   }
 
-  private init(analysisError: AnalysisError) {
+  private init(analysisError: AnalysisError, phase: CoreSpiceConvergencePhase? = nil) {
     let code: String
     var suggestedActions: [String]? = nil
     switch analysisError {
     case .convergenceFailure(let iterations, let residualNorm):
-      let detail = CoreSpiceCLIConvergenceFailure(iterations: iterations, residualNorm: residualNorm)
+      let detail = CoreSpiceCLIConvergenceFailure(iterations: iterations, residualNorm: residualNorm, phase: phase)
       self.init(convergence: detail, message: Self.describe(analysisError))
       return
     case .nonFiniteSolution:

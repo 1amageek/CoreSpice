@@ -814,7 +814,8 @@ struct Session {
     }
     let native = SPICENativeSimulation()
     let owner = try await native.prepare(prepared.input, limits: prepared.limits, osdi: prepared.runtime)
-    let output = try await native.execute(owner, cancellation: cancellation)
+    let output = try await native.execute(owner, cancellation: cancellation, executionResources: nil,
+      reportOperatingPointFailure: true)
     let completed = try CoreSpiceCLIPreparedRunRecord(output, budget: budget)
     // Build the replacement while the last complete observation remains owned.
     var candidate = self
@@ -1247,7 +1248,8 @@ struct Session {
     case .transient(let spec):
       let config = try Self.makeTransientConfig(spec: spec, values: values, limits: policy.numericalLimits)
       let run = try await TransientAnalysis(config: config, convergenceConfig: options.convergence)
-        .run(circuit: owner, solver: solver, observer: nil, cancellation: cancellation)
+        .run(circuit: owner, solver: solver, observer: nil, cancellation: cancellation,
+             reportOperatingPointFailure: true)
       waveform = try .checkedFrom(transientResult: run.result, variableLayout: variableLayout(record, map: run.result.variableMap), title: "Transient"); phases = run.phases
       operatingPoint = run.result.operatingPoint; transient = run.result
     case .ac(let spec):

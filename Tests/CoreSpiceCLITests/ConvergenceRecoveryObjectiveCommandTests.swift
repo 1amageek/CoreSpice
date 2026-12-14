@@ -35,6 +35,58 @@ struct ConvergenceRecoveryObjectiveCommandTests {
         #expect(plan.sourceRefs.contains { $0.path == failureURL.path })
     }
 
+    @Test func transientInitialFailureOnlyOffersApplicableRetries() async throws {
+        let root = try makeTemporaryRoot("initial-dc")
+        defer { removeTemporaryRoot(root) }
+        let deck = root.appending(path: "deck.cir")
+        let csv = root.appending(path: "wave.csv")
+        let failureURL = root.appending(path: "failure.json")
+        let optionsURL = root.appending(path: "options.json")
+        let output = root.appending(path: "plan.json")
+        let source = "Startup\n.options itl1=1\nV1 x 0 1\nR1 x 0 1k\n.tran 50p 4n\n.end\n"
+        try source.write(to: deck, atomically: true, encoding: .utf8)
+        let prepared = CoreSpicePreparedCommand(arguments: [deck.path, "--json", "--csv", csv.path])
+        do {
+            _ = try await prepared.execute()
+            Issue.record("Initial solve unexpectedly succeeded")
+            return
+        } catch {
+            let failure = CoreSpiceCLIFailure(error: error)
+            #expect(failure.code == "analysis.convergence-failure")
+            #expect(failure.convergence?.iterations == 1)
+            try writeJSON(failure, to: failureURL)
+        }
+        #expect(!FileManager.default.fileExists(atPath: csv.path))
+        let command = try CoreSpiceConvergenceRecoveryObjectiveCommand(arguments: [
+            "--diagnostic-report", failureURL.path, "--netlist", deck.path,
+            "--analysis-options", optionsURL.path, "--output", output.path,
+        ])
+        try writeJSON(CoreSpiceConvergenceAnalysisOptions(analysisType: "op"), to: optionsURL)
+        #expect(throws: CLIError.self) { try command.run() }
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+        let options = CoreSpiceConvergenceAnalysisOptions(
+            analysisType: "tran", maxIterations: 1, timestep: 5e-11, integrationMethod: "trapezoidal")
+        try writeJSON(options, to: optionsURL)
+        try command.run()
+        let plan = try readJSON(CoreSpiceConvergenceRecoveryPlanningProblem.self, from: output)
+        #expect(plan.retryOptions.map(\.action) == ["increase-max-iterations"])
+        #expect(plan.diagnostics.first?.phase == .transientOperatingPoint)
+
+        var startup = try #require(plan.diagnostics.first)
+        startup.message = "The timestep is unrelated to the initial solve"
+        var report = CoreSpiceConvergenceDiagnosticReport(analysisType: "tran", diagnostics: [startup])
+        try writeJSON(report, to: failureURL)
+        try command.run()
+        let startupOnly = try readJSON(CoreSpiceConvergenceRecoveryPlanningProblem.self, from: output)
+        #expect(startupOnly.retryOptions.map(\.action) == ["increase-max-iterations"])
+        report.diagnostics.append(.init(severity: "error", code: "timestep", message: "Step rejection"))
+        try writeJSON(report, to: failureURL)
+        try command.run()
+        let mixed = try readJSON(CoreSpiceConvergenceRecoveryPlanningProblem.self, from: output)
+        #expect(mixed.retryOptions.contains { $0.action == "reduce-timestep" })
+        #expect(mixed.retryOptions.contains { $0.action == "switch-integration-method" })
+    }
+
     @Test func refusesIncompleteOrAmbiguousFailuresBeforeWritingAPlan() throws {
         let root = try makeTemporaryRoot("rejected-failure")
         defer { removeTemporaryRoot(root) }
@@ -54,6 +106,7 @@ struct ConvergenceRecoveryObjectiveCommandTests {
             ["convergence": NSNull()], ["stage": "measure"], ["status": "succeeded"],
             ["code": "analysis.cancelled"], ["convergence": ["iterations": 0, "residualNorm": 1]],
             ["convergence": ["iterations": 2, "residualNorm": -1]],
+            ["convergence": ["iterations": 2, "residualNorm": 1, "phase": "unknown"]],
             ["analysisType": "tran", "diagnostics": [
                 ["severity": "error", "code": "other", "message": "Other failure", "suggestedActions": []]
             ]],
@@ -62,7 +115,7 @@ struct ConvergenceRecoveryObjectiveCommandTests {
             let fields = original.merging(mutation) { _, value in value }
             let bytes = try JSONSerialization.data(withJSONObject: fields)
             try bytes.write(to: failureURL)
-            #expect(throws: (any Error).self) { try command.run() }
+            #expect(throws: CLIError.self) { try command.run() }
             #expect(!FileManager.default.fileExists(atPath: output.path))
         }
     }

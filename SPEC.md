@@ -285,3 +285,19 @@ analysis-type check. Reject ambiguous, incomplete or unrelated failures
 without writing a plan. [CLI](Sources/CoreSpiceCLI/DESIGN.md#newton-failure-handoff)
 owns the distinction between a requested retry target and a failing stage.
 A proposed retry never authorizes execution, relaxation or acceptance.
+
+## PR14 transient operating-point recovery
+
+A prepared or direct CLI transient whose initial operating-point solve throws
+a typed convergence failure records `convergence.phase` as
+`transient-operating-point`. Preserve the existing status, stage, code,
+message and Newton measurements. Keep the phase absent when the boundary
+did not establish it. Existing public Analysis and Native calls retain
+their original error types and cleanup behavior.
+
+The recovery objective carries the phase into its diagnostic and requires
+a transient retry target. An operating-point diagnostic cannot justify
+a timestep or integration-method retry. Preserve applicable Newton and
+GMIN proposals, legacy inputs, and unrelated diagnostics in mixed reports.
+Test a failed initial solve, failure after initialization, UIC, successful
+output, original API errors, round-trip planning and incompatible targets.

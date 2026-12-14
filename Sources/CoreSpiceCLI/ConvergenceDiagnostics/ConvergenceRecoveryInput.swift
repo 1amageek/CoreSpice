@@ -29,10 +29,12 @@ enum ConvergenceRecoveryInput: Decodable {
               let detail = failure.convergence, detail.isValid else {
             throw CLIError.invalidArguments("expected a Newton failure with iteration count and residual norm")
         }
-        self = .failure(CoreSpiceConvergenceDiagnostic(
+        var diagnostic = CoreSpiceConvergenceDiagnostic(
             severity: "error", code: failure.code, message: failure.message,
             iteration: detail.iterations, residualNorm: detail.residualNorm,
-            suggestedActions: ["inspect-nonlinear-device-bias", "compare-convergence-result"]))
+            suggestedActions: ["inspect-nonlinear-device-bias", "compare-convergence-result"])
+        diagnostic.phase = detail.phase
+        self = .failure(diagnostic)
     }
 
     func report(retryTarget: String) -> CoreSpiceConvergenceDiagnosticReport {

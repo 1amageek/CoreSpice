@@ -81,6 +81,18 @@ public struct TransientAnalysis: Analysis, Sendable {
         observer: EventDispatcher?,
         cancellation: CancellationToken
     ) async throws -> TransientResult {
+        try await run(plan: plan, devices: devices, solver: solver, observer: observer,
+            cancellation: cancellation, reportOperatingPointFailure: false)
+    }
+
+    package func run(
+        plan: ExecutionPlan,
+        devices: [any BoundDevice],
+        solver: any LinearSolver,
+        observer: EventDispatcher?,
+        cancellation: CancellationToken,
+        reportOperatingPointFailure: Bool
+    ) async throws -> TransientResult {
         let preparedCircuit = try PreparedCircuit(plan: plan, devices: devices)
         let analysisID = AnalysisID()
         let startTimestamp = Timestamp()
@@ -187,13 +199,19 @@ public struct TransientAnalysis: Analysis, Sendable {
                 dcAnalysis.resultStorage = resultStorage
                 dcAnalysis.numericalStatePreparation = statePreparation
                 dcAnalysis.preparedExecution = execution
-                let dcResult = try await dcAnalysis.runPrepared(
-                    plan: plan,
-                    devices: devices,
-                    solver: &mutableSolver,
-                    observer: observer,
-                    cancellation: cancellation
-                )
+                let dcResult: DCResult
+                do {
+                    dcResult = try await dcAnalysis.runPrepared(
+                        plan: plan,
+                        devices: devices,
+                        solver: &mutableSolver,
+                        observer: observer,
+                        cancellation: cancellation
+                    )
+                } catch let error as AnalysisError {
+                    guard reportOperatingPointFailure, case .convergenceFailure = error else { throw error }
+                    throw TransientOperatingPointFailure(cause: error)
+                }
                 try budget.admitSavedScalars(dcResult.variables.count)
                 operatingPoint = dcResult
                 initialSolution = dcResult.variables
