@@ -46,7 +46,7 @@ struct CoreSpiceCLISupplyCoverage: Codable, Sendable {
         switch coverage.waveform {
         case .dc(let value): family = "dc"; values = [value]
         case .pulse(let first, let second, let delay, let rise, let fall, let width, let period):
-            family = "pulse"; values = [first, second, delay, rise, fall, width, period]
+            family = "indexedPulse"; values = [first, second, delay, rise, fall, width, period]
         case .sine(let offset, let amplitude, let frequency, let delay, let phase):
             family = "sine"; values = [offset, amplitude, frequency, delay, phase]
         case .dampedSine(let offset, let amplitude, let frequency, let delay, let damping, let phase):
@@ -72,14 +72,16 @@ struct CoreSpiceCLISupplyCoverage: Codable, Sendable {
         guard time.isFinite, time >= startTime, time <= stopTime else {
             throw SPICEPrescribedSupplyCoverage.Failure.missingTimeCoverage
         }
-        return try waveform().value(at: time)
+        let law = try waveform()
+        if family == "pulse" { return try law.historicalPulseValue(at: time) }
+        return law.value(at: time)
     }
 
     private func waveform() throws -> Waveform {
         let keys: [String]
         switch family {
         case "dc": keys = ["v"]
-        case "pulse": keys = ["v1", "v2", "td", "tr", "tf", "pw", "per"]
+        case "pulse", "indexedPulse": keys = ["v1", "v2", "td", "tr", "tf", "pw", "per"]
         case "sine": keys = ["vo", "va", "freq", "td", "phase"]
         case "dampedSine": keys = ["vo", "va", "freq", "td", "theta", "phase"]
         case "pwl": keys = []

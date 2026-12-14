@@ -1948,7 +1948,7 @@ reconstruction. Old facts are verified under their retained old identity and nev
 emitted, relabelled as new execution, or converted into fresh checked authority.
 The source-semantic marker is defined once below Native and IO by Devices as
 `Waveform.sourceSemanticsIdentity`, exactly
-`independent-source.standard-sin-theta-phase.explicit-dc.v2`. IO encodes this shared
+`independent-source.standard-sin-theta-phase.explicit-dc.indexed-pulse.v3`. IO encodes this shared
 Devices-owned marker in its effective-configuration domains. No numerical solver identity changes.
 
 Source override projection removes the complete admitted transient family including

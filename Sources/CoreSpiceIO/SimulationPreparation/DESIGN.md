@@ -568,7 +568,7 @@ validates canonical values and identities but cannot recreate executable authori
 
 Independent-source effective configuration identities include the shared semantic
 Devices-owned `Waveform.sourceSemanticsIdentity` tag
-(`independent-source.standard-sin-theta-phase.explicit-dc.v2`), regardless of the
+(`independent-source.standard-sin-theta-phase.explicit-dc.indexed-pulse.v3`), regardless of the
 selected external-MOS/OSDI identity domain. Canonical damped sine laws encode every
 coefficient, including signed damping and phase. Exact captured source identity
 continues to retain source spelling and unused source coefficients.

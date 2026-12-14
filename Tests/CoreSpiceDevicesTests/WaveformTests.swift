@@ -37,6 +37,65 @@ struct WaveformTests {
 
     // MARK: - Pulse Waveform Tests
 
+    @Test func pulseClockUsesRepresentedEdgesAfterDelay() throws {
+        let delay = 1e-3
+        let wave = Waveform.pulse(v1: 0, v2: 1, delay: delay, rise: 1e-12,
+                                   fall: 1e-12, width: 5e-12, period: 2e-11)
+        let edges = try wave.breakpoints(in: 0...(delay + 1e-11), maximumCount: 4)
+        #expect(edges == [delay, delay + 1e-12, delay + 6e-12, delay + 7e-12])
+        #expect(edges.map { wave.value(at: $0) } == [0, 1, 1, 0])
+        let end = delay + 7e-12
+        #expect(wave.value(at: end.nextDown) > 0)
+        #expect(wave.value(at: end.nextUp) == 0)
+        let middle = delay + 0.5e-12
+        #expect(wave.value(at: middle) == (middle - delay) / 1e-12)
+        let falling = delay + 6.5e-12
+        #expect(wave.value(at: falling) == 1 - ((falling - delay) - (1e-12 + 5e-12)) / 1e-12)
+    }
+
+    @Test func pulseClockRepeatsWithoutDriftAndSlicesExactly() throws {
+        let wave = Waveform.pulse(v1: -2, v2: 3, delay: 0, rise: 0, fall: 0, width: 0.04, period: 0.1)
+        let schedule = try wave.breakpoints(in: 0...10, maximumCount: 402)
+        try #require(schedule.count == 402)
+        for index in 0..<100 {
+            let start = Double(index) * 0.1
+            let end = start + 0.04
+            let offset = 4 * index
+            try #require(Array(schedule[offset..<(offset + 4)]) == [start, start, end, end])
+            try #require(wave.value(at: start) == 3 && wave.value(at: end) == -2)
+            try #require(wave.value(at: start.nextDown) == -2 && wave.value(at: end.nextDown) == 3)
+            let slice = try wave.breakpoints(in: start...end, maximumCount: 4)
+            try #require(slice == [start, start, end, end])
+        }
+        #expect(throws: WaveformError.breakpointLimitExceeded(401)) {
+            try wave.breakpoints(in: 0...10, maximumCount: 401)
+        }
+    }
+
+    @Test func pulseClockSharesFullPeriodBoundaryAndRejectsStalls() throws {
+        let full = Waveform.pulse(v1: -1, v2: 1, delay: 0.3, rise: 0, fall: 0, width: 0.1, period: 0.1)
+        let t = 0.3.addingProduct(5, 0.1)
+        let edges = try full.breakpoints(in: t...t, maximumCount: 4)
+        #expect(edges == [t, t, t, t])
+        #expect(full.value(at: t) == 1)
+        let stalled = Waveform.pulse(v1: 0, v2: 1, delay: 1, rise: 0, fall: 0, width: 0, period: 1e-20)
+        #expect(throws: WaveformError.nonProgressingCycle) {
+            try stalled.breakpoints(in: 0...1, maximumCount: 8)
+        }
+    }
+
+    @Test func pulseClockSeparatesScalarPhaseFromUnrepresentableSchedule() throws {
+        let wave = Waveform.pulse(v1: -1, v2: 1, delay: 0, rise: 0, fall: 0, width: 0.25, period: 1)
+        let time = 0x1p53
+        #expect(wave.value(at: time) == 1)
+        #expect(throws: WaveformError.nonProgressingCycle) {
+            try wave.breakpoints(in: time...time, maximumCount: 4)
+        }
+        #expect(throws: WaveformError.invalidDomain) {
+            try Waveform.dc(0).historicalPulseValue(at: 0)
+        }
+    }
+
     @Test func pulseWaveformBeforeDelay() throws {
         let waveform = Waveform.pulse(
             v1: 0.0, v2: 5.0, delay: 1e-6,

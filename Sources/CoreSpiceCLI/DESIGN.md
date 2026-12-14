@@ -1137,6 +1137,14 @@ mismatch. CLI save/reload regressions
 exercise actual transient source voltages and gap/mismatch refusal through the same
 public IO coverage contract. Source files remain the replay authority.
 
+Canonical PULSE coverage now uses `indexedPulse` and the
+[Devices clock](../CoreSpiceDevices/Devices/DESIGN.md#pulse-clock). Both
+this and inspection-only historical `pulse` use seven ordered values:
+low, high, delay, rise, fall, width and period. Validate both through
+the shared voltage descriptor. Only historical inspection evaluates the
+old elapsed-time remainder law. Never emit the historical discriminator
+for fresh execution. Unknown families and invalid lengths fail decoding.
+
 Canonical source SIN uses supply family `dampedSine` with six ordered values:
 offset, amplitude, frequency, delay, signed damping, phase. Reload admits all six
 through the shared Devices source descriptor and validates the complete saved time

@@ -112,6 +112,39 @@ struct PrescribedSupplyCLITests {
         }
     }
 
+    @Test func pulseClockPersistsWithoutReinterpretingHistoricalCoverage() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".cir")
+        let deck = "pulse\nVDD out 0 PULSE(0 1 1m 1p 1p 5p 20p)\nR1 out 0 1k\n.tran 0.03 1.00000001m\n.end\n"
+        try deck.write(to: url, atomically: true, encoding: .utf8)
+        defer {
+            do { try FileManager.default.removeItem(at: url) }
+            catch { Issue.record("Temporary fixture cleanup failed: \(error)") }
+        }
+        let result = try await CoreSpicePreparedCommand(arguments: [url.path, "--supply-binding", "vdd", "1", "0"])
+            .executeWithRecord()
+        let encoded = try CoreSpiceCLIJSON.encode(result.record)
+        let record = try JSONDecoder().decode(CoreSpiceCLIPreparedRunRecord.self, from: Data(encoded.utf8))
+        let coverage = try #require(record.prescribedSupplyCoverage?.first)
+        #expect(coverage.family == "indexedPulse")
+        let end = 1e-3 + 7e-12
+        #expect(try coverage.value(at: end) == 0)
+        let wave = result.output.waveform
+        let column = try #require(wave.variables.firstIndex { $0.name.lowercased() == "v(out)" })
+        let index = try #require(wave.sweepValues.firstIndex(of: end))
+        #expect(wave.realValue(variable: column, point: index) == 0)
+
+        let original = try JSONEncoder().encode(coverage)
+        var fields = try #require(JSONSerialization.jsonObject(with: original) as? [String: Any])
+        fields["family"] = "pulse"
+        let bytes = try JSONSerialization.data(withJSONObject: fields)
+        let historical = try JSONDecoder().decode(CoreSpiceCLISupplyCoverage.self, from: bytes)
+        #expect(try historical.value(at: end) == 2.7970619043138356e-8)
+        fields["values"] = Array(coverage.values.dropLast())
+        let incomplete = try JSONSerialization.data(withJSONObject: fields)
+        let invalid = try JSONDecoder().decode(CoreSpiceCLISupplyCoverage.self, from: incomplete)
+        #expect(throws: (any Error).self) { try invalid.value(at: end) }
+    }
+
     @Test func historicalUndampedSineInspectionKeepsItsPreDelayHold() throws {
         let identity = String(repeating: "a", count: 64)
         let fields: [String: Any] = ["sourceName": "vdd", "positiveNode": 1, "negativeNode": 0,

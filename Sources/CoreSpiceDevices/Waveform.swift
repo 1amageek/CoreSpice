@@ -13,7 +13,7 @@ public struct PWLPoint: Sendable {
 
 /// Time-varying source waveforms for transient analysis.
 public enum Waveform: Sendable {
-    package static let sourceSemanticsIdentity = "independent-source.standard-sin-theta-phase.explicit-dc.v2"
+    package static let sourceSemanticsIdentity = "independent-source.standard-sin-theta-phase.explicit-dc.indexed-pulse.v3"
 
     /// Constant DC value.
     case dc(Double)
@@ -150,18 +150,22 @@ public enum Waveform: Sendable {
                   delay >= 0, rise >= 0, fall >= 0, width >= 0, period > 0 else {
                 throw WaveformError.invalidDomain
             }
-            var cycle = delay
-            if interval.lowerBound > delay + period {
-                cycle = delay + floor((interval.lowerBound - delay) / period) * period
-            }
-            while cycle <= interval.upperBound {
-                try append(cycle)
-                try append(cycle + rise)
-                try append(cycle + rise + width)
-                try append(cycle + rise + width + fall)
-                let next = cycle + period
-                guard next.isFinite, next > cycle else { throw WaveformError.nonProgressingCycle }
-                cycle = next
+            guard interval.upperBound >= delay else { return [] }
+            let clock = PulseClock(delay: delay, period: period, rise: rise, width: width, fall: fall)
+            let first = clock.index(at: max(delay, interval.lowerBound))
+            guard first < PulseClock.indexLimit else { throw WaveformError.nonProgressingCycle }
+            // A full-period pulse can also end at the slice's first cycle start.
+            var index = first > 0 && clock.start(first) == interval.lowerBound ? first - 1 : first
+            while clock.start(index) <= interval.upperBound {
+                let edges = clock.edges(index)
+                guard edges.next.isFinite, edges.next > edges.start else {
+                    throw WaveformError.nonProgressingCycle
+                }
+                try append(edges.start)
+                try append(edges.high)
+                try append(edges.falling)
+                try append(edges.low)
+                index += 1
             }
         }
         return result
@@ -169,29 +173,100 @@ public enum Waveform: Sendable {
 
     // MARK: - Private Evaluation Helpers
 
+    /// The solver, device stamps and residual checks share the same represented edges.
+    private struct PulseClock {
+        static let indexLimit = 0x1p53
+        let delay: Double
+        let period: Double
+        let rise: Double
+        let width: Double
+        let fall: Double
+
+        func start(_ index: Double) -> Double {
+            delay.addingProduct(index, period)
+        }
+
+        /// The quotient may round across a cycle boundary in either direction.
+        func index(at time: Double) -> Double {
+            if time == delay || time < start(1) { return 0 }
+            let estimate = min(Self.indexLimit, ((time - delay) / period).rounded(.down))
+            if estimate < Self.indexLimit, start(estimate) <= time, time < start(estimate + 1) {
+                return estimate
+            }
+            if estimate > 0, start(estimate - 1) <= time, time < start(estimate) {
+                return estimate - 1
+            }
+            if estimate + 1 < Self.indexLimit, start(estimate + 1) <= time, time < start(estimate + 2) {
+                return estimate + 1
+            }
+            guard time < start(Self.indexLimit) else { return Self.indexLimit }
+            var lower = 0.0
+            var upper = Self.indexLimit
+            while upper - lower > 1 {
+                let middle = lower + ((upper - lower) / 2).rounded(.down)
+                if start(middle) <= time { lower = middle } else { upper = middle }
+            }
+            return lower
+        }
+
+        func edges(_ index: Double) -> (start: Double, high: Double, falling: Double, low: Double, next: Double) {
+            let origin = start(index)
+            let next = start(index + 1)
+            func edge(_ offset: Double) -> Double {
+                offset >= period ? next : min(next, origin + offset)
+            }
+            let plateauEnd = rise + width
+            return (origin, edge(rise), edge(plateauEnd), edge(plateauEnd + fall), next)
+        }
+    }
+
     private static func evaluatePulse(
         time: Double, v1: Double, v2: Double, delay: Double,
         rise: Double, fall: Double, width: Double, period: Double
     ) -> Double {
-        guard time >= delay else { return v1 }
-        guard period > 0 else { return v1 }
-
-        let t = (time - delay).truncatingRemainder(dividingBy: period)
-        if t < rise {
-            // Rising edge
-            let fraction = rise > 0 ? t / rise : 1.0
-            return v1 + (v2 - v1) * fraction
-        } else if t < rise + width {
-            // Pulse high
-            return v2
-        } else if t < rise + width + fall {
-            // Falling edge
-            let fraction = fall > 0 ? (t - rise - width) / fall : 1.0
-            return v2 + (v1 - v2) * fraction
-        } else {
-            // Pulse low
-            return v1
+        guard time >= delay, period > 0 else { return v1 }
+        let clock = PulseClock(delay: delay, period: period, rise: rise, width: width, fall: fall)
+        let index = clock.index(at: time)
+        if index == PulseClock.indexLimit {
+            // Scalar queries still have a periodic phase beyond the last consecutive
+            // binary64 cycle index. A transient schedule explicitly rejects this range.
+            return phaseValue(time: time, v1: v1, v2: v2, delay: delay, rise: rise,
+                              fall: fall, width: width, period: period)
         }
+        let edges = clock.edges(index)
+        if time < edges.high {
+            // Rounded endpoints select the segment. They must not rescale its slope.
+            let fraction = min(1, (time - edges.start) / rise)
+            return v1 + (v2 - v1) * fraction
+        }
+        if time < edges.falling { return v2 }
+        if time < edges.low {
+            if time == edges.falling { return v2 }
+            let elapsed = (time - edges.start) - (rise + width)
+            let fraction = min(1, max(0, elapsed / fall))
+            return v2 + (v1 - v2) * fraction
+        }
+        return v1
+    }
+
+    /// Only for inspection of pre-indexed pulse records, never for a new transient.
+    package func historicalPulseValue(at time: Double) throws -> Double {
+        guard case .pulse(let v1, let v2, let delay, let rise, let fall, let width, let period) = self,
+              period > 0 else { throw WaveformError.invalidDomain }
+        guard time >= delay else { return v1 }
+        return Self.phaseValue(time: time, v1: v1, v2: v2, delay: delay, rise: rise,
+                               fall: fall, width: width, period: period)
+    }
+
+    private static func phaseValue(
+        time: Double, v1: Double, v2: Double, delay: Double,
+        rise: Double, fall: Double, width: Double, period: Double
+    ) -> Double {
+        let t = (time - delay).truncatingRemainder(dividingBy: period)
+        if t < rise { return v1 + (v2 - v1) * (t / rise) }
+        if t < rise + width { return v2 }
+        if t < rise + width + fall { return v2 + (v1 - v2) * ((t - rise - width) / fall) }
+        return v1
     }
 
     private static func evaluateSine(

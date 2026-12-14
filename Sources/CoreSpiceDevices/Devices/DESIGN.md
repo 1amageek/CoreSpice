@@ -1231,8 +1231,33 @@ shared mutable flag or owner reset is required. The existing source stepping and
 storage/work/cancellation budgets remain authoritative; additional storage is a
 fixed number of invocation-local enum fields, independent of PEX device count.
 
+### Pulse clock
+
+Waveform owns one immutable binary64 schedule for both independent sources.
+Cycle n begins at the single rounded value of delay + n times period.
+For each cumulative phase offset (rise, rise + width, rise + width + fall),
+add the offset to that start and cap at the next start. An offset equal
+to the period denotes the next start itself. The represented edges select the
+piece. Within a ramp use the original nominal duration for its slope:
+elapsed time from the indexed start divided by rise, or elapsed time
+minus (rise + width) divided by fall. The prior short-ramp current
+contract depends on this distinction. Bound the ratio to the unit
+interval to account for rounding of the endpoints and elapsed time.
+An interval is left-closed and
+right-open. Skip empty pieces, including zero rise or fall. At the start
+of a nonempty ramp return the corresponding level directly. Before delay
+use the low level. The original time-zero and explicit DC rules still apply.
+
+| Path | Guarantee |
+|---|---|
+| Point query | Locate the enclosing indexed cycle by an estimate checked against both starts. If division rounded across an edge, binary search the representable integer indices (at most 53 bisections). No tolerance or phase snapping. |
+| Schedule | Seek the cycle at the lower endpoint and include the previous cycle's coincident terminal events. Retain all emitted duplicates against the caller's limit. Reject a nonadvancing period or index with nonProgressingCycle. |
+| Scalar-only query beyond the indexed clock | When consecutive integer indices cease to be representable, the existing direct periodic phase law remains defined. A bounded schedule there cannot establish consecutive edges and must fail. |
+| Lifetime | No retained cursor or shared mutable state. Constant local storage plus the existing bounded result. Each enumerated cycle contributes a start except at most two initial cycles. |
+| Consumers | Bound voltage and current stamps and residuals, supply replay and breakpoint scheduling use the same Waveform. The shared source marker versions configuration separately from captured bytes and solver identity. |
+
 `Waveform.sourceSemanticsIdentity` is the package immutable semantic marker
-`independent-source.standard-sin-theta-phase.explicit-dc.v2`. IO reuses this marker in
+`independent-source.standard-sin-theta-phase.explicit-dc.indexed-pulse.v3`. IO reuses this marker in
 all effective-configuration domains. Direct Native preparation retains the marker
 in its immutable preparation record, and Native algorithm identities distinguish
 new execution from historical source-semantics epochs.

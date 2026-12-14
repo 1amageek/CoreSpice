@@ -293,6 +293,22 @@ Version the prepared transient and derived Fourier identities together.
 See LTEEstimatorTests, BoundedTransientContractTests and
 SPICESimulationFrontendTests. Preserve the separate paired estimator.
 
+### Independent pulse clock
+
+A pulse must evaluate at the same binary64 times it publishes to the
+transient solver. Use the [Devices clock](Sources/CoreSpiceDevices/Devices/DESIGN.md#pulse-clock)
+for voltage and current, including delayed short ramps, repeated cycles,
+zero-duration transitions and sliced schedules. Preserve the caller's
+breakpoint limit, right-sided transitions and explicit DC bias. Distinguish
+the new source semantics in prepared records without rewriting old results.
+Check WaveformTests, real transient CLI and prepared replay, including the
+1 ps edges after a 1 ms delay, partial ranges and failure on exhausted
+capacity or a non-advancing clock.
+
+New saved supply coverage must retain the indexed clock through decoding.
+Historical pulse inspection retains the prior phase law. Neither record
+authorizes execution on its own. Check PrescribedSupplyCLITests.
+
 ### Transient endpoint identity
 
 When a proposal reaches a device breakpoint or the stop time, solve at
