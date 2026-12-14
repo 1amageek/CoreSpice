@@ -14,6 +14,41 @@ struct LTEEstimatorTests {
 
     let estimator = LTEEstimator()
 
+    @Test(arguments: [-1074, -600, -400, 0, 400, 600, 1022])
+    func smoothErrorUsesOneTimeUnit(_ exponent: Int) throws {
+        let h = Double(sign: .plus, exponent: exponent, significand: 1)
+        // A quadratic at times 0, 1, 3 has BE defect 4. A cubic at
+        // times 0, 1, 3, 6 has trapezoidal defect 27 / 2.
+        let be = try estimator.estimate(current: [9], previous: [1], twoPrevious: [0],
+            timeStep: 2 * h, previousTimeStep: h, method: .backwardEuler, reltol: 0, vntol: 1)
+        let trap = try estimator.estimate(current: [216], previous: [27], twoPrevious: [1],
+            timeStep: 3 * h, previousTimeStep: 2 * h, method: .trapezoidal,
+            reltol: 0, vntol: 1, threePrevious: [0], twoPreviousTimeStep: h)
+        #expect(be == 4)
+        #expect(trap == 13.5)
+    }
+
+    @Test func underflowCannotEraseALocalErrorViolation() throws {
+        let be = try estimator.estimate(current: [0x1p-118], previous: [0x1p-120], twoPrevious: [0],
+            timeStep: 0x1p-550, previousTimeStep: 0x1p-550, method: .backwardEuler, reltol: 0, vntol: 0x1p-121)
+        let trap = try estimator.estimate(current: [27 * 0x1p-240], previous: [8 * 0x1p-240],
+            twoPrevious: [0x1p-240], timeStep: 0x1p-400, previousTimeStep: 0x1p-400,
+            method: .trapezoidal, reltol: 0, vntol: 0x1p-242, threePrevious: [0], twoPreviousTimeStep: 0x1p-400)
+        #expect(be == 2)
+        #expect(trap == 2)
+    }
+
+    @Test func unrepresentableRelativeSpacingDoesNotCreateAZeroDefect() throws {
+        func estimate(_ value: Double, excluding indices: Set<Int> = []) throws -> Double {
+            try estimator.estimate(current: [value], previous: [1], twoPrevious: [1],
+                timeStep: .leastNonzeroMagnitude, previousTimeStep: .greatestFiniteMagnitude,
+                method: .backwardEuler, branchCurrentIndices: indices, reltol: 0, vntol: 1)
+        }
+        #expect(try estimate(2) == .infinity)
+        #expect(try estimate(1) == 0)
+        #expect(try estimate(2, excluding: [0]) == 0)
+    }
+
     @Test func bootstrapRemovesTheCommonVoltageBeforeWeighting() throws {
         for baseline in [0.1, -0.1, Double.greatestFiniteMagnitude, -Double.greatestFiniteMagnitude] {
             let constant = try estimator.estimateBootstrap(current: [baseline], half: [baseline],

@@ -426,6 +426,24 @@ that voltage-only estimator. Missing history, mismatched dimensions and invalid
 intervals/tolerances throw typed estimator errors rather than returning zero.
 The corresponding next-step exponents remain 1/3 for TRAP and 1/2 for BE.
 
+For ordinary smooth history, express every interval in the same binary
+time unit before forming slopes, divided differences or powers. If the
+new interval is h, choose the unit 2^floor(log2(h)) from its binary
+exponent, without computing a reciprocal. The resulting h is in [1,2).
+Dividing the intervals by that unit multiplies the order-j divided
+difference by its j-th power. This cancels the change in the corresponding
+h^j factor for j=2 and j=3. Positive finite adjacent intervals can be
+normalized exactly on the advancing solver clock with bounded step growth.
+An unrepresentable normalized history or interval sum in a standalone
+estimator call must not turn a nonconstant signal into a false zero.
+An excluded row contributes nothing. Finite constant signals have zero
+defect independently of spacing. Preserve explicit nonfinite rejection.
+
+The normalization uses at most three scalars per invocation and fixed
+work outside the variable loop. It adds no vector, state transition,
+session, change of ownership or new integration method. Startup trials,
+compensated enclosures and step selection use their existing contracts.
+
 After a step passes LTE, its next adaptive proposal is clamped to
 `[minTimeStep, maxTimeStep]`. The safety factor may suggest a smaller step even
 when the accepted minimum step meets tolerance; this is not a failed trial.

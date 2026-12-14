@@ -133,6 +133,9 @@ struct SPICESimulationFrontendTests {
         // Same settings before the final original-equation startup attempt.
         let beforeOriginalRetry = "f12fb8bb93d829bb2fec6d048755044705ae55af33e0413d68bdaaf2882f351f"
         #expect(first.configuration.identity.hexadecimalValue != beforeOriginalRetry)
+        // The previous smooth LTE multiplied by an unscaled power of the physical time step.
+        let unscaledHistory = "bb3cc6a6358326a5fab16a8db524eaa473ea1c3a1f411a92c2030b6db0c1266e"
+        #expect(first.configuration.identity.hexadecimalValue != unscaledHistory)
         print("TRANSIENT_EFFECTIVE_RULE_DIGEST \(first.configuration.identity)")
     }
 

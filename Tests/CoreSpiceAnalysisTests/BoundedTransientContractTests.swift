@@ -268,6 +268,36 @@ struct BoundedTransientContractTests {
         try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"], parameters: ["pwl": .realVector(values)])
         #expect(throws: DeviceBindingError.self) { try CircuitFactory.compile(netlist) }
     }
+    @Test(arguments: [1.0, 0x1p-400])
+    func rapidlyGrowingSourceRejectsTheSameThirdStep(_ h: Double) async throws {
+        var netlist = Netlist()
+        _ = netlist.node("in")
+        _ = netlist.branch()
+        try netlist.addInstance(name: "V1", typeName: "vsource", nodes: ["in", "0"],
+            parameters: ["vo": .real(0), "va": .real(1e-84), "freq": .real(1e-6 / h),
+                         "theta": .real(-3 / h), "phase": .real(90)])
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "0"],
+            parameters: ["r": .real(1)])
+        let (plan, devices) = try CircuitFactory.compile(netlist)
+        let config = TransientConfig(stopTime: 3 * h, executionLimits: limits(),
+            maxTimeStep: h, initialTimeStep: h, minTimeStep: h)
+        let events = try BufferingObserver(capacity: 500)
+        do {
+            _ = try await TransientAnalysis(config: config,
+                convergenceConfig: .init(reltol: 1e-6, vntol: 4e-82, gmin: 0)).run(
+                plan: plan, devices: devices, solver: SparseLUSolver(),
+                observer: EventDispatcher(observers: [events]), cancellation: CancellationToken())
+            Issue.record("A normalized cubic defect above one was accepted")
+        } catch AnalysisError.timestepTooSmall(let step) {
+            #expect(step == h)
+        }
+        let accepted = events.events.compactMap { event -> Double? in
+            if case .timeStepCompleted(let info) = event { return info.time }
+            return nil
+        }
+        #expect(accepted == [h, 2 * h])
+    }
+
     @Test func unrepresentableAdvanceAndNonfiniteLTEFailExplicitly() throws {
         #expect(throws: TransientExecutionError.self) { try TransientAnalysis.validateAdvance(time: 1, step: 1e-300) }
         #expect(throws: TransientExecutionError.self) { try TransientAnalysis.validateAdvance(time: 0, step: .nan) }

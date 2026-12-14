@@ -259,6 +259,19 @@ Keep numerical limits, breakpoints, trial rejection and publication unchanged.
 The nominal count is a spacing parameter. It is not a capacity grant or
 a global error certificate. Compare independent observations separately.
 
+### Ordinary transient time scale
+
+The ordinary smooth-history local error for BE and trapezoidal integration
+must not accept a violating sample because a power of the time step
+underflows or reject a constant because that power overflows. Verify
+equal and unequal intervals, branch exclusion, and finite powers of two
+spanning subnormal to large normal time units. At a fixed minimum step,
+the same rapidly growing voltage sequence must fail at both unit and
+short scales. Large-step constant voltage must still complete.
+Version the prepared transient and derived Fourier identities together.
+See LTEEstimatorTests, BoundedTransientContractTests and
+SPICESimulationFrontendTests. Preserve the separate paired estimator.
+
 ### Candidate rejection and replay
 
 On a driven RC circuit, a step shortened after trial evaluation must

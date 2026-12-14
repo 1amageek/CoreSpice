@@ -60,11 +60,22 @@ public struct LTEEstimator: Sendable {
         guard let previousTimeStep else { throw .insufficientHistory }
         guard timeStep > 0, timeStep.isFinite, previousTimeStep > 0, previousTimeStep.isFinite else { throw .invalidTimeSteps }
         guard reltol >= 0, reltol.isFinite, vntol > 0, vntol.isFinite else { throw .invalidTolerance }
+        // Use one binary time unit for the whole stencil. Order-j differences
+        // scale by the inverse j-th power of the step, so the defect is unchanged.
+        // Scaling the intervals directly also works when 1 / timeStep overflows.
+        let shift = -timeStep.exponent
+        let h = timeStep.significand
+        let k = Double(sign: .plus, exponent: shift, significand: previousTimeStep)
+        let l: Double
         if method == .trapezoidal {
             guard let threePrevious, let twoPreviousTimeStep else { throw .insufficientHistory }
             guard threePrevious.count == current.count else { throw .invalidVectorDimensions }
             guard twoPreviousTimeStep > 0, twoPreviousTimeStep.isFinite else { throw .invalidTimeSteps }
+            l = Double(sign: .plus, exponent: shift, significand: twoPreviousTimeStep)
+        } else {
+            l = 0
         }
+        let spansRepresentable = k.isNormal && (method == .backwardEuler || l.isNormal) && (h + k + l).isFinite
         if let tolerances = variableAbsoluteTolerances {
             guard tolerances.count == current.count, tolerances.allSatisfy({ $0.isFinite && $0 > 0 }) else { throw .invalidTolerance }
         }
@@ -83,29 +94,26 @@ public struct LTEEstimator: Sendable {
             // small timesteps.
             if branchCurrentIndices.contains(i) { continue }
 
+            if !spansRepresentable {
+                // A constant has zero defect at any spacing. No other estimate
+                // may use a collapsed or overflowing history interval.
+                guard current[i].isFinite, current[i] == previous[i], current[i] == twoPrevious[i],
+                      method == .backwardEuler || threePrevious?[i] == current[i] else { return .infinity }
+                continue
+            }
+            let recentSlope = (current[i] - previous[i]) / h
+            let middleSlope = (previous[i] - twoPrevious[i]) / k
+            let recentSecond = (recentSlope - middleSlope) / (h + k)
             let lte: Double
-
             switch method {
             case .backwardEuler:
-                do {
-                    let tp = twoPrevious, prevDt = previousTimeStep
-                    let d1Cur = (current[i] - previous[i]) / timeStep
-                    let d1Prev = (previous[i] - tp[i]) / prevDt
-                    let xpp = 2.0 * (d1Cur - d1Prev) / (timeStep + prevDt)
-                    lte = abs(timeStep * timeStep * xpp / 2.0)
-                }
-
+                lte = abs(h * h * recentSecond)
             case .trapezoidal:
-                guard let third = threePrevious, let olderDt = twoPreviousTimeStep else {
-                    throw .insufficientHistory
-                }
-                let recentSlope = (current[i] - previous[i]) / timeStep
-                let middleSlope = (previous[i] - twoPrevious[i]) / previousTimeStep
-                let olderSlope = (twoPrevious[i] - third[i]) / olderDt
-                let recentSecond = (recentSlope - middleSlope) / (timeStep + previousTimeStep)
-                let olderSecond = (middleSlope - olderSlope) / (previousTimeStep + olderDt)
-                let thirdDifference = (recentSecond - olderSecond) / (timeStep + previousTimeStep + olderDt)
-                lte = abs(timeStep * timeStep * timeStep * thirdDifference / 2.0)
+                guard let third = threePrevious else { throw .insufficientHistory }
+                let olderSlope = (twoPrevious[i] - third[i]) / l
+                let olderSecond = (middleSlope - olderSlope) / (k + l)
+                let thirdDifference = (recentSecond - olderSecond) / (h + k + l)
+                lte = abs((h * h * h / 2) * thirdDifference)
             }
 
             // Normalize by voltage node tolerance

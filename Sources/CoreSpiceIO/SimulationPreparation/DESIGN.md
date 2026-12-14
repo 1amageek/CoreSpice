@@ -103,12 +103,14 @@ digest can override computed identity. Paths, run IDs, timestamps, source budget
 ceilings and scheduling observations stay outside semantic configuration identity.
 Defaulted effective values carry an algorithm/default-rule version; they are not
 presented as observations from source text. Transient encoding additionally binds
-`transient.checked-be-bootstrap.v2.preferred-method.v1.voltage-lte-d3.v1.minimum-step-admission.v1.newton-minimum-retry.v1.original-startup-retry.v1` to the
+`transient.checked-be-bootstrap.v2.preferred-method.v1.voltage-lte-d3.v2.minimum-step-admission.v1.newton-minimum-retry.v1.original-startup-retry.v1` to the
 [Analysis startup and local-error contract](../../CoreSpiceAnalysis/DESIGN.md#checked-variable-step-lte-and-startup).
 This separates the former first-step-only method semantics from the preferred
 steady method, checked bootstrap, and minimum-bounded accepted proposals and
 optional breakpoint approaches, and a Newton retry that tries the minimum
-before declaring a shrunken proposal too small. Bootstrap v2 identifies
+before declaring a shrunken proposal too small. Voltage LTE v2 binds the common binary time unit of ordinary smooth
+history. This separates runs with different admission outcomes at extreme
+time scales. Bootstrap v2 identifies
 the ordinary common-voltage cancellation rule for direct transient and
 derived Fourier preparation. For an explicit graded resolution the transient and
 derived Fourier settings use transient.graded-grid.v2 to bind the
