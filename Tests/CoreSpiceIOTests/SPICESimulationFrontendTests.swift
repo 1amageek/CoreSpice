@@ -98,6 +98,14 @@ struct SPICESimulationFrontendTests {
         #expect(strict.configuration.identity != pinned.configuration.identity)
     }
 
+    @Test func gradedGridBindsRestartSemantics() async throws {
+        let text = "graded restart\n.options trangridresolution=4096\nV1 in 0 PULSE(0 1 0 1p 1p 1 2)\nR1 in out 1k\nC1 out 0 100n\n.tran 100u 500u\n.end\n"
+        let result = try await prepare(text, resources: resources())
+        // The same request under the original absolute-time grid.
+        let previous = "b000725a0cd623eab457314448ed846c77989db5a2ad8a1718ad3f57c8b6e0fc"
+        #expect(result.configuration.identity.hexadecimalValue != previous)
+    }
+
     @Test func transientMethodIdentityBindsCheckedStartupAndLTESemantics() async throws {
         let text = "transient semantic identity\n.options method=be\nR1 out 0 1k\nC1 out 0 1u\n.tran 1u 10u uic\n.end\n"
         let first = try await prepare(text, resources: resources())

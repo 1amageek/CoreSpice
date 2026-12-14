@@ -249,6 +249,13 @@ tolerances. The selected grid and caller budgets are distinct inputs.
 | CoreSpiceAnalysis | TransientGradedGridTests checks rise, later voltage, grid bounds, exact endpoint, default, invalid input, cancellation and execution ceilings. |
 | Native | Pass the invocation choice through validator composition. Check the direct circuit entry and existing transient lifecycle tests. |
 
+An explicitly graded transient must also constrain the first proposal
+after each accepted positive-time breakpoint. The [Analysis rule](Sources/CoreSpiceAnalysis/DESIGN.md#graded-transient-grid)
+bounds the restart of backward Euler history. Verify the first two voltages
+after a 1 ps rise on a 100 microsecond RC, the minimum floor, graded identity
+and ungraded compatibility. This additional cap can require more steps.
+Keep numerical limits, breakpoints, trial rejection and publication unchanged.
+
 The nominal count is a spacing parameter. It is not a capacity grant or
 a global error certificate. Compare independent observations separately.
 

@@ -2042,7 +2042,9 @@ unchanged and cannot identify a separately configured direct invocation.
 
 The PR05 configured resolution travels with the transient configuration.
 Precision settings with an explicit resolution use a separate graded
-transient tag and encode the exact count. The CLI saves and reconstructs
+transient tag and encode the exact count. The tag tran.graded-grid.v2
+binds the [graded restart policy](../../CoreSpiceAnalysis/DESIGN.md#graded-transient-grid).
+A v1 graded digest cannot certify a new run. The CLI saves and reconstructs
 that field for verification. Missing selection preserves earlier receipts.
 
 ### AC sensitivity binding and step policy

@@ -110,7 +110,7 @@ public struct TransientAnalysis: Analysis, Sendable {
 
         do {
             try config.validate()
-            let gridExtent: Double?
+            let grid: (extent: Double, fraction: Double)?
             if let gradedGridResolution {
                 guard gradedGridResolution >= 2 else {
                     throw AnalysisError.invalidConfiguration("gradedGridResolution must be at least two")
@@ -118,9 +118,10 @@ public struct TransientAnalysis: Analysis, Sendable {
                 if let configured = config.gradedGridResolution, configured != gradedGridResolution {
                     throw AnalysisError.invalidConfiguration("Conflicting gradedGridResolution values")
                 }
-                gridExtent = config.stopTime * (2.0 / Double(gradedGridResolution))
+                let fraction = 2.0 / Double(gradedGridResolution)
+                grid = (config.stopTime * fraction, fraction)
             } else {
-                gridExtent = nil
+                grid = nil
             }
             if let errorControlVariables {
                 for variable in errorControlVariables where variableMap[variable] == nil {
@@ -365,9 +366,12 @@ public struct TransientAnalysis: Analysis, Sendable {
                     }
                 }
                 dt = min(dt, config.maxTimeStep, deviceMaximumTimeStep)
-                if let gridExtent {
-                    let cap = gridExtent * (currentTime / config.stopTime).squareRoot()
-                    dt = min(dt, max(config.minTimeStep, cap))
+                if let grid {
+                    let cap = grid.extent * (currentTime / config.stopTime).squareRoot()
+                    // After a breakpoint the first Euler step has no smooth history.
+                    // Limit it relative to elapsed time, even when the stop time is far away.
+                    let proposal = previousDt == nil ? min(cap, currentTime * grid.fraction) : cap
+                    dt = min(dt, max(config.minTimeStep, proposal))
                 }
 
                 let remaining = config.stopTime - currentTime

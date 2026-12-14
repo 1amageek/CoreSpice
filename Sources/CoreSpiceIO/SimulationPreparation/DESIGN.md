@@ -110,7 +110,10 @@ steady method, checked bootstrap, and minimum-bounded accepted proposals and
 optional breakpoint approaches, and a Newton retry that tries the minimum
 before declaring a shrunken proposal too small. Bootstrap v2 identifies
 the ordinary common-voltage cancellation rule for direct transient and
-derived Fourier preparation. The original-startup retry marker
+derived Fourier preparation. For an explicit graded resolution the transient and
+derived Fourier settings use transient.graded-grid.v2 to bind the
+[restart cap](../../CoreSpiceAnalysis/DESIGN.md#graded-transient-grid).
+Omission keeps the ungraded identity. The original-startup retry marker
 identifies the final unregularized solve after exhausted legacy startup
 recovery. Retain previous identities on historical records.
 Changes to these numerical rules require a

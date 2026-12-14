@@ -90,7 +90,7 @@ public struct NativePrecisionConfigurationVerification: Sendable {
     private static func settings(_ value: NativePrecisionConfigurationFacts.Settings, into e: inout SPICEPreparationEncoding) throws {
         if let resolution = value.transient.gradedGridResolution {
             guard resolution >= 2 else { throw Failure.invalidFacts("Invalid transient grid resolution") }
-            try e.field("tran.graded-grid.v1")
+            try e.field("tran.graded-grid.v2")
             try e.integer(UInt64(resolution))
         } else {
             try e.field("tran")

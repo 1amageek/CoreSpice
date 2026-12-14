@@ -1179,7 +1179,23 @@ device constraints and before endpoint and breakpoint admission. For elapsed
 time t, stop T, minimum m and nominal resolution N, the cap is
 max(m, T * (2 / N) * sqrt(t / T)). It starts at m. This distributes more
 samples near startup without inspecting any target waveform or device type.
-The invocation retains the configured grid unless the direct argument
+The first proposal after a positive breakpoint also uses
+max(m, t * (2 / N)). Retain the smaller of both caps. The global grade
+scales as the geometric mean of elapsed and total time. At an early slope
+change, that can dominate elapsed time during the backward Euler restart.
+Apply the same normalized initial spacing to the elapsed span itself.
+Only this first restart is restricted. Subsequent growth follows LTE.
+This is a resolution choice, not a bound on physical or integration error.
+
+An absent previous accepted interval at positive time already distinguishes
+restart from startup, including UIC. Only accepted breakpoints clear that
+interval. Trial rejection stays in the reduction loop and cannot discard
+or advance history. For 2 <= N <= UInt32.max and 0 < t <= T, 2/N is in
+(0,1], so 0 < t(2/N) <= t <= sqrt(tT) in real arithmetic. Rounding is
+bounded by explicitly retaining the original cap and the floor m. This
+adds no state, transition, unbounded operation or device-specific knowledge.
+TransientGradedGridTests compares against the exact ramp and decay solution
+and checks re-entry and the floor. The invocation retains the configured grid unless the direct argument
 supplies it. Two explicit choices must match before solver execution.
 Native validator composition preserves the choices and the same check.
 No state is retained across invocations and the default path does no extra

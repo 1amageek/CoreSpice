@@ -9,6 +9,7 @@ import CoreSpiceAnalysis
 @Suite(.timeLimit(.minutes(1)))
 struct TransientGradedGridTests {
     private func run(_ resolution: UInt32?, scale: Double = 1, configured: UInt32? = nil,
+                     capacitance: Double = 1e-6, stop: Double = 0.005, minimum: Double = 1e-18,
                      limits: TransientExecutionLimits = .validationFixture,
                      token: CancellationToken = .init()) async throws -> (TransientResult, Node) {
         var netlist = Netlist()
@@ -22,11 +23,11 @@ struct TransientGradedGridTests {
         try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "out"],
             parameters: ["r": .real(1000)])
         try netlist.addInstance(name: "C1", typeName: "capacitor", nodes: ["out", "0"],
-            parameters: ["c": .real(1e-6 * scale)])
+            parameters: ["c": .real(capacitance * scale)])
         let plan = try StandardCompiler().compile(ir: netlist.build())
         let circuit = try StandardCircuitDeviceBinding().bind(plan: plan, instances: plan.ir.instances)
-        let config = TransientConfig(stopTime: 0.005 * scale, executionLimits: limits,
-            maxTimeStep: 0.001 * scale, minTimeStep: 1e-18 * scale, gradedGridResolution: configured)
+        let config = TransientConfig(stopTime: stop * scale, executionLimits: limits,
+            maxTimeStep: 0.001 * scale, minTimeStep: minimum * scale, gradedGridResolution: configured)
         let analysis = TransientAnalysis(config: config, gradedGridResolution: resolution)
         let result = try await analysis.run(plan: plan, devices: circuit.devices, solver: SparseLUSolver(),
             observer: nil, cancellation: token)
@@ -57,6 +58,29 @@ struct TransientGradedGridTests {
                 return
             }
         }
+    }
+
+    @Test func restartUsesElapsedSpanAndPreservesTheMinimum() async throws {
+        let resolution: UInt32 = 4096
+        let rise = 1e-12
+        let minimum = 1e-18
+        let tau = 1e-4
+        let (result, out) = try await run(resolution, capacitance: 1e-7, stop: 0.0005)
+        let edge = try #require(result.timePoints.firstIndex(of: rise))
+        let restart = result.acceptedSteps[edge]
+        #expect(restart.previousTimeStep == nil)
+        #expect(restart.timeStep == max(minimum, rise * (2 / Double(resolution))))
+        let a = rise / tau
+        let initial = a * (0.5 - a / 6 + a * a / 24)
+        for index in [edge + 1, edge + 2] {
+            let elapsed = result.timePoints[index] - rise
+            let expected = initial - (1 - initial) * expm1(-elapsed / tau)
+            let actual = try result.voltage(at: out, timeIndex: index)
+            #expect(abs(actual - expected) <= 1e-9 * expected)
+        }
+        let (limited, _) = try await run(128, stop: 8e-12, minimum: 2e-14)
+        let limitedEdge = try #require(limited.timePoints.firstIndex(of: rise))
+        #expect(limited.acceptedSteps[limitedEdge].timeStep == 2e-14)
     }
 
     @Test func configuredAndExplicitGridsAgreeOrFail() async throws {

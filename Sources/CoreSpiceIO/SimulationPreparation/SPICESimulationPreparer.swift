@@ -828,7 +828,7 @@ public struct SPICESimulationPreparer: SPICESimulationPreparing {
 
     private func encodeTransient(_ t: TransientConfig, encoding e: inout SPICEPreparationEncoding) throws {
         if let resolution = t.gradedGridResolution {
-            try e.field("transient.graded-grid.v1")
+            try e.field("transient.graded-grid.v2")
             try e.integer(UInt64(resolution))
         }
         try e.field("transient.checked-be-bootstrap.v2.preferred-method.v1.voltage-lte-d3.v1.minimum-step-admission.v1.newton-minimum-retry.v1.original-startup-retry.v1")
