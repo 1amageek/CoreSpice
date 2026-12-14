@@ -257,6 +257,11 @@ photonic product remains separately available. This evidence is host CPU only.
 ## Verification and Change Impact
 
 CoreSpiceCLITests owns actual batch success, model provenance and typed failures.
+For isolated host CPU tests the workspace builds the corespice product and
+passes its verified absolute path in `LSI_CORESPICE_EXECUTABLE`. Ideal-short,
+pole-zero and numerical regression tests use only that path when supplied.
+An unusable binding fails the test. Without it, standalone executable settings
+and Xcode product discovery continue to apply to their respective suites.
 Classic MOS tests cover Levels1/2/3; OSDI adapter/Native/CLI suites own the four
 external compact-model families and complete saved-result validation.
 

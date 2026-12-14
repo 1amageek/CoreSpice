@@ -24,7 +24,9 @@ struct IdealShortCLIExecutionTests {
         }
     }
     private func process(_ arguments: [String], output: URL) async throws -> TimedProcessResult {
-        let executable = try #require(ProcessInfo.processInfo.environment["CORESPICE_OSDI_CLI_EXECUTABLE"])
+        let environment = ProcessInfo.processInfo.environment
+        let workspace = try WorkspaceCLIExecutable.path(in: environment)
+        let executable = try #require(workspace ?? environment["CORESPICE_OSDI_CLI_EXECUTABLE"])
         let runner = TimedProcessRunner(timeoutSeconds: 15, maximumOutputByteCount: 2_000_000, cleanupTimeoutSeconds: 2)
         let result: TimedProcessResult
         do { result = try await runner.run(executableURL: URL(fileURLWithPath: executable), arguments: arguments, control: .init()) }

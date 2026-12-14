@@ -65,6 +65,9 @@ struct NumericalRegressionTests {
 
     private func corespiceExecutable() throws -> URL {
         let environment = ProcessInfo.processInfo.environment
+        if let path = try WorkspaceCLIExecutable.path(in: environment) {
+            return URL(fileURLWithPath: path)
+        }
         var directories: [URL] = []
 
         if let builtProductsDirectory = environment["BUILT_PRODUCTS_DIR"] {

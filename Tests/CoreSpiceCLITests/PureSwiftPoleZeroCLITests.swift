@@ -7,7 +7,8 @@ import Testing
 struct PureSwiftPoleZeroCLITests {
     @Test func preservedPreparedCLIColdReloadsCompleteAnalyticCandidateFromJSONAndCSV() async throws {
         let environment = ProcessInfo.processInfo.environment
-        let executable = try #require(environment["CORESPICE_CLI_EXECUTABLE"]
+        let workspace = try WorkspaceCLIExecutable.path(in: environment)
+        let executable = try #require(workspace ?? environment["CORESPICE_CLI_EXECUTABLE"]
             ?? environment["CORESPICE_OSDI_CLI_EXECUTABLE"], "Set the preserved production CLI executable explicitly")
         try #require(FileManager.default.isExecutableFile(atPath: executable), "Preserved CLI is unavailable: \(executable)")
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("pure-swift-pz-\(UUID().uuidString)")
