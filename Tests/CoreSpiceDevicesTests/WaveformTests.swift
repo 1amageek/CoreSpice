@@ -37,6 +37,29 @@ struct WaveformTests {
 
     // MARK: - Pulse Waveform Tests
 
+    @Test func pulseJumpAdmissionChargesExtraSamplesAndPreservesCorners() throws {
+        func schedule(rise: Double, fall: Double, width: Double, level: Double = 1,
+                      limit: Int = 6) throws -> [Double] {
+            let instance = Instance(name: "V1", typeName: "vsource", nodes: [Node(id: 1), .ground],
+                parameters: ["v1": .real(0), "v2": .real(level), "td": .real(1), "tr": .real(rise),
+                             "tf": .real(fall), "pw": .real(width), "per": .real(10)])
+            var context = branchContext()
+            let bound = try VoltageSourceDescriptor().bind(instance: instance, context: &context)
+            return try bound.breakpoints(in: 0...5, maximumCount: limit)
+        }
+        let wave = Waveform.pulse(v1: 0, v2: 1, delay: 1, rise: 0, fall: 0, width: 2, period: 10)
+        #expect(try wave.breakpoints(in: 0...5, maximumCount: 4) == [1, 1, 3, 3])
+        #expect(try schedule(rise: 0, fall: 0, width: 2) == [Double(1).nextDown, 1, 1, Double(3).nextDown, 3, 3])
+        #expect(throws: WaveformError.breakpointLimitExceeded(5)) {
+            try schedule(rise: 0, fall: 0, width: 2, limit: 5)
+        }
+        #expect(try schedule(rise: 0, fall: 0, width: 2, level: 0) == [1, 1, 3, 3])
+        #expect(try schedule(rise: 0, fall: 0, width: 0) == [1, 1, 1, 1])
+        #expect(try schedule(rise: 1, fall: 1, width: 1) == [1, 2, 3, 4])
+        #expect(try schedule(rise: 0, fall: 1, width: 2) == [Double(1).nextDown, 1, 1, 3, 4])
+        #expect(try schedule(rise: 1, fall: 0, width: 0) == [1, Double(2).nextDown, 2, 2, 2])
+    }
+
     @Test func pulseClockUsesRepresentedEdgesAfterDelay() throws {
         let delay = 1e-3
         let wave = Waveform.pulse(v1: 0, v2: 1, delay: delay, rise: 1e-12,

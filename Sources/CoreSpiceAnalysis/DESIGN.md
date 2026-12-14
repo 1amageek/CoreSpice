@@ -475,6 +475,16 @@ the compensated interval from its two endpoints as before. No accepted
 clock is adjusted after solving. This is scalar arithmetic with no
 new history, allocation or additional solve.
 
+For a [zero-duration pulse edge](../CoreSpiceDevices/Devices/DESIGN.md#discontinuous-pulse-integration),
+the device schedule includes the last representable instant before the
+jump. Accepting it restarts history. No representable quarter or half
+step exists between it and the edge, so the checked embedded BE/TR
+comparison applies. The controller retains the same error coordinates,
+retry and original-equation gates. Inability to advance or to satisfy a
+gate still fails the run. Extra accepted points consume the ordinary
+storage and work budgets. Adjacent samples bound interpolation on the
+binary64 axis only, with no continuous-time enclosure claim.
+
 The endpoint clock-grid regression uses 100 successive 100 ps proposals to detect
 an avoidable rounding-sized terminal interval.
 

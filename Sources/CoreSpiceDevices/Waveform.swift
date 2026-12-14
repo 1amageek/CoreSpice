@@ -126,6 +126,12 @@ public enum Waveform: Sendable {
     /// The breakpoint manager uses these to place integration steps
     /// precisely at waveform transitions.
     public func breakpoints(in interval: ClosedRange<Double>, maximumCount: Int) throws -> [Double] {
+        try breakpoints(in: interval, maximumCount: maximumCount, includeJumpPredecessors: false)
+    }
+
+    /// Integration needs a left sample at each jump. Keep the public corner list unchanged.
+    func breakpoints(in interval: ClosedRange<Double>, maximumCount: Int,
+                     includeJumpPredecessors: Bool) throws -> [Double] {
         guard maximumCount >= 0, interval.lowerBound.isFinite, interval.upperBound.isFinite else {
             throw WaveformError.invalidDomain
         }
@@ -152,6 +158,12 @@ public enum Waveform: Sendable {
             }
             guard interval.upperBound >= delay else { return [] }
             let clock = PulseClock(delay: delay, period: period, rise: rise, width: width, fall: fall)
+            func admitJump(_ time: Double) throws {
+                guard includeJumpPredecessors, time > 0, interval.contains(time),
+                      time.nextDown >= interval.lowerBound,
+                      value(at: time.nextDown) != value(at: time) else { return }
+                try append(time.nextDown)
+            }
             let first = clock.index(at: max(delay, interval.lowerBound))
             guard first < PulseClock.indexLimit else { throw WaveformError.nonProgressingCycle }
             // A full-period pulse can also end at the slice's first cycle start.
@@ -161,8 +173,14 @@ public enum Waveform: Sendable {
                 guard edges.next.isFinite, edges.next > edges.start else {
                     throw WaveformError.nonProgressingCycle
                 }
+                if rise == 0 { try admitJump(edges.start) }
                 try append(edges.start)
+                // A zero-width plateau can end at the rise endpoint. Emit the
+                // predecessor before the first coincident corner to keep order.
+                let fallingJump = fall == 0 && edges.falling > edges.start
+                if fallingJump && edges.falling == edges.high { try admitJump(edges.falling) }
                 try append(edges.high)
+                if fallingJump && edges.falling > edges.high { try admitJump(edges.falling) }
                 try append(edges.falling)
                 try append(edges.low)
                 index += 1

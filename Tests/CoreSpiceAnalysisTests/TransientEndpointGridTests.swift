@@ -7,6 +7,39 @@ import CoreSpiceIR
 
 @Suite("Transient endpoint clock grid", .timeLimit(.minutes(1)))
 struct TransientEndpointGridTests {
+    @Test(arguments: [false, true])
+    func pulseJumpPreservesBothSidesWithDefaultErrorControl(current: Bool) async throws {
+        var netlist = Netlist()
+        let node = netlist.node("in")
+        let prefix = current ? "i" : "v"
+        if !current { _ = netlist.branch() }
+        try netlist.addInstance(name: prefix + "1", typeName: prefix + "source", nodes: ["in", "0"],
+            parameters: [prefix + "1": .real(0), prefix + "2": .real(current ? -0.001 : 1),
+                         "td": .real(0), "tr": .real(0), "tf": .real(0), "pw": .real(0.04), "per": .real(0.1)])
+        try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "0"],
+            parameters: ["r": .real(1000)])
+        let plan = try StandardCompiler().compile(ir: netlist.build())
+        let circuit = try StandardCircuitDeviceBinding().bind(plan: plan, instances: plan.ir.instances)
+        let config = TransientConfig(stopTime: 0.6, executionLimits: .validationFixture,
+            maxTimeStep: 0.03, initialTimeStep: 0.03)
+        let result = try await TransientAnalysis(config: config).run(plan: plan,
+            devices: circuit.devices, solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken())
+        #expect(result.timePoints.last == config.stopTime)
+        for n in 0..<6 {
+            let start = Double(n) * 0.1
+            for time in [start, start + 0.04] where time > 0 {
+                let index = try #require(result.timePoints.firstIndex(of: time))
+                try #require(index > 0)
+                #expect(result.timePoints[index - 1] == time.nextDown)
+                let left = try result.voltage(at: node, timeIndex: index - 1)
+                let right = try result.voltage(at: node, timeIndex: index)
+                #expect(left == (time == start ? 0 : 1))
+                #expect(right == (time == start ? 1 : 0))
+                #expect(result.acceptedSteps[index - 1].previousTimeStep == nil)
+            }
+        }
+    }
+
     @Test(arguments: [(0.3, 0.801), (0.013, 0.029)])
     func clippedTrialUsesExactSourceAndStopTimes(initial: Double, boundary: Double) async throws {
         let distance = boundary - initial

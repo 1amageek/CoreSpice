@@ -309,6 +309,17 @@ New saved supply coverage must retain the indexed clock through decoding.
 Historical pulse inspection retains the prior phase law. Neither record
 authorizes execution on its own. Check PrescribedSupplyCLITests.
 
+### Pulse jump admission
+
+For an independent voltage or current pulse with a zero-duration edge,
+bound devices must request both sides of each positive-time jump. Keep
+the waveform's public corner list intact. Charge every added time against
+the existing breakpoint limit before appending. Preserve all physical,
+integration, solution and storage gates. Verify repeated on/off jumps
+through ordinary Analysis and both CLI paths, failure before publication
+with a short budget, constant and finite-slope controls, and prepared
+transient and Fourier identity. See WaveformTests and TransientEndpointGridTests.
+
 ### Transient endpoint identity
 
 When a proposal reaches a device breakpoint or the stop time, solve at

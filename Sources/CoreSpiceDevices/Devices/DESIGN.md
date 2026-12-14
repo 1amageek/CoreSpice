@@ -1256,6 +1256,19 @@ use the low level. The original time-zero and explicit DC rules still apply.
 | Lifetime | No retained cursor or shared mutable state. Constant local storage plus the existing bounded result. Each enumerated cycle contributes a start except at most two initial cycles. |
 | Consumers | Bound voltage and current stamps and residuals, supply replay and breakpoint scheduling use the same Waveform. The shared source marker versions configuration separately from captured bytes and solver identity. |
 
+#### Discontinuous pulse integration
+
+The public waveform lists source corners. Bound voltage and current
+sources also request the immediate binary64 predecessor of each positive
+jump time in the run, provided both times are in range. This separates
+the limiting left sample from the right-sided value. A declared zero rise
+can jump at a cycle start and a zero fall can jump at the end of the
+plateau. Ignore coincident candidates with no level change, equal levels,
+and zero-time initialization. The existing caller budget counts each
+additional entry before allocation. Reuse the indexed clock's per-cycle
+enumeration, with at most two additional entries per cycle and no
+independent lists. Trigger no extra samples on finite ramps.
+
 `Waveform.sourceSemanticsIdentity` is the package immutable semantic marker
 `independent-source.standard-sin-theta-phase.explicit-dc.indexed-pulse.v3`. IO reuses this marker in
 all effective-configuration domains. Direct Native preparation retains the marker
