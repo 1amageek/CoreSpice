@@ -259,6 +259,17 @@ Keep numerical limits, breakpoints, trial rejection and publication unchanged.
 The nominal count is a spacing parameter. It is not a capacity grant or
 a global error certificate. Compare independent observations separately.
 
+### Candidate rejection and replay
+
+On a driven RC circuit, a step shortened after trial evaluation must
+produce the same accepted time grid, method history, node voltages and
+branch currents as applying the same bound before that trial. The extra
+solve work and rejection must remain visible. Exercise smooth integration,
+the first step after a source breakpoint and the return to smooth
+integration. Verify the accepted voltages against the discrete RC equation
+and ensure a rejected candidate never advances the device commit count.
+See TransientDynamicContractTests.rejectedTrialMatchesPrelimitedRun.
+
 ### Graded startup regression
 
 For a 1 ps linear 0 to 1 V ramp into 1 kOhm and 100 nF, verify the

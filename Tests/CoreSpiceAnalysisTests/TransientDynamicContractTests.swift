@@ -15,13 +15,14 @@ struct TransientDynamicContractTests {
               maximumMatrixDimension: 16, maximumWorkUnits: 1_000_000_000, maximumBreakpoints: 32)
     }
 
-    private func fixture() throws -> (ExecutionPlan, [any BoundDevice], Node, Node) {
+    private func fixture(withBreakpoint: Bool = false) throws -> (ExecutionPlan, [any BoundDevice], Node, Node) {
         var netlist = Netlist()
         _ = netlist.node("in")
         let middle = netlist.node("mid")
         let output = netlist.node("out")
         _ = netlist.branch()
-        try netlist.addInstance(name: "V", typeName: "vsource", nodes: ["in", "0"], parameters: ["v": .real(1)])
+        try netlist.addInstance(name: "V", typeName: "vsource", nodes: ["in", "0"], parameters: withBreakpoint
+                ? ["pwl": .realVector([0, 1, 0.5, 1, 1, 1.5])] : ["v": .real(1)])
         try netlist.addInstance(name: "R1", typeName: "resistor", nodes: ["in", "mid"], parameters: ["r": .real(1)])
         try netlist.addInstance(name: "R2", typeName: "resistor", nodes: ["mid", "out"], parameters: ["r": .real(1)])
         try netlist.addInstance(name: "C", typeName: "capacitor", nodes: ["out", "0"], parameters: ["c": .real(1)])
@@ -120,6 +121,66 @@ struct TransientDynamicContractTests {
         #expect((result.operatingPoint == nil) == uic)
     }
 
+    @Test(arguments: [3, 4, 6])
+    func rejectedTrialMatchesPrelimitedRun(after commits: Int) async throws {
+        func run(prelimited: Bool) async throws -> TransientResult {
+            let (plan, original, _, output) = try fixture(withBreakpoint: true)
+            let probe = DynamicTransientProbe(base: original[3], maximum: 0.0625,
+                trialBoundAfter: commits, acceptedBoundAfter: prelimited ? commits : commits + 1)
+            var devices = original
+            devices[3] = probe
+            let config = TransientConfig(stopTime: 1, executionLimits: limits(), maxTimeStep: 0.125,
+                initialTimeStep: 0.125, useInitialConditions: true, initialNodeVoltages: [output: 0.42])
+            let result = try await TransientAnalysis(config: config, convergenceConfig: .init(vntol: 0.5, gmin: 0),
+                physicalResidualValidator: probe, completionFinalizer: probe).run(plan: plan, devices: devices,
+                    solver: SparseLUSolver(), observer: nil, cancellation: CancellationToken())
+            let snapshot = probe.snapshot
+            #expect(snapshot.commits == result.timeSteps && snapshot.validations == result.timeSteps)
+            #expect(snapshot.ends == 1 && snapshot.finalized)
+            try #require(result.acceptedSteps.count > commits)
+            let retry = result.acceptedSteps[commits]
+            #expect(retry.timeStep == 0.0625)
+            #expect(retry.method == (commits == 4 ? .backwardEuler : .trapezoidal))
+            #expect((retry.previousTimeStep == nil) == (commits == 4))
+
+            // Independent RC recurrence for two series 1 ohm resistors and a 1 F capacitor.
+            var voltage = 0.42
+            var drive = 1.0
+            for (index, step) in result.acceptedSteps.enumerated() {
+                let nextDrive = 1 + max(0, step.time - 0.5)
+                let x = step.timeStep / 2
+                switch step.method {
+                case .backwardEuler:
+                    voltage = (voltage + x * nextDrive) / (1 + x)
+                case .trapezoidal:
+                    voltage = ((2 - x) * voltage + x * (drive + nextDrive)) / (2 + x)
+                }
+                drive = nextDrive
+                let actual = try result.voltage(at: output, timeIndex: index + 1)
+                #expect(abs(actual - voltage) < 1e-13)
+            }
+            return result
+        }
+        let retried = try await run(prelimited: false)
+        let direct = try await run(prelimited: true)
+        #expect(retried.rejectedSteps == 1 && direct.rejectedSteps == 0)
+        let retryStats = try #require(retried.executionStatistics)
+        let directStats = try #require(direct.executionStatistics)
+        #expect(retryStats.solveAttempts > directStats.solveAttempts)
+        #expect(retryStats.workUnits > directStats.workUnits)
+        try #require(retried.timePoints == direct.timePoints)
+        #expect(retried.acceptedSteps.map(\.method) == direct.acceptedSteps.map(\.method))
+        #expect(retried.acceptedSteps.map(\.previousTimeStep) == direct.acceptedSteps.map(\.previousTimeStep))
+        try #require(retried.variableMap == direct.variableMap)
+        for point in retried.timePoints.indices {
+            for variable in retried.variableMap.values {
+                let value = try retried.value(variableIndex: variable, timeIndex: point)
+                let control = try direct.value(variableIndex: variable, timeIndex: point)
+                #expect(value.bitPattern == control.bitPattern)
+            }
+        }
+    }
+
     @Test func candidateBoundRejectsWithoutCommitAndFinalizesAfterSessionEnd() async throws {
         let (plan, original, _, output) = try fixture()
         let probe = DynamicTransientProbe(base: original[3], maximum: 0.05)
@@ -209,12 +270,17 @@ private final class DynamicTransientProbe: TransientSessionDevice, TransientTria
     let base: any BoundDevice
     let maximum: Double?
     let failsValidation: Bool
-    init(base: any BoundDevice, maximum: Double?, failsValidation: Bool = false) {
+    let trialBoundAfter: Int
+    let acceptedBoundAfter: Int
+    init(base: any BoundDevice, maximum: Double?, failsValidation: Bool = false,
+         trialBoundAfter: Int = 0, acceptedBoundAfter: Int = 1) {
+        self.trialBoundAfter = trialBoundAfter
+        self.acceptedBoundAfter = acceptedBoundAfter
         self.base = base; self.maximum = maximum; self.failsValidation = failsValidation
     }
     var snapshot: State { state.withLock { $0 } }
     var maximumTransientTimeStep: Double {
-        state.withLock { $0.commits == 0 ? .infinity : (maximum ?? .infinity) }
+        state.withLock { $0.commits < acceptedBoundAfter ? .infinity : (maximum ?? .infinity) }
     }
     var instance: Instance { base.instance }
     func beginTransientSession(initialState: SolutionState) throws {
@@ -228,7 +294,9 @@ private final class DynamicTransientProbe: TransientSessionDevice, TransientTria
         (base as? any TransientSessionDevice)?.endTransientSession()
         state.withLock { $0.ends += 1 }
     }
-    func maximumTransientTimeStep(state: SolutionState, integration: IntegrationState) throws -> Double? { maximum }
+    func maximumTransientTimeStep(state: SolutionState, integration: IntegrationState) throws -> Double? {
+        self.state.withLock { $0.commits >= trialBoundAfter ? maximum : nil }
+    }
     func validate(state: SolutionState, integration: IntegrationState) throws {
         if failsValidation { throw DynamicTransientFailure.validation }
         self.state.withLock { $0.validations += 1 }
