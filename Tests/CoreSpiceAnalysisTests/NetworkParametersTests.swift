@@ -295,6 +295,59 @@ struct NetworkParametersTests {
         catch NetworkParameterError.invalidPort {}
     }
 
+    @Test("Near-unit reflection preserves both sides of the pointwise stability decision")
+    func nearUnitReflection() throws {
+        for exponent in 20...52 {
+            let e = Double(sign: .plus, exponent: -exponent, significand: 1)
+            let a = ComplexPair(real: 1 - e)
+            for ratio in [0.5, 1.25] {
+                let b = ComplexPair(real: ratio * e)
+                let expected = (2 - e) * (2 - e) / (2 * ratio * ratio)
+                    - (1 - e) * (1 - e) + b.real * b.real / 2
+                for phase in [ComplexPair.one, ComplexPair(imag: 1)] {
+                    let matrix = try NetworkParameterMatrix(portCount: 2,
+                        values: [a * phase, b * phase, b, a])
+                    let metric = try TwoPortStability(scattering: matrix)
+                    guard case .defined(let k) = metric.rollettK else {
+                        Issue.record("Expected a finite Rollett factor")
+                        return
+                    }
+                    #expect(abs(k - expected) < 1e-12)
+                    #expect(metric.satisfiesRollettInequalities == (ratio < 1))
+                    let deficit = e * (2 - e)
+                    let expectedMu = deficit / ((1 - e) * (deficit + b.real * b.real) + b.real * b.real)
+                    for observed in [metric.mu, metric.reverseMu] {
+                        guard case .defined(let value) = observed else {
+                            Issue.record("Expected finite mu")
+                            return
+                        }
+                        #expect(abs(value - expectedMu) < 1e-12)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test("Strong equal products cancel before squaring")
+    func strongCoupling() throws {
+        for scale in [(1.0).nextDown, 1.0, (1.0).nextUp, 1e6, 1e12, 1e100] {
+            let values = Array(repeating: ComplexPair(real: scale), count: 4)
+            let matrix = try NetworkParameterMatrix(portCount: 2, values: values)
+            let metric = try TwoPortStability(scattering: matrix)
+            guard case .defined(let k) = metric.rollettK else {
+                Issue.record("Expected a finite factor for equal products")
+                return
+            }
+            #expect(abs(k - (0.5 / scale / scale - 1)) < 1e-12)
+            #expect(metric.satisfiesRollettInequalities == false)
+            guard case .defined(let mu) = metric.mu else {
+                Issue.record("Expected finite mu for equal products")
+                return
+            }
+            #expect(abs(mu - (1 / scale - 1)) < 1e-12)
+        }
+    }
+
     @Test("Finite matrix and reference validation; sampled algebraic K/mu formulas")
     func checkedValuesAndMetrics() throws {
         for reference in [0, -1, .nan, .infinity] {

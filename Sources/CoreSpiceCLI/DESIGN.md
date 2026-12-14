@@ -1063,7 +1063,7 @@ existing captured-source preparation and Native execution path; ordinary AC and
 source grammar remain unchanged. Existing execution-profile ceilings bound RF
 ports, frequency points, result scalars, workspace, serialization and hashing.
 
-Prepared network completions use leaf schema 10 with a required version 2 RF record.
+Prepared network completions use leaf schema 10 with a required version 3 RF record for new writes.
 Prepared family schema 6 composes every validated member. Ordinary RF batches use
 schema 8 and the exact same canonical completion bytes as case artifacts. Strict
 reload binds ordered physical ports/branches/terminals/R0, source/configuration/
@@ -1254,7 +1254,8 @@ requires external identity checks or fresh execution to detect.
 | Prepared leaf | Network | Evidence |
 |---|---|---|
 | 9 | 1 | Historical inspection only. No boundary digest. |
-| 10 | 2 | Mandatory SHA-256 binding of the saved boundary. |
+| 10 | 2 | Historical bound records with original pointwise arithmetic. |
+| 10 | 3 | Mandatory boundary binding and factored pointwise arithmetic. |
 
 The producer reads the immutable prepared circuit and actual OP. It frames
 the input and configuration identities, directive index, ordered port names,
@@ -1264,8 +1265,14 @@ SPICEPreparationEncoding with the network temporary ceiling and caller
 accounting. A changed binary64 bit changes that input, including signed zero.
 Recompute once on cold decode before matrix replay. A missing digest, mixed
 pair or mismatch fails. Readers predating leaf 10 require an update.
-Both versions enforce the Analysis port forest under the verification
+All versions enforce the Analysis port forest under the verification
 owner. Version 1 cannot prove a source bias or terminal assignment from
 the OP alone. DC tolerances vary with source options. The binding detects
 inconsistency, not coordinated replacement of data and digest. Authenticity
 requires an independently trusted outer artifact. No new shared state.
+
+RF 3 uses a distinct boundary digest domain, even when the revised
+metrics happen to match RF 2. Inspection selects the saved arithmetic
+before validating the exact stability bits. RF 1 and 2 use the original
+calculation for historical inspection only. Existing case and batch
+envelopes retain their identities and require an updated RF reader.

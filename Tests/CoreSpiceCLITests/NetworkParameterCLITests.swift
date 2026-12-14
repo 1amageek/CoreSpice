@@ -42,6 +42,7 @@ struct NetworkParameterCLITests {
         let cases = try #require(saved.cases); try #require(cases.count == 1)
         let actual = try #require(completed.output.networkResult)
         let rf = try #require(cases[0].completion.network)
+        #expect(rf.schemaVersion == 3)
         #expect(saved.schemaVersion == 6 && cases[0].completion.schemaVersion == 10)
         #expect(rf.ports.map(\.source) == ["v1", "v2"])
         #expect(rf.operatingPoint.analysis == "op")
@@ -75,7 +76,7 @@ struct NetworkParameterCLITests {
         let original = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
         let waveform = try #require(leaf.savedWaveform)
         let waveformBytes = try JSONEncoder().encode(waveform)
-        for change in ["clean", "bias", "branch", "name", "reverse", "loop", "op", "missing", "leaf", "legacyLoop", "legacy"] {
+        for change in ["clean", "bias", "branch", "name", "reverse", "loop", "op", "missing", "leaf", "version", "legacyLoop", "legacy"] {
             var object = original
             var network = try #require(object["network"] as? [String: Any])
             var ports = try #require(network["ports"] as? [[String: Any]])
@@ -100,11 +101,20 @@ struct NetworkParameterCLITests {
                 op["points"] = points
                 network["operatingPoint"] = op
             case "missing": network.removeValue(forKey: "boundaryDigest")
+            case "version": network["schemaVersion"] = 2
             case "leaf": object["schemaVersion"] = 9
             case "legacy", "legacyLoop":
                 object["schemaVersion"] = 9
                 network["schemaVersion"] = 1
                 network.removeValue(forKey: "boundaryDigest")
+                let actual = try #require(run.output.networkResult)
+                var points = try #require(network["points"] as? [[String: Any]])
+                for (index, point) in actual.points.enumerated() {
+                    let old = try TwoPortStability(scattering: point.s, arithmetic: .original)
+                    let encoded = try JSONEncoder().encode(CoreSpiceCLINetworkRecord.Stability(old))
+                    points[index]["stability"] = try JSONSerialization.jsonObject(with: encoded)
+                }
+                network["points"] = points
                 if change == "legacyLoop" { ports[1]["positiveNode"] = ports[0]["positiveNode"] }
             default: Issue.record("Unknown fixture mutation")
             }

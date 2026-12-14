@@ -141,7 +141,7 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
         bytes = try CoreSpiceCLIPrecisionExecution.add(bytes,
             CoreSpiceCLIPrecisionExecution.multiply(UInt64(output.prepared.input.sources.count), 1024))
         reservation = try output.prepared.input.resources.reserveStorage(kind: .liveOwnedBytes, byteCount: bytes)
-        schemaVersion = 2; profile = "voltage-controlled.real-power-wave.v1"
+        schemaVersion = 3; profile = "voltage-controlled.real-power-wave.v1"
         excitation = "unit-port-voltage.other-independent-ac-zero"
         currentConvention = "into-dut.negative-source-branch"
         matrixAxes = "row-response.column-excitation"
@@ -166,7 +166,7 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
         points = result.points.map(Point.init)
         operatingPoint = try .init(operatingPoint: result.operatingPoint)
         limits = .init(policy)
-        boundaryDigest = try Self.digest(source: sourceInputIdentity, configuration: configurationIdentity,
+        boundaryDigest = try Self.digest(version: schemaVersion, source: sourceInputIdentity, configuration: configurationIdentity,
             index: analysisIndex, ports: ports, op: operatingPoint, maximumBytes: limits.maximumTemporaryBytes,
             resources: output.prepared.input.resources)
         try validate()
@@ -196,7 +196,7 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("RF cold import requires CoreSpiceCLIJSON.networkDecoder and explicit verification resources")
         }
         if let boundaryDigest {
-            let actual = try Self.digest(source: sourceInputIdentity, configuration: configurationIdentity,
+            let actual = try Self.digest(version: schemaVersion, source: sourceInputIdentity, configuration: configurationIdentity,
                 index: analysisIndex, ports: ports, op: operatingPoint, maximumBytes: limits.maximumTemporaryBytes,
                 resources: context.source)
             guard boundaryDigest == actual else {
@@ -207,14 +207,14 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
     }
 
     private static func digest(
-        source: String, configuration: String, index: Int, ports: [Port], op: SPICENativeStoredDCResult,
+        version: Int, source: String, configuration: String, index: Int, ports: [Port], op: SPICENativeStoredDCResult,
         maximumBytes: Int, resources: any SPICESourceResourceAccounting
     ) throws -> String {
         guard index >= 0, maximumBytes > 0, op.analysis == "op", op.points.count == 1,
               let point = op.points.first else {
             throw CoreSpiceCLIOSDIError.incompleteReceipt("Invalid network boundary inputs")
         }
-        let digest = try SPICEPreparationEncoding.digest(domain: "CoreSpice.network-boundary.v2",
+        let digest = try SPICEPreparationEncoding.digest(domain: "CoreSpice.network-boundary.v\(version)",
             maximumBytes: UInt64(maximumBytes), resources: resources) { encoder in
             try encoder.field(source)
             try encoder.field(configuration)
@@ -246,7 +246,7 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
 
     func validate() throws {
         try limits.value.validate()
-        guard (schemaVersion == 1 && boundaryDigest == nil) || (schemaVersion == 2 && boundaryDigest != nil),
+        guard (schemaVersion == 1 && boundaryDigest == nil) || ((2...3).contains(schemaVersion) && boundaryDigest != nil),
               profile == "voltage-controlled.real-power-wave.v1",
               excitation == "unit-port-voltage.other-independent-ac-zero",
               currentConvention == "into-dut.negative-source-branch", matrixAxes == "row-response.column-excitation",
@@ -336,7 +336,8 @@ struct CoreSpiceCLINetworkRecord: Codable, Sendable {
             _ = try NetworkParameterPoint.validatingSaved(frequency: Double(bitPattern: point.frequencyBits),
                 y: y, s: s, z: z, stability: point.stability?.value,
                 maximumBackwardResidual: Double(bitPattern: point.maximumBackwardResidualBits), ports: requested,
-                limits: limits.value, budget: budget, storage: context.storage, cancellation: context.cancellation)
+                limits: limits.value, budget: budget, storage: context.storage, cancellation: context.cancellation,
+                arithmetic: schemaVersion == 3 ? .factored : .original)
             withExtendedLifetime(scratch) {}
         }
     }

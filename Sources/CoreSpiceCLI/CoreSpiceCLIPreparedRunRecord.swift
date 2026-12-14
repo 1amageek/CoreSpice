@@ -342,7 +342,7 @@ struct CoreSpiceCLIPreparedRunRecord: Codable, Sendable {
             if let network {
                 try network.validateWaveform(savedWaveform)
                 guard (schemaVersion == 9 && network.schemaVersion == 1) ||
-                      (schemaVersion == 10 && network.schemaVersion == 2),
+                      (schemaVersion == 10 && (2...3).contains(network.schemaVersion)),
                       network.sourceInputIdentity == sourceInputIdentity,
                       network.configurationIdentity == configurationIdentity else {
                     throw CoreSpiceCLIOSDIError.incompleteReceipt("Network completion identity differs")

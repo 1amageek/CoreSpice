@@ -213,3 +213,28 @@ a loop in which voltage differences must sum to zero, contradicting unit
 excitation of that edge with all other drives zero. Refuse either
 orientation, including parallel sources. The forest stores at most one
 link per port and requires at most a quadratic number of parent visits.
+
+### Near-unit reflection
+
+With diagonal 1-e, coupling e/2 and e = 2^-30, direct subtraction of
+squared magnitudes returns K = 0. Expansion gives 7 - 6e + 9e²/8 and
+|delta| < 1. The rounded determinant is adequate as an observation but
+its squared magnitude loses the small second-order terms needed by K.
+
+Let x = S11, y = S22, p = S12 S21, a = 1 - |x|², b = 1 - |y|².
+Expanding |xy-p|² gives K numerator ab + |p|² - 2 Re(xy conj(p)).
+The mu denominator uses |ay + p conj(x)| + |p|, by substituting xy-p
+before subtracting. Exchange x and y for reverse mu. Compute a and b
+with compensated products and differences. Retain the existing determinant
+and strict comparisons. Nonfinite metric arithmetic remains unavailable.
+This fixed-size calculation uses no additional vectors. Charge the same
+work schedule on execution and exact replay, including compensated
+operations. Historical replay alone uses the original order and charge.
+
+Use the expansion for |p| < 1 where the denominator amplifies errors in
+the near-unit subtraction. For |p| >= 1 use the determinant directly
+with the compensated reflection deficits. Squaring the separate products
+can lose the entire result for large matched products. With all entries
+equal to t, delta is exactly zero and K = 1/(2t²) - 1. The expansion
+returned zero for t = 1e12 and overflowed at 1e100. Test the transition
+at unity and its two adjacent binary64 values.

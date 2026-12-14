@@ -37,7 +37,7 @@ public struct NetworkParameterPoint: Sendable {
         s: NetworkParameterMatrix, z: NetworkImpedanceParameters, stability: TwoPortStability?,
         maximumBackwardResidual: Double, ports: [NetworkPort], limits: NetworkParameterLimits,
         budget: TransientExecutionBudget, storage: (any AnalysisResultStorageAccounting)?,
-        cancellation: CancellationToken) throws -> Self {
+        cancellation: CancellationToken, arithmetic: TwoPortStability.Arithmetic = .factored) throws -> Self {
         try limits.validate()
         guard budget.limits == limits.executionLimits else {
             throw NetworkParameterError.invalidConfiguration("Saved network budget policy does not match declared execution limits")
@@ -85,8 +85,8 @@ public struct NetworkParameterPoint: Sendable {
               try equalImpedance(z, converted.z, control: control) else {
             throw NetworkParameterError.inconsistentSavedPoint("Saved S/Z does not reproduce from Y and references")
         }
-        try control.checkpoint(workUnits: n == 2 ? 128 : 0)
-        let expectedStability = n == 2 ? try TwoPortStability(scattering: converted.s) : nil
+        try control.checkpoint(workUnits: n == 2 ? arithmetic.workUnits : 0)
+        let expectedStability = n == 2 ? try TwoPortStability(scattering: converted.s, arithmetic: arithmetic) : nil
         guard equalStability(stability, expectedStability) else {
             throw NetworkParameterError.inconsistentSavedPoint("Saved pointwise stability does not reproduce")
         }

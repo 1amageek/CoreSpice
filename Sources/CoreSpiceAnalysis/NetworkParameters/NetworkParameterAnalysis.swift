@@ -148,7 +148,7 @@ public struct NetworkParameterAnalysis: Analysis, Sendable {
                 let y = try NetworkParameterMatrix(portCount: n, values: yValues)
                 let converted = try NetworkParameterTransforms.convert(y: y, ports: ports,
                     tolerance: limits.residualTolerance, control: control)
-                try control.checkpoint(workUnits: n == 2 ? 128 : 0)
+                try control.checkpoint(workUnits: n == 2 ? TwoPortStability.Arithmetic.factored.workUnits : 0)
                 let stability = n == 2 ? try TwoPortStability(scattering: converted.s) : nil
                 points.append(NetworkParameterPoint(frequency: frequency, y: y, s: converted.s, z: converted.z,
                     stability: stability, maximumBackwardResidual: max(maximumResidual, converted.residual)))

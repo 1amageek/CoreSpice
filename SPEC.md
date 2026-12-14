@@ -423,3 +423,16 @@ for inspection with their original evidence limits. Preserve numerical
 replay, cancellation and cumulative admission. Verify prepared and batch
 paths and actual model records. A local consistency check cannot prove
 authenticity against a replacement of the entire record.
+
+## PR19 pointwise stability near unit reflection
+
+Evaluate K and both mu factors from the represented S matrix. Preserve
+the determinant, the strict pointwise K > 1 and |delta| < 1 decision,
+unilateral unavailability and finite checks. For the symmetric real
+matrix with diagonal 1-e and off-diagonal e/2, e = 2^-20 through 2^-52,
+require the analytic K to within 1e-12 and a true pointwise decision.
+Check a stronger coupling with a false decision and complex rotations.
+Version the saved arithmetic and enforce exact replay of each version.
+No broadband or internal stability claim follows from these metrics.
+For equal real S entries t, preserve finite K = 1/(2t²) - 1 and
+mu = 1/t - 1 at the coupling boundary and through t = 1e100.

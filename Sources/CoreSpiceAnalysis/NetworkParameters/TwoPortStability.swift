@@ -1,4 +1,5 @@
 import CoreSpiceCompile
+import CoreSpiceDevices
 
 /// Pointwise algebraic observations, never an internal/pole/broadband stability certificate.
 public struct TwoPortStability: Sendable, Equatable {
@@ -33,7 +34,23 @@ public struct TwoPortStability: Sendable, Equatable {
         self.satisfiesRollettInequalities = satisfiesRollettInequalities
     }
 
+    package enum Arithmetic {
+        case original
+        case factored
+
+        var workUnits: Int {
+            switch self {
+            case .original: 128
+            case .factored: 128 + 2 * 256
+            }
+        }
+    }
+
     public init(scattering: NetworkParameterMatrix) throws {
+        try self.init(scattering: scattering, arithmetic: .factored)
+    }
+
+    package init(scattering: NetworkParameterMatrix, arithmetic: Arithmetic) throws {
         guard scattering.portCount == 2 else {
             throw NetworkParameterError.invalidConfiguration("Two-port metrics require two ports")
         }
@@ -45,15 +62,54 @@ public struct TwoPortStability: Sendable, Equatable {
             throw NetworkParameterError.nonFinite("two-port determinant")
         }
         self.delta = delta
-        let a = s11.magnitude, b = s22.magnitude, d = delta.magnitude
-        rollettK = Self.ratio(1 - a * a - b * b + d * d, 2 * product.magnitude)
-        mu = Self.ratio(1 - a * a, (s22 - delta * s11.conjugate).magnitude + product.magnitude)
-        reverseMu = Self.ratio(1 - b * b, (s11 - delta * s22.conjugate).magnitude + product.magnitude)
+        let d = delta.magnitude
+        switch arithmetic {
+        case .original:
+            // Historical RF 1 and 2 inspection must reproduce the recorded binary64 order.
+            let a = s11.magnitude, b = s22.magnitude
+            rollettK = Self.ratio(1 - a * a - b * b + d * d, 2 * product.magnitude)
+            mu = Self.ratio(1 - a * a, (s22 - delta * s11.conjugate).magnitude + product.magnitude)
+            reverseMu = Self.ratio(1 - b * b, (s11 - delta * s22.conjugate).magnitude + product.magnitude)
+        case .factored:
+            let a = try Self.deficit(s11)
+            let b = try Self.deficit(s22)
+            let transmission = product.magnitude
+            if transmission < 1 {
+                let cross = (s11 * s22) * product.conjugate
+                // Expand |S11 S22 - p|² before subtracting the near-unit reflections.
+                let numerator = (a * b).addingProduct(transmission, transmission) - 2 * cross.real
+                rollettK = Self.ratio(numerator, 2 * transmission)
+                let forward = s22 * ComplexPair(real: a) + product * s11.conjugate
+                let reverse = s11 * ComplexPair(real: b) + product * s22.conjugate
+                mu = Self.ratio(a, forward.magnitude + transmission)
+                reverseMu = Self.ratio(b, reverse.magnitude + transmission)
+            } else {
+                // Large equal transmission and reflection products cancel in delta.
+                // Squaring them separately in the expansion can overflow even for finite K.
+                let reflection = s22.magnitude
+                let numerator = a - reflection * reflection + d * d
+                rollettK = Self.ratio(numerator, 2 * transmission)
+                mu = Self.ratio(a, (s22 - delta * s11.conjugate).magnitude + transmission)
+                reverseMu = Self.ratio(b, (s11 - delta * s22.conjugate).magnitude + transmission)
+            }
+        }
         if case .defined(let k) = rollettK {
             satisfiesRollettInequalities = k > 1 && d < 1
         } else {
             satisfiesRollettInequalities = nil
         }
+    }
+
+    /// Round 1 - |s|² only after both product residuals have contributed.
+    private static func deficit(_ s: ComplexPair) throws -> Double {
+        guard (s.real * s.real + s.imag * s.imag).isFinite else { return -.infinity }
+        let real = try CompensatedValue(high: s.real)
+        let imag = try CompensatedValue(high: s.imag)
+        let realSquare = try real.multiplied(by: real)
+        let imagSquare = try imag.multiplied(by: imag)
+        let remainder = try CompensatedValue(high: 1).subtracting(realSquare)
+        let value = try remainder.subtracting(imagSquare)
+        return value.high + value.low
     }
 
     private static func ratio(_ numerator: Double, _ denominator: Double) -> Metric {
