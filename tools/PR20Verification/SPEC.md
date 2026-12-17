@@ -34,3 +34,16 @@ Wait for the supervisor to publish its final output before invoking the
 frozen post-check. A timeout, missing receipt or existing outcome must leave
 the worker and its evidence untouched. Keep the post-check and independent
 review outputs separate and preserve their failures.
+
+## Fixed worker startup sizing
+
+Before considering an original model for SDK execution, require a digest-pinned
+successful post-check with complete original source, sparse and independent
+mapping checks. Count from the exact accepted program. Reject missing, changed,
+oversized, inconsistent or failed evidence. The 192-bit arm64 worker's explicit
+startup arena must cover the register kinds, identity table, control flow,
+roots, phi staging and range coordinates. Account for the shared mapping
+separately for the selected setup size and active count. Report the number of
+duplicate-edge comparisons outside evaluation work. No result from this
+calculation authorizes launch, predicts elapsed time, bounds transient MPFR
+work or establishes numerical equivalence.

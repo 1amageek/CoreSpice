@@ -28,3 +28,17 @@ launch.stdout. A one-shot vnode notification waits for that write without
 polling the worker. Check the file size after subscription for a prior write.
 The post-check still owns terminal, process group, admission and budget checks.
 Use exclusive output files. A second observer cannot repeat the post-check.
+
+## Fixed worker startup sizing
+
+| Input | Calculation | Independent check |
+|---|---|---|
+| Pinned post-check and canonical OSDIPR1 program | Stream hash and count in one pass with a bounded buffer. Compare section geometry, types, block phi totals and squares with the export receipt. | Failed receipt, truncation, changed digest, mismatch and cancellation tests |
+| Retained worker source and arm64 ABI receipt | Reuse the pinned allocation sequence and strides. Round each nonempty or zero-size request to the allocator alignment and include one header per allocation. Check identity capacity and final slot doubling against uint32. | Fixed worker cold start with the exact capacity and one byte less, for point and range |
+| Setup size and active count | Account for each aligned region of the selected transport, separately from the arena. | Compare real mappings including a collapsed node map and a parameter fact |
+
+The scanner holds one section chunk at a time, bounded by 64 KiB, and a
+constant set of counters. The file has an existing 2 GiB export ceiling.
+For k phi edges in one block, Program.c visits all k(k-1)/2 earlier pairs.
+A valid startup must finish those comparisons. The total is (sum of squares
+minus total edges) divided by two. No expression is evaluated in sizing.

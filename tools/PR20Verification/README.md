@@ -62,3 +62,20 @@ here apply to R46. The supervisor writes its receipt before printing to
 launch.stdout. Review post.log, post.err and verified.log separately. An
 authenticated failure is still a failed export. Never advance to the SDK
 from that result.
+
+## Fixed SDK startup storage
+
+Run `timeout 60 python3.12 -B tests/test_sdk_startup.py NEW` with the output of
+verify.sh. The test checks all 28 retained allocation extents against the R14
+ledger and starts the retained worker with the computed point and range arenas.
+A one-byte shortfall must terminate the child with exit 80 before notification.
+The fixture sizes do not apply to an original model.
+
+After the terminal verifier confirms an original export, run
+`timeout 180 python3.12 -B sdk_startup.py OUTCOME SHA256 --active COUNT --setup-bytes BYTES`.
+Use the absolute outcome-metadata-r1.json path, the trusted digest from the
+verified post-check, and the actual active count and serialized size of the
+selected setup. The report is conditional on these two setup inputs. Its arena
+excludes query scratch and its shared slab excludes host copies and process
+overhead. The duplicate comparison count describes the startup validator.
+It is independent of the SDK evaluation work limit.
