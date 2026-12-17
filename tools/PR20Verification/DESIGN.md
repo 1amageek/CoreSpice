@@ -22,3 +22,9 @@ The projection owns the eleven file hashes. Selection checks the module location
 and both SourceMap bindings captured by SourceLowering. The provider inputs stay
 pinned separately. Test preparation in an unused sibling directory with the
 same root depth. Rehearsals stop before exec and retain their own records.
+
+On macOS the supervisor writes and closes its receipt before it writes
+launch.stdout. A one-shot vnode notification waits for that write without
+polling the worker. Check the file size after subscription for a prior write.
+The post-check still owns terminal, process group, admission and budget checks.
+Use exclusive output files. A second observer cannot repeat the post-check.

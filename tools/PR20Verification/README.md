@@ -50,3 +50,15 @@ control and review templates include the eleven-file projection. A successor
 must be bound to its actual predecessor receipt and group cleanup, with a
 new run name, checked costs, new hashes and admission. Keep the same verifier
 for initial and resumed admission. Do not reuse the rehearsal admission.
+
+## Terminal receipt
+
+On macOS run `timeout 43600 python3.12 -B launch/record.py 43260` from the
+workspace root using the absolute script path once the supervisor is running.
+Use the live run environment. Set z to the frozen directory, r to the review
+directory, d to its matched reference set, v to the predecessor, group37 to
+the observed worker group and a37 to the admission digest. The wait bounds
+here apply to R46. The supervisor writes its receipt before printing to
+launch.stdout. Review post.log, post.err and verified.log separately. An
+authenticated failure is still a failed export. Never advance to the SDK
+from that result.
