@@ -165,3 +165,9 @@ preparation and review procedure with R48 as the fresh directory pair,
 R47 as the previous pair, and monitor48 for the root allowance. Treat the
 supervisor's full charge as final even if the failure diagnostic contains
 a smaller work estimate. Keep the separate disk and memory checks at launch.
+
+For the R48 supervisor timeout run tests/review_r48.py with a 140 second
+timeout. It checks source qualification and a fully reserved failed attempt
+with no worker summary or saved work. It rejects eight false claims without
+modifying the original evidence. Keep tests/review_r47.py as the regression
+for both the complete and partial source paths.

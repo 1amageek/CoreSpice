@@ -35,7 +35,23 @@ assert p['export']['descriptorContract']['profileSHA256']==sha(z/'prepared-r1/se
 assert all(record[k] is False for k in ['releaseQualified','runtimeDomainQualified','globalQualification','historyQualified','runtimeEquivalent'])
 assert record['SDKRuns']==0
 observed=record['completedSourceObservations']
-returned=[item['stage'] for item in observed['stages'] if item['sourceCheckerReturned'] is True]
+source=z/'attempt-r1/source-output'
+worker=z/'attempt-r1/worker-output'
+outputs={P(f['path']) for f in record['outputIdentities']}
+if observed is None:
+    assert receipt['status']=='failed-original-export-attempt-preserved' and 'exportSummary' not in record
+    assert record['supervisorStatus']==s['status']=='failed' and s['exitCode']!=0
+    assert record['supervisorReason']==s['reason']=='supervisor-TimeoutExpired'
+    assert s['primaryFailure']['error']=='TimeoutExpired'
+    assert record['phaseWork'] is None and record['workerFailure'] is None
+    assert not any((worker/name).exists() for name in ('qualification.json','failure.json','source-observations.json'))
+    assert source/'qualification.json' in outputs and record['sourceSummary'] is not None
+    original=read(source/'qualification.json')
+    assert original['status']=='passed' and original['sourceProjectionQualified'] is True
+    assert original['ADQualified'] is False and original['SDKExportQualified'] is False
+    returned=[row['stage'] for row in record['sourceStages'] if 'projection-stage' in row]
+else:
+    returned=[item['stage'] for item in observed['stages'] if item['sourceCheckerReturned'] is True]
 w=record['phaseWork']
 account=record['accounting']
 assert account['workerCursor']==s['savedInnerCursor']
@@ -50,23 +66,27 @@ if record['sourceSummary'] is None:
     assert observed['status']=='source-return-observations-only' and observed['attemptStatus']=='failed'
     assert observed['ADQualified'] is False and observed['SDKExportQualified'] is False
     assert returned==list(range(len(observed['stages']))) and len(returned)<3
-    source=z/'attempt-r1/source-output'
-    worker=z/'attempt-r1/worker-output'
-    outputs={P(f['path']) for f in record['outputIdentities']}
     assert worker/'source-observations.json' in outputs and read(worker/'source-observations.json')==observed
     assert worker/'failure.json' in outputs and read(worker/'failure.json')==record['workerFailure']
     assert record['workerFailure']['status']=='failed' and record['workerFailure']['globalQualification'] is False
     assert not any((area/'qualification.json').exists() for area in (source,worker))
-    assert [row['stage'] for row in record['sourceStages']]==[0,1,2]
-    assert [row['stage'] for row in record['sourceStages'] if 'projection-stage' in row]==returned
-    assert {f.name for f in source.glob('projection-stage-*.json')}=={f'projection-stage-{i}.json' for i in returned}
-    for i in returned:
-        for kind in ('producer-completed-stage','projection-stage'):
-            path=source/f'{kind}-{i}.json'
-            row=record['sourceStages'][i][kind]
-            assert path in outputs and row['stage']==i and row['status']=='passed'
-            original=read(path)
-            assert original['stage']==i and original['status']=='passed'
+    assert w is None
+else:
+    assert record['sourceSummary']['status']=='passed' and record['sourceSummary']['sourceProjectionQualified'] is True
+    assert returned==[0,1,2]
+assert [row['stage'] for row in record['sourceStages']]==[0,1,2]
+assert [row['stage'] for row in record['sourceStages'] if 'projection-stage' in row]==returned
+assert {f.name for f in source.glob('projection-stage-*.json')}=={f'projection-stage-{i}.json' for i in returned}
+for i in returned:
+    for kind in ('producer-completed-stage','projection-stage'):
+        path=source/f'{kind}-{i}.json'
+        row=record['sourceStages'][i][kind]
+        assert path in outputs and row['stage']==i and row['status']=='passed'
+        original=read(path)
+        assert original['stage']==i and original['status']=='passed'
+if w is None:
+    assert receipt['status']=='failed-original-export-attempt-preserved'
+    assert record['supervisorStatus']==s['status']=='failed' and s['exitCode']!=0
     assert w is None and s['innerWork'] is None and s['savedInnerCursor'] is None
     assert not (worker/'phase-work.json').exists() and not (worker/'work.json').exists()
     limits=a['work']
@@ -76,10 +96,8 @@ if record['sourceSummary'] is None:
     assert s['accountingCursor']==s['maximumWork']==limits['maximumWork']==p['maximumWork']+limits['supervisorAllowance']
     assert s['actualMeasuredWorkLowerBound']==s['lastObservedInnerCursor']-limits['priorConservativeGap']+s['supervisorChargedWork']
     assert s['conservativeGap']==s['accountingCursor']-s['actualMeasuredWorkLowerBound']
-    print('Interrupted source check. Reserved full offer',s['accountingCursor'])
+    print('Interrupted worker. Reserved full offer',s['accountingCursor'])
 else:
-    assert record['sourceSummary']['status']=='passed' and record['sourceSummary']['sourceProjectionQualified'] is True
-    assert returned==[0,1,2]
     assert w['sourceWork']+w['observationWork']+p['carriedWork']==w['cumulativeWork']==s['savedInnerCursor']
     assert w['cumulativeWork']+s['supervisorChargedWork']==s['accountingCursor']
 assert record['postWork']==receipt['postWork']==record['additionalPostWork']+record['accounting']['rootControlPostPrefix']<=a['postAllowance']
@@ -96,7 +114,11 @@ if s['exitCode']==0:
 else:
     assert record['status']=='failed-original-export-attempt-preserved'
     trace=(z/'attempt-r1/actual-original-export.stderr').read_text()
-    message=record['workerFailure']['detail']
+    if record['workerFailure'] is None:
+        assert observed is None
+        message=s['primaryFailure']['detail']
+    else:
+        message=record['workerFailure']['detail']
     prefix='export-capacity: Admitted occurrence block census '
     if message.startswith(prefix):
         assert 'count_only=True' in trace and message in trace and s['exitCode']==1

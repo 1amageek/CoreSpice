@@ -96,3 +96,8 @@ The original review script and its failure log remain in the run directory.
 R48 uses the reviewed R47 projection. Its reservation checker owns the R47
 two-stage prefix and missing-work case. Archive identity binds that checker
 before a worker can start. Preconditions and resource ceilings stay unchanged.
+
+The reviewer checks source qualification and worker work independently.
+An interrupted supervisor can leave a complete set of source receipts and
+no final worker observation. Verify all three projection pairs directly in
+this case, while retaining the full supervisor charge and a failed export.

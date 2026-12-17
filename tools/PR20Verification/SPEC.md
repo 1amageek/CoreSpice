@@ -101,3 +101,10 @@ Carry the full supervisor maximum plus post work as the predecessor, retain
 the prior reservation, and never add the interrupted worker observation
 again. Recheck the six programs and eleven projected files before preparing
 new controls. No prior launch permission or intermediate state transfers.
+
+If the supervisor times out sampling its group after all source checks
+but before worker finalization, the three authenticated producer and
+projection pairs and original source qualification are the only authority
+for source completion. Require that the missing worker files really are
+absent. Verify the recorded supervisor failure, cleanup, and full charge.
+Never accept an export or an SDK claim based on source completion.
