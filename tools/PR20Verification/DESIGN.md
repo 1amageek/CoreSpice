@@ -178,3 +178,10 @@ The R50 files contained 1,015,594,614 bytes of section payload after
 packing. Releasing sections progressively avoids duplicating that volume
 throughout independent checking. Measure the live footprint with both
 writers. Keep the decoder and independent checker unchanged.
+
+R51b keeps the full output reservation even though fewer bytes remain at
+independent check entry. Reconstruct the writer from the pinned R51 source
+and check its new digest in placement and review. Retain both predecessor
+directories. Complete the non-launch checks before testing actual disk
+capacity. Write no qualifying record on low disk. The launcher also checks
+the original inventory, three live samples and the final resource guard.

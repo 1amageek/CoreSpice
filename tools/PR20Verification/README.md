@@ -278,3 +278,26 @@ counts, and samples allocated file blocks. Compare equal work, image hash
 and reservation. It neither validates a real candidate nor measures the
 full model. The six actual fixture comparisons and two rejected bypasses
 are separate requirements.
+
+## R51b preparation after R50
+
+R51 stopped at the disk check without an admission. Keep it unissued.
+The R51b materializer reuses the R51 predecessor checks in successor_r51.py.
+Use only R51b for any subsequent launch. The six compared programs from the
+anonymous packing checks must be in the matched directory below.
+
+```sh
+cd "$root"
+timeout 30 "$py" -B "$homePR/tests/test_section_stage.py" -v
+timeout 50 "$py" -B "$homePR/stage_sections.py" "$work/matched"
+timeout 50 "$py" -B "$homePR/tests/review_section_stage.py"
+```
+
+Run the materializer only once. Review is read-only with respect to the
+original evidence. Set z and r to the R51b directories, v and prev to R50
+and use the R47 environment and ordering. The control suite runs 169
+checks before the live disk test. A refusal creates no qualifying record.
+Only after the full regression and preflight succeed, verify the carry of
+29470251719747 plus 24000000 plus the new guard allowance. Use monitor51b
+for the reviewed root allowance. A prepared run requires its own admission,
+controls digest, startup checks, process group and terminal recorder.

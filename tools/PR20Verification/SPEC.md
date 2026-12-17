@@ -192,3 +192,11 @@ the previous writer using the same geometry. Require no retained section
 bytes at check entry, the original six program identities, corruption and
 bypass refusals, and tested cleanup on failure and cancellation. These
 measurements do not change the disk or memory floors.
+
+### R51b isolation
+
+R51b is an alternative successor to R50. Refuse generation or launch if
+R51 has an admission or invocation. Keep all eleven files pinned, changing
+only Tables.py from R51. Require the same R50 debit, signal and source
+evidence, reject stale writer bindings and leave the full launch checks
+in place. A pre-admission storage refusal must leave no control receipt.
