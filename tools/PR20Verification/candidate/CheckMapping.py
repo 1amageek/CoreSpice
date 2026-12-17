@@ -8,6 +8,7 @@ from pathlib import Path
 from contextlib import contextmanager
 from Budget import Refusal
 from .FileIndex import FileIndex
+from .Tables import plan_phi_tiles, phi_word, phi_address
 from .Decode import _close_owned
 from SourceAD.Contract import Operand,Primitive,ProjectionRoot
 from SourceAD.PrimitiveChecker import check as check_primitive
@@ -856,14 +857,14 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
         offsets[len(blocks)]=position
         seen_blocks=owner.words('B',program.count('blocks'))if allow_guard else None
         if allow_guard and not allow_phi:need(len(blocks)==1 and graph['entry']==0 and blocks[0]['end'][0]=='return','Bounded guard profile has one original straight-line region')
-        phi_nodes=phi_offsets=arm_results=head_offsets=head_nodes=target_source=edge_source=edge_target=edge_cursor=branch_witness=source_needed=pred_offsets=pred_phi=pred_ordinal=source_definition_block=source_definition_ordinal=None
+        phi_nodes=phi_offsets=arm_results=pred_layout=arm_layout=target_source=edge_source=edge_target=edge_cursor=branch_witness=source_needed=pred_offsets=pred_phi=pred_ordinal=source_definition_block=source_definition_ordinal=None
         phi_count=0;initial=False
         if allow_phi:
             need(set(control)=={'sourceBlocks','finalSourceBlocks','edgeBlocks','finalEdgeBlocks','preheader'},'Complete candidate original control view')
             need(len(control['sourceBlocks'])==len(control['finalSourceBlocks'])==nb and len(control['edgeBlocks'])==len(control['finalEdgeBlocks'])==2*nb,'Complete original source/control extent')
             fn=program.row('functions',number)
             source_needed=owner.words('B',n);source_definition_block=owner.words('I',n,NONE);source_definition_ordinal=owner.words('I',n,NONE);phi_nodes=owner.words('I',phi_upper,NONE);phi_offsets=owner.words('I',phi_upper+1);arm_results=owner.words('I',phi_edge_upper,NONE)
-            head_offsets=owner.words('I',nb+1);head_nodes=owner.words('I',phi_upper,NONE)
+            pred_layout=owner.words('I',nb+1);arm_layout=owner.words('I',phi_upper)
             target_source=owner.words('I',nt,NONE);edge_source=owner.words('I',nt,NONE);edge_target=owner.words('I',nt,NONE);edge_cursor=owner.words('I',nt)
             branch_witness=owner.words('I',nb,NONE);pred_offsets=owner.words('I',nb+1);pred_phi=owner.words('I',phi_edge_upper,NONE);pred_ordinal=owner.words('I',phi_edge_upper,NONE)
             head=tail=0
@@ -897,22 +898,22 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
                         else:
                             initial=True;need(node['site'][0]==graph['entry']and nodes[payload]['op']in('entry_cell','constant','uninitialized','source_nan'),'Original initial arm belongs to the entry head and an admitted payload leaf')
                 need(type(node['site'])in(list,tuple)and len(node['site'])==2 and type(node['site'][0])is int and 0<=node['site'][0]<nb,'Original phi head ownership')
-                phi_nodes[phi_count]=source;phi_offsets[phi_count]=arms;arms+=len(node['args']);head_offsets[node['site'][0]+1]+=1;phi_count+=1
+                phi_nodes[phi_count]=source;phi_offsets[phi_count]=arms;arms+=len(node['args']);phi_count+=1
             phi_offsets[phi_count]=arms
             need(arms<=phi_edge_upper,'Original full-args incidence upper')
-            cursor=0
-            for head in range(nb):cursor+=head_offsets[head+1];head_offsets[head+1]=cursor;block_ends[head]=head_offsets[head]
-            for declaration in range(phi_count):
-                source=phi_nodes[declaration];head=nodes[source]['site'][0];position=block_ends[head];head_nodes[position]=declaration;block_ends[head]=position+1
+            plan_phi_tiles(phi_offsets,arm_layout,phi_count,budget)
             cursor=0
             for source in range(nb):cursor+=pred_offsets[source+1];pred_offsets[source+1]=cursor;block_ends[source]=pred_offsets[source]
+            plan_phi_tiles(pred_offsets,pred_layout,nb,budget)
             for declaration in range(phi_count):
                 source=phi_nodes[declaration]
                 with _claim_phi_arms(claim,source,nodes[source])as arms_cursor:
                     for ordinal,pred,payload in arms_cursor:
                         budget.charge()
                         if pred is None:continue
-                        position=block_ends[pred];pred_phi[position]=declaration;pred_ordinal[position]=ordinal;block_ends[pred]=position+1
+                        cursor=block_ends[pred]
+                        position=phi_word(pred_offsets,pred_layout,pred,cursor-pred_offsets[pred],budget)
+                        pred_phi[position]=declaration;pred_ordinal[position]=ordinal;block_ends[pred]=cursor+1
             # FIXME(INCOMPLETE_IMPLEMENTATION): Source None-entry phi authority
             # is not established for the required original path. The actual
             # exporter must join its admitted initial-payload/source-AD contract
@@ -1201,7 +1202,7 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
                 need(edge==(NONE if pred is None else pred),'Original phi predecessor is retained')
                 if incoming:
                     need(source==payload,'Exact original incoming payload source')
-                    position=phi_offsets[source_definition_ordinal[block]]+ordinal;need(arm_results[position]==NONE,'At most one emitted incoming root per original full-args edge');arm_results[position]=at
+                    position=phi_word(phi_offsets,arm_layout,source_definition_ordinal[block],ordinal,budget);need(arm_results[position]==NONE,'At most one emitted incoming root per original full-args edge');arm_results[position]=at
                 else:need(parent<at and row(parent)[3:8]==value[3:8],'Incoming payload descendants retain their original edge anchor')
             elif allow_phi and kind==1:
                 need(block<nb and ordinal==0 and edge==NONE and anchor_parent==context_parent and blocks[block]['end'][0]=='branch','Exact original branch anchor incidence')
@@ -1876,12 +1877,14 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
         if allow_phi:
             if control['preheader']!=NONE:
                 initial_block=control['preheader'];cursor=program.row('blocks',initial_block)[1]
-                for position in range(head_offsets[graph['entry']],head_offsets[graph['entry']+1]):
-                    declaration=head_nodes[position];phi=nodes[phi_nodes[declaration]]
+                for declaration in range(phi_count):
+                    budget.charge()
+                    phi=nodes[phi_nodes[declaration]]
+                    if phi['site'][0]!=graph['entry']:continue
                     for ordinal,(pred,payload)in enumerate(phi['args']):
                         budget.charge()
                         if pred is not None:continue
-                        at=arm_results[phi_offsets[declaration]+ordinal]
+                        at=arm_results[phi_word(phi_offsets,arm_layout,declaration,ordinal,budget)]
                         if at==NONE:
                             at=heads[payload]
                             while at!=NONE:
@@ -1889,7 +1892,7 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
                                 if nodes[payload]['op']in('entry_cell','constant')and child[17]<=cursor and global_leaf_outputs(child):break
                                 at=previous[at]
                             need(at!=NONE,'Exact initial payload leaf has an available original definition')
-                            arm_results[phi_offsets[declaration]+ordinal]=at
+                            arm_results[phi_word(phi_offsets,arm_layout,declaration,ordinal,budget)]=at
                         else:
                             child=row(at);need(child[10]==child[11]==initial_block and child[15]==cursor,'Initial source payloads execute once in original head/full-args order');cursor=child[17]
                 initial_row=program.row('blocks',initial_block)
@@ -1927,12 +1930,16 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
                     edge=control['edgeBlocks'][2*source+slot]
                     if edge==NONE:continue
                     cursor=program.row('blocks',edge)[1];current=edge
-                    for position in range(pred_offsets[source],pred_offsets[source+1]):
+                    start=pred_offsets[source]
+                    width=pred_offsets[source+1]-start
+                    tag=pred_layout[source]
+                    for slot_index in range(width):
+                        position=phi_address(start,width,tag,slot_index,budget)
                         declaration=pred_phi[position];ordinal=pred_ordinal[position];phi_source=phi_nodes[declaration];phi=nodes[phi_source]
                         budget.charge()
                         if phi['site'][0]!=target:continue
                         pred,payload=phi['args'][ordinal];need(pred==source,'Independent predecessor CSR incidence')
-                        at=arm_results[phi_offsets[declaration]+ordinal]
+                        at=arm_results[phi_word(phi_offsets,arm_layout,declaration,ordinal,budget)]
                         if at!=NONE:
                             child=row(at);need(child[10]==current and child[15]==cursor,'Incoming payload starts at the completed original predecessor continuation in full-args order');cursor=child[17];current=child[11]
                         else:
@@ -1947,7 +1954,7 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
                                 if ready:break
                                 at=previous[at]
                             need(at!=NONE,'Original incoming payload is emitted or independently available on that exact source edge')
-                            arm_results[phi_offsets[declaration]+ordinal]=at
+                            arm_results[phi_word(phi_offsets,arm_layout,declaration,ordinal,budget)]=at
                     edge_row=program.row('blocks',current)
                     need(control['finalEdgeBlocks'][2*source+slot]==current and edge_row[1]+edge_row[2]==cursor and edge_row[5:9]==(1,NONE,control['sourceBlocks'][target],NONE),'All ordered original incoming demands complete at the actual predecessor jumping to their simultaneous head')
                     need(target_source[current]==NONE and edge_source[current]in(NONE,source)and edge_target[current]in(NONE,target),'Completed edge exit belongs to one original predecessor/head incidence')
@@ -1966,7 +1973,7 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
                         ending=blocks[pred]['end'];targets=ending[1:]if ending[0]=='jump'else ending[2:];slot=next(slot for slot,target in enumerate(targets)if target==head);edge=control['finalEdgeBlocks'][2*pred+slot]
                     need(type(edge)is int and 0<=edge<nt and edge_target[edge]==head and edge_source[edge]==pred,
                          'Every reached phi arm has its own completed source exit')
-                    need(edge_cursor[edge]==0 and arm_results[phi_offsets[declaration]+ordinal]!=NONE,
+                    need(edge_cursor[edge]==0 and arm_results[phi_word(phi_offsets,arm_layout,declaration,ordinal,budget)]!=NONE,
                          'Unique admitted predecessor and completed full-ordinal result')
                     edge_cursor[edge]=ordinal+1
                     admitted+=1
@@ -1979,7 +1986,7 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
                         need(type(edge)is int and 0<=edge<nt and edge_target[edge]==head,'Original source predecessor edge targets the same source head')
                         return edge_cursor[edge]
                     def chosen(ordinal):
-                        at=arm_results[phi_offsets[declaration]+ordinal];value=row(at)
+                        at=arm_results[phi_word(phi_offsets,arm_layout,declaration,ordinal,budget)];value=row(at)
                         return value[12]if channel is None else value[13]if channel=='flag'else tangent(at,channel)
                     expected_phi_edges+=_original_phi_transfer(program,destination,target_block,node['args'],ordinal_lookup,chosen,budget,admitted_count=admitted)
                 for pred,payload in node['args']:
@@ -2019,7 +2026,7 @@ def _check_local_occurrences(program,graph,claim,inputs,occurrences,budget,*,num
         finally:
             owner=availability=program=graph=claim=inputs=occurrences=control=nodes=blocks=need=row=register=tangent=definition=mark=mark_register=freeze=child_records=zero=tree=original_guard=None
             heads=previous=first=sibling=stop=reg_owner=consumed=flags=coverage=offsets=block_targets=block_ends=flag_queue=flag_seeds=seen_blocks=global_leaf_outputs=None
-            phi_nodes=phi_offsets=arm_results=head_offsets=head_nodes=target_source=edge_source=edge_target=edge_cursor=branch_witness=source_needed=pred_offsets=pred_phi=pred_ordinal=source_definition_block=source_definition_ordinal=None
+            phi_nodes=phi_offsets=arm_results=pred_layout=arm_layout=target_source=edge_source=edge_target=edge_cursor=branch_witness=source_needed=pred_offsets=pred_phi=pred_ordinal=source_definition_block=source_definition_ordinal=None
             source_demand=source_context=phi_available=persistent_available=ordinal_lookup=chosen=None
 
 

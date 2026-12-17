@@ -5,7 +5,7 @@ from bisect import bisect_left
 from array import array
 from Budget import Refusal
 from SourceAD.SourceRecordCodec import source_digest
-from .Tables import NONE
+from .Tables import NONE, plan_phi_tiles, phi_address
 from .SourceMap import SourceMap,IndexMapping
 from SourceAD.Contract import ProjectionRoot
 from .CInteger import lower as lower_integer
@@ -825,7 +825,7 @@ class StageLowering:
         self.source_phi_values=self.occurrence_indices.words('I',self.source_census[2],NONE)
         self.source_edge_offsets=self.occurrence_indices.words('I',2*blocks+1)
         self.source_edge_cursor=self.occurrence_indices.words('I',2*blocks)
-        self.source_edge_arms=self.occurrence_indices.words('I',self.source_census[2],NONE)
+        self.source_edge_arms=self.occurrence_indices.words('I',self.source_census[2])
         self.occurrence_source_stage=source_stage;self.occurrence_declarations=0;self.occurrence_edge_from=NONE
         self.occurrence_phi_first=len(occurrences);arm_count=0
         for at,node in enumerate(self.graph['nodes']):
@@ -852,6 +852,7 @@ class StageLowering:
             self.budget.charge()
             if self.mapping.needed[at]&1 and node['op']in('phi','cell_phi'):
                 head=node['site'][0];cursor=self.source_phi_cursor[head];self.source_phi_nodes[cursor]=at;self.source_phi_cursor[head]=cursor+1
+        plan_phi_tiles(self.source_phi_arms,self.source_edge_arms,self.occurrence_declarations,self.budget)
         for head in range(blocks):
             self.budget.charge()
             count=self.source_phi_offsets[head+1]-self.source_phi_offsets[head]
@@ -874,8 +875,16 @@ class StageLowering:
                     if type(pred)is not int or pred<previous:
                         ordered=0;break
                     previous=pred
-                self.source_edge_arms[local]=ordered
+                self.source_edge_arms[local]|=ordered
         return dict(sourceBlocks=IndexMapping(self.source_occurrence_blocks),finalSourceBlocks=IndexMapping(self.source_occurrence_final),edgeBlocks=IndexMapping(self.source_occurrence_edges),finalEdgeBlocks=IndexMapping(self.source_occurrence_edge_finals),preheader=self.source_preheader)
+
+    def _phi_layout(self, declaration, width):
+        local = declaration - self.occurrence_phi_first
+        if not 0 <= local < self.occurrence_declarations:
+            raise Refusal('export-occurrence-source', 'Original phi result declaration')
+        if width < 32 or local >= len(self.source_edge_arms):
+            return 0
+        return self.source_edge_arms[local]
 
     def emit_initial_phi_occurrences(self,occurrences,boundary):
         if self.source_preheader==NONE:return
@@ -887,7 +896,9 @@ class StageLowering:
                 if pred is not None:continue
                 if self.graph['nodes'][payload]['op']not in('entry_cell','constant','uninitialized','source_nan'):self.fail(at,'Original initial phi requires its admitted initial payload leaf')
                 result=self.emit_occurrence(payload,(3,at,ordinal,NONE,declaration),occurrences,source_stage=self.occurrence_source_stage,boundary=boundary,parent=declaration)
-                self.source_phi_values[self.source_phi_arms[declaration-self.occurrence_phi_first]+ordinal]=result
+                width=len(node['args'])
+                begin=self.source_phi_arms[declaration-self.occurrence_phi_first]
+                self.source_phi_values[phi_address(begin,width,self._phi_layout(declaration,width),ordinal,self.budget)]=result
         self._occurrence_end(1,then=self.source_occurrence_blocks[self.graph['entry']])
 
     def attach_source_availability(self,availability):
@@ -937,7 +948,7 @@ class StageLowering:
             if not 0<=local<self.occurrence_declarations:
                 raise Refusal('export-occurrence-source','Individual incoming declaration')
             args=node['args'];lo=0;hi=len(args)
-            ordered=local<len(self.source_edge_arms) and self.source_edge_arms[local]==1
+            ordered=local<len(self.source_edge_arms) and (self.source_edge_arms[local]&1)==1
             if ordered:
                 while lo<hi:
                     self.budget.charge(3);mid=(lo+hi)//2
@@ -1032,17 +1043,23 @@ class StageLowering:
                     pred,payload=node['args'][ordinal]
                     if pred!=source or node['site'][0]!=target:raise Refusal('export-occurrence-source','Exact predecessor-index incidence')
                     result=self.emit_occurrence(payload,(3,at,ordinal,source,declaration),occurrences,source_stage=self.occurrence_source_stage,boundary=boundary,parent=declaration)
-                    self.source_phi_values[flat]=result
+                    width=len(node['args'])
+                    word=phi_address(flat-ordinal,width,self._phi_layout(declaration,width),ordinal,self.budget)
+                    self.source_phi_values[word]=result
                 self.source_occurrence_edge_finals[position]=self.current
                 self._occurrence_end(1,then=self.source_occurrence_blocks[target]);self.occurrence_edge_from=NONE
         for target in range(len(self.graph['blocks'])):
             first=self.t.counts['phi_edges']
             for at,node in self._source_head_phis(target):
+                declaration=self.occurrence_cache[at]
+                width=len(node['args'])
+                tag=self._phi_layout(declaration,width)
+                begin=self.source_phi_arms[declaration-self.occurrence_phi_first]
                 for ordinal,(pred,payload)in enumerate(node['args']):
                     if pred is not None and not self.source_reached(pred):continue
                     edge=self.source_preheader if pred is None else self.source_occurrence_edge_finals[self._source_edge_position(pred,target)]
                     if edge==NONE:self.fail(at,'Original phi incoming edge block is missing')
-                    declaration=self.occurrence_cache[at];row=occurrences.row(self.source_phi_values[self.source_phi_arms[declaration-self.occurrence_phi_first]+ordinal])
+                    row=occurrences.row(self.source_phi_values[phi_address(begin,width,tag,ordinal,self.budget)])
                     self.t.row('phi_edges',self.primal[at],edge,row[12],0)
                     if self.mapping.needed[at]&2:self.t.row('phi_edges',self.mapping.validity[at],edge,row[13],0)
                     for column in range(11):

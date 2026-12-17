@@ -18,3 +18,18 @@ directory with the same interpreter and a 30 second timeout each. The codec
 test reads the retained status-source-target-attempt-r1 evidence. The review
 scripts require the corresponding original directory depth and a new admitted
 attempt. Never run them against a live or closed worker directory.
+
+## Scratch layout comparison
+
+The baseline is commit 738a53d. The candidate combines the terminal checks
+with the storage layout from 7b0ee5d. Use an absolute, nonexistent path for
+`timeout 630 bash verify.sh NEW`. Compare the six regenerated programs with
+the frozen R46 programs. Both bypass cases must fail before publication.
+Run `timeout 300 bash benchmark.sh` for the file-backed comparisons and the
+separate address replay. Times cover the scoped operations only. The cache
+miss estimate uses one isolated array and does not predict model runtime.
+
+In tests, run `timeout 45 java -Xmx384m -cp "$TLA_JAR" tlc2.TLC -workers 1 -metadir "$NEW_STATES" -config Layout.cfg Layout.tla`
+with local TLA+ tools and a fresh state directory. This finite check exercises
+the rectangular tile permutation. The Python tests use the production tile
+width and check file boundaries, mixed row widths and cancellation.

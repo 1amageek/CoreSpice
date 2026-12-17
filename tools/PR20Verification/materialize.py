@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -16,14 +17,19 @@ def verify(path, digest):
             raise ValueError(f"Identity mismatch for {path}")
 
 
-def restore(destination, pins):
+def restore(destination, pins, *, baseline=False):
     pending = {}
     folders = {"control": "run", "review": "review", "candidate": "run/projected"}
     for name, digest in pins.items():
         folder, leaf = Path(name).parts
         if leaf in ("..", "."):
             raise ValueError(name)
-        data = (HERE / name).read_bytes()
+        if baseline:
+            revision = '738a53d74e88699585bf41222e962dc935049268'
+            data = subprocess.check_output(
+                ['git', 'show', f'{revision}:tools/PR20Verification/{name}'], cwd=HERE)
+        else:
+            data = (HERE / name).read_bytes()
         if folder == "control":
             data = data.replace(b"@WORKSPACE@", bytes(ROOT))
         if hashlib.sha256(data).hexdigest() != digest:
@@ -47,4 +53,4 @@ if __name__ == "__main__":
         for relative, digest in record["guards"].items():
             verify(ROOT / relative, digest)
         print("Verified", len(record["guards"]), "guards")
-    restore(args.destination, record["files"])
+    restore(args.destination, record["files"], baseline=True)

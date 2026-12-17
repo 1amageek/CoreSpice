@@ -326,3 +326,13 @@ memory word. Setup stage projections contain parameter boundaries. Only
 evaluation also requires that original terminal word in the projected roots.
 Reject missing original roots, contradictory projected values and invalid
 stage identifiers. Preserve the separate source-domain and target-read checks.
+
+## Phi scratch addressing
+
+Only private scratch addresses may change. Each declaration and predecessor
+must retain every ordinal exactly once within the same total word extent.
+Preserve both ordering modes, sparse claim selection, and rejection behavior.
+Use the original cache window, storage ceiling, and cumulative work budget.
+
+Preserve SourceMap instruction coordinates, sentinels and repeated allocation.
+Keep the original scratch extent, signed file bounds and cancellation.

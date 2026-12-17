@@ -2859,3 +2859,21 @@ before handoff. The direct isolated checker uses the original graph itself.
 Each seed enters the existing bounded FIFO after incidence validation.
 Keep the word grammar, work charge per observation, scratch ownership,
 release on refusal, and target codec checks unchanged.
+
+## Phi scratch bands
+
+Tables maps equal-width rows to bounded rectangular strips. Producers and
+checkers build separate descriptors from their own offsets. The low bit
+remains available for producer ordering. Only a full row with an allocated
+descriptor can join a band. Empty rows take no space. The checker uses the
+former head-list space for the two descriptor arrays and still rejects an
+unqualified initial edge. Reservation, cursor order and serialized data
+remain unchanged. A closed index invalidates every view.
+
+## Instruction coordinates
+
+SourceMap groups the four uint32 instruction coordinates for each node
+into a single record in the original index. Check node bounds before joining
+the record and field offsets. Retain separate arrays when a combined view
+cannot represent the full admitted count. Nothing about the external source,
+instruction or receipt identities depends on a scratch address.

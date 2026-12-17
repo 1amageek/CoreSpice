@@ -248,3 +248,56 @@ class Tables:
         if errors:
             self.failed=True;error=errors[0]if len(errors)==1 else BaseExceptionGroup('Packing cleanup failures',errors)
             error.cleanup_owner=self;raise error
+
+
+# One complete 32 by 32 word tile occupies one 4 KiB page. The low bit
+# belongs to the caller's ordering flag. Descriptor storage starts at zero.
+def plan_phi_tiles(offsets, descriptors, rows, budget):
+    """Group consecutive nonempty rows without padding or a row buffer."""
+    stop = min(rows, len(descriptors))
+    first = height = width = 0
+
+    def finish(end):
+        if height < 2:
+            return
+        lane = 0
+        for row in range(first, end):
+            budget.charge(4)
+            if offsets[row] == offsets[row + 1]:
+                continue
+            descriptors[row] = (height << 6) | (lane << 1)
+            lane += 1
+
+    for row in range(stop):
+        budget.charge(4)
+        size = offsets[row + 1] - offsets[row]
+        if size == 0:
+            continue
+        if height == 32 or width != size:
+            finish(row)
+            first, height, width = row, 0, size
+        if size >= 32:
+            height += 1
+    finish(stop)
+
+
+def phi_word(offsets, descriptors, row, ordinal, budget):
+    """Translate an original ordinal into its private fixed-word address."""
+    begin = offsets[row]
+    return phi_address(begin, offsets[row + 1] - begin, descriptors[row], ordinal, budget)
+
+
+def phi_address(begin, width, tag, ordinal, budget):
+    """Address an admitted row without re-reading its header per operand."""
+    budget.charge(4)
+    if not 0 <= ordinal < width:
+        raise Refusal('export-index-range', 'Phi ordinal outside the original row')
+    if tag <= 1:
+        return begin + ordinal
+    budget.charge(12)
+    height, lane = tag >> 6, (tag >> 1) & 31
+    if not 0 <= lane < height <= 32 or height < 2 or width < 32:
+        raise Refusal('export-index-range', 'Invalid phi tile descriptor')
+    strip = ordinal - ordinal % 32
+    base = begin - lane * width
+    return base + height * strip + lane * min(32, width - strip) + (ordinal - strip)
