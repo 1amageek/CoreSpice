@@ -92,3 +92,7 @@ before retrying and cannot replace an existing directory.
 A separate invocation of the current reviewer may read a closed receipt.
 It must use the same predecessor and six programs as the original attempt.
 The original review script and its failure log remain in the run directory.
+
+R48 uses the reviewed R47 projection. Its reservation checker owns the R47
+two-stage prefix and missing-work case. Archive identity binds that checker
+before a worker can start. Preconditions and resource ceilings stay unchanged.

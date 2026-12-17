@@ -92,3 +92,12 @@ When the supervisor has no saved inner cursor, reserve its full admitted
 maximum exactly once, retain the bound from the last observation and add
 post-check work once. Require the existing complete checks for a success.
 Reviewing an existing receipt must never rewrite or finalize it again.
+
+## R48 preparation
+
+Require the exact failed R47 receipt, two completed source returns and its
+reaped supervisor group. The R47 worker did not publish a final work file.
+Carry the full supervisor maximum plus post work as the predecessor, retain
+the prior reservation, and never add the interrupted worker observation
+again. Recheck the six programs and eleven projected files before preparing
+new controls. No prior launch permission or intermediate state transfers.

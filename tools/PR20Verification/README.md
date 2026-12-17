@@ -155,3 +155,13 @@ R46 status verification directory. It checks the R46 completed source and
 the R47 interrupted source and rejects thirteen mutations in memory.
 The script does not call the finalizer. A successful review of a failed
 receipt leaves the original attempt failed.
+
+## Interrupted R47 to R48
+
+Run tests/review_r47.py first. Then run successor_r48.py without arguments
+under a 20 second timeout from the same workspace. This uses the R47 matched
+inputs, the checked R47 stop contract and the same candidate. Use the R47
+preparation and review procedure with R48 as the fresh directory pair,
+R47 as the previous pair, and monitor48 for the root allowance. Treat the
+supervisor's full charge as final even if the failure diagnostic contains
+a smaller work estimate. Keep the separate disk and memory checks at launch.

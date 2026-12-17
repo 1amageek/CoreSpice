@@ -33,32 +33,38 @@ CHANGES = (
 
 
 def stage(matched):
-    for path in (RUN, REVIEW):
+    prepare_inputs(matched, RUN, REVIEW, REFERENCE, OUTCOME, SUPERVISOR, CHANGES)
+
+
+def prepare_inputs(matched, run, review, reference, outcome, supervisor, changes, specialize=None):
+    for path in (run, review):
         if path.resolve() != path or path.exists() or path.is_symlink():
             raise FileExistsError(path)
-    verify(REFERENCE / "outcome-metadata-r1.json", OUTCOME)
-    verify(REFERENCE / "attempt-r1/actual-original-export.json", SUPERVISOR)
+    verify(reference / "outcome-metadata-r1.json", outcome)
+    verify(reference / "attempt-r1/actual-original-export.json", supervisor)
     verify(HERE / "candidate.sha256", PROJECTION)
     fixtures = json.loads((HERE / "r46.json").read_bytes())["fixtures"]
     for name, digest in fixtures.items():
         verify(matched / name, digest)
-    write_inputs(RUN, REVIEW)
+    write_inputs(run, review)
     for name, digest in fixtures.items():
-        destination = REVIEW / "matched" / name
+        destination = review / "matched" / name
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(matched / name, destination)
         verify(destination, digest)
-    post = RUN / "post_export.py"
+    post = run / "post_export.py"
     verify(post, PRIOR_POST)
-    files = [RUN / (name + ".py") for name in (
+    files = [run / (name + ".py") for name in (
         "post_export", "prepare_export", "archive_review", "reservation", "run_export", "test_controls"
-    )] + [REVIEW / (name + ".py") for name in ("final_check", "monitor", "verify")]
+    )] + [review / (name + ".py") for name in ("final_check", "monitor", "verify")]
     sources = {p: p.read_text() for p in files}
-    for old, new in CHANGES:
+    for old, new in changes:
         if not any(old in text for text in sources.values()):
             raise ValueError(f"Missing predecessor fact {old}")
         sources = {p: text.replace(old, new) for p, text in sources.items()}
-    launch = RUN / "prepare_export.py"
+    if specialize is not None:
+        specialize(sources, run)
+    launch = run / "prepare_export.py"
     if sources[launch].count(PRIOR_POST) != 1:
         raise ValueError("Unexpected post-check binding")
     digest = hashlib.sha256(sources[post].encode()).hexdigest()
