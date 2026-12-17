@@ -79,3 +79,31 @@ selected setup. The report is conditional on these two setup inputs. Its arena
 excludes query scratch and its shared slab excludes host copies and process
 overhead. The duplicate comparison count describes the startup validator.
 It is independent of the SDK evaluation work limit.
+
+## macOS arm64 transport
+
+Run from this directory with the official swift-6.4-RELEASE toolchain,
+macOS SDK, clang and Python 3.12. NATIVE is the absolute retained native-family
+directory containing worker-source and numeric. NEW must be an absolute
+nonexistent path with a writable parent outside the frozen attempt.
+
+```sh
+timeout 720 nice -n 12 python3.12 -B image/test_transport.py "$NEW" "$NATIVE"
+timeout 305 /usr/bin/time -l nice -n 12 python3.12 -B image/scale.py "$NEW" "$NEW/consumer/.build/checkouts/swift-osdi"
+```
+
+The first command builds a public consumer with five locked dependencies.
+It compares the SDK analytic C array with the same program in a separate
+Mach-O section. It checks ten refusals, including five loaded library cases
+with the regular and ASan/UBSan probes. Keep the JSON output and the two
+consumer reports. The second command needs temporary room for a roughly
+1 GB image. It tests a synthetic string pool at the historical R42 byte count,
+compares the full borrowed SDK view, then removes the temporary files.
+It does not invoke the numerical worker. The synthetic size carries no
+information about the number of operations or registers of a real model.
+
+Use image/transport.py only with trusted local objects, a qualified program
+and a private scratch directory. A failed link or probe may leave diagnostic
+files there. Only a successful return identifies a verified transport image.
+An original model additionally requires the independently checked export,
+its exact descriptor, the matching native model objects and SDK evaluation.

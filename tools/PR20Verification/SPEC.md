@@ -47,3 +47,14 @@ separately for the selected setup size and active count. Report the number of
 duplicate-edge comparisons outside evaluation work. No result from this
 calculation authorizes launch, predicts elapsed time, bounds transient MPFR
 work or establishes numerical equivalence.
+
+## Single-image transport
+
+The arm64 macOS packaging step must bind the descriptor-zero OSDIPR1 bytes
+and semantic profile to a single optional export in the same native image.
+Preserve the exact approved program, including alignment bytes. Fail before
+returning a usable transport result for changed bytes, an incorrect profile,
+an absent or duplicate export, a different descriptor or an invalid extent.
+Never attach a trial program to an official device library. Only successful
+original export evidence can identify the original-model transport input.
+The analytic consumer fixture is a separate integration test.

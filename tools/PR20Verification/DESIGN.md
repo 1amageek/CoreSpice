@@ -42,3 +42,15 @@ constant set of counters. The file has an existing 2 GiB export ceiling.
 For k phi edges in one block, Program.c visits all k(k-1)/2 earlier pairs.
 A valid startup must finish those comparisons. The total is (sum of squares
 minus total edges) divided by two. No expression is evaluated in sizing.
+
+## Single-image transport
+
+| Boundary | Owner and lifetime | Evidence |
+|---|---|---|
+| Accepted program → linker | The caller pins the bytes and profile. The linker embeds the file directly in a read-only Mach-O section. A separate C record exposes a bounded pointer into this section for the library lifetime. | Compare linked extent and digest with the input, including after a program mutation. |
+| Library → SDK snapshot | The existing SDK loads the descriptor and copies the program into a controlled owner before the library closes. | Compare the existing SDK array fixture and file-backed link using the same Swift consumer, immutable worker and numeric profile. |
+| Snapshot → worker | The existing public consumer owns admission, cancellation, close and final release. | Require identical payload digests, coefficient observations, limits, close refusals and zero final retained bytes. |
+
+No generated source includes a decimal or hex expansion of the program. The
+fixture test must keep model, executable and output paths isolated. Transport
+does not qualify the underlying model or relax any worker or export ceiling.
