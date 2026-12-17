@@ -239,3 +239,11 @@ and preflight respectively. The carry must equal 28397593644320 plus
 obtain a fresh group from the first observation. Only the guarded start
 may launch the worker. A storage refusal before admission can be retried
 after freeing space. Never reuse a consumed startup guard.
+
+## Closed R50 disk stop
+
+Run tests/review_r50.py from the LSI root with Python 3.12, -B,
+PYTHONHASHSEED=0 and a 150 second timeout. It checks the archived review,
+the original receipts, the triggering sample, the saved worker debit and
+21 rejected mutations. It never reopens the scratch candidate. The
+interrupted independent read cannot establish export or SDK success.

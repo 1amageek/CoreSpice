@@ -156,3 +156,10 @@ the R49 disk reason and verified accounting into the predecessor check
 only. Leave the new attempt's monitor and its terminal review independent
 of the predecessor's failure mode. Reject changes to either the stop
 identity or the carried debit before admission.
+
+R50 stopped while reading an occurrence in the first independent pass.
+Its failure record and saved cursor survive cleanup. The offline review
+binds the sample log and the retained records to the closed attempt. R51
+uses the same predecessor checks at preparation and post review through
+reservation.py. It starts from the original inputs. Neither the candidate
+nor the section scratch files are consumed by a successor.

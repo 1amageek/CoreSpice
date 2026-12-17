@@ -163,3 +163,14 @@ sampler, disk floor, signals and cleanup. Carry the complete missing-work
 reservation and post debit once. Never restore a partial export. Preserve the
 same immutable eleven-file projection, six witness programs, source and export
 budgets, launch floors, upper bounds and independent mapping requirement.
+
+## R50 saved interruption and R51 admission
+
+Replay the authenticated disk stop before preparing a fresh attempt. Check
+the first low disk sample against the live group, signals and reaped worker.
+Require all three source returns and the saved phase, worker, failure and
+supervisor receipts to agree. The interrupted occurrence index identifies
+a read in progress. It gives neither a completed count nor a restart point.
+Carry the measured cursor plus the charged supervisor and post work once.
+Reject missing work, false completion and substitution of the earlier full
+reservation. Keep the R50 projection, operating limits and independent checks.
