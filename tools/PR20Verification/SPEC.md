@@ -154,3 +154,12 @@ admission, require a disk crossing before cleanup, successful signal delivery
 and a reaped group. Refuse other reasons, mismatched monitor errors, missing
 source evidence, saved-work claims or any claim of export success. Keep the
 complete conservative charge. Preserve the first review failure.
+
+## R50 preparation
+
+Only the verified R49 disk stop can precede R50. Check the original outcome,
+supervisor and sample identities, three checked source stages, exact native
+sampler, disk floor, signals and cleanup. Carry the complete missing-work
+reservation and post debit once. Never restore a partial export. Preserve the
+same immutable eleven-file projection, six witness programs, source and export
+budgets, launch floors, upper bounds and independent mapping requirement.

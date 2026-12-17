@@ -150,3 +150,9 @@ observations, scan the separate sample log in order for corroboration.
 Require an owned live group below the disk floor within the RSS limit before
 cleanup and compare the sample count and peak against the supervisor.
 Samples alone cannot prove a stop. The R49 replay pins their digest as well.
+
+R50 uses the complete-source interruption checks shared with R49. Inject
+the R49 disk reason and verified accounting into the predecessor check
+only. Leave the new attempt's monitor and its terminal review independent
+of the predecessor's failure mode. Reject changes to either the stop
+identity or the carried debit before admission.

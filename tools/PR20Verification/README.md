@@ -224,3 +224,18 @@ false claims. Run tests/review_r47.py and tests/review_r48.py under the same
 conditions to cover the earlier source and monitor interruptions. Never
 re-finalize a historical run. A successful review of a stop leaves the
 original export unqualified.
+
+## Interrupted R49 to R50
+
+After reviewing R49, run successor_r50.py once from the workspace root
+with Python 3.12, -B, PYTHONHASHSEED=0 and a 60 second timeout. Use fresh
+R50 directories and the R49 predecessor in the R47 procedure above. Run
+tests/prior_r50.py before admission with a 30 second timeout and homePR set
+to the absolute tools/PR20Verification directory. Check twenty rejected
+predecessor claims, 161 controls, six byte comparisons, 212 guards and an
+unchanged R49 native supervisor. Allow 155 and 230 seconds for regression
+and preflight respectively. The carry must equal 28397593644320 plus
+24000000 plus the new guard allowance. Use monitor50 after freeze and
+obtain a fresh group from the first observation. Only the guarded start
+may launch the worker. A storage refusal before admission can be retried
+after freeing space. Never reuse a consumed startup guard.
