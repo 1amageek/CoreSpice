@@ -174,3 +174,21 @@ a read in progress. It gives neither a completed count nor a restart point.
 Carry the measured cursor plus the charged supervisor and post work once.
 Reject missing work, false completion and substitution of the earlier full
 reservation. Keep the R50 projection, operating limits and independent checks.
+
+## Transient section storage after R50
+
+A new projection may reclaim the eleven private section files while packing.
+Keep the immutable R50 and R51 inputs. Use a separate attempt for the new
+projection, still charged from the last closed run. Require identical image
+bytes, census, work charges, cancellation checks and storage reservations.
+Each section must have zero directory links before its first write. Only
+the original descriptor may supply packed bytes. Retire it after the complete
+section and identity checks, before reading the next section. Any failure
+prevents publication and keeps cleanup responsibility reachable. Even a
+fully packed candidate must pass the independent mapping checks.
+
+Compare physical storage during packing and at independent check entry with
+the previous writer using the same geometry. Require no retained section
+bytes at check entry, the original six program identities, corruption and
+bypass refusals, and tested cleanup on failure and cancellation. These
+measurements do not change the disk or memory floors.

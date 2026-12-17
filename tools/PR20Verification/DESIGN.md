@@ -163,3 +163,18 @@ binds the sample log and the retained records to the closed attempt. R51
 uses the same predecessor checks at preparation and post review through
 reservation.py. It starts from the original inputs. Neither the candidate
 nor the section scratch files are consumed by a successor.
+
+## Private section lifetime
+
+| Phase | Owner and invariant |
+|---|---|
+| Count | No files or output reservation. |
+| Emission | Tables reserves twice the output ceiling. Use anonymous temporary files in the private section directory and one fixed writer buffer per stream. |
+| Packing | Flush each writer before the first read. Check the original descriptor and extent, read at most 64 KiB per offset, then recheck identity. Close the copied section and remove the closed handle from the cleanup set. |
+| Failure | An incomplete candidate cannot be published. Tables.close owns any remaining stream, retaining an unresolved owner on close failure. |
+| Independent mapping | Only the candidate is required. Keep the conservative reservation until the existing publication boundary. |
+
+The R50 files contained 1,015,594,614 bytes of section payload after
+packing. Releasing sections progressively avoids duplicating that volume
+throughout independent checking. Measure the live footprint with both
+writers. Keep the decoder and independent checker unchanged.

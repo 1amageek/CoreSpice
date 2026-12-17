@@ -247,3 +247,34 @@ PYTHONHASHSEED=0 and a 150 second timeout. It checks the archived review,
 the original receipts, the triggering sample, the saved worker debit and
 21 rejected mutations. It never reopens the scratch candidate. The
 interrupted independent read cannot establish export or SDK success.
+
+## Anonymous packing checks
+
+Use macOS arm64, Python 3.12 with PYTHONHASHSEED=0 and no optimization.
+Set root to the absolute LSI workspace, homePR to this directory, pr to
+the provider SourcePrecision directory and py to python3.12. Set r to
+the closed R50 review. Use a fresh absolute work directory. Run TLC
+on tests/Sections.tla and tests/Sections.cfg with one worker and a 60
+second timeout. The model covers control order and ownership only.
+
+```sh
+set -eu
+mkdir "$work"
+cd "$work"
+mkdir -p candidate regress/cut regress/join
+for file in "$homePR"/candidate/*; do
+    [ "$(basename "$file")" = Tables.py ] || cp "$file" candidate/
+done
+timeout 10 "$py" -B "$homePR/section_source.py" candidate/Tables.py
+timeout 30 "$py" -B "$homePR/tests/test_sections.py" candidate -v
+timeout 125 "$py" -B "$homePR/tests/measure_sections.py" "$r/space/parts.json" candidate
+ln -s "$homePR/tests/split.py" split.py
+timeout 900 bash "$homePR/tests/split.sh"
+timeout 15 "$py" -B "$homePR/tests/compare.py"
+```
+
+The paired measurement uses synthetic payloads with the exact R50 row
+counts, and samples allocated file blocks. Compare equal work, image hash
+and reservation. It neither validates a real candidate nor measures the
+full model. The six actual fixture comparisons and two rejected bypasses
+are separate requirements.
