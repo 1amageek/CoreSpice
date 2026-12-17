@@ -200,3 +200,13 @@ R51 has an admission or invocation. Keep all eleven files pinned, changing
 only Tables.py from R51. Require the same R50 debit, signal and source
 evidence, reject stale writer bindings and leave the full launch checks
 in place. A pre-admission storage refusal must leave no control receipt.
+
+### Interrupted source review
+
+A disk stop before the worker saves observations can leave a contiguous
+prefix of source receipts. Count only matching successful producer and
+projection pairs verified against the retained files. At most one additional
+producer may have returned. Missing worker observations confer no source
+qualification. Require the authenticated failed stop, no qualification
+files, no saved work, the full reservation debit and no SDK or export claim.
+Keep previous complete-source and saved-observation checks in force.

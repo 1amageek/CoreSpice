@@ -185,3 +185,11 @@ and check its new digest in placement and review. Retain both predecessor
 directories. Complete the non-launch checks before testing actual disk
 capacity. Write no qualifying record on low disk. The launcher also checks
 the original inventory, three live samples and the final resource guard.
+
+The postprocessor inventories producer and checker returns separately from
+the worker's summary. Review the exact retained prefix when both summaries
+are absent. The first unreturned checker ends the prefix. Never infer a
+return from a start event. Replay R51b against a corrected copy of the
+review in memory, keeping the failed review and its input bytes immutable.
+Use the same check in the next isolated review. Reject reordered, missing,
+extra or inconsistent receipts, invented work and qualification claims.
