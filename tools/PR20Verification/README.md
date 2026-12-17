@@ -196,3 +196,21 @@ six byte comparisons, 212 guards and refusal of premature finalization.
 The generated supervisor must match NATIVE in successor_r49.py. Use the
 unchanged resource gate for initial start and retries before launch.
 The terminal recorder checks the private outcome separately from startup.
+
+## Public BSIM450 point controls
+
+Use Python 3.12 on the retained macOS arm64 host. FEMTO contains the pinned
+CLI, its original catalog and admitted inspection request. REFERENCE is
+the local native_controls.py result with the accepted summary digest.
+Use fresh absolute directories for POINTS and VERSIONS. From this directory
+run the following commands in sequence.
+
+```sh
+timeout 820 python3.12 -B point_controls.py "$FEMTO" "$REFERENCE" "$POINTS"
+timeout 410 python3.12 -B tests/test_point_controls.py "$REFERENCE" "$POINTS" "$VERSIONS"
+```
+
+The first run checks 18 preparations and evaluations and two CLI refusals.
+The second tests the comparator and isolates the explicit version spelling
+in separate CLI requests. The raw output belongs to the local verification
+workspace. Neither command runs the isolated precision worker.

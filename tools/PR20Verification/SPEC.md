@@ -127,3 +127,20 @@ producer and projection stages, source qualification only, and no worker
 receipt. Require the recorded group sampling timeout, sent signals, and
 confirmed cleanup. Carry the full reservation plus its post work once.
 Keep the same projection, resource limits, independent check and SDK gate.
+
+## BSIM450 public point controls
+
+Check the same 18 native reference inputs through the retained Swift SDK
+point CLI before relying on its topology for the real model. Require exact
+request and image identities, the full Given list with resolved values,
+equivalent node partitions and identical voltages within each class.
+Compare every assembled F, Q, G and C value in provider order at binary64
+precision without tolerances. Retain diagnostics. Refuse a wrong model digest,
+a missing active voltage, inconsistent aliases, changed parameters or outputs.
+These controls establish finite point transport only. They cannot qualify
+the precision program, the analytic derivatives or a circuit solution.
+
+For the explicit version diagnostic, leave the reference requests unchanged.
+Isolate the 4.5.0 spelling in a separate run. Verify the resolved string,
+the exact diagnostic difference and identical evaluation output for all 18
+inputs. Preserve conductance warnings. Do not infer other versions or corners.

@@ -126,3 +126,20 @@ reservation checks identities, completed stages, missing work and debit.
 The materializer verifies both the original and the generated supervisor
 digests. A changed prior fact or sampler must stop preparation. Exercise
 tampered stage, failure, cleanup and cursor inputs before admission.
+
+## Public point controls
+
+The retained native observations provide Given setters and eleven raw biases.
+The Swift CLI owns preparation and reports its own active node indices. Bind
+each index to exactly one reference node class and voltage. Supply the dense
+values to a fresh evaluation process and verify preparation again. Fold the
+raw vectors and row-major matrices into the C probe's one-based slots using
+the provider's sequential additions. Compare all slots including unused ones.
+Each bounded child exits before the next invocation. Preserve requests and
+reports in a fresh local directory. Publish a summary only after all cases,
+negative controls and final input identity checks pass.
+
+The diagnostic control derives a second CLI request from each authenticated
+point request. Change only the model version string, then compare the
+complete prepared data after accounting for that exact string and its two
+diagnostics. Compare raw evaluation vectors and matrices before folding.
