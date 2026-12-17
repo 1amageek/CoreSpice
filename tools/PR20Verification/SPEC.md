@@ -82,3 +82,13 @@ eleven-file projection under a fresh name. Bind each retained regression input
 to its digest and require byte agreement with the candidate verification.
 Retain the resource limits, terminal status rules and independent mapping
 checks. Preparation creates no admission and starts no worker.
+
+## Interrupted source review
+
+A disk stop with missing source qualification must remain a failure. Verify
+only the returned prefix against the retained observations, projection facts
+and supervisor. A partial failure report cannot serve as saved worker work.
+When the supervisor has no saved inner cursor, reserve its full admitted
+maximum exactly once, retain the bound from the last observation and add
+post-check work once. Require the existing complete checks for a success.
+Reviewing an existing receipt must never rewrite or finalize it again.

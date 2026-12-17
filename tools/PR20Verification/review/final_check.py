@@ -32,13 +32,56 @@ old=read(v/'attempt-r1/invocation-profile.json')
 assert old['export']['maximumTargetBlocks']==p['export']['maximumTargetBlocks']==37748736
 assert all(p['export'][k]==old['export'][k] for k in old['export'] if k not in ('maximumTargetBlocks','descriptorContract'))
 assert p['export']['descriptorContract']['profileSHA256']==sha(z/'prepared-r1/semantic-profile.json')
-assert record['sourceSummary']['status']=='passed' and record['sourceSummary']['sourceProjectionQualified'] is True
-assert [item['stage'] for item in record['completedSourceObservations']['stages'] if item['sourceCheckerReturned']]==[0,1,2]
 assert all(record[k] is False for k in ['releaseQualified','runtimeDomainQualified','globalQualification','historyQualified','runtimeEquivalent'])
-assert not record['SDKRuns']
+assert record['SDKRuns']==0
+observed=record['completedSourceObservations']
+returned=[item['stage'] for item in observed['stages'] if item['sourceCheckerReturned'] is True]
 w=record['phaseWork']
-assert w['sourceWork']+w['observationWork']+p['carriedWork']==w['cumulativeWork']==s['savedInnerCursor']
-assert w['cumulativeWork']+s['supervisorChargedWork']==s['accountingCursor']
+account=record['accounting']
+assert account['workerCursor']==s['savedInnerCursor']
+assert account['completedSupervisorCursor']==s['accountingCursor']
+assert account['supervisorChargedWork']==s['supervisorChargedWork']
+assert account['unknownInnerExtraUpperBound']==s['unknownInnerExtraUpperBound']
+assert account['conservativeGap']==s['conservativeGap']
+if record['sourceSummary'] is None:
+    assert receipt['status']=='failed-original-export-attempt-preserved'
+    assert record['supervisorStatus']==s['status']=='failed' and s['exitCode']!=0
+    assert record['supervisorReason']==s['reason']=='disk-floor-stop'
+    assert observed['status']=='source-return-observations-only' and observed['attemptStatus']=='failed'
+    assert observed['ADQualified'] is False and observed['SDKExportQualified'] is False
+    assert returned==list(range(len(observed['stages']))) and len(returned)<3
+    source=z/'attempt-r1/source-output'
+    worker=z/'attempt-r1/worker-output'
+    outputs={P(f['path']) for f in record['outputIdentities']}
+    assert worker/'source-observations.json' in outputs and read(worker/'source-observations.json')==observed
+    assert worker/'failure.json' in outputs and read(worker/'failure.json')==record['workerFailure']
+    assert record['workerFailure']['status']=='failed' and record['workerFailure']['globalQualification'] is False
+    assert not any((area/'qualification.json').exists() for area in (source,worker))
+    assert [row['stage'] for row in record['sourceStages']]==[0,1,2]
+    assert [row['stage'] for row in record['sourceStages'] if 'projection-stage' in row]==returned
+    assert {f.name for f in source.glob('projection-stage-*.json')}=={f'projection-stage-{i}.json' for i in returned}
+    for i in returned:
+        for kind in ('producer-completed-stage','projection-stage'):
+            path=source/f'{kind}-{i}.json'
+            row=record['sourceStages'][i][kind]
+            assert path in outputs and row['stage']==i and row['status']=='passed'
+            original=read(path)
+            assert original['stage']==i and original['status']=='passed'
+    assert w is None and s['innerWork'] is None and s['savedInnerCursor'] is None
+    assert not (worker/'phase-work.json').exists() and not (worker/'work.json').exists()
+    limits=a['work']
+    assert p['carriedWork']<=s['lastObservedInnerCursor']<=p['maximumWork']
+    assert s['unknownInnerExtraUpperBound']==p['maximumWork']-s['lastObservedInnerCursor']
+    assert 0<=s['supervisorChargedWork']<=limits['supervisorAllowance']
+    assert s['accountingCursor']==s['maximumWork']==limits['maximumWork']==p['maximumWork']+limits['supervisorAllowance']
+    assert s['actualMeasuredWorkLowerBound']==s['lastObservedInnerCursor']-limits['priorConservativeGap']+s['supervisorChargedWork']
+    assert s['conservativeGap']==s['accountingCursor']-s['actualMeasuredWorkLowerBound']
+    print('Interrupted source check. Reserved full offer',s['accountingCursor'])
+else:
+    assert record['sourceSummary']['status']=='passed' and record['sourceSummary']['sourceProjectionQualified'] is True
+    assert returned==[0,1,2]
+    assert w['sourceWork']+w['observationWork']+p['carriedWork']==w['cumulativeWork']==s['savedInnerCursor']
+    assert w['cumulativeWork']+s['supervisorChargedWork']==s['accountingCursor']
 assert record['postWork']==receipt['postWork']==record['additionalPostWork']+record['accounting']['rootControlPostPrefix']<=a['postAllowance']
 assert receipt['continuationCursor']==record['continuationCursor']==s['accountingCursor']+record['postWork']<=a['selectedGlobalMaximumWork']
 assert record['accounting']['noRefund']
@@ -67,5 +110,5 @@ else:
         assert report['sourceStage']<=report['function']<3
         print('measured blocks',report)
     print('stop',s['reason'],s['exitCode'],'count_only', 'count_only=True' in trace, record.get('workerFailure'))
-print('R46 verified 212 guards, receipts, 3 source returns, 6 unchanged programs and no SDK claim.')
+print(f'R46 verified 212 guards, receipts, {len(returned)} source returns, 6 unchanged programs and no SDK claim.')
 print(s['seconds'],record['phaseWork'],receipt)

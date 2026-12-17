@@ -81,3 +81,14 @@ It owns only new run and review directories. The archive, the guard ledger and
 the worker remain under their original owners. Rehearsals keep their own
 name check and original R45 input. An interrupted stage must be reviewed
 before retrying and cannot replace an existing directory.
+
+## Terminal review
+
+| Terminal evidence | Source report | Accounting |
+|---|---|---|
+| Completed source summary and saved phase | Require all three returns and their original projection | Exact phase plus controller cost |
+| Disk interruption before source summary and no saved worker receipt | Require a failed attempt and a matching prefix of completed projections. Report only that prefix. | Full supervisor maximum plus recorded post work |
+
+A separate invocation of the current reviewer may read a closed receipt.
+It must use the same predecessor and six programs as the original attempt.
+The original review script and its failure log remain in the run directory.

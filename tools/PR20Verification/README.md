@@ -146,3 +146,12 @@ Bind a37 and ctrl37 to the fresh admission and controls-qualification-r1
 SHA-256 values, review the inputs and run freeze.sh with a 100 second timeout.
 Use monitor47 from the reviewed rootControlAllowance. Follow the same guarded
 launch and terminal recorder procedure, using group37 for the new owned group.
+
+## Closed source interruption
+
+Run tests/review_r47.py from the workspace root under Python 3.12 with a
+110 second timeout. This reads both pinned local attempts, including the
+R46 status verification directory. It checks the R46 completed source and
+the R47 interrupted source and rejects thirteen mutations in memory.
+The script does not call the finalizer. A successful review of a failed
+receipt leaves the original attempt failed.
