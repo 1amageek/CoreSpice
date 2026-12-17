@@ -144,3 +144,13 @@ For the explicit version diagnostic, leave the reference requests unchanged.
 Isolate the 4.5.0 spelling in a separate run. Verify the resolved string,
 the exact diagnostic difference and identical evaluation output for all 18
 inputs. Preserve conductance warnings. Do not infer other versions or corners.
+
+## Complete source with an interrupted export
+
+Missing worker observations do not identify the cause of a stop. For an
+authenticated fully checked source with missing worker records, distinguish
+a group sample timeout from a disk stop. Bind the disk threshold to the
+admission, require a disk crossing before cleanup, successful signal delivery
+and a reaped group. Refuse other reasons, mismatched monitor errors, missing
+source evidence, saved-work claims or any claim of export success. Keep the
+complete conservative charge. Preserve the first review failure.

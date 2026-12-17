@@ -41,8 +41,39 @@ outputs={P(f['path']) for f in record['outputIdentities']}
 if observed is None:
     assert receipt['status']=='failed-original-export-attempt-preserved' and 'exportSummary' not in record
     assert record['supervisorStatus']==s['status']=='failed' and s['exitCode']!=0
-    assert record['supervisorReason']==s['reason']=='supervisor-TimeoutExpired'
-    assert s['primaryFailure']['error']=='TimeoutExpired'
+    assert record['supervisorReason']==s['reason']
+    if s['reason']=='disk-floor-stop':
+        assert s['primaryFailure'] is None and s['diskFloorBytes']==a['diskFloorBytes']==5*2**30
+        assert s['rssStopBytes']==a['rssStopBytes'] and s['sampleSeconds']==a['sampleSeconds']
+        signals=s['cleanupSignals']
+        assert signals and [item['signal'] for item in signals] in ([2],[2,15],[2,15,9])
+        assert all(item['attempted'] is True and item['status']=='sent' for item in signals)
+        # The authenticated stop is authoritative. Check the separate observation
+        # log for the triggering sample before cleanup, not a later low reading.
+        path=z/'attempt-r1/actual-original-export.samples.jsonl'
+        assert path.resolve(strict=True)==path and path.is_file()
+        peak=count=0
+        previous_time=0
+        crossing=None
+        with path.open('rb') as stream:
+            while line:=stream.readline(65537):
+                assert len(line)<=65536 and count<s['sampleCount']
+                row=json.loads(line)
+                assert row['group']==s['ownedPGID'] and previous_time<=row['seconds']<=s['seconds']
+                previous_time=row['seconds']
+                peak=max(peak,row['rssBytes'])
+                count+=1
+                if crossing is None:
+                    assert s['ownedPGID'] in row['livePIDs'] and 0<=row['rssBytes']<=s['rssStopBytes']
+                    assert 0<=row['freeBytes'] and previous_time<=signals[0]['seconds']
+                    if row['freeBytes']<a['diskFloorBytes']:
+                        crossing=row
+        assert crossing is not None and count==s['sampleCount'] and peak==s['sampledGroupPeakRSSBytes']
+        assert row['livePIDs']==[] and row['rssBytes']==0
+        print('Disk floor crossed before cleanup',crossing)
+    else:
+        assert s['reason']=='supervisor-TimeoutExpired'
+        assert s['primaryFailure']['error']=='TimeoutExpired'
     assert record['phaseWork'] is None and record['workerFailure'] is None
     assert not any((worker/name).exists() for name in ('qualification.json','failure.json','source-observations.json'))
     assert source/'qualification.json' in outputs and record['sourceSummary'] is not None
@@ -116,7 +147,7 @@ else:
     trace=(z/'attempt-r1/actual-original-export.stderr').read_text()
     if record['workerFailure'] is None:
         assert observed is None
-        message=s['primaryFailure']['detail']
+        message=s['reason'] if s['reason']=='disk-floor-stop' else s['primaryFailure']['detail']
     else:
         message=record['workerFailure']['detail']
     prefix='export-capacity: Admitted occurrence block census '

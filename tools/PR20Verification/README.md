@@ -214,3 +214,13 @@ The first run checks 18 preparations and evaluations and two CLI refusals.
 The second tests the comparator and isolates the explicit version spelling
 in separate CLI requests. The raw output belongs to the local verification
 workspace. Neither command runs the isolated precision worker.
+
+## Closed R49 disk stop
+
+From the workspace root, run tests/review_r49.py by absolute path using
+Python 3.12 with -B, PYTHONHASHSEED=0 and a 150 second timeout. This checks
+the original receipt, pinned sample log, cleanup, accounting and fifteen
+false claims. Run tests/review_r47.py and tests/review_r48.py under the same
+conditions to cover the earlier source and monitor interruptions. Never
+re-finalize a historical run. A successful review of a stop leaves the
+original export unqualified.

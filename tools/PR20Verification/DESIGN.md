@@ -143,3 +143,10 @@ The diagnostic control derives a second CLI request from each authenticated
 point request. Change only the model version string, then compare the
 complete prepared data after accounting for that exact string and its two
 diagnostics. Compare raw evaluation vectors and matrices before folding.
+
+The post-check binds the supervisor receipt. The reviewer checks its reason
+independently of source completeness. For a disk stop with missing worker
+observations, scan the separate sample log in order for corroboration.
+Require an owned live group below the disk floor within the RSS limit before
+cleanup and compare the sample count and peak against the supervisor.
+Samples alone cannot prove a stop. The R49 replay pins their digest as well.
