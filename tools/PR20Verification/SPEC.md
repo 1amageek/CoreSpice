@@ -119,3 +119,11 @@ An empty set requires a successful observation. Reject ambiguous enumeration,
 overflow, errors other than a vanished process and observations past deadline.
 An exited process can disappear during a sample. Never count an unrelated
 process or mistake a failed sample for cleanup. No historical run changes.
+
+### R49 admission
+
+Bind the exact failed R48 outcome and supervisor. Require three matching
+producer and projection stages, source qualification only, and no worker
+receipt. Require the recorded group sampling timeout, sent signals, and
+confirmed cleanup. Carry the full reservation plus its post work once.
+Keep the same projection, resource limits, independent check and SDK gate.

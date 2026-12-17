@@ -184,3 +184,15 @@ workers, including RSS and wall stops. Inspect the printed digest against
 the successor pin. Check tests/Sample.tla with Sample.cfg under TLC as for
 Layout.tla. That model covers finite sample accounting and exit classification,
 not the ABI, OS scheduling or signal delivery.
+
+## Closed R48 to R49
+
+Run the Darwin checks above before preparing the launch. From the workspace
+root run successor_r49.py by absolute path with Python 3.12, -B and a 55
+second timeout. It requires the R48 matched files, original supervisor and
+authenticated R48 outcome. Follow the R47 procedure with the R49 directories,
+R48 predecessor and monitor49 for the root allowance. Check 158 controls,
+six byte comparisons, 212 guards and refusal of premature finalization.
+The generated supervisor must match NATIVE in successor_r49.py. Use the
+unchanged resource gate for initial start and retries before launch.
+The terminal recorder checks the private outcome separately from startup.

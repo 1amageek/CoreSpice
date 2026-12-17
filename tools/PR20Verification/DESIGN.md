@@ -120,3 +120,9 @@ the existing output accounting. Preserve the original monitor allowance.
 | Kernel to sample | Real group with child, exit, zombie, stable resident sizes and empty group. Inject error, truncation and deadline faults. |
 | Sample to supervisor | Keep startup and signal ownership checks. Exercise normal completion, limit stops and cleanup with the generated supervisor. |
 | Supervisor to review | Keep the failed R48 supervisor, full reservation and missing terminal worker facts as the next admission basis. |
+
+R49 reads the authenticated R48 stop before preparing fresh inputs. The
+reservation checks identities, completed stages, missing work and debit.
+The materializer verifies both the original and the generated supervisor
+digests. A changed prior fact or sampler must stop preparation. Exercise
+tampered stage, failure, cleanup and cursor inputs before admission.
