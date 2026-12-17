@@ -31,13 +31,13 @@ def change(text, old, new):
     return text.replace(old, new)
 
 
-def projection(sources, run):
+def projection(sources, run, review=REVIEW_DIR):
     specialize(sources, run)
     tables = run / 'projected/Tables.py'
     verify(tables, BASELINE)
     tables.write_bytes(section_writer(tables.read_bytes()))
     verify(tables, WRITER)
-    for path in (run / 'placement.py', REVIEW_DIR / 'checkpoint.sha256'):
+    for path in (run / 'placement.py', review / 'checkpoint.sha256'):
         path.write_text(change(path.read_text(), BASELINE, WRITER))
 
     history = run / 'reservation.py'

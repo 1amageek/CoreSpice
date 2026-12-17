@@ -210,3 +210,11 @@ producer may have returned. Missing worker observations confer no source
 qualification. Require the authenticated failed stop, no qualification
 files, no saved work, the full reservation debit and no SDK or export claim.
 Keep previous complete-source and saved-observation checks in force.
+
+### R52 after the R51b source interruption
+
+Require the pinned R51b terminal and supervisor receipts and check the
+associated sample log before staging. Only stage zero has a completed
+pair. The missing worker cursor reserves 31,893,256,346,000 including the
+supervisor. Add 50,408,073 post units once. Preserve the unissued R51
+exclusion, all eleven R51b projection digests and every launch floor.

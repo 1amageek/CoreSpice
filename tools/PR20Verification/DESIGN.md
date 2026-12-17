@@ -193,3 +193,8 @@ return from a start event. Replay R51b against a corrected copy of the
 review in memory, keeping the failed review and its input bytes immutable.
 Use the same check in the next isolated review. Reject reordered, missing,
 extra or inconsistent receipts, invented work and qualification claims.
+
+R52 reuses the R51b writer and the corrected source-prefix review. Review
+the archived R51b execution before creating a new directory. Check the
+partial receipt and full debit at the preparation, launch and post gates.
+The previous partial stage cannot supply a restored source or SDK result.
