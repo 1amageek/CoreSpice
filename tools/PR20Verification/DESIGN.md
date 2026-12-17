@@ -71,3 +71,13 @@ transport identity. Model object provenance remains a separate caller check.
 The output directory owns all new objects, executables and receipts. A failed
 step leaves partial files for diagnosis. Only a complete summary can identify
 objects that passed these finite controls. No precision program is attached.
+
+## R47 successor
+
+R46 receipts and reviewed candidate → fresh R47 source files → control tests
+and independent admission review → existing single-use launcher. The generator
+updates the previous terminal facts and the post-check identity together.
+It owns only new run and review directories. The archive, the guard ledger and
+the worker remain under their original owners. Rehearsals keep their own
+name check and original R45 input. An interrupted stage must be reviewed
+before retrying and cannot replace an existing directory.

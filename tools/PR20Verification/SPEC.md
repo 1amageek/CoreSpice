@@ -73,3 +73,12 @@ Require matching native observations and exercise the independent rejection
 path for both a current and a charge error. Preserve the earlier evidence.
 These are finite binary64 controls. No new source-selection claim, derivative
 qualification or high-precision execution follows from these controls.
+
+## R47 preparation
+
+Only the closed R46 disk-floor interruption, including its exact outcome and
+supervisor receipts and fully charged cursor, can feed R47. Stage the reviewed
+eleven-file projection under a fresh name. Bind each retained regression input
+to its digest and require byte agreement with the candidate verification.
+Retain the resource limits, terminal status rules and independent mapping
+checks. Preparation creates no admission and starts no worker.

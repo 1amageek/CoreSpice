@@ -13,6 +13,10 @@ def stage(destination, review):
     if (destination.parent != BASE or not destination.name.startswith("rehearsal-")
             or destination.resolve() != destination or review.exists() or destination.exists()):
         raise ValueError("Require new isolated rehearsal directories")
+    write_inputs(destination, review)
+
+
+def write_inputs(destination, review):
     source = json.loads((HERE / "r46.json").read_bytes())
     inputs = ["qualification.json", "consumer-floor-qualification.json", "inventory-qualification.json",
               "original-SourceStageRematerialization.py", "original-TestSourceStageRematerialization.py",

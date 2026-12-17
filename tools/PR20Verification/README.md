@@ -128,3 +128,21 @@ A successful run checks 18 cases for both images. Only the independent
 original implementation establishes the finite F/Q comparison. Byte equality
 across the two provider builds is an additional reproducibility check.
 The independent G/C values are diagnostic. No output is a release artifact.
+
+## Closed R46 to R47
+
+From the workspace root use the Python 3.12 interpreter with PYTHONHASHSEED=0.
+Run the focused tests in tests/test_successor.py with a 20 second timeout.
+Run successor_r47.py with the absolute matched directory from verify.sh
+once under the same timeout. It requires the local R46 receipts. It creates
+original-export-r47 and pr20-r47 and never starts a worker.
+
+Use the generated review scripts with z and r set to those two directories,
+v and prev to their R46 counterparts, d to r/matched, s to r, u to the
+pr20-decode-59ebeca review directory and py to the interpreter. Run regression.sh
+and preflight.sh with 130 and 200 second timeouts. Independently check the
+carried cursor and record it as a JSON integer in r/admitted-carry.json.
+Bind a37 and ctrl37 to the fresh admission and controls-qualification-r1
+SHA-256 values, review the inputs and run freeze.sh with a 100 second timeout.
+Use monitor47 from the reviewed rootControlAllowance. Follow the same guarded
+launch and terminal recorder procedure, using group37 for the new owned group.
