@@ -11,3 +11,11 @@ consecutive successful observations and leave the final inventory, identity,
 memory, disk and single-attempt checks to the authorized launcher. A short
 observation resets the streak. Exhaustion returns 2 without starting the worker.
 Preserve closed attempts and charge every new admission from its predecessor.
+
+## Reproducibility
+
+Keep the projected implementation, control templates, tests and guarded input
+identities in the repository. Reconstruct source files in a fresh directory and
+check their exact bytes against the run. The original model, historical provider
+snapshots and receipts stay local and must match the pinned digests. Neither a
+successful reconstruction nor a focused test permits reuse of a closed attempt.

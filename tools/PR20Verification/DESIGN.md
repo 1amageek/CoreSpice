@@ -9,3 +9,11 @@
 The shell passes the run directory, evidence directory, interpreter and admission
 digest in z, r, py and a37. The waiting process holds no worker state and grants
 no permission to reuse an earlier launch. Existing evidence remains outside Git.
+
+## Reproduction boundary
+
+| Source | Consumer | Test |
+|---|---|---|
+| candidate and control templates | materialize.py renders the workspace path and checks every file before writing a new tree | Compare with the frozen inputs, reject a changed projection and an existing destination |
+| Historical provider and receipt files | The run controller verifies the externally retained files at their original identities | check the complete guard list against admission |
+| Original and projected terminal roots | CheckMapping validates the source in every stage, requires the evaluation projection and checks each present setup value | tests/status.py and tests/codec.py |
