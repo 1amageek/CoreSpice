@@ -58,3 +58,6 @@ an absent or duplicate export, a different descriptor or an invalid extent.
 Never attach a trial program to an official device library. Only successful
 original export evidence can identify the original-model transport input.
 The analytic consumer fixture is a separate integration test.
+The loaded descriptor at index zero must advertise exactly the raw node and
+native state counts of the linked program. A caller-supplied count alone
+cannot establish this agreement.

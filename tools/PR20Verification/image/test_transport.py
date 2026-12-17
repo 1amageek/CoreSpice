@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import resource
+import struct
 import subprocess
 import sys
 from build_consumer import build, check_pins, require
@@ -95,6 +96,33 @@ def negatives(work, sdk, program, image):
                     "Sanitizer" not in result.stderr and "runtime error" not in result.stderr,
                     (name, result.returncode, result.stderr))
         refusals.append(name)
+    # Keep a correct input identity in each mismatch case. The SDK must
+    # independently observe the incompatible native descriptor.
+    data = bytearray(program.read_bytes())
+    struct.pack_into("<I", data, 32, 2)
+    two = work / "two.program"
+    two.write_bytes(data)
+    stateful = work / "stateful.c"
+    stateful.write_text((work / "descriptor.c").read_text().replace(
+        ".num_states=0,.state_idx_off=0", ".num_states=1,.state_idx_off=4"))
+    run("clang", *CFLAGS, "-I", sdk / "Sources/COSDI/include", "-I",
+        sdk / "Tools/OSDIEvaluationVerification", "-c", stateful, "-o", work / "stateful.o")
+    for case, source, count, descriptor, detail in (
+        ("nodes", two, 2, obj, "nodes 1/2 states 0/0"),
+        ("states", program, 1, work / "stateful.o", "nodes 1/1 states 1/0"),
+    ):
+        try:
+            link(work / case, sdk, [descriptor], source, digest(source), SEMANTIC,
+                 count, work / "check")
+        except subprocess.CalledProcessError as exc:
+            require(exc.returncode == 16 and exc.cmd[0] == work / "check", str(exc))
+        else:
+            raise AssertionError(case)
+        refused = subprocess.run([work / "sanitized", work / case / "candidate.dylib", source],
+                                 capture_output=True, text=True, timeout=15)
+        require(refused.returncode == 16 and refused.stderr.strip() == "descriptor mismatch: " + detail,
+                (case, refused.returncode, refused.stderr))
+        refusals.append(case)
     return refusals
 
 

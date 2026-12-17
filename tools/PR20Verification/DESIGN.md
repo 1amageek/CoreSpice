@@ -54,3 +54,8 @@ minus total edges) divided by two. No expression is evaluated in sizing.
 No generated source includes a decimal or hex expansion of the program. The
 fixture test must keep model, executable and output paths isolated. Transport
 does not qualify the underlying model or relax any worker or export ceiling.
+
+After establishing the section bounds, copy the header into an aligned local
+value and compare its descriptor index, node and state counts with the SDK
+descriptor while the image is open. Reject disagreement before returning the
+transport identity. Model object provenance remains a separate caller check.

@@ -94,7 +94,7 @@ timeout 305 /usr/bin/time -l nice -n 12 python3.12 -B image/scale.py "$NEW" "$NE
 
 The first command builds a public consumer with five locked dependencies.
 It compares the SDK analytic C array with the same program in a separate
-Mach-O section. It checks ten refusals, including five loaded library cases
+Mach-O section. It checks twelve refusals, including seven loaded library cases
 with the regular and ASan/UBSan probes. Keep the JSON output and the two
 consumer reports. The second command needs temporary room for a roughly
 1 GB image. It tests a synthetic string pool at the historical R42 byte count,

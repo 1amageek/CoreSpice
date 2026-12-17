@@ -2,6 +2,7 @@
    owns the loaded bytes. Check the image, address, alignment and extent before
    any comparison. Never retain the borrowed pointer across cs_osdi_close. */
 #include "OSDIPrecisionProcess.h"
+#include "OSDICompilerPrecision.h"
 #include <dlfcn.h>
 #include <mach-o/getsect.h>
 #include <mach-o/loader.h>
@@ -28,6 +29,17 @@ static int verify(cs_osdi_library *library, const char *image, FILE *expected, u
     const struct mach_header_64 *header = info.dli_fbase;
     if (header->magic != MH_MAGIC_64 ||
         getsectiondata(header, "__TEXT", "__osdipr1", &bytes) != view || bytes != size) return 4;
+    CSOsdiPrecisionProgramHeader program;
+    cs_osdi_descriptor_info_record descriptor = {0};
+    if (length < sizeof(program) || cs_osdi_descriptor_count(library) != 1 ||
+        cs_osdi_descriptor_info(library, 0, &descriptor, &error)) return 15;
+    memcpy(&program, view, sizeof(program));
+    if (program.descriptor_index != 0 || descriptor.nodes != program.raw_node_count ||
+        descriptor.states != program.native_state_count) {
+        fprintf(stderr, "descriptor mismatch: nodes %u/%u states %u/%u\n",
+                descriptor.nodes, program.raw_node_count, descriptor.states, program.native_state_count);
+        return 16;
+    }
     unsigned char chunk[65536];
     for (uint64_t offset = 0; offset < length;) {
         size_t n = length - offset < sizeof(chunk) ? length - offset : sizeof(chunk);
