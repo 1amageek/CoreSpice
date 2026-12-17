@@ -108,3 +108,14 @@ projection pairs and original source qualification are the only authority
 for source completion. Require that the missing worker files really are
 absent. Verify the recorded supervisor failure, cleanup, and full charge.
 Never accept an export or an SDK claim based on source completion.
+
+## R49 group sampling
+
+Replace the failing per-sample ps subprocess only in the new supervisor.
+Keep the complete process group, the 0.2 second sampling interval, a two
+second observation deadline, RSS and disk stops, exact child peak, anchor
+verification before signaling, bounded cleanup and conservative debit.
+An empty set requires a successful observation. Reject ambiguous enumeration,
+overflow, errors other than a vanished process and observations past deadline.
+An exited process can disappear during a sample. Never count an unrelated
+process or mistake a failed sample for cleanup. No historical run changes.

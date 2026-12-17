@@ -101,3 +101,22 @@ The reviewer checks source qualification and worker work independently.
 An interrupted supervisor can leave a complete set of source receipts and
 no final worker observation. Verify all three projection pairs directly in
 this case, while retaining the full supervisor charge and a failed export.
+
+## Group samples on macOS arm64
+
+At supervisor setup allocate a 65,536 byte PID buffer and a 96 byte
+proc_taskinfo buffer once. The macOS ABI check records the group selector,
+task flavor, record size and resident size offset. Reuse only synchronously.
+The libproc functions borrow buffers for the call and return byte counts.
+Read only a complete task record. Check group membership before and after
+each read. Discard an exited process on ESRCH. A full PID buffer cannot
+establish completeness. Reject invalid rows, duplicate IDs, short records,
+and all other OS errors. Check elapsed time before publishing a sample.
+Charge three units per returned byte plus enumeration, member checks and
+the existing output accounting. Preserve the original monitor allowance.
+
+| Boundary | Evidence |
+|---|---|
+| Kernel to sample | Real group with child, exit, zombie, stable resident sizes and empty group. Inject error, truncation and deadline faults. |
+| Sample to supervisor | Keep startup and signal ownership checks. Exercise normal completion, limit stops and cleanup with the generated supervisor. |
+| Supervisor to review | Keep the failed R48 supervisor, full reservation and missing terminal worker facts as the next admission basis. |

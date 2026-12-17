@@ -171,3 +171,16 @@ timeout. It checks source qualification and a fully reserved failed attempt
 with no worker summary or saved work. It rejects eight false claims without
 modifying the original evidence. Keep tests/review_r47.py as the regression
 for both the complete and partial source paths.
+
+## Darwin arm64 group sampler
+
+Use Python 3.12 with assertions, the same macOS SDK and a fresh output path.
+Compile tests/GroupLayout.c with xcrun clang under a 60 second timeout and
+run it with a 10 second timeout. This checks the installed libproc constants
+and task record layout for group_sample.py. Run tests/test_group_sample.py
+under a 120 second timeout and tests/monitor_supervisor.py under a 175 second
+timeout. The latter tests the exact generated supervisor using disposable
+workers, including RSS and wall stops. Inspect the printed digest against
+the successor pin. Check tests/Sample.tla with Sample.cfg under TLC as for
+Layout.tla. That model covers finite sample accounting and exit classification,
+not the ABI, OS scheduling or signal delivery.
