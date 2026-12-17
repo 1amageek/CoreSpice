@@ -59,3 +59,15 @@ After establishing the section bounds, copy the header into an aligned local
 value and compare its descriptor index, node and state counts with the SDK
 descriptor while the image is open. Reject disagreement before returning the
 transport identity. Model object provenance remains a separate caller check.
+
+## Native control before linking
+
+| Input | Check | Limit |
+|---|---|---|
+| R46 admission → original provider | Verify the retained library, source and compiler manifests, then compile the bound C sources in a fresh directory with the same compiler binary and arithmetic options. Record the current system SDK. | No modification of the provider build or live attempt. The new image has its own identity. |
+| Archived independent comparison → explicit requests | Verify the frozen plan, all input hashes, scoped parameter table and all paired requests and bindings. Reuse only the numerical inputs. | Historical source selection stays associated with its original library. |
+| Native image → raw probe → independent original C | Check the loaded path, captured setters and raw biases, independently compare F/Q for each distinct node, then compare complete observations across builds. | Reject any missing or failed case. Keep original F/Q tolerances. Negative controls use copies. |
+
+The output directory owns all new objects, executables and receipts. A failed
+step leaves partial files for diagnosis. Only a complete summary can identify
+objects that passed these finite controls. No precision program is attached.

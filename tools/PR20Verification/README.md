@@ -107,3 +107,24 @@ and a private scratch directory. A failed link or probe may leave diagnostic
 files there. Only a successful return identifies a verified transport image.
 An original model additionally requires the independently checked export,
 its exact descriptor, the matching native model objects and SDK evaluation.
+
+## Native reference controls
+
+Run `timeout 420 nice -n 12 python3.12 -B native_controls.py NEW` from here
+with the official Swift 6.4.0 clang on PATH and the macOS SDK selected.
+NEW must be a fresh scratch directory outside any frozen attempt. Requires
+the retained R46 admission, local BSIM450 provider and oracle plus the
+source-witness/independent-finite-r2 inputs from the October 19 archive in
+the same LSI workspace. The script verifies the hashes of the historical
+inputs, translates the former CoreSpice directory location, then runs fresh
+native probes and independent comparisons without changing earlier receipts.
+The prior provider has a different image and source manifest. This replay
+uses its explicit numerical requests and bindings only after checking the
+original source and full parameter table. It does not reselect the PDK bins.
+
+Inspect summary.json, the recorded compilation commands, actual loaded
+library paths in the probe stderr files, and each comparison receipt.
+A successful run checks 18 cases for both images. Only the independent
+original implementation establishes the finite F/Q comparison. Byte equality
+across the two provider builds is an additional reproducibility check.
+The independent G/C values are diagnostic. No output is a release artifact.

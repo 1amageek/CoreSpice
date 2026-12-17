@@ -61,3 +61,15 @@ The analytic consumer fixture is a separate integration test.
 The loaded descriptor at index zero must advertise exactly the raw node and
 native state counts of the linked program. A caller-supplied count alone
 cannot establish this agreement.
+
+## BSIM450 native reference
+
+Before using a fresh set of native objects for PR20, check the source manifest,
+generated and adapter inputs, compiler and original image against the R46
+admission. Compare the original image and a fresh native build at all 18
+archived TT inputs, preserving the complete setter table, temperatures, raw
+biases and original independent F/Q gate. Each loaded image must be identified.
+Require matching native observations and exercise the independent rejection
+path for both a current and a charge error. Preserve the earlier evidence.
+These are finite binary64 controls. No new source-selection claim, derivative
+qualification or high-precision execution follows from these controls.
