@@ -17,7 +17,7 @@ assert s['ownedPGID']==int(os.environ['group37']) and s['cleanupConfirmed'] is T
 a=read(exact(s['admission']))
 assert s['admission']['sha256']==os.environ['a37']
 guards=set(exact(f)for f in a['guardFacts'])
-assert len(guards)==len(a['guardFacts'])==211
+assert len(guards)==len(a['guardFacts'])==212
 for k in ('sourceReceiptFacts','outputIdentities'):
     for f in record[k]:exact(f)
 exact(record['postTool'])
@@ -67,5 +67,5 @@ else:
         assert report['sourceStage']<=report['function']<3
         print('measured blocks',report)
     print('stop',s['reason'],s['exitCode'],'count_only', 'count_only=True' in trace, record.get('workerFailure'))
-print('R46 verified 211 guards, receipts, 3 source returns, 6 unchanged programs and no SDK claim.')
+print('R46 verified 212 guards, receipts, 3 source returns, 6 unchanged programs and no SDK claim.')
 print(s['seconds'],record['phaseWork'],receipt)

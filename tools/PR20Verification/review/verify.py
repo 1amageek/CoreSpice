@@ -21,7 +21,7 @@ p=load(exact(a['invocationProfile']))
 assert a['invocationProfile']==result['profile']
 guards=a['guardFacts']
 locations={str(exact(f)) for f in guards}
-assert len(guards)==len(locations)==211 and reservation.PRIOR_SUPERVISOR in guards
+assert len(guards)==len(locations)==212 and reservation.PRIOR_SUPERVISOR in guards
 for module in (worker,start,post,reservation,reservation.history):
     assert str(Path(module.__file__).resolve()) in locations
 assert str(v/'supervisor-r4.py')in locations
@@ -130,3 +130,11 @@ for line in (reviewed/'checkpoint.sha256').read_text().splitlines():
     assert hashlib.sha256((v/'projected'/Path(name).name).read_bytes()).hexdigest()==digest
 assert CheckMapping._status_vocabulary.__code__.co_filename==str(v/'projected/CheckMapping.py')
 assert 'Qualified status stage or direct original graph' in CheckMapping._status_vocabulary.__code__.co_consts
+
+from ProgramExport import SourceMap
+assert Path(SourceMap.__file__)==v/'projected/SourceMap.py'
+assert SourceLowering.SourceMap is SourceMap.SourceMap
+assert SourceLowering.IndexMapping is SourceMap.IndexMapping
+assert len(list((v/'projected').iterdir()))==11
+assert str(v/'projected/SourceMap.py') in locations
+assert str(start.SOURCE/'ProgramExport/SourceMap.py') in locations

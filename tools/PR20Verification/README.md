@@ -33,3 +33,20 @@ In tests, run `timeout 45 java -Xmx384m -cp "$TLA_JAR" tlc2.TLC -workers 1 -meta
 with local TLA+ tools and a fresh state directory. This finite check exercises
 the rectangular tile permutation. The Python tests use the production tile
 width and check file boundaries, mixed row widths and cancellation.
+
+## Candidate admission rehearsal
+
+Run `timeout 420 bash rehearse.sh NEW ID` after verify.sh. NEW is the absolute
+directory produced by verify.sh. ID must be a fresh lower-case identifier.
+The script creates program-export/rehearsal-ID and a separate review directory.
+It verifies the retained R46 fixtures and historical inputs, prepares against
+the R45 terminal and tests the selected SourceMap module and captured classes.
+It also checks a mismatched digest, changed ledger, one-byte disk shortfall
+and denial of a rehearsal launch with sufficient resources.
+
+This replay does not advance the live accounting cursor. The original R46
+controller is reconstructed by materialize.py from Git, while the current
+control and review templates include the eleven-file projection. A successor
+must be bound to its actual predecessor receipt and group cleanup, with a
+new run name, checked costs, new hashes and admission. Keep the same verifier
+for initial and resumed admission. Do not reuse the rehearsal admission.

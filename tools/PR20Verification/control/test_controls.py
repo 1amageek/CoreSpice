@@ -102,6 +102,14 @@ check(shutil.disk_usage('.').free>=11878268928,'startup disk precondition')
 import reservation
 from placement import PROJECTED, PROJECTED_PINS, check_projection
 check_projection()
+from ProgramExport import SourceMap, SourceLowering
+from unittest.mock import patch
+check(len(PROJECTED_PINS)==11 and 'SourceMap.py' in PROJECTED_PINS,'all projection inputs')
+for module,key,value in [(SourceMap,'__file__',str(launch.SOURCE/'ProgramExport/SourceMap.py')),
+                         (SourceLowering,'SourceMap',object()),(SourceLowering,'IndexMapping',object())]:
+    with patch.object(module,key,value):
+        refuse(check_projection,'stale source map '+key)
+check_projection()
 for name,digest in PROJECTED_PINS.items():
     check(fact(PROJECTED/name)['sha256']==digest, 'projection '+name)
 check(fact(here/'supervisor-r4.py')['sha256']==reservation.SUPERVISOR_SHA,'bounded wait supervisor')

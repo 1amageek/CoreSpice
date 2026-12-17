@@ -19,3 +19,11 @@ identities in the repository. Reconstruct source files in a fresh directory and
 check their exact bytes against the run. The original model, historical provider
 snapshots and receipts stay local and must match the pinned digests. Neither a
 successful reconstruction nor a focused test permits reuse of a closed attempt.
+
+## Candidate projection
+
+Keep R46 immutable. A rehearsal uses its exact predecessor and admission rules
+to check the new projection in isolation. It cannot authorize another worker.
+Require all eleven candidate identities, including SourceMap, before binding.
+Reject selection of a provider copy or a stale imported class. A fresh worker
+after R46 requires a newly qualified successor based on its terminal receipt.

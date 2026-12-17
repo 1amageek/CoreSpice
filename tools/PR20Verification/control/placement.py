@@ -9,7 +9,7 @@ sys.path.insert(0, str(SOURCE))
 from Budget import Budget, Refusal
 import ProgramExport
 PROJECTED = Path(__file__).resolve().parent / 'projected'
-PROJECTED_PINS = {'CInteger.py': 'b4f4e0086a6d4e2e2d9644a305b8c9aab1c434f71553f66ff6be2f86cd50f352', 'CheckMapping.py': '1d8dfc5d2b5a479e8f0f1dfc166782b0e2ecbf451e5857e916eb202adf5efa72', 'DESIGN.md': 'b8fd9247588071ef359633f8f32a1b82732480d0e200103dfdcaac94a2dda6d9', 'Decode.py': 'a11133b045af07f0bc60adb8484ad493585196a93fc52726dc14e6d3bca961b9', 'SPEC.md': 'a81fa918de6bc57adc8952de4ad8eaddce7c3931b95933d83830b0edcfad0c2c', 'SourceLowering.py': '1698719ed7304c0198c81fbe717074556b6bfad885ec688485170b1205ae4914', 'Tables.py': '7ba297c6398162bfdb559eceda3c7b89223555ea61cb181c4fb7144a491281f2', 'TestCInteger.py': '115314a97ccc639c98f3bfcb19be647f1589424b1ba4cbd020910ccd5e09183c', 'TestOriginalPriorFixture.py': '2cb78a10dd9e6a67f42f5658c2ef35c2c89f3eaf05ce6633ccaef179fd5d6a41', 'TestProgramExport.py': 'f5b786d299ad6e022c3000f2c7e197a131ed491ad00158c74fa5762773b27afe'}
+PROJECTED_PINS = {'CInteger.py': 'b4f4e0086a6d4e2e2d9644a305b8c9aab1c434f71553f66ff6be2f86cd50f352', 'CheckMapping.py': '7305efd36c81a19f3eeaab92f092e84e2eae4c70aca360d5013535fc0be2a7d9', 'DESIGN.md': '62f4c63a8fe9e83ccc965f28ded2ef90f9c7c1a2bc116eecee0ae72921c98934', 'Decode.py': 'a11133b045af07f0bc60adb8484ad493585196a93fc52726dc14e6d3bca961b9', 'SPEC.md': '92685a81c0959b9e32eb416c949f8ceae0a316bc56f434b73fc41137ab7dd88b', 'SourceLowering.py': '335e14697d0e78f937a25244ff9ff2a9b4236df5e2b91345f39f06c9f9df76a7', 'SourceMap.py': 'a0d593f6b29b9e959f806d41455b834e15b91cbf65b0f3150f82210c6af99de5', 'Tables.py': '3ea7a33c029cceaf2d5aebdb5b4e1d5ab09ecd12f50ebe65cda835180d5ea92e', 'TestCInteger.py': '115314a97ccc639c98f3bfcb19be647f1589424b1ba4cbd020910ccd5e09183c', 'TestOriginalPriorFixture.py': '2cb78a10dd9e6a67f42f5658c2ef35c2c89f3eaf05ce6633ccaef179fd5d6a41', 'TestProgramExport.py': 'f5b786d299ad6e022c3000f2c7e197a131ed491ad00158c74fa5762773b27afe'}
 if PROJECTED.resolve() != PROJECTED or {item.name for item in PROJECTED.iterdir()} != set(PROJECTED_PINS):
     raise Refusal('original-export-binding', 'Unexpected projection inputs')
 ProgramExport.__path__ = [str(PROJECTED), str(SOURCE / 'ProgramExport')]
@@ -17,10 +17,14 @@ from ProgramExport.SourcePhaseBudget import SourcePhaseBudget
 
 
 def check_projection():
-    from ProgramExport import CheckMapping, Decode, SourceLowering, Tables, CInteger
-    for module in (CheckMapping, Decode, SourceLowering, Tables, CInteger):
+    from ProgramExport import CheckMapping, Decode, SourceLowering, Tables, CInteger, SourceMap
+    for module in (CheckMapping, Decode, SourceLowering, Tables, CInteger, SourceMap):
         if Path(module.__file__) != PROJECTED / (module.__name__.split('.')[-1]+'.py'):
             raise Refusal('original-export-binding', 'Incorrect export checker selected')
+
+    if (SourceLowering.SourceMap is not SourceMap.SourceMap
+            or SourceLowering.IndexMapping is not SourceMap.IndexMapping):
+        raise Refusal('original-export-binding', 'Stale source map binding')
 
 def require_environment():
     if (Path.cwd() != ROOT or os.environ.get('PYTHONHASHSEED') != '0'

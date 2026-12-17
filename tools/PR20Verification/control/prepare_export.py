@@ -361,6 +361,7 @@ def launch(path,sha):
         record.update(freeBytes=free,availableMemoryBytes=available)
         need(available>=a['startAvailableMemoryBytes']and free>=a['startDiskFloorBytes'],'Selected startup memory/disk floors')
         need(not Path(a['work']['innerWorkFile']).parent.exists()and all(not Path(a['prefix']+s).exists()for s in('.stdout','.stderr','.samples.jsonl','.json')),'No previous output authority')
+        need(HERE.name == 'original-export-r46', 'Rehearsal cannot launch a worker')
         record.update(status='passed',freeBytes=free,availableMemoryBytes=available,admission=admission_fact)
     finally:
         budget.charge(65536);record.update(work=budget.used,prepaid=a['guardAllowance'],noRefund=True);raw=encoded(record);need(len(raw)<=16384,'Bounded guard receipt')

@@ -1,7 +1,7 @@
-# Recovery from R45
+# Candidate preparation
 
-R45 stopped at the 5 GiB disk floor. Verify the saved interrupt and termination
-signals, stage 0 occurrence 37902, and 20459871722754 cumulative units.
-Reuse the R45 checker and all ten projected files, retaining the original
-R42 measured basis and R43 operating limits. Check six previously qualified
-fixtures, the controls and the reviewed admission before launch.
+The original R45 interruption, cursor and supervisor remain authoritative for
+the R46 preflight comparison. Check the additional SourceMap projection in the
+producer, decoder and independent checker process. Recompute the byte bound
+and guard charge, including the additional guarded file. Refuse worker launch
+in this rehearsal even when the final resource check passes.
