@@ -211,3 +211,11 @@ extension BoundCurrentSource: TransientPhysicalEquationDecomposing, TransientPhy
         }
     }
 }
+
+extension BoundCurrentSource {
+    /// The signed branch orientation and actual prescribed transient source.
+    package var descriptorBinding: (positive: Node, negative: Node, positiveRow: Int?, negativeRow: Int?,
+        waveform: Waveform) {
+        (posNode, negNode, posIdx, negIdx, waveform)
+    }
+}

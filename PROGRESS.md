@@ -109,6 +109,15 @@ and NativeExecution [Chart](Sources/CoreSpice/NativeExecution/PrescribedVoltageC
 - [ ] GQ.P4.2 Classify consistent and inconsistent ideal-source loops, cutsets, floating components and conserved charge or flux. Preserve unconstrained currents and distinguish gauge freedom from physical state. Reject fabricated grounds, parasitics or preferred currents. `depends:GQ.P4.1` `parallel:Constraints`
 - [ ] GQ.P4.3 Check higher-index consistency, required input derivatives and changes in constraint rank. Exercise a singular branch, a piecewise-linear corner and a missing derivative. Retain every admissible successor or identify the exact obstruction. Replay the original equations without modifying the input. `depends:GQ.P4.2` `parallel:Constraints`
 
+Partial P1.2 and P4 — the [original-axis descriptor](Sources/CoreSpiceAnalysis/PrescribedVoltageReduction/DESIGN.md#full-passive-descriptor-relation)
+keeps independent source, resistor, capacitor, ideal short and inductor
+equations. Exact affine tangent closure handles singular constraints and
+one-sided PWL inputs. Nine original circuit tests and 47 device, mapping,
+reduction and passive-history checks passed on macOS arm64. The actual
+thermal mapping test used the preserved manifest with its relocated,
+digest-checked library. Nonlinear rank-changing DAEs and arbitrary source
+jets are not qualified.
+
 ### P5 · Initial containment from the infinite past
 
 Owner — CoreSpiceAnalysis and NativeExecution. This discharges the mathematical
@@ -117,6 +126,14 @@ part of `RL1.7.2.1.10.4.2` before the real-circuit check at P8.
 - [ ] GQ.P5.1 Derive an energy, comparison, contraction or equivalent bound on the full admissible domain. Check the input forcing, every branch, jumps, uncontrolled directions and the past limit. Prove the stable RC bound and reject an invariant inner box that misses another equilibrium. `depends:GQ.P3.2,GQ.P4.3` `parallel:InitialSet`
 - [ ] GQ.P5.2 Distinguish arbitrary constant voltage on an isolated capacitor, arbitrary amplitude in a lossless LC and absence of bounded entire responses for a nonzero constant current charging an isolated capacitor. Require actual witness families or a nonexistence proof. Retain coverage obligations for every free direction and test bounded observable projections separately. `depends:GQ.P5.1` `parallel:InitialSet`
 - [ ] GQ.P5.3 Join the resulting initial relation to every original coordinate, input state, physical charge, mode and algebraic branch. Reject a substituted initial charge, an omitted free coordinate and any claim of completeness based solely on finite warm-up or DC initialization. `depends:GQ.P5.2` `parallel:InitialSet`
+
+Partial P5 — the same descriptor checks entire DC histories independently
+of the local solve. Tests exercise isolated and forced capacitors, stable
+RC, lossless and damped LC, floating potential, ideal loop current, a
+current cutset and exact charge and flux replay. The proof in the component
+design uses the passive storage quotient. Descriptor.lean checks the
+conditional refinement and realization implications, not that analytic
+theorem or the implementation. General time-dependent histories remain open.
 
 ### P6 · All branches and forward continuation
 

@@ -189,3 +189,50 @@ owns direct mandatory-control injection: pre-spent cumulative work across two
 reductions, unchanged checkpoint/storage failure propagation, and original
 control/lease retention through copied plans and applications. This additive
 constructor changes neither forest arithmetic nor admission quantities/order.
+
+## Full passive descriptor relation
+
+The separate affine descriptor operation keeps the original axes, including
+all branch currents. It never uses a forest to choose a current. Its input
+is a sum of two-terminal passive stamps and independent affine forcing in
+SI units. NativeExecution binds these to actual devices. At the cut use
+relative time s and assemble E v + A x = b + s d, v = x'. PWL requires
+a separate one-sided query. No discontinuity, impulse or extrapolation to
+a different source segment is admitted.
+
+| Check | Guarantee or obstruction |
+|---|---|
+| Eliminate v before x | Every row independent of v constrains x. A zero row with nonzero constant or slope forbids a smooth extension on this side. |
+| Append H x = h + s k and H v = k | All smooth solutions satisfy the enlarged system. Eliminate again until no new constraint remains, at most n strict rank increases. |
+| Fixed point | Every constrained x admits an affine velocity selection tangent to H. Solving this affine linear ODE locally realizes that x. Leave every free parameter in the relation. |
+| Replay | Check the original E v + A x, tangent, state and every signed E x component. Projections are constant exactly when the form vanishes on all free generators. |
+
+For DC bounded entire histories, averaging over an unbounded interval
+forces b into the closed range of A (E times endpoint difference divided
+by duration tends to zero). No equilibrium therefore proves absence.
+Translate by any equilibrium. Negating ideal and inductive branch rows
+makes storage positive semidefinite and incidence skew. The energy
+derivative is minus resistor dissipation. The storage quotient of all
+bounded entire homogeneous trajectories is finite dimensional. Uniqueness
+forward in that quotient follows by dissipation on differences. Each
+positive time shift is onto by translation, hence invertible. Its inverse
+powers are bounded on a basis by the entire past of each basis trajectory.
+Thus the absolute determinant is one, and all singular values of this
+contraction are one. Energy is constant. Every resistor drop must equal
+its equilibrium drop. Conversely, add these lossless constraints and
+repeat the tangent closure. A global affine selection now conserves
+storage. On the consistent homogeneous space any zero-energy state has
+a forward continuation at zero energy, so lies in ker A as well as ker E.
+Choose a linear complement of this kernel and project the continuation
+onto it. This preserves the equations and bounds the full state. Add back
+the constant kernel part at the cut. This constructs a bounded entire
+witness for every point, including unconstrained loop currents.
+
+Use checked reduced Int128 fractions of the exact represented coefficients.
+An unrepresentable operation fails before publication. ExactRowAlgebra's
+row membership and completion APIs do not return affine particular
+solutions or tangent constraints. Keep the dense work bounded by admitted
+axis, byte and cumulative operation limits. Two n-column blocks, at most
+3n rows, one previous basis and retained original matrices suffice. The
+caller reserves the workspace before construction and owns the result
+lease. No shared state is introduced.

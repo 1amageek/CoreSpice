@@ -8,11 +8,13 @@ import CoreSpiceParsedIR
 internal enum NativeConstitutiveInspection {
     enum Failure: Error { case invalidBinding, unsupportedProducer(String), cancelled, capacityExceeded }
     static func validate(record: NativeCircuitPreparationRecord, devices: [any BoundDevice],
-        cancellation: CancellationToken) throws {
+        cancellation: CancellationToken, linearDescriptor: Bool = false) throws {
         let plan = record.plan, dimension = plan.topology.dimension
         func checkpoint(_ work: Int = 1) throws {
             guard !cancellation.isCancelled, !Task.isCancelled else { throw Failure.cancelled }
-            if let control = record.constitutiveBacking?.control { try control.checkpoint(workUnits: work) }
+            if let control = record.constitutiveBacking?.control {
+                try control.checkpoint(workUnits: work, cancellation: cancellation)
+            }
             else {
                 try record.resources.checkCancellation()
                 try record.resources.charge(.retainedElements, units: UInt64(work))
@@ -61,6 +63,29 @@ internal enum NativeConstitutiveInspection {
             func visit(_ access: ContinuousEquationAccess, _ variable: MNAVariable, _ row: Int) throws {
                 try checkpoint()
                 guard axis.indices.contains(row), axis[row] == variable else { throw Failure.invalidBinding }
+            }
+            if linearDescriptor, original.osdi == nil {
+                // Only the full descriptor consumer can account for these two producer kinds.
+                if original.typeName == "isource", let source = device as? BoundCurrentSource {
+                    let law = source.descriptorBinding
+                    guard actual.nodes == [law.positive, law.negative],
+                          plan.topology.variableMap[.nodeVoltage(law.positive)] == law.positiveRow,
+                          plan.topology.variableMap[.nodeVoltage(law.negative)] == law.negativeRow,
+                          (law.positive == .ground) == (law.positiveRow == nil),
+                          (law.negative == .ground) == (law.negativeRow == nil) else { throw Failure.invalidBinding }
+                    continue
+                }
+                if original.typeName == "inductor", let coil = device as? BoundInductor {
+                    let law = coil.descriptorBinding
+                    guard actual.nodes == [law.positive, law.negative], actual.ownedBranches == [law.branch],
+                          plan.topology.variableMap[.nodeVoltage(law.positive)] == law.positiveRow,
+                          plan.topology.variableMap[.nodeVoltage(law.negative)] == law.negativeRow,
+                          (law.positive == .ground) == (law.positiveRow == nil),
+                          (law.negative == .ground) == (law.negativeRow == nil),
+                          let row = law.row, plan.topology.variableMap[.branchCurrent(law.branch)] == row,
+                          law.inductance.isFinite, law.inductance > 0 else { throw Failure.invalidBinding }
+                    continue
+                }
             }
             if original.osdi != nil {
                 // The owning module performs the concrete cast; a fake protocol witness is insufficient.

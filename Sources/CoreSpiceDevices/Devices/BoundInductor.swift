@@ -319,3 +319,11 @@ extension BoundInductor: TransientPhysicalEquationDecomposing, TransientPhysical
         add(branchIdx, .chargeDifference, difference.center.negated(), difference.radius)
     }
 }
+
+extension BoundInductor {
+    /// The actual bound branch, endpoints and coefficient of v - L di/dt.
+    package var descriptorBinding: (positive: Node, negative: Node, positiveRow: Int?, negativeRow: Int?,
+        branch: Branch, row: Int?, inductance: Double) {
+        (posNode, negNode, posIdx, negIdx, branch, branchIdx, inductance)
+    }
+}

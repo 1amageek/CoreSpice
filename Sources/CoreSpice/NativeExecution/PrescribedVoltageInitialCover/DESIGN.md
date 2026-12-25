@@ -305,3 +305,20 @@ The mathematical proof uses the independently metered cold exterior operation
 in RangeExecution. The original finite worker does not accept infinite inputs.
 No solver state is modified. Proof publication follows the final accounting
 check. All temporary storage is local to each invocation.
+
+## Original linear rows and entire DC initial sets
+
+Prepared circuit → opt-in original-axis inspection → checked device
+coefficients and one-sided source jets → full passive descriptor relation
+in [Analysis](../../../CoreSpiceAnalysis/PrescribedVoltageReduction/DESIGN.md#full-passive-descriptor-relation).
+The old conditional producer set is unchanged. Only concrete native devices
+can enter this path. Check the prepared variable map, both node positions,
+all branch identities and the actual effective conductance, capacitance,
+inductance and source waveform. E stores signed charge and negative flux.
+Keep the prepared record, cut, side and immutable result under the same
+cumulative accounting control. Validate witnesses against every original
+axis, including free currents. Never turn an omitted coordinate into zero.
+A local side has no infinite-past authority. Entire DC queries require
+constant source laws. Preserve cancellation and the original refusal cause.
+Nonlinear and unsupported sources must remain explicit obligations.
+NativeLinearInitialRelationTests owns this composition and its rollback.

@@ -1296,3 +1296,11 @@ and growth, invalid mixed families, malformed theta and overflow, constant-domai
 checks, breakpoints, checkpoint failure and immutable original-owner preservation.
 The transient initial-solve and Native OSDI physical validator must consume the same
 mode selection before this contract is reported implemented.
+
+## Linear descriptor inputs
+
+The actual bound inductor exposes its two resolved nodes, branch and
+positive inductance to the package descriptor consumer. The actual current
+source exposes its resolved nodes and prescribed transient waveform. Neither
+exposes mutable integration storage or substitutes a DC operating point.
+An ordinary transient step and its committed history are unaffected.

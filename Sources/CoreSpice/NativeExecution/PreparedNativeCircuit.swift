@@ -80,6 +80,14 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
             limits: limits, cancellation: cancellation)
     }
 
+    /// Checks one smooth side or the entire constant-input history on all original linear axes.
+    package borrowing func linearInitialRelation(_ scope: NativeLinearInitialRelation.Scope,
+        limits: NativePrescribedVoltageExteriorExclusionLimits, cancellation: CancellationToken
+    ) throws(NativeLinearInitialRelation.Failure) -> NativeLinearInitialRelation {
+        try NativeLinearInitialRelation.check(record: record, devices: devices, scope: scope,
+            limits: limits, cancellation: cancellation)
+    }
+
     /// Checks a reduced exterior against the retained equations and an optional complete finite cover.
     package borrowing func checkPrescribedVoltageExteriorExclusion(
         structure: NativePrescribedVoltageInitialStructure,
