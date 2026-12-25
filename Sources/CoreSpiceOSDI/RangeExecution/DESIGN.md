@@ -665,3 +665,12 @@ input kinds and reject native state, explicit time and analysis or integration
 flags. Evaluate over all coordinates and require every emitted Q contribution
 to vanish identically. These additional premises are separate from the
 conditional sign check on an exterior cell.
+
+String controls use the exact byte slices of the owning public record.
+Constants and primitive defaults use the program pool. Given and inherited
+values use the setup pool. Preserve bytes through prior roots, phi,
+barrier and lazy selection. Compare length and bytes with no decoding,
+normalization or case conversion. These slices never leave the metered
+operation. Charge for the larger typed registers and for compared bytes.
+Check empty, unequal, equal-offset/different-pool, malformed and poisoned
+selection cases in OSDIExteriorRangeTests.

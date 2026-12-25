@@ -92,7 +92,7 @@ package struct OSDIExteriorRange: Equatable, Sendable {
     }
 
     /// A nil value propagates an undischarged obligation until a definite selection discards it.
-    // FIXME(INCOMPLETE_IMPLEMENTATION): A subset of string and transcendental
+    // FIXME(INCOMPLETE_IMPLEMENTATION): A subset of non-integral power and transcendental
     // laws lacks an unbounded extension. Demanded opaque results keep the
     // exterior proof open until the remaining model operations are checked.
     static func apply(_ op: Int, _ x: Self?, _ y: Self?, _ other: Self?) -> Self? {

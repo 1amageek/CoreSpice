@@ -34,6 +34,9 @@ enum OSDIExteriorProgram {
             guard start >= 0, length >= 0, start <= count - length else { throw Failure.invalidBinding }
             if length == 0 { return bytes[0..<0] }
             let offset = try row(table, start)
+            guard length <= bytes.count - offset, try word(directory + table * 16 + 12) == 1 else {
+                throw Failure.invalidBinding
+            }
             return bytes[offset..<(offset + length)]
         }
         func read(_ table: Int, _ index: Int, _ field: Int) throws -> Int {
@@ -41,25 +44,54 @@ enum OSDIExteriorProgram {
         }
     }
 
-    static func scalar(_ kind: Int, _ bits: UInt64) -> R? {
+    /// Text is a borrow of the retained program or setup pool, never a Swift string.
+    enum Value {
+        case range(R)
+        case text(ArraySlice<UInt8>)
+
+        static let zero = Value.range(.zero)
+        static let one = Value.range(.one)
+        var interval: R? {
+            guard case .range(let value) = self else { return nil }
+            return value
+        }
+
+        static func apply(_ op: Int, _ a: Value?, _ b: Value?, _ c: Value?,
+            tick: (Int) throws -> Void) throws -> Value? {
+            if op == 12 { return a }
+            if op == 74 {
+                guard let condition = a?.interval else { return nil }
+                return condition == .one ? b : (condition == .zero ? c : nil)
+            }
+            if op == 59 || op == 63 {
+                guard case .text(let x) = a, case .text(let y) = b else { return nil }
+                try tick(x.count == y.count ? x.count : 1)
+                let equal = x.count == y.count && x.elementsEqual(y)
+                return equal == (op == 59) ? .one : .zero
+            }
+            return R.apply(op, a?.interval, b?.interval, c?.interval).map(Value.range)
+        }
+    }
+
+    static func scalar(_ kind: Int, _ bits: UInt64, pool: Records, table: Int) throws -> Value? {
         switch kind {
         case 1:
             let value = Double(bitPattern: bits)
-            return value.isFinite ? R(value, value) : nil
+            return value.isFinite ? .range(R(value, value)) : nil
         case 2:
             let value = Double(Int32(truncatingIfNeeded: bits))
-            return R(value, value)
+            return .range(R(value, value))
         case 3: return bits == 0 ? .zero : .one
+        case 4:
+            let offset = Int(UInt32(truncatingIfNeeded: bits))
+            return try .text(pool.stringBytes(table, offset, Int(bits >> 32)))
         default: return nil
         }
     }
 
     /// Derives input facts in the same precedence as the SDK. Resolved defaults are prior roots.
-    // FIXME(INCOMPLETE_IMPLEMENTATION): Unsupported string values
-    // in cold exterior replay must not certify a demanded root or a control choice.
-    // Full model qualification requires their original SDK input semantics.
-    static func input(_ p: Records, _ u: Records, _ row: Int, initializing: Bool, roots: borrowing [R?],
-        raw: (Int) throws -> R, tick: (Int) throws -> Void) throws -> R? {
+    static func input(_ p: Records, _ u: Records, _ row: Int, initializing: Bool, roots: borrowing [Value?],
+        raw: (Int) throws -> R, tick: (Int) throws -> Void) throws -> Value? {
         let kind = try p.word(row+8), index = try p.word(row+12), aux = try p.word(row+16)
         switch kind {
         case 1, 2, 15:
@@ -82,15 +114,15 @@ enum OSDIExteriorProgram {
                 let stage = try p.word(row)
                 return own != nil || (stage != 0 && model != nil) ? .one : .zero
             }
-            if let own { return scalar(type, own) }
+            if let own { return try scalar(type, own, pool: u, table: 3) }
             if flags == 1 {
-                let bits = try model ?? p.bits(parameter + 24)
-                return scalar(type, bits)
+                if let model { return try scalar(type, model, pool: u, table: 3) }
+                return try scalar(type, p.bits(parameter + 24), pool: p, table: 10)
             }
-            if aux == none { return scalar(type, 0) }
+            if aux == none { return try scalar(type, 0, pool: u, table: 3) }
             return roots.indices.contains(aux) ? roots[aux] : nil
-        case 3: return try scalar(1, u.bits(16))
-        case 4: return .whole
+        case 3: return try scalar(1, u.bits(16), pool: u, table: 3)
+        case 4: return .range(.whole)
         case 5: return initializing ? .zero : .one
         case 6: return .zero
         case 8, 12, 13, 14:
@@ -106,9 +138,9 @@ enum OSDIExteriorProgram {
                 if kind >= 13, try u.word(fact + 8) != 1 { continue }
                 guard try u.word(fact + 12) == 1 else { break }
                 if kind == 12 || kind == 14 { return .one }
-                return try scalar(type, u.bits(fact + 16))
+                return try scalar(type, u.bits(fact + 16), pool: u, table: 3)
             }
-            return scalar(type, 0)
+            return try scalar(type, 0, pool: u, table: 3)
         case 9:
             try tick(aux)
             let name = try p.stringBytes(10, index, aux)
@@ -120,7 +152,7 @@ enum OSDIExteriorProgram {
             if index == aux { return .zero }
             let a = try index == none ? R.zero : raw(index)
             let b = try aux == none ? R.zero : raw(aux)
-            return a + (-b)
+            return .range(a + (-b))
         case 11: return roots.indices.contains(index) ? roots[index] : nil
         default: return nil
         }
@@ -133,20 +165,20 @@ enum OSDIExteriorProgram {
         let registers = try p.count(0), rootCount = try p.count(7)
         guard try p.word(8) == 1, try p.count(3) == 3, try u.word(0) == 1 else { throw Failure.invalidBinding }
         let slots = 2 * registers + rootCount
-        guard slots <= workspace / MemoryLayout<R?>.stride else { throw Failure.capacityExceeded }
+        guard slots <= workspace / MemoryLayout<Value?>.stride else { throw Failure.capacityExceeded }
         try tick(slots)
-        var values = [R?](repeating: nil, count: registers)
-        var transfers = [R?](repeating: nil, count: registers)
-        var roots = [R?](repeating: nil, count: rootCount)
-        func get(_ index: Int) -> R? { values.indices.contains(index) ? values[index] : nil }
-        func set(_ index: Int, _ value: R?) throws {
+        var values = [Value?](repeating: nil, count: registers)
+        var transfers = [Value?](repeating: nil, count: registers)
+        var roots = [Value?](repeating: nil, count: rootCount)
+        func get(_ index: Int) -> Value? { values.indices.contains(index) ? values[index] : nil }
+        func set(_ index: Int, _ value: Value?) throws {
             guard values.indices.contains(index) else { throw Failure.invalidBinding }
             values[index] = value
         }
         for j in 0..<(try p.count(1)) {
             try tick(1)
             let offset = try p.row(1, j)
-            try set(p.word(offset), scalar(p.word(offset+4), p.bits(offset+8)))
+            try set(p.word(offset), scalar(p.word(offset+4), p.bits(offset+8), pool: p, table: 10))
         }
         var remaining = maxSteps
         for stage in 0..<3 {
@@ -186,7 +218,7 @@ enum OSDIExteriorProgram {
                     try tick(op == 67 ? 65 : 1)
                     guard op != 73 else { throw Failure.modelStatus }
                     let a = try p.word(ins+8), b = try p.word(ins+12), c = try p.word(ins+16)
-                    let result = R.apply(op, get(a), get(b), get(c))
+                    let result = try Value.apply(op, get(a), get(b), get(c), tick: tick)
                     try set(p.word(ins+4), result)
                 }
                 let terminator = try p.word(b+20)
@@ -194,7 +226,7 @@ enum OSDIExteriorProgram {
                 previous = block
                 if terminator == 1 { block = try p.word(b+28) }
                 else {
-                    guard terminator == 2, let guardValue = try get(p.word(b+24)),
+                    guard terminator == 2, let guardValue = try get(p.word(b+24))?.interval,
                           guardValue == .one || guardValue == .zero else { throw Failure.unprovedGuard }
                     block = try p.word(b + (guardValue == .one ? 28 : 32))
                 }
@@ -207,7 +239,7 @@ enum OSDIExteriorProgram {
                 let value = try get(p.word(root+8))
                 roots[j] = value
                 if kind == 5 { continue }
-                guard let value, value.valid else { throw Failure.unprovedDomain }
+                guard let value = value?.interval, value.valid else { throw Failure.unprovedDomain }
                 switch kind {
                 case 1, 2: try emit(kind, p.word(root+12), value)
                 case 3, 4: break

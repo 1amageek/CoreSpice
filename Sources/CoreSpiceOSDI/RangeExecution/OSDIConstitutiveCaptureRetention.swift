@@ -29,7 +29,7 @@ extension OSDIConstitutiveCaptureRetention {
     package func exteriorWorkspaceBytes() throws -> Int {
         let program = snapshot.program
         let (bytes, overflow) = program.programByteCount.addingReportingOverflow(program.setupByteCount)
-        let (slots, tooMany) = (program.programByteCount / 8).multipliedReportingOverflow(by: 3 * MemoryLayout<OSDIExteriorRange?>.stride)
+        let (slots, tooMany) = (program.programByteCount / 8).multipliedReportingOverflow(by: 3 * MemoryLayout<OSDIExteriorProgram.Value?>.stride)
         let (total, tooLarge) = slots.addingReportingOverflow(bytes)
         guard !overflow, !tooMany, !tooLarge, total <= Int.max - 5 * MemoryLayout<[UInt8]>.stride else {
             throw OSDIExteriorFailure.capacityExceeded
