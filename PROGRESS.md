@@ -1,5 +1,139 @@
 # Progress
 
+## PR20 completion milestones
+
+**Open at `84bb0e8`.** [PR20](DESIGN.md#released-osdi-adoption-and-semiconductor-production-gates)
+defines the product gate. [RangeExecution](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md#bounded-entire-response-contract)
+defines the response set on the entire real time axis. The checkboxes below
+split the remaining work in [the execution record](#execution-record).
+A milestone closes when every listed check passes for its stated scope.
+Dependencies govern completion. The first independent items are `GQ.P0.1`,
+`GQ.P1.1`, `GQ.P2.1` and the R52 admission checks under `GQ.3.4`.
+
+| Start or join | Work | Evidence required to advance |
+|---|---|---|
+| Ready together | P0 continuation, P1 circuit inventory, P2 model laws and the existing GQ.3 export work | Independent owner tests and contract review. Keep heavy source and PVT runs serialized under the existing resource owner. |
+| Mathematical composition | P1 + P2 → P3, P1 → P4, P3 + P4 → P5, P0 + P3 + P4 → P6 | Independently checked exterior, initial-state and continuation evidence. |
+| Entire responses | P5 + P6 → P7 | Existence for each input and coverage of every admissible response. |
+| Actual circuits | GQ.3 + P7 → P8.1–P8.2, then join P9.1 → P8.3 → GQ.4.1 → GQ.4 | Original models, all required circuit conditions and all histories bound to the same candidate. |
+| Final qualification | P7 → P9.1. After GQ.4 and the root and history reviews, P9.2 → RL1.7.3.4 → P9.3 → GQ.5 → GQ. | Complete API and CLI evidence, independent replay and resource review. |
+
+### Evidence and review rules
+
+- Start each change at its owning `SPEC.md` and `DESIGN.md`. Review the contract and falsifiers before implementation. Use Lean for applicable algebraic implications and TLA+ for state transitions, including interruption and publication. Check the actual implementation separately.
+- Record the revision, exact inputs and dependencies, focused tests and reason for selection, positive and negative observations, measured limits and independent review with each completed item. Reopen only evidence affected by a changed premise. A missing required case or unresolved proof keeps its parent open.
+- Keep proof search separate from acceptance. Recompute witnesses against the original equations with outward error bounds. Separate verified containment, proved noncompact families, proved absence of a required response, unresolved mathematics and execution failures. A correct refusal passes its negative test. A required enclosure remains open until established.
+- Cross-reference the same evidence under `RL1.7.1` for roots and reconstruction, `RL1.7.2` for histories and `RL1.7.3` for source and corner execution. Keep downstream STA event admission, PEX extraction and release decisions with their owners.
+
+### GQ.3 · Original model work in parallel
+
+The [original export contract](tools/PR20Verification/SPEC.md#r52-after-the-r51b-source-interruption)
+and [successor checks](tools/PR20Verification/successor_r52.py) govern the next
+attempt. R51b ended at the disk floor with only the stage-zero producer and
+checker pair saved, zero SDK runs and continuation cursor `31,893,306,754,073`.
+R52 preparation alone grants no execution evidence. Historical work figures
+in the execution record belong to their original attempts.
+
+| Existing item | Owner and next acceptance test |
+|---|---|
+| GQ.3.4 | SourcePrecision and PR20Verification verify the predecessor, carry the full debit once and check live disk, memory and launch controls. Require all three source stages, matching counts and emitted bytes, typed decoding, independent mapping of every required occurrence and root, successful post-check and cleanup. No restart from a partial occurrence. |
+| GQ.3.6 | Size the fixed worker from the accepted original program, bind it to the same native image and exercise cold setup, point, sub-ULP, range, cover, identity and failure paths. Preserve the distinction between source derivatives and analytic G/C. Reject a changed program, setup or worker. |
+| GQ.3.7 | Join that image to the original cards, Given flags, bins, ambient and TNOM, topology and raw-to-global rows through Core API, CLI and cold reload. R29 (`GQ.3.5`) remains finite DC evidence for the 56-device TT/SS/FF circuit. |
+
+### P0 · Exact time and input continuity
+
+Owner — NativeExecution [Continuation](Sources/CoreSpice/NativeExecution/PrescribedVoltageContinuation/DESIGN.md)
+and [InputFamily](Sources/CoreSpice/NativeExecution/PrescribedVoltageInputFamily/DESIGN.md).
+Specify the stronger PR20 joins before implementing them. The current finite
+contract checks outward time containment and per-slab family admission.
+Both counterexamples below were accepted by the public two-slab RC path at
+`84bb0e8` with `requireAdmittedSourceFamilies` enabled. Preserve a passing
+same-clock, exactly adjacent pair in `NativePrescribedVoltageContinuationTests`.
+
+- [ ] GQ.P0.1 Require a shared exact boundary or proved time equality. Reject the gap from start `1/4 + 2^-60` and duration `1/64 + 2^-120` to `nextUp(17/64)`, plus overlaps and arithmetic overflow. Preserve exact adjacent joins even when intermediate floating-point sums round. `depends:GQ.2,GQ.4.0` `parallel:Continuation`
+- [ ] GQ.P0.2 Bind one history across joins. At `17/64` seconds, clocks rooted at 0 and 2 seconds with four one-second phases give `17/64` and `47/64`. Reject that splice, an interrupted ramp and incompatible remaining duration. Preserve valid ramps, plateaus, constants and conditional-only calls. Check cancellation and storage release on refusal. `depends:GQ.P0.1` `parallel:Continuation`
+
+### P1 · Original circuit and acceptance scope
+
+Owner — CoreSpiceCompile, CoreSpiceDevices, CoreSpiceOSDI and NativeExecution.
+
+- [ ] GQ.P1.1 Freeze the required subjects, model versions, exact cards, RC and PVT cases, source families, phase constraints, observations, numerical tolerances and resource profiles from the original requests. Give each required case a stable identity and reject missing, duplicated or substituted inputs. Keep the four PR02 model families distinct from the Sky130 BSIM4.5 calibration and from the four subjects in the execution matrix. `depends:GQ.4.0,GQ.2` `parallel:Circuit`
+- [ ] GQ.P1.2 Enumerate the full original differential-algebraic equations (DAE), incidence, constraints, guards, units, internal and thermal states, physical memory, charge, flux and branch currents. Verify raw → active → global mappings and reconstruct all original rows. Mutate one alias, sign, internal node and state update independently. Each mutation must fail. `depends:GQ.P1.1` `parallel:Circuit`
+
+### P2 · Nonlinear OSDI laws
+
+Owner — swift-osdi for program semantics and CoreSpiceOSDI for actual model binding.
+
+- [ ] GQ.P2.1 Check global laws against the admitted guarded program, setup and exact parameter scope. Preserve branch equality, lazy evaluation, loop termination, model status and every required F/Q root. Exercise polynomial, rational and required transcendental operations. Undefined domains, unproved guards and opaque nonlinear terms must remain explicit. `depends:GQ.1,GQ.4.0` `parallel:Model`
+- [ ] GQ.P2.2 Bind checked laws to actual model instances and worker profiles. Use the [polynomial OSDI fixture](Tests/CoreSpiceOSDITests/Fixtures/initial_cover_polynomial.va) to prove strict positivity on both exterior rays for `v² − 1` on `|v| ≥ 2`. Reject a local-only derivative, altered threshold, wrong setup, swapped raw row and changed program. Verify close, cancellation and retry on the actual SDK path. `depends:GQ.P2.1,GQ.P1.2` `parallel:Model`
+
+### P3 · Complete algebraic root coverage
+
+Owner — CoreSpiceAnalysis and NativeExecution [InitialCover](Sources/CoreSpice/NativeExecution/PrescribedVoltageInitialCover/DESIGN.md#exterior-proof-authority).
+
+- [ ] GQ.P3.1 Compose native and OSDI laws through actual incidence. Verify a complete exterior partition for every retained parameter, including unbounded directions and guard faces. Check sign, growth or equivalent exclusion on root-free cells. Pass every remaining solution component to the initial and continuation checks as a covered relation, including noncompact families. Reject uncovered directions, invalid denominator signs and circular port assumptions. `depends:GQ.P2.2,GQ.P1.2` `parallel:Exterior`
+- [ ] GQ.P3.2 Join the exact finite and exterior domains with no unchecked boundary. Require both roots ±1 of the OSDI fixture. Detect the omitted root at 100 in `(v² − 1)(v − 100)` outside the proposed interval [−2, 2]. An unresolved leaf or singular local solve cannot exclude a root. Retain the [native exterior regressions](SPEC.md#initial-exterior-proof-acceptance). `depends:GQ.P3.1` `parallel:Exterior`
+
+### P4 · General topology and constraints
+
+Owner — CoreSpiceAnalysis [Reduction](Sources/CoreSpiceAnalysis/PrescribedVoltageReduction/DESIGN.md)
+and NativeExecution [Chart](Sources/CoreSpice/NativeExecution/PrescribedVoltageChart/DESIGN.md).
+
+- [ ] GQ.P4.1 Verify pure algebraic systems, regular charge charts and coupled capacitance. Check original and reduced solution correspondence in both directions, including all original currents. The source current for a capacitor in parallel with a prescribed voltage must satisfy `i = −C du/dt` in the specified orientation on both sides of a corner. `depends:GQ.P1.2` `parallel:Constraints`
+- [ ] GQ.P4.2 Classify consistent and inconsistent ideal-source loops, cutsets, floating components and conserved charge or flux. Preserve unconstrained currents and distinguish gauge freedom from physical state. Reject fabricated grounds, parasitics or preferred currents. `depends:GQ.P4.1` `parallel:Constraints`
+- [ ] GQ.P4.3 Check higher-index consistency, required input derivatives and changes in constraint rank. Exercise a singular branch, a piecewise-linear corner and a missing derivative. Retain every admissible successor or identify the exact obstruction. Replay the original equations without modifying the input. `depends:GQ.P4.2` `parallel:Constraints`
+
+### P5 · Initial containment from the infinite past
+
+Owner — CoreSpiceAnalysis and NativeExecution. This discharges the mathematical
+part of `RL1.7.2.1.10.4.2` before the real-circuit check at P8.
+
+- [ ] GQ.P5.1 Derive an energy, comparison, contraction or equivalent bound on the full admissible domain. Check the input forcing, every branch, jumps, uncontrolled directions and the past limit. Prove the stable RC bound and reject an invariant inner box that misses another equilibrium. `depends:GQ.P3.2,GQ.P4.3` `parallel:InitialSet`
+- [ ] GQ.P5.2 Distinguish arbitrary constant voltage on an isolated capacitor, arbitrary amplitude in a lossless LC and absence of bounded entire responses for a nonzero constant current charging an isolated capacitor. Require actual witness families or a nonexistence proof. Retain coverage obligations for every free direction and test bounded observable projections separately. `depends:GQ.P5.1` `parallel:InitialSet`
+- [ ] GQ.P5.3 Join the resulting initial relation to every original coordinate, input state, physical charge, mode and algebraic branch. Reject a substituted initial charge, an omitted free coordinate and any claim of completeness based solely on finite warm-up or DC initialization. `depends:GQ.P5.2` `parallel:InitialSet`
+
+### P6 · All branches and forward continuation
+
+Owner — NativeExecution [Flow](Sources/CoreSpice/NativeExecution/PrescribedVoltageFlow/DESIGN.md)
+and CoreSpiceAnalysis [ValidatedTransient](Sources/CoreSpiceAnalysis/ValidatedTransient/DESIGN.md).
+
+- [ ] GQ.P6.1 Build a complete cover of regular charts and singular boundaries. Check certified integration over each full time slab and all allowed input slopes. Include every distinct overlapping reconstruction. Detect missing branches in a bistable circuit and retain the unstable boundary. `depends:GQ.P0.2,GQ.P3.2,GQ.P4.3` `parallel:Continuation`
+- [ ] GQ.P6.2 At each possible exit and input corner prove existence and coverage of all forward-admissible post-states with the same full charge and compatible input, mode and original constraints. Test equality guards, grazing, simultaneous events and a missing post-root. An overlapping interval alone cannot witness a transition. `depends:GQ.P6.1` `parallel:Continuation`
+- [ ] GQ.P6.3 Prove forward completeness and exclude infinitely many internal events in finite time or certify their complete limit flow. Reject a shrinking dwell sequence without a limit witness. External ramp counts bound only input events. `depends:GQ.P6.2` `parallel:Continuation`
+
+### P7 · Existence and coverage of entire responses
+
+Owner — CoreSpiceAnalysis and NativeExecution under the bounded entire-response contract.
+
+- [ ] GQ.P7.1 For every allowed history and condition construct at least one bounded entire response. Verify the past limit, causal branch law and compatibility of finite restrictions. Test common input prefixes with distinct futures and reject a witness that needs future input to choose the past. `depends:GQ.P5.3,GQ.P6.3` `parallel:History`
+- [ ] GQ.P7.2 Independently verify inclusion of every admissible response and continuation over continuous time. Cover a unique stable response, bistability, metastability and oscillation with free phase. Reject a missing phase or branch. Do not infer global stability from a finite Picard contraction. `depends:GQ.P7.1` `parallel:History`
+- [ ] GQ.P7.3 Recheck the composed evidence against original equations and all observations, including almost-everywhere rates and one-sided boundary values where defined. Mutate proof domains, source bindings, branch edges, error bounds and observation mappings. Each invalidated premise must block verification. `depends:GQ.P7.2` `parallel:History`
+
+### P8 · Actual models, circuits and corners
+
+Owner — CoreSpiceOSDI, NativeExecution and independent numerical verification.
+Count the original export and worker checks once under `GQ.3` and
+`RL1.7.3.1.3.2.3`. Record the actual chart and initial-family results under
+`RL1.7.1.2.2` and `RL1.7.2.1.10.4.2` before the final matrix.
+
+- [ ] GQ.P8.1 Join GQ.3.7 and P7 on one exact source, SDK, worker, compiler, solver, model and input set. If SDK capabilities change, requalify the affected source and numerical paths against the adopted pin. Check the 56-device circuit with its original 21,437 passives, internal rows, ideal links, supplies and TT/SS/FF bindings. `depends:GQ.3,GQ.3.4.1.15.7.3.3.18.7.3,RL1.7.3.1.3.2.3,GQ.P7.3` `parallel:none`
+- [ ] GQ.P8.2 Run a representative full circuit from cold preparation through exterior proof, complete initial relation, history, reconstruction and independent equation checks. Measure end-to-end time, peak memory, disk, allocation, copies and cumulative work. Use the measured dominant cost to plan the remaining runs under unchanged acceptance limits. `depends:GQ.P8.1` `parallel:none`
+- [ ] GQ.P8.3 Freeze one candidate including the P9.1 public path. Recheck affected P8.1 and P8.2 premises and verify every P1 case at the numerical owner. Match the original source and corner identities, full state and requested continuous-time observables. Require zero uncovered required cases, branches, seams, times and unresolved obligations. Keep all required model profiles and continuous input sets within each case. `depends:GQ.P8.2,GQ.P9.1` `parallel:none`
+
+### P9 · Public execution, replay and final review
+
+Owner — NativeExecution, CoreSpiceCLICore and package verification.
+
+- [ ] GQ.P9.1 Expose a distinct whole-response result through API and CLI. Keep [conditional-flow](Sources/CoreSpiceCLI/ConditionalFlow/DESIGN.md) conditional. Check schema, exact identities, typed failures, tamper rejection and fresh validation of decoded claims. This work can proceed alongside P8.1 and P8.2 after P7. `depends:GQ.P7.3` `parallel:PublicEvidence`
+- [ ] GQ.P9.2 Execute the retained `RL1.7.3.4` matrix on the same candidate. Match 36 cases (4 subjects × 3 RC cases × 3 PVT corners) across API and actual CLI against 72 distinct expected execution identities. Each case still requires all admitted phases and histories. Compare all results with independent checks, save, cold reload and rerun. Reject duplicates, omissions, stale proofs and swapped corners. Reuse matching P8 evidence only with identical premises. `depends:GQ.4,GQ.P9.1,RL1.7.3.3,RL1.7.1,RL1.7.1.2.2,RL1.7.2,RL1.7.2.1.10.4.2` `parallel:none`
+- [ ] GQ.P9.3 Check quota, overflow, cancellation, interruption, cleanup and retry at acquisition, proof, replay and publication. Preserve the last complete artifact, cumulative charging and caller reservations. Require no leaked owners or workers. Review the frozen case inventory, exact commands, runtimes, peaks and counterexamples against PR20. Close GQ.5 only after independent review resolves every blocking finding. `depends:GQ.P9.2,RL1.7.3.4` `parallel:none`
+
+PR20 closes through GQ.5. The [standalone release](DESIGN.md#standalone-production-completion-contract)
+still requires the other applicable gates, RL2, separately authorized publication
+under RL3 and the clean consumer check I13.
+
+## Execution record
+
 - [x] CP1 Align the standalone CoreSpice production contract with the seven user gates, preserving verified analyses and Core-owned continuous-time/initial-set/phase/history guarantees; external platform/physical engines are separate owners. `depends:none` `parallel:none`
   - [x] CP1.1 Map current package/child designs, production gaps and exact revision/evidence requirements to the standalone release gate. Source/child/evidence ownership reviewed; model-local intervals and finite schedules leave Core circuit existence/continuation/initial-set/history open. `depends:none` `parallel:CPStandaloneContractAnalysis`
   - [x] CP1.2 Trace required parser/parameter/hierarchy/waveform gaps and behavioral tests without changing concurrent product updates. Concrete parser/lowering/IO branches and success/refusal/serialization callers traced; independent exploration complete. `depends:none` `parallel:CPStandaloneContractAnalysis`
@@ -58,14 +192,14 @@
 - [x] SDK20.1 Adopted public exact swift-osdi2.0.0 and compatible Foundation/ToolQualification26.1021.1 in `23f0687`; canonical public and workspace pins/clean checkouts agree, existing mirrors preserved. Release build, frontend35/contracts4, adapter64 reported with one existing optional scaling skip, Native6 and CLI4 passed with explicit frozen real/analytic fixtures. One scoped review closed; initial missing-fixture failures retained, historical worker guards and solver/API source unchanged `depends:none` `parallel:none`
 - [x] SDK20.2 Integrated committed `23f0687` through the freshly built production corespice executable across available families and JSON failure responses; one external-executable test passed, binary SHA2564a580836 preserved. Canonical lock/source/fixture bindings, exact result checks, original finite Native CPU/legacy-worker scope and mirror preservation verified. Evidence `.verification/sdk-2.0.0-adoption-20261021/final-verification.json`; existing optional scaling skip, no new Metal/portable/model qualification or CoreSpice release. Push withheld for pre-existing task-external commits; independent progress preserved `depends:SDK20.1` `parallel:none`
 
-- [ ] GQ Complete the remaining Core-owned source, input-family, initial-set/continuation/history and exact-corner authority, preserving Pure Swift circuit algorithms, original source/precision/domain semantics and cumulative limits; finite tests never imply global proof or release `depends:RL0,SDK20.2` `parallel:none`
+- [ ] GQ Complete the remaining Core-owned source, input-family, initial-set/continuation/history and exact-corner authority, preserving Pure Swift circuit algorithms, original source/precision/domain semantics and cumulative limits; finite tests never imply global proof or release `depends:RL0,SDK20.2,GQ.5` `parallel:none`
   - [x] GQ.0 Reconciled actual implementation and current evidence: R76 mathematical facts unchanged (59 unchanged source facts plus one exact child-contract documentation delta), actual Flow is conditional finite single-slab; SourceAD actual bridge remains unqualified until GQ.1.3, latest-model fixtures are not Sky130 calibration. Public source-only distribution authority is already fixed. No build or product change used to infer success `depends:RL0,SDK20.2` `parallel:none`
   - [x] GQ.1 Implement/check the generic typed source-graph to raw-coordinate AD bridge using original primitive/site/incidence and shared primal, with explicit guard/control/domain obligations and cumulative ownership; apply to all original stages only after local contracts pass. Owner external OfficialBSIM4Provider/SourcePrecision/SourceAD; preserve R76 mathematical source and distinguish local bridge from full AD/export qualification `depends:GQ.0` `parallel:none`
     - [x] GQ.1.1 Fixed actual r3 unreachable-arm reintroduction: same-object checker-qualified selection/reached/demand binding, original/admitted phi arms, independent sparse checker and hold-only transport. Nine focused checks plus existing intake pass; one combined review found no correctness blocker, doc-only10N-to14N corrected without rerun. Frozen ready2ee3a6e0 / qualificationbaefb184 / doc42131680; diagnostic209202460work/restore0 retained. Actual original-model qualification remains GQ.1.3 `depends:GQ.0` `parallel:SourceADPreparation`
     - [x] GQ.1.2 Qualified actual supervisor profile-only startup, refusal and cleanup; fixed R76 ROOT cwd and stat-checked 15 unchanged input spellings. Preserve prelaunch argv failure and r2 cwd failure, both before original restore. Prepared-r3 18a70983 / profile5fa2ac87 / invocation92d26280 carry2630676669419 without reset/refund; combined3000s, 2GiB managed/output, 8GiB RSS. Root started r3 and source-authority/disk admission passed; model qualification remains GQ.1.3 `depends:GQ.0` `parallel:SourceADPreparation`
     - [x] GQ.1.3 Execute all original stages and new source-bound AD against one fixed source; independently check every required root and primitive/control mapping, actual cumulative work/coexistence/output and cleanup before admitting the resulting conditional derivative evidence. R3 stopped after246.884s at stage0 AD unsupported primitive after C0 returned; peak3757637632B, post-qualified continuation2649840627583 (35,232,134 post already included), receiptddf994f7,127source/control facts unchanged, partial29562669B retained unqualified, owned0. Preserve failed output and repair the concrete op before retry. R4 completed all original P0/C0/P1/C1/P2/C2 plus all3 conditional AD at fixed383e8d4e, completionb0e45228:813axes/52995privateRoots/getters774,806,0,165facts unchanged,570159934 output bytes post-verified. Worker1961.627s/AD306.113s,peak5806522368B,AD managed peak1910491138B,owned0/unknown0. Final continuation2804377390183 includes576021846post+6232049review once. No global/domain/SDK-export promotion `depends:GQ.1.1,GQ.1.2` `parallel:none`
   - [x] GQ.2 Qualify nonempty full-phase ramp/plateau and root-relative clock families bound to actual source/rails/SI slabs, preserving conditional-only scope. Native/CLI 38 test declarations / 39 cases and four actual CLI save/cold-replay/refusal paths pass without skips; signed-zero and current SDK2 fixture findings closed by the single combined review and targeted recheck. Exact source R1 3d7e0736 / R2 32f9fb0e share all 1098 production files; receipts under .verification/guarantee-completion-20261025/native-family. Capacity/cancel/retry/final release and owned-process zero confirmed; own 910196736 allocated build bytes removed. Coherent commit with this update; global initial/continuation/history/corner/release remain unproved `depends:GQ.0` `parallel:GuaranteeFoundations`
-  - [ ] GQ.3 Bind true source derivatives, original raw equations and exact retained PVT cards/model/setup into the SDK numerical program and actual Core circuit; no latest-model default/calibration substitution. Resolve every required lower authority before a physical certificate `depends:GQ.1` `parallel:none`
+  - [ ] GQ.3 Bind true source derivatives, original raw equations and exact retained PVT cards/model/setup into the SDK numerical program and actual Core circuit; no latest-model default/calibration substitution. Resolve every required lower authority before a physical certificate `depends:GQ.1,GQ.3.7` `parallel:none`
     - [x] GQ.3.1 Qualified existing SDK2 poison plus independent initialization-state encoding with51 cold REAL/I32/BOOL transfer/read/select/phi/loop fixtures;12 wrong lowerings discriminated, opaque/native-word exact preservation and actual-read refusal retained. All children reaped,0.581s,29,900,800B measured RSS; completion71973f33/qualification51b21997. Source export and general numeric opaque reads remain unqualified `depends:GQ.1` `parallel:GQ3Boundaries`
     - [x] GQ.3.2 Qualified descriptor-bound schema4 externalMOSProfiles/selection through existing prepared CLI with original M/Given/TNOM semantics; R1 unit3/R2 schema2/R3 hierarchy1 pass, actual8 CLI incarnations and OP/AC/cold reload match. Exact capacity refusal/cancel checkpoints3,4/seven full refund probes/same-owner retry pass; qualificationf0d2a34d binds unchanged production across three test snapshots and retained failure causes. One combined review and finding-only recheck closed; Native host boundary only, not original56/global authority. Coherent commit with this update `depends:GQ.1` `parallel:GQ3Assembly`
     - [x] GQ.3.3 Prepare current single-source SDK2 qualification of original56 devices x TT/SS/FF through public IO and Native preparation; derive bounded per-instance limits from exact descriptor/allocation facts under original6GB and prepare API/real-CLI save/reload/refusal/cancel/retry/close checks. Six public-client driver files typechecked/linked against fixed current products; source-ready341a5838, retained API binary01ab8270 and original compile binding8ebbd8b4. Sole seven resource options are explicit derived-control input, not unchanged source identity. Ten PVT comparison mutations refused. Model execution remains GQ.3.5 `depends:GQ.1` `parallel:GQ3Assembly`
@@ -192,10 +326,10 @@
 
     - [ ] GQ.3.6 Reconstruct original graph once, run all3 existing source checkers, obtain fresh live bindings and match r4 primal/control/raw/root/selection/conditional-zero identities; qualify new target lowering/export with actual SDK2 cold/point/subULP/range/failure execution under one cumulative profile. R4 non-AD work139900918403 exceeds remaining89314353107: before execution fix a measured supplemental profile under SourcePrecision's explicit continuation contract, carrying2804377390183 with no reset/refund or retroactive old-profile success; keep memory/source/numerical limits. Reuse qualified calculus instead of repeating unrelated tests. Actual export accepts source/AD/fresh checker/root/setup authority, no solved-waveform input; remove the artificial full-OP prerequisite. Heavy source/PVT runs remain resource-serialized by root `depends:GQ.3.4` `parallel:none`
     - [ ] GQ.3.7 Join actual source-derived precision image, original PVT cards and current Core capture through API/CLI save/cold reload; verify raw/global mappings and exact same-candidate evidence before closing export/circuit boundary. Global initial/domain/continuation/history remain GQ.4 obligations `depends:GQ.3.5,GQ.3.6` `parallel:none`
-  - [ ] GQ.4 Derive complete admissible initial containment, circuit root existence/continuation, seam/all-branch and infinite-history composition for every original requested phase/corner; independent checker and counterexamples must reject missing premises under unchanged limits. User explicitly selected bounded entire-time responses as the standalone Core history contract; no inferred uniform initial box or finite-trace promotion `depends:GQ.2,GQ.3` `parallel:none`
+  - [ ] GQ.4 Derive complete admissible initial containment, circuit root existence/continuation, seam/all-branch and infinite-history composition for every original requested phase/corner; independent checker and counterexamples must reject missing premises under unchanged limits. User explicitly selected bounded entire-time responses as the standalone Core history contract; no inferred uniform initial box or finite-trace promotion `depends:GQ.2,GQ.3,GQ.4.1` `parallel:none`
     - [x] GQ.4.0 Fixed user-selected bounded-entire history semantics in RangeExecution as the sole authority, linked from package master. Explicitly distinguish per-response boundedness from uniform initial containment using RC/backward and isolated-C counterexamples; preserve exact model/PVT/source binding and conditional finite Flow. One combined documentation/source-path/link review passed; no numerical/API changes or new proof claim. Coherent commit with this update `depends:GQ.0` `parallel:GuaranteeFoundations`
-    - [ ] GQ.4.1 Implement and falsify complete same-source/model/PVT initial-domain and continuous/infinite-history composition, including bounded-entire trajectories without assuming a common bound; preserve all original phase/corner obligations `depends:GQ.4.0,GQ.2,GQ.3` `parallel:none`
-  - [ ] GQ.5 Qualify one immutable candidate through actual API/CLI full numerical output, save/cold reload/replay, time/memory, capacity/cancel/retry/release and exact complete proof binding; close reviewed findings and commit owned changes before existing RL2/RL3 distribution gates `depends:GQ.1,GQ.2,GQ.3,GQ.4` `parallel:none`
+    - [ ] GQ.4.1 Implement and falsify complete same-source/model/PVT initial-domain and continuous/infinite-history composition, including bounded-entire trajectories without assuming a common bound; preserve all original phase/corner obligations `depends:GQ.4.0,GQ.2,GQ.3,GQ.P8.3` `parallel:none`
+  - [ ] GQ.5 Qualify one immutable candidate through actual API/CLI full numerical output, save/cold reload/replay, time/memory, capacity/cancel/retry/release and exact complete proof binding; close reviewed findings and commit owned changes before existing RL2/RL3 distribution gates `depends:GQ.1,GQ.2,GQ.3,GQ.4,GQ.P9.3` `parallel:none`
 
 - [ ] RL1 Resolve standalone CoreSpice release blockers against the frozen input, four-family model, numerical, runtime and distribution contracts; preserve verified capabilities and Core-owned guarantees. `depends:RL0,CP1,GQ` `parallel:none`
   - [x] RL1.1 Correct original-equation numerical execution and Native accepted-history/closed-evidence ownership; lower numerical and focused Native tests, eight original full DC/AC/noise compositions, 13 full four-family API/CLI transients with all 6304 accepted steps independently replayed, and fresh PEX comparison of all 6965104 saved values per entry point pass. Compiled source commits 26b9b10/b1ee4a3/7d8e6cb and verifier 7b654ae are bound by finite-qualification.json SHA-256 520698204599f291b6cc43a285157d9b62bb30a8acfbe6dd3cb01443e28b8150; this is finite qualification and does not close PR20 or release gates `depends:RL0` `parallel:RLrepair`
@@ -423,7 +557,7 @@
           - [x] RL1.7.3.3.2.3 Fix proven-exclusive frontend component growth admission without changing quotas or shared/COW paths; unchanged public red-to-green shows256/512 projected-byte charges14202924/55525756 to455204/919876, six focused and127 owner tests pass, ownership/resource review closed. Exact-source verification in provider/frontend-exclusive-verification-r1.json; actual same-PEX budget reexecution remains RL1.7.3.3.2.2 `depends:RL1.7.3.3.2.1` `parallel:none`
           - [x] RL1.7.3.3.2.4 Fix diagnosed planner-job capacity work with noncopyable consuming ownership and two existing exclusive reservations; unchanged public256/512 red-to-green projectedBytes16038316/63278172 to563500/1126236, seven focused and134 owner tests pass. Peak/cancel/refusal/shared-COW/nested IR preserved, comprehensive review closed, quotas unchanged; provider/frontend-jobs-verification-r1.json binds source and old failure. Actual same-PEX setup remains next leaf `depends:RL1.7.3.3.2.3` `parallel:none`
           - [x] RL1.7.3.3.2.2 Verify actual56 TT/SS/FF original-budget preparation and cold passive bits, source/Given/body/rail/PVT, capacity/cancel/refund and closed SDK owners; all three pass with live/temp0 after release. composition-r9/qualification.json SHA719a4489df131aa72aee453e4d2b5b0ea1e48d639af65bf62d58c100977ce097 binds immutable base498d+Lowering41e07/SDK1.1 composition and separate PEX process, not currentHEAD release/root/history/STA evidence; committed with this update `depends:RL1.7.3.1.1,RL1.7.3.1.2,RL1.7.3.2,RL1.7.3.3.1,RL1.7.3.3.2.1,RL1.7.3.3.2.3,RL1.7.3.3.2.4,RL1.7.1.2.8` `parallel:none`
-      - [ ] RL1.7.3.4 Execute the retained 4-subject/API-CLI/3RC/3PVT CoreSpice matrix with exact source/model/PVT identity, independent numerical checks and save/reload; retain prior finite evidence without external functional-proof or STA promotion. `depends:RL1.7.3.3,RL1.7.1,RL1.7.2` `parallel:none`
+      - [ ] RL1.7.3.4 Execute the retained 4-subject/API-CLI/3RC/3PVT CoreSpice matrix with exact source/model/PVT identity, independent numerical checks and save/reload; retain prior finite evidence without external functional-proof or STA promotion. `depends:RL1.7.3.3,RL1.7.1,RL1.7.2,GQ.P9.2` `parallel:none`
   - [x] RL1.8 Reconciled the source-only distribution boundary, publicSDK2.0 dependency/product inventory and concrete device-design status against actual paths and finite evidence; docs926df7e/35646b4 plus prior fixed-bias RF0730299 and public reconciliation6fc8461 close this documentation/composition responsibility. Current6archive/9notice receipt9ef20004 retains actual bytes and GPL/MIT/BSD/Apache notices. Final Core archive, external rebuild, numerical/global and full-candidate qualification remain RL1.7/RL2/RL3/I13; no binary/model redistribution rights asserted `depends:RL0,RL1.10,RL1.11` `parallel:RLrepair`
     - [x] RL1.8.1 Define the post-removal source-only distribution boundary, retain original MIT and incorporated BSD/Apache/GPL notices, and bind six exact dependency source/license endpoints. Document actual GPL combined-product and future binary Corresponding Source obligations without asserting model redistribution rights; reviewed docs and endpoint receipt, committed with this update. Final archive inspection and public reconstruction remain RL2/RL3 `depends:RL0,RL1.10,RL1.11` `parallel:RLpolicy`
     - [x] RL1.8.2 Implement the adopted fixed-bias RF profile with Pure Swift S/Y/Z, bounded Touchstone and pointwise two-port stability; 426 Analysis, 182 IO, 77 Native and 173 CLI tests pass. Four real families total25 frequency points/300 matrix CSV entries pass fresh API/CLI exact save/reload, Touchstone, tamper/capacity/cancel/refund and original independent DC/gate-column checks. Bound by rf/actual-models/verification-r5.json; committed 0730299. Sampled RF facts grant no PR20, periodic or whole-band stability proof `depends:RL0` `parallel:none`
