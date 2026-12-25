@@ -1,0 +1,9 @@
+// Analytic nonlinear storage fixture under the CoreSpice repository license.
+`include "disciplines.vams"
+module initial_cover_charge(inout w);
+  electrical w;
+  analog begin
+    I(w) <+ V(w)*V(w)-1;
+    I(w) <+ ddt(V(w)-tanh(V(w)));
+  end
+endmodule

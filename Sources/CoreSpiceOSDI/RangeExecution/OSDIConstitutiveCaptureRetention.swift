@@ -37,9 +37,14 @@ extension OSDIConstitutiveCaptureRetention {
         return total + 5 * MemoryLayout<[UInt8]>.stride
     }
 
+    /// Governs the demanded input and physical charge checks during mathematical replay.
+    package enum ExteriorScope: Sendable {
+        case conditional, autonomousAlgebraic, autonomousStorage
+    }
+
     /// Rechecks outer laws on the actual retained program, with one caller-admitted scratch lease.
     package func checkExterior(global: borrowing [OSDIExteriorRange], initializing: Bool,
-        requireAutonomous: Bool = false, tick: (Int) throws -> Void,
+        scope: ExteriorScope = .conditional, tick: (Int) throws -> Void,
         emit: (Int, Int, OSDIExteriorRange) throws -> Void) throws {
         let program = snapshot.program
         let capacity = try exteriorWorkspaceBytes()
@@ -50,7 +55,7 @@ extension OSDIConstitutiveCaptureRetention {
         let p = OSDIExteriorProgram.Records(bytes: program.programBytes, directory: 72)
         try tick(program.setupByteCount)
         let u = OSDIExteriorProgram.Records(bytes: program.setupBytes, directory: 32)
-        if requireAutonomous {
+        if scope != .conditional {
             guard try p.word(36) == 0 else { throw OSDIExteriorFailure.unprovedDomain }
             for i in 0..<(try p.count(2)) {
                 try tick(1)
@@ -75,7 +80,7 @@ extension OSDIConstitutiveCaptureRetention {
                     guard let row = try mapped(raw) else { return .zero }
                     return global[row]
                 }, tick: tick, emit: { kind, index, value in
-                    if requireAutonomous, kind == 2, value != .zero { throw OSDIExteriorFailure.unprovedDomain }
+                    if scope == .autonomousAlgebraic, kind == 2, value != .zero { throw OSDIExteriorFailure.unprovedDomain }
                     if let row = try mapped(index) { try emit(kind, row, value) }
                 })
         }

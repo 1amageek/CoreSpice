@@ -78,7 +78,7 @@ internal enum NativePrescribedVoltageExteriorCells {
             for row in global.indices { try tick(1); global[row] = .whole }
             for capture in base.captures {
                 try tick(1)
-                try capture.checkExterior(global: global, initializing: false, requireAutonomous: true,
+                try capture.checkExterior(global: global, initializing: false, scope: .autonomousAlgebraic,
                     tick: tick) { _, _, _ in try tick(1) }
             }
         }

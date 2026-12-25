@@ -48,7 +48,7 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                           try finiteCover.coordinateUpper(at: row) == upper[row] else { throw Failure.invalidBinding }
                 }
                 switch method {
-                case .boundedHistory, .coupledHistory, .diagonalHistory:
+                case .boundedHistory, .coupledHistory, .diagonalHistory, .chargeHistory:
                     for index in base.sources.indices {
                         try tick()
                         guard try finiteCover.sourceRange(at: index) == 0...1 else { throw Failure.invalidBinding }
@@ -76,6 +76,17 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                 let bytes = try NativePrescribedVoltageExteriorCells.workspaceBytes(base, tick: tick)
                 scratch = bytes.local
                 nested = bytes.lift
+            case .chargeHistory(let left, let right):
+                guard left.count == k, right.count == k else { throw Failure.invalidInput }
+                for j in 0..<k {
+                    try tick()
+                    guard left[j].isFinite, right[j].isFinite, left[j] <= right[j],
+                          lower[j].bounds.upper < left[j], upper[j].bounds.lower > right[j] else {
+                        throw Failure.invalidInput
+                    }
+                }
+                retained = try A.add(retained, A.multiply(k, 2 * MemoryLayout<Double>.stride))
+                scratch = try NativePrescribedVoltageChargeHistory.workspaceBytes(base, tick: tick)
             case .algebraicHistory, .diagonalHistory:
                 if case .algebraicHistory = method {
                     guard finiteCover != nil, structure.dynamic.isEmpty, base.sources.isEmpty, n == k
@@ -97,7 +108,7 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                 let workspace = try control.reserveStorage(byteCount: scratch, cancellation: cancellation)
                 defer { withExtendedLifetime(workspace) {} }
                 // Values and structure already checked every producer, selector, coefficient and forest edge.
-                // Only the exterior-cell checker evaluates the retained foreign program.
+                // Exterior and charge separation checks replay the retained foreign program.
                 // The affine, dominance and passive hypotheses remain native-only.
                 let native = record.osdiPreparationRecords.isEmpty && base.captures.isEmpty
                 switch method {
@@ -126,6 +137,9 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                         (status, radius) = try Rows.check(structure: structure, base: base, dynamic: coordinates,
                             lower: lower, upper: upper, cancellation: cancellation, tick: tick)
                     } else { status = .inconclusive(.missingExteriorLaw) }
+                case .chargeHistory(let left, let right):
+                    status = try NativePrescribedVoltageChargeHistory.check(base, lower: lower, upper: upper,
+                        left: left, right: right, tick: tick)
                 case .algebraicHistory, .diagonalHistory, .exteriorCells:
                     let coordinates: [E], scope: NativePrescribedVoltageExteriorCells.Scope
                     if case .exteriorCells(let input) = method { coordinates = input; scope = .conditional }

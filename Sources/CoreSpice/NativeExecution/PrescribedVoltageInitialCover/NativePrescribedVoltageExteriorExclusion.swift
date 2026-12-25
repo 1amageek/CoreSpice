@@ -37,6 +37,8 @@ package final class NativePrescribedVoltageExteriorExclusion: Sendable {
         case algebraicHistory
         /// Excludes entire responses with strictly outward escape in either time direction.
         case diagonalHistory
+        /// Separates physical charge on each tail from all states beyond an inner cut.
+        case chargeHistory(lowerCuts: [Double], upperCuts: [Double])
         /// Checks all bounded entire responses over full normalized input histories.
         case boundedHistory
         /// Uses a passive energy estimate including differential and feedthrough capacitances.

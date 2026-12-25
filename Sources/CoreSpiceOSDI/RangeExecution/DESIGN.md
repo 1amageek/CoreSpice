@@ -692,3 +692,8 @@ by 1 − 1/x and x − 1, and log10 by division by ln(10) in [2, 3].
 These constant-work inequalities use only outward binary operations.
 Check the worker-domain edges and the distinction between identical and
 independent operands in OSDIExteriorRangeTests.
+
+Cold autonomous storage evaluation enforces the same stateless and
+time-independent input inventory as autonomous algebraic evaluation.
+It delivers all signed Q rows to a separate charge separation proof.
+The algebraic and native diagonal methods still require zero raw Q.

@@ -107,3 +107,18 @@ theorem noBound (distance : Nat → Nat) (bound : Nat)
   have := bounded (bound+1)
   omega
 end Escape
+
+namespace Escape
+
+/-- Conditional discrete consequence of the integrated charge estimate.
+The interval argument supplies the one-step implication in the chosen time direction. -/
+theorem separated (q : Nat → Nat) (threshold bound : Nat)
+    (starts : threshold < q 0)
+    (step : ∀ n, threshold < q n → q n + 1 ≤ q (n+1))
+    (bounded : ∀ n, q n ≤ bound) : False := by
+  have stays (n : Nat) : threshold < q n := by
+    induction n with
+    | zero => exact starts
+    | succ n ih => have := step n ih; omega
+  exact noBound q bound (fun n => step n (stays n)) bounded
+end Escape

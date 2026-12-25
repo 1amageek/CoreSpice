@@ -763,3 +763,11 @@ Exercise the public controlled preparation with a replacement descriptor
 returning a concrete built-in bound device at the original location but
 with changed physical parameters. Require explicit refusal by proofs.
 Keep ordinary execution and independent SDK device acquisition unchanged.
+
+For autonomous nonlinear OSDI storage check a separate necessary enclosure
+of all bounded entire responses. Prove a signed original charge gap and a
+strict full residual sign on overlapping half-spaces for each exterior
+direction. The same original row must witness both. Do not assume a
+positive or invertible charge Jacobian. Reject insufficient separation,
+a missed equilibrium, invalid cuts, missing constitutive data or resource
+exhaustion. No pointwise stored-charge or existence claim follows.

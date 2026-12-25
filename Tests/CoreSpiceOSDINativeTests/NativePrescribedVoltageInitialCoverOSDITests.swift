@@ -27,10 +27,22 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
         let directory: URL
         let provider: SPICEOSDILocalLibraryProvider
         let reference: ArtifactReference
-        let hidden: Bool
-        init(hidden: Bool = false) throws {
-            self.hidden = hidden
-            let variable = hidden ? "CORESPICE_INITIAL_COVER_HIDDEN_LIBRARY" : "CORESPICE_INITIAL_COVER_POLYNOMIAL_LIBRARY"
+        enum Law: String {
+            case polynomial, hidden = "hidden_root", charge
+
+            var program: String {
+                switch self {
+                case .polynomial: "c914f4a82cb431ddebc715c7b0f9686b17de9d6c5916bc3d249f413a3d5f04b4"
+                case .hidden: "f7a09462e44721e06c46339a4359de70b3338e21c2f9a163ff2fb27cfda0bdfb"
+                case .charge: "166c502b35824193efa8ded778295b152c32c35316af1e0f5d2f81bc3d2bda55"
+                }
+            }
+        }
+        let law: Law
+        init(_ law: Law = .polynomial) throws {
+            self.law = law
+            let key = law == .hidden ? "HIDDEN" : law.rawValue.uppercased()
+            let variable = "CORESPICE_INITIAL_COVER_\(key)_LIBRARY"
             let path = try #require(ProcessInfo.processInfo.environment[variable])
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("initial-cover-polynomial-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
@@ -39,9 +51,12 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
                 let rootID = try ArtifactRootID(rawValue: UUID().uuidString)
                 reference = try LocalArtifactReferencer(digester: SHA256ContentDigester()).reference(
                     ArtifactLocator(location: ArtifactLocation(workspaceRelativePath: "polynomial.osdi"), role: .input, kind: .model, format: .raw), relativeTo: directory)
-                let declaredHash = ProcessInfo.processInfo.environment[variable + "_SHA256"] ?? (hidden
-                    ? "0c008dcaaf02ca838c404831921a7f07fa1b06a6dd9f616bab228f49b3376d0d"
-                    : "566f89175f9b59ee572b7243db48331f3657f80c54f36dd3118738a09782ae7a")
+                let historical: String? = switch law {
+                case .polynomial: "566f89175f9b59ee572b7243db48331f3657f80c54f36dd3118738a09782ae7a"
+                case .hidden: "0c008dcaaf02ca838c404831921a7f07fa1b06a6dd9f616bab228f49b3376d0d"
+                case .charge: nil
+                }
+                let declaredHash = ProcessInfo.processInfo.environment[variable + "_SHA256"] ?? historical
                 guard reference.digest.hexadecimalValue == declaredHash else { throw FixtureFailure.imageIdentityMismatch }
                 let intent = try ArtifactAccessIntent(expectedReference: reference,
                     availability: .local(artifactID: reference.id, rootID: rootID, relativePath: ArtifactRelativePath(segments: ["polynomial.osdi"])),
@@ -69,7 +84,7 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
     func prepare(_ fixture: NativeGlobalChargeOSDIFixture, _ polynomial: Polynomial,
         resources: NativePrescribedVoltageInitialCoverTests.Resources, storage: Bool = false) async throws -> PreparedNativeCircuit {
         let binding = try OSDIModelBinding(modelName: "polynomial", artifact: polynomial.reference, descriptorIndex: 0,
-            expectedDescriptorName: polynomial.hidden ? "initial_cover_hidden_root" : "initial_cover_polynomial", modelParameters: [])
+            expectedDescriptorName: "initial_cover_\(polynomial.law.rawValue)", modelParameters: [])
         let instance = try Instance(name: "Npoly", typeName: "osdi", nodes: [w], parameters: [:],
             osdi: .resolved(OSDIResolvedInstance(binding: binding, instanceParameters: [], previousState: [])))
         let runtime = try SPICEOSDIRuntimeInputs(provider: polynomial.provider,
@@ -88,9 +103,7 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
         do {
             let program = try #require(owner.record.constitutiveBacking?.programs.first)
             try #require(program.modelReference == polynomial.reference)
-            let expectedProgram = polynomial.hidden
-                ? "f7a09462e44721e06c46339a4359de70b3338e21c2f9a163ff2fb27cfda0bdfb"
-                : "c914f4a82cb431ddebc715c7b0f9686b17de9d6c5916bc3d249f413a3d5f04b4"
+            let expectedProgram = polynomial.law.program
             try #require(program.programDigest.hexadecimalValue == expectedProgram)
             try #require(program.topology.nodes.count == 1 && program.topology.activeUnknownCount == 1)
         } catch { try owner.close(); throw error }
@@ -254,7 +267,7 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
     }
 
     @Test func remoteCubicRootIsCertifiedAndNeverExcluded() async throws {
-        let fixture = try NativeGlobalChargeOSDIFixture(), polynomial = try Polynomial(hidden: true)
+        let fixture = try NativeGlobalChargeOSDIFixture(), polynomial = try Polynomial(.hidden)
         let resources = NativePrescribedVoltageInitialCoverTests.Resources()
         do {
             let owner = try await prepare(fixture, polynomial, resources: resources)
@@ -315,6 +328,54 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
         }
         #expect(resources.live == 0 && resources.temporary == 0)
         try polynomial.close()
+        try await fixture.close()
+    }
+
+    @Test func nonlinearChargeRequiresSeparatedStorageAndUniformResidual() async throws {
+        let fixture = try NativeGlobalChargeOSDIFixture(), image = try Polynomial(.charge)
+        let resources = NativePrescribedVoltageInitialCoverTests.Resources()
+        do {
+            let owner = try await prepare(fixture, image, resources: resources)
+            let local = try await values(owner, fixture, d: 0.5...1.5, z: 0.75...1.25)
+            let structure = try await owner.preparePrescribedVoltageInitialStructure(values: local, algebraicRows: [],
+                capture: fixture.capture, limits: helpers.chartLimits(), cancellation: .init())
+            let limits = NativePrescribedVoltageExteriorExclusionLimits(maximumAxes: 4,
+                maximumRetainedBytes: 65_536, maximumWorkspaceBytes: 131_072)
+            typealias Method = NativePrescribedVoltageExteriorExclusion.Method
+            let separated = Method.chargeHistory(lowerCuts: [-2], upperCuts: [2])
+            let checked = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: -5)], reducedUpper: [.init(high: 5)], method: separated,
+                limits: limits, cancellation: .init())
+            #expect(checked.status == .uniformlyEnclosed)
+            let overlapping = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: -3)], reducedUpper: [.init(high: 3)], method: separated,
+                limits: limits, cancellation: .init())
+            #expect(overlapping.status == .inconclusive(.unprovedMargin))
+            let atRoot = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: -5)], reducedUpper: [.init(high: 5)],
+                method: .chargeHistory(lowerCuts: [-2], upperCuts: [1]), limits: limits, cancellation: .init())
+            #expect(atRoot.status == .inconclusive(.unprovedMargin))
+            let diagonal = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: -5)], reducedUpper: [.init(high: 5)], method: .diagonalHistory,
+                limits: limits, cancellation: .init())
+            #expect(diagonal.status != .uniformlyEnclosed)
+            do {
+                _ = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                    reducedLower: [.init(high: -5)], reducedUpper: [.init(high: 5)],
+                    method: .chargeHistory(lowerCuts: [], upperCuts: [2]), limits: limits, cancellation: .init())
+                Issue.record("Missing lower cut admitted")
+            } catch NativePrescribedVoltageExteriorExclusionFailure.invalidInput {}
+            do {
+                _ = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                    reducedLower: [.init(high: -5)], reducedUpper: [.init(high: 5)], method: separated,
+                    limits: .init(maximumAxes: 4, maximumRetainedBytes: 65_536, maximumWorkspaceBytes: 32),
+                    cancellation: .init())
+                Issue.record("Missing replay scratch admitted")
+            } catch NativePrescribedVoltageExteriorExclusionFailure.capacityExceeded {}
+            try owner.close()
+        }
+        #expect(resources.live == 0 && resources.temporary == 0)
+        try image.close()
         try await fixture.close()
     }
 }

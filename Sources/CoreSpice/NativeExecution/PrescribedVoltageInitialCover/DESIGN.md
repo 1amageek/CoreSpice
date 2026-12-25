@@ -197,7 +197,28 @@ any other model fixture, so the explicit bad-hash run acquires no model owner.
 The runner must bind source/compiler/profile/command/output identities
 in its immutable receipt before injecting the new hash.
 
-The expected descriptor, single raw/active node, fixed source-bound program
+For each tracked source under `Tests/CoreSpiceOSDITests/Fixtures`, use
+the qualified external OpenVAF image with SHA-256
+`64632e38a4d4581e43f67c46c4e2ea06f046f7afab62c9995b4e294d35105ee5`
+and semantic profile `a85f38191b22ccf3b084f0892ee0fa51752d37f0defa6b62dee929935be35104`.
+
+```sh
+timeout 30 "$compiler" --full-residuals --precision-v1 "$CORESPICE_GLOBAL_CHARGE_SEMANTIC_SHA256" -o "$output" "$source"
+```
+
+| Source suffix after `initial_cover_` | Environment key | Source SHA-256 | OSDIPR1 SHA-256 |
+|---|---|---|---|
+| polynomial.va | POLYNOMIAL | b5b2aa11fd3eaa04f0f64aaddd3a1a25665199b0d6a24d2549cf90239472f433 | c914f4a82cb431ddebc715c7b0f9686b17de9d6c5916bc3d249f413a3d5f04b4 |
+| hidden_root.va | HIDDEN | 0ca9eefe9014765c4e08afd88d58e8c72a566b9bc10fac64a5545bf12569e234 | f7a09462e44721e06c46339a4359de70b3338e21c2f9a163ff2fb27cfda0bdfb |
+| charge.va | CHARGE | 78304aa58b69e93d8bcce29419f7ba6002a1010acc5886829f4a388cf7588760 | 166c502b35824193efa8ded778295b152c32c35316af1e0f5d2f81bc3d2bda55 |
+
+Bind each generated image path and its receipt digest using
+`CORESPICE_INITIAL_COVER_<KEY>_LIBRARY` and the corresponding
+`_LIBRARY_SHA256` variable. The digest is over the image, not the
+receipt JSON. Require the matching descriptor and pinned program on the
+actual prepared owner. The charge fixture has no historical image default.
+
+For the polynomial fixture the expected descriptor, single raw/active node, fixed source-bound program
 `c914f4a82cb431ddebc715c7b0f9686b17de9d6c5916bc3d249f413a3d5f04b4`, exact worker
 and all numerical/negative assertions remain unchanged. A newly generated image
 is recorded as new availability, never as reproduction of the historical image
@@ -406,3 +427,37 @@ containment, without asserting that every interior point is reachable.
 Retain the original terms and proof for an exact signed storage replay.
 Use checked descriptor fractions on supplied represented samples. Keep
 storage consistency distinct from original F or full trajectory validity.
+
+## Charge separation on original rows
+
+The charge history method uses each original free coordinate, unchanged
+by grounded independent voltage elimination. Each remaining source is DC.
+Read the full signed rails on every pass, with every other free coordinate
+unbounded. Selected currents stay unconstrained. Only original equations
+unaffected by elimination can witness separation. Rebuild signed row sums
+including native terms and autonomous, stateless foreign F and Q roots.
+Inputs to the proof are two finite inner cuts per axis inside the target.
+These are proposals, with no asserted signs, Jacobians or bounds.
+
+For each upper tail x ≥ b and inner cut a < b, evaluate Q on x ≥ b, Q on
+x ≤ a and F on x ≥ a. Reverse inequalities on a lower tail. Find a single
+original row with disjoint closed charge ranges and F uniformly separated
+from zero. Require this for both sides of every axis. If the tail occurs,
+orient q = ±Q so that its value exceeds the complementary upper bound.
+Whenever it exceeds that bound, the state is in the larger ray. There
+q' = ∓F has fixed sign and magnitude at least δ > 0. Choose the time
+direction of increasing q. On the connected open interval above the
+bound, integration of the locally absolutely continuous physical charge
+gives q(t) ≥ q(0) + δt. Continuity precludes a finite exit. This contradicts
+individual boundedness of the physical storage over the entire axis. The
+argument allows voltage jumps that conserve charge and changes of rank.
+It proves a necessary enclosure only, with no assertion of existence,
+reachability, regularity or pointwise charge reconstruction.
+
+The method retains the two cut vectors with the proof and uses a global
+input vector, three original row vectors and one cold replay workspace
+for six sequential passes per coordinate. Release all scratch before
+publishing the result. Charge every pass and use the invocation's existing
+work, cancellation and byte limits. Check a generated nonlinear charge
+fixture, overlapping ranges and a residual root at a cut through
+NativePrescribedVoltageInitialCoverOSDITests.
