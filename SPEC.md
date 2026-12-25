@@ -697,3 +697,28 @@ Check the public RC path against hidden positive and negative gaps, a rounded
 exact sum, a changed clock phase, nonmatching phase states, missing families,
 cancellation, quota refusal and lease rollback. Check the mathematical join
 implication and the finite admission lifecycle separately from those tests.
+
+## PR20 source and initial relations
+
+Bind requests through [original case inventory](tools/PR20Verification/SPEC.md#original-case-inventory).
+On each actual circuit preserve the compiled variables, all producer terms,
+charge and forcing, including current through voltage sources and inductor
+flux. Keep independent raw-to-active-to-global mappings and source identities.
+Check any proposed reduced description against the complete original one.
+An absent equation, altered coefficient or wrong owner invalidates it.
+
+Exterior proof must cover the complement of the closed target under the
+same parameters. Include equality faces conservatively. Recheck a strict
+residual sign on each cell or keep the full relation on unresolved cells.
+A model-local sign is insufficient without the other terms in that row.
+The ordinary finite OSDI worker profile remains finite. A mathematical
+exterior check has separate admission and no effect on accepted device state.
+
+Preserve affine families, including inconsistent and free directions, when
+solving linear differential-algebraic constraints. Verify source jets on the
+specified smooth side, including algebraic and higher-order compatibility.
+Report a missing derivative, rank obstruction, unsupported law or budget
+failure separately. Confirm isolated capacitor, forced capacitor, lossless
+LC, passive RC, pure algebraic, ideal source loops and parallel source
+current cases through the prepared circuit. A history conclusion requires
+a separate entire-time argument and the original state relation.

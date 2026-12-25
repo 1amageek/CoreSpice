@@ -90,6 +90,16 @@ Owner — CoreSpiceAnalysis and NativeExecution [InitialCover](Sources/CoreSpice
 - [ ] GQ.P3.1 Compose native and OSDI laws through actual incidence. Verify a complete exterior partition for every retained parameter, including unbounded directions and guard faces. Check sign, growth or equivalent exclusion on root-free cells. Pass every remaining solution component to the initial and continuation checks as a covered relation, including noncompact families. Reject uncovered directions, invalid denominator signs and circular port assumptions. `depends:GQ.P2.2,GQ.P1.2` `parallel:Exterior`
 - [ ] GQ.P3.2 Join the exact finite and exterior domains with no unchecked boundary. Require both roots ±1 of the OSDI fixture. Detect the omitted root at 100 in `(v² − 1)(v − 100)` outside the proposed interval [−2, 2]. An unresolved leaf or singular local solve cannot exclude a root. Retain the [native exterior regressions](SPEC.md#initial-exterior-proof-acceptance). `depends:GQ.P3.1` `parallel:Exterior`
 
+Partial P2–P3 — the actual polynomial capture now proves both exterior rays
+and joins both finite roots at the same target. The native voltage-source
+regression caught an attempted read of an eliminated current. Both it and
+the cold proof now pass in 37 tests across six suites (exterior arithmetic,
+smooth capture, finite covers, composition and control), Swift 6.4.3 arm64.
+The cubic counterexample is at the interval-rule level. Lean checked the
+partition and projection implications. TLC checked 189 distinct admission
+states. Arbitrary guarded programs, rank changes, noncompact nonlinear
+components and original case qualification remain open.
+
 ### P4 · General topology and constraints
 
 Owner — CoreSpiceAnalysis [Reduction](Sources/CoreSpiceAnalysis/PrescribedVoltageReduction/DESIGN.md)

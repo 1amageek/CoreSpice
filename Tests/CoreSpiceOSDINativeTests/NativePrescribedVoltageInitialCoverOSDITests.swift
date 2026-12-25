@@ -129,6 +129,43 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
                 .split(axis: 0, at: helpers.endpoint(1.25), left: 9, right: 10), .included(plus), .excluded(values: right, component: 0)]
             let result = try check(owner, structure, nodes: nodes)
             #expect(result.isComplete && result.includedLeafCount == 2 && result.excludedLeafCount == 4)
+            let limits = NativePrescribedVoltageExteriorExclusionLimits(maximumAxes: 32,
+                maximumRetainedBytes: 65_536, maximumWorkspaceBytes: 65_536)
+            let global = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: -2)], reducedUpper: [.init(high: 2)],
+                method: .exteriorCells(dynamicInitialCoordinates: []),
+                finiteCover: result, limits: limits, cancellation: .init())
+            #expect(global.status == .conditionallyExcluded)
+            let joined = global.finiteCover === result
+            #expect(joined)
+            for upper in [0.5, 1.0] {
+                let incomplete = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                    reducedLower: [.init(high: -2)], reducedUpper: [.init(high: upper)],
+                    method: .exteriorCells(dynamicInitialCoordinates: []),
+                    limits: limits, cancellation: .init())
+                #expect(incomplete.status == .inconclusive(.unprovedMargin))
+            }
+            let cancelled = CancellationToken()
+            cancelled.cancel()
+            let live = resources.live, temporary = resources.temporary
+            let tooSmall = NativePrescribedVoltageExteriorExclusionLimits(maximumAxes: 32,
+                maximumRetainedBytes: 65_536, maximumWorkspaceBytes: 64)
+            for denied in [true, false] {
+                do {
+                    _ = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                        reducedLower: [.init(high: -2)], reducedUpper: [.init(high: 2)],
+                        method: .exteriorCells(dynamicInitialCoordinates: []), finiteCover: result,
+                        limits: denied ? tooSmall : limits, cancellation: denied ? .init() : cancelled)
+                    Issue.record("A rejected exterior proof was published")
+                } catch NativePrescribedVoltageExteriorExclusionFailure.cancelled where !denied {
+                } catch NativePrescribedVoltageExteriorExclusionFailure.capacityExceeded where denied {}
+                #expect(resources.live == live && resources.temporary == temporary)
+            }
+            let retry = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: -2)], reducedUpper: [.init(high: 2)],
+                method: .exteriorCells(dynamicInitialCoordinates: []), finiteCover: result,
+                limits: limits, cancellation: .init())
+            #expect(retry.status == .conditionallyExcluded)
             var missing = nodes; missing[4] = .unresolved
             #expect(try !check(owner, structure, nodes: missing).isComplete)
             var wrong = nodes; wrong[4] = .included(plus)

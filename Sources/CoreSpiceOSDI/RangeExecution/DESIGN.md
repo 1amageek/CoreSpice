@@ -642,3 +642,20 @@ distinguishes conditional affine containment, bounded-entire passive voltage
 containment and a proved unbounded family of initial states. A complete finite
 cover joined to those bounds still requires full original-domain and history
 evidence here. A foreign model requires independent tail evidence.
+
+## Cold exterior proof boundary
+
+An additional cold proof operation uses a retained successful constitutive
+capture and SDK 2.0.0 public snapshot. Normal preparation and finite range
+evaluation still never request array copies. Only this proof operation may
+read the two public pointer-free OSDIPR1 and setup records after reserving
+both exact lengths and scratch. The SDK owns validation, binding, parameter
+semantics and normal evaluation. A separate proof checks interval extensions
+of the admitted operations, including branch decisions, simultaneous phi
+selection and demanded root validity. It consumes no model pointers. A
+non-finite endpoint denotes a ray, never a floating-point input to the SDK.
+Strict signs use outward bounds and analytic inequalities. A partial
+domain, unknown decision or missing rule yields no exclusion. Iterate all
+three stages with cumulative work, bounded control steps and cancellation.
+Release all copies on exit. A certificate stays tied to the capture's exact
+snapshot, quotient, setup, worker, options and numerical profile.

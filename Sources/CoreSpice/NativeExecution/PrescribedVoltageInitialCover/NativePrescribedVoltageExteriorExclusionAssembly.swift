@@ -2,6 +2,7 @@ import CoreSpiceAnalysis
 import CoreSpiceDevices
 import CoreSpiceEvent
 import CoreSpiceIO
+import CoreSpiceOSDI
 
 /// The only admission path for conditional and bounded-entire exterior evidence.
 internal enum NativePrescribedVoltageExteriorExclusionAssembly {
@@ -67,6 +68,12 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                 let bytes = try Rows.workspaceBytes(base: base)
                 scratch = bytes.local
                 nested = bytes.lift
+            case .exteriorCells(let coordinates):
+                guard coordinates.count == structure.dynamic.count else { throw Failure.invalidInput }
+                retained = try A.add(retained, A.multiply(coordinates.count, MemoryLayout<E>.stride))
+                let bytes = try NativePrescribedVoltageExteriorCells.workspaceBytes(base, tick: tick)
+                scratch = bytes.local
+                nested = bytes.lift
             case .boundedHistory:
                 scratch = try NativePrescribedVoltagePassiveHistory.workspaceBytes(axisCount: n)
             }
@@ -80,9 +87,8 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                 let workspace = try control.reserveStorage(byteCount: scratch, cancellation: cancellation)
                 defer { withExtendedLifetime(workspace) {} }
                 // Values and structure already checked every producer, selector, coefficient and forest edge.
-                // FIXME(INCOMPLETE_IMPLEMENTATION): Foreign OSDI tails lack a global law.
-                // PreparedNativeCircuit's exterior check must remain inconclusive for these
-                // models until independent evidence covers the entire exterior of the query.
+                // Only the exterior-cell checker evaluates the retained foreign program.
+                // The affine, dominance and passive hypotheses remain native-only.
                 let native = record.osdiPreparationRecords.isEmpty && base.captures.isEmpty
                 switch method {
                 case .affine(let root):
@@ -110,6 +116,14 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                         (status, radius) = try Rows.check(structure: structure, base: base, dynamic: coordinates,
                             lower: lower, upper: upper, cancellation: cancellation, tick: tick)
                     } else { status = .inconclusive(.missingExteriorLaw) }
+                case .exteriorCells(let coordinates):
+                    do {
+                        status = try NativePrescribedVoltageExteriorCells.check(structure: structure, base: base,
+                            dynamic: coordinates, lower: lower, upper: upper, cancellation: cancellation, tick: tick)
+                    } catch OSDIExteriorFailure.unprovedGuard, OSDIExteriorFailure.unprovedDomain,
+                            OSDIExteriorFailure.modelStatus {
+                        status = .inconclusive(.missingExteriorLaw)
+                    }
                 case .boundedHistory:
                     if native {
                         status = try NativePrescribedVoltagePassiveHistory.check(devices: devices, structure: structure,
@@ -127,6 +141,8 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
             return .init(structure: structure, lower: lower, upper: upper, method: method, finiteCover: joined,
                 status: status, radiusUpperBound: radius, lease: lease)
         } catch let failure as Failure { throw failure }
+        catch OSDIExteriorFailure.invalidBinding { throw .invalidBinding }
+        catch OSDIExteriorFailure.capacityExceeded, OSDIExteriorFailure.stepLimit { throw .capacityExceeded }
         catch NativePrescribedVoltageChartFailure.wrongOwner { throw .wrongOwner }
         catch NativePrescribedVoltageFailure.capacityExceeded { throw .capacityExceeded }
         catch NativeConstitutivePreparationControl.Failure.capacityExceeded { throw .capacityExceeded }

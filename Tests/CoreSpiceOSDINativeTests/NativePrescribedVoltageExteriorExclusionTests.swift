@@ -36,6 +36,9 @@ struct NativePrescribedVoltageExteriorExclusionTests {
         let x = try root.image(at: 1)
         try #require(x.center.bounds.lower - x.radius > 0.25)
         let diagonal = Proof.Method.rowDominance(dynamicInitialCoordinates: [try cover.scalar(0)])
+        let cells = Proof.Method.exteriorCells(dynamicInitialCoordinates: [try cover.scalar(0)])
+        #expect(try check(owner, s, cells).status == .conditionallyExcluded)
+        #expect(try check(owner, s, cells, radius: 0.25).status == .inconclusive(.unprovedMargin))
         for method in [diagonal, .affine(root)] {
             let narrow = try check(owner, s, method, radius: 0.25)
             #expect(narrow.status == .inconclusive(.outsideTarget))

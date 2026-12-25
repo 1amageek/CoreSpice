@@ -30,6 +30,8 @@ package final class NativePrescribedVoltageExteriorExclusion: Sendable {
         case affine(NativePrescribedVoltageInitialRoot)
         /// Checks the projected algebraic equations for every supplied d0.
         case rowDominance(dynamicInitialCoordinates: [CompensatedEnclosure])
+        /// Rechecks full projected residuals on each unbounded exterior cell.
+        case exteriorCells(dynamicInitialCoordinates: [CompensatedEnclosure])
         /// Checks all bounded entire responses over full normalized input histories.
         case boundedHistory
     }

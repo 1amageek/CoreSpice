@@ -291,3 +291,17 @@ The passive check uses O(n) graph storage, union by size, a direct L mask and
 the source branch axis for selection. The sparse row test uses O(n+t) scratch
 for t retained native terms, including the lower lift leases and both sort
 buffers. All coordinates use unit scaling in their own SI unit.
+
+## Exterior composition and full initial relations
+
+Use the union of both closed outer half-spaces of each algebraic axis.
+All other algebraic axes remain unbounded. Keep the actual dynamic box and
+the full retained source intervals. Lift source offsets by the retained
+reduction. Project native terms and each raw F row, including aliases, before
+testing a strict sign in an algebraic row. Admit no caller-supplied slope
+as a global law. An unexcluded cell retains the unreduced equation obligation.
+A complete finite cover joins only on the existing exact structure and target.
+The mathematical proof uses the independently metered cold exterior operation
+in RangeExecution. The original finite worker does not accept infinite inputs.
+No solver state is modified. Proof publication follows the final accounting
+check. All temporary storage is local to each invocation.

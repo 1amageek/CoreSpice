@@ -23,3 +23,49 @@ package struct OSDIConstitutiveCaptureRetention: Sendable {
         try inventory.withView(retention: self, body)
     }
 }
+
+extension OSDIConstitutiveCaptureRetention {
+    /// Upper bound before reading either retained byte region. Registers use at least eight bytes each.
+    package func exteriorWorkspaceBytes() throws -> Int {
+        let program = snapshot.program
+        let (bytes, overflow) = program.programByteCount.addingReportingOverflow(program.setupByteCount)
+        let (slots, tooMany) = (program.programByteCount / 8).multipliedReportingOverflow(by: 3 * MemoryLayout<OSDIExteriorRange?>.stride)
+        let (total, tooLarge) = slots.addingReportingOverflow(bytes)
+        guard !overflow, !tooMany, !tooLarge, total <= Int.max - 5 * MemoryLayout<[UInt8]>.stride else {
+            throw OSDIExteriorFailure.capacityExceeded
+        }
+        return total + 5 * MemoryLayout<[UInt8]>.stride
+    }
+
+    /// Rechecks outer laws on the actual retained program, with one caller-admitted scratch lease.
+    package func checkExterior(global: borrowing [OSDIExteriorRange], initializing: Bool, tick: (Int) throws -> Void,
+        emit: (Int, Int, OSDIExteriorRange) throws -> Void) throws {
+        let program = snapshot.program
+        let capacity = try exteriorWorkspaceBytes()
+        guard source.source == OSDIPrecisionChartBinding(program: program), options == snapshot.options else {
+            throw OSDIExteriorFailure.invalidBinding
+        }
+        try tick(program.programByteCount)
+        let p = OSDIExteriorProgram.Records(bytes: program.programBytes, directory: 72)
+        try tick(program.setupByteCount)
+        let u = OSDIExteriorProgram.Records(bytes: program.setupBytes, directory: 32)
+        try withInventory { view in
+            guard view.matrixDimension == global.count, view.rawGlobal.count == program.topology.nodes.count,
+                  view.coordinateQuotient == source.coordinateQuotient else { throw OSDIExteriorFailure.invalidBinding }
+            func mapped(_ raw: Int) throws -> Int? {
+                guard raw >= 0, raw < view.rawGlobal.count else { throw OSDIExteriorFailure.invalidBinding }
+                let row = view.rawGlobal[raw]
+                if let row, !global.indices.contains(row) { throw OSDIExteriorFailure.invalidBinding }
+                return row
+            }
+            try OSDIExteriorProgram.check(program: p, setup: u, initializing: initializing, maxSteps: coverLimits.maximumSteps,
+                workspace: capacity - p.bytes.count - u.bytes.count - 5 * MemoryLayout<[UInt8]>.stride,
+                raw: { raw in
+                    guard let row = try mapped(raw) else { return .zero }
+                    return global[row]
+                }, tick: tick, emit: { kind, index, value in
+                    if let row = try mapped(index) { try emit(kind, row, value) }
+                })
+        }
+    }
+}
