@@ -67,7 +67,7 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
         try .init(center: .init(high: lower / 2 + upper / 2), radius: (upper - lower) / 2)
     }
     func prepare(_ fixture: NativeGlobalChargeOSDIFixture, _ polynomial: Polynomial,
-        resources: NativePrescribedVoltageInitialCoverTests.Resources) async throws -> PreparedNativeCircuit {
+        resources: NativePrescribedVoltageInitialCoverTests.Resources, storage: Bool = false) async throws -> PreparedNativeCircuit {
         let binding = try OSDIModelBinding(modelName: "polynomial", artifact: polynomial.reference, descriptorIndex: 0,
             expectedDescriptorName: polynomial.hidden ? "initial_cover_hidden_root" : "initial_cover_polynomial", modelParameters: [])
         let instance = try Instance(name: "Npoly", typeName: "osdi", nodes: [w], parameters: [:],
@@ -78,7 +78,11 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
                 maximumDiagnosticBytes: 65_536, maximumStringBytes: 65_536), maximumInstanceCount: 1,
             maximumAdapterBytes: 16_777_216,
             tolerances: .init(temperatureAbsoluteKelvin: 1e-6, thermalResidualAbsoluteWatts: 1e-12))
-        let owner = try await NativeCircuitPreparer().prepare(ir: CircuitIR(nodes: [.ground,w], branches: [], instances: [instance]),
+        var devices = [instance]
+        if storage {
+            devices.append(.init(name: "C1", typeName: "capacitor", nodes: [w,.ground], parameters: ["c": .real(2)]))
+        }
+        let owner = try await NativeCircuitPreparer().prepare(ir: CircuitIR(nodes: [.ground,w], branches: [], instances: devices),
             registry: .standard(), operatingConditions: .init(temperatureKelvin: 300.15), limits: fixture.nativeLimits,
             numericalLimits: fixture.numerical, resources: resources, osdi: runtime, constitutive: fixture.snapshot, cancellation: .init())
         do {
@@ -275,6 +279,38 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
                     cancellation: .init())
                 #expect(check.status == (limit == 101 ? .conditionallyExcluded : .inconclusive(.unprovedMargin)))
             }
+            try owner.close()
+        }
+        #expect(resources.live == 0 && resources.temporary == 0)
+        try polynomial.close()
+        try await fixture.close()
+    }
+
+    @Test func nonlinearStorageUsesInfiniteTimeInBothDirections() async throws {
+        let fixture = try NativeGlobalChargeOSDIFixture(), polynomial = try Polynomial()
+        let resources = NativePrescribedVoltageInitialCoverTests.Resources()
+        do {
+            let owner = try await prepare(fixture, polynomial, resources: resources, storage: true)
+            // Even a query near +1 must not hide the distinct constant solution -1.
+            let local = try await values(owner, fixture, d: 0.5...1.5, z: 0.75...1.25)
+            let structure = try await owner.preparePrescribedVoltageInitialStructure(values: local, algebraicRows: [],
+                capture: fixture.capture, limits: helpers.chartLimits(), cancellation: .init())
+            let limits = NativePrescribedVoltageExteriorExclusionLimits(maximumAxes: 4,
+                maximumRetainedBytes: 65_536, maximumWorkspaceBytes: 65_536)
+            let inner = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: 0.75)], reducedUpper: [.init(high: 1.25)], method: .diagonalHistory,
+                limits: limits, cancellation: .init())
+            #expect(inner.status == .inconclusive(.unprovedMargin))
+            let entire = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: -2)], reducedUpper: [.init(high: 2)], method: .diagonalHistory,
+                limits: limits, cancellation: .init())
+            if case .uniform(let checked) = entire.evidence {
+                for x in [-1.0, 0, 1] {
+                    #expect(try checked.admitsStorage(reduced: [x], signedCharge: [2*x], cancellation: .init()))
+                }
+                #expect(try !checked.admitsStorage(reduced: [1], signedCharge: [0], cancellation: .init()))
+                #expect(try !checked.admitsStorage(reduced: [3], signedCharge: [6], cancellation: .init()))
+            } else { Issue.record("The two signed exterior rays did not bound the entire family") }
             try owner.close()
         }
         #expect(resources.live == 0 && resources.temporary == 0)

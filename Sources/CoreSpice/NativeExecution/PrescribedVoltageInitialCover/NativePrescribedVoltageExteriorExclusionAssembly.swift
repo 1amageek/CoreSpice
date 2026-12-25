@@ -48,7 +48,7 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                           try finiteCover.coordinateUpper(at: row) == upper[row] else { throw Failure.invalidBinding }
                 }
                 switch method {
-                case .boundedHistory, .coupledHistory:
+                case .boundedHistory, .coupledHistory, .diagonalHistory:
                     for index in base.sources.indices {
                         try tick()
                         guard try finiteCover.sourceRange(at: index) == 0...1 else { throw Failure.invalidBinding }
@@ -76,9 +76,11 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                 let bytes = try NativePrescribedVoltageExteriorCells.workspaceBytes(base, tick: tick)
                 scratch = bytes.local
                 nested = bytes.lift
-            case .algebraicHistory:
-                guard finiteCover != nil, structure.dynamic.isEmpty, base.sources.isEmpty, n == k
-                    else { throw Failure.invalidBinding }
+            case .algebraicHistory, .diagonalHistory:
+                if case .algebraicHistory = method {
+                    guard finiteCover != nil, structure.dynamic.isEmpty, base.sources.isEmpty, n == k
+                        else { throw Failure.invalidBinding }
+                }
                 let bytes = try NativePrescribedVoltageExteriorCells.workspaceBytes(base, tick: tick)
                 scratch = bytes.local
                 nested = bytes.lift
@@ -124,13 +126,14 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                         (status, radius) = try Rows.check(structure: structure, base: base, dynamic: coordinates,
                             lower: lower, upper: upper, cancellation: cancellation, tick: tick)
                     } else { status = .inconclusive(.missingExteriorLaw) }
-                case .algebraicHistory, .exteriorCells:
-                    let coordinates: [E], autonomous: Bool
-                    if case .exteriorCells(let input) = method { coordinates = input; autonomous = false }
-                    else { coordinates = []; autonomous = true }
+                case .algebraicHistory, .diagonalHistory, .exteriorCells:
+                    let coordinates: [E], scope: NativePrescribedVoltageExteriorCells.Scope
+                    if case .exteriorCells(let input) = method { coordinates = input; scope = .conditional }
+                    else if case .diagonalHistory = method { coordinates = []; scope = .diagonal }
+                    else { coordinates = []; scope = .algebraic }
                     do {
                         status = try NativePrescribedVoltageExteriorCells.check(structure: structure, base: base,
-                            dynamic: coordinates, lower: lower, upper: upper, autonomous: autonomous,
+                            dynamic: coordinates, lower: lower, upper: upper, scope: scope,
                             cancellation: cancellation, tick: tick)
                     } catch OSDIExteriorFailure.unprovedGuard, OSDIExteriorFailure.unprovedDomain,
                             OSDIExteriorFailure.modelStatus {

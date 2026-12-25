@@ -746,3 +746,10 @@ continuous allowed input histories at the actual rails. Include singular
 storage and capacitive feedthrough without assuming a bound from a sampled
 slope. Refuse insufficient targets, incorrect storage masks and foreign
 laws. Keep the sharper grounded-capacitance test independent.
+
+For diagonal native storage with nonlinear autonomous OSDI residuals, derive
+a uniform bound only from two complete exterior tests for every original
+free coordinate. Reject a substituted signed charge or a dropped direction.
+Require strict separation on the entire ray with other free axes unbounded,
+using full prescribed voltage rails. Distinguish this necessary enclosure
+from existence, forward coverage or a numerical integration result.

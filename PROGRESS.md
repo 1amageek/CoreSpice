@@ -146,7 +146,11 @@ The coupled-capacitance energy estimate covers arbitrary continuous
 waveforms within the actual rails on anchored passive graphs. The three
 passive/exterior suites passed 29 tests, including singular differential
 storage, capacitive feedthrough, narrow targets and a floating node.
-General time-dependent and nonlinear dynamic histories remain open.
+A separate diagonal-storage proof checks both unbounded time directions
+and actual raw Q. The polynomial in parallel with a capacitor rejects the
+inner equilibrium-only box, admits a wider bound and checks the exact
+signed charge. The four affected suites passed 34 tests. General
+time-dependent and nonlinear dynamic histories remain open.
 
 ### P6 · All branches and forward continuation
 

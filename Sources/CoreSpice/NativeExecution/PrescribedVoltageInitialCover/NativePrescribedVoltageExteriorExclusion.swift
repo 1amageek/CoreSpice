@@ -1,3 +1,4 @@
+import CoreSpiceAnalysis
 import CoreSpiceDevices
 import CoreSpiceEvent
 import CoreSpiceParsedIR
@@ -34,6 +35,8 @@ package final class NativePrescribedVoltageExteriorExclusion: Sendable {
         case exteriorCells(dynamicInitialCoordinates: [CompensatedEnclosure])
         /// Joins all roots of an autonomous, storage-free original system to constant histories.
         case algebraicHistory
+        /// Excludes entire responses with strictly outward escape in either time direction.
+        case diagonalHistory
         /// Checks all bounded entire responses over full normalized input histories.
         case boundedHistory
         /// Uses a passive energy estimate including differential and feedthrough capacitances.
@@ -60,6 +63,37 @@ package final class NativePrescribedVoltageExteriorExclusion: Sendable {
     package struct Uniform: Sendable {
         package let proof: NativePrescribedVoltageExteriorExclusion
         fileprivate init(_ proof: NativePrescribedVoltageExteriorExclusion) { self.proof = proof }
+
+        /// Checks only containment and signed stored charge, without asserting reachability.
+        package func admitsStorage(reduced: [Double], signedCharge: [Double],
+            cancellation: CancellationToken) throws -> Bool {
+            guard case .diagonalHistory = proof.method else { throw NativePrescribedVoltageExteriorExclusionFailure.invalidInput }
+            let record = proof.structure.preparation
+            let base = try proof.structure.values.reconstructionPayload(record: record)
+            guard let control = record.constitutiveBacking?.control, reduced.count == proof.dimension,
+                  signedCharge.count == base.plan.axisCount else { throw NativePrescribedVoltageExteriorExclusionFailure.invalidInput }
+            for j in reduced.indices {
+                try control.checkpoint(workUnits: 1, cancellation: cancellation)
+                let x = try CompensatedValue(high: reduced[j])
+                guard NativePrescribedVoltageArithmetic.ordered(proof.payload.lower[j], x),
+                      NativePrescribedVoltageArithmetic.ordered(x, proof.payload.upper[j]) else { return false }
+            }
+            for row in signedCharge.indices {
+                try control.checkpoint(workUnits: 1, cancellation: cancellation)
+                var q: DescriptorScalar = 0
+                for term in base.terms {
+                    try control.checkpoint(workUnits: 1, cancellation: cancellation)
+                    guard term.row == row, term.plane == .charge else { continue }
+                    guard let axis = try base.plan.reducedCoordinate(at: row) else {
+                        throw NativePrescribedVoltageExteriorExclusionFailure.invalidBinding
+                    }
+                    let coefficient = try DescriptorScalar(Double(bitPattern: term.coefficientBits))
+                    q = try q + coefficient * DescriptorScalar(reduced[axis])
+                }
+                if try DescriptorScalar(signedCharge[row]) != q { return false }
+            }
+            return true
+        }
     }
 
     /// The reduced initial family admits an arbitrary constant shift.

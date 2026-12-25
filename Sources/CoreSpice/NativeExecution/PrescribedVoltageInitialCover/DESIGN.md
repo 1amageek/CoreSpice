@@ -381,3 +381,28 @@ outward. A zero rail span forces zero exactly. No array beyond the existing
 graph workspace is needed. This bound governs voltage containment only.
 An unanchored component still admits arbitrary constant shifts at constant
 inputs. Its capacitive edges carry no current along such solutions.
+
+## Nonlinear diagonal storage
+
+Admit only grounded voltage selections, unchanged free coordinates,
+time-independent memoryless foreign programs with identically zero raw Q
+and positive constant diagonal native charge terms exactly on dynamic
+coordinates. Verify each coefficient and use the complete rail interval for
+each selected voltage, irrespective of the retained finite phase. All
+remaining external sources must be DC. No selected current is read.
+Partition each original unbounded axis at the requested cuts while all
+other free coordinates remain unconstrained. On each exterior half-space
+prove either an algebraic row impossible or the corresponding dynamic row
+F strictly separated from zero by a uniform margin.
+
+In the dynamic case Q_i = c_i x_i is continuous, c_i > 0. On an exterior
+ray the derivative has fixed sign and magnitude at least the checked margin
+divided by c_i. In one of the two time directions it points farther out.
+Continuity prevents departure in that direction. Integration over arbitrary
+duration contradicts individual boundedness. This argument applies to
+locally absolutely continuous physical charge, including corners, and
+requires no monotone model or guessed initial condition. It yields
+containment, without asserting that every interior point is reachable.
+Retain the original terms and proof for an exact signed storage replay.
+Use checked descriptor fractions on supplied represented samples. Keep
+storage consistency distinct from original F or full trajectory validity.

@@ -26,19 +26,49 @@ internal enum NativePrescribedVoltageExteriorCells {
         return try (A.add(bytes, peak), A.multiply(n, 4 * MemoryLayout<E>.stride))
     }
 
+    enum Scope { case conditional, algebraic, diagonal }
+
     static func check(structure: NativePrescribedVoltageInitialStructure, base: Base, dynamic: [E],
-        lower: [V], upper: [V], autonomous: Bool = false, cancellation: CancellationToken, tick: (Int) throws -> Void) throws -> Status {
+        lower: [V], upper: [V], scope: Scope, cancellation: CancellationToken, tick: (Int) throws -> Void) throws -> Status {
         let k = base.plan.reducedCount, n = base.plan.axisCount
-        guard dynamic.count == structure.dynamic.count, base.captures.count == base.preparation.osdiPreparationRecords.count
+        guard (scope == .diagonal || dynamic.count == structure.dynamic.count), base.captures.count == base.preparation.osdiPreparationRecords.count
             else { throw Failure.invalidBinding }
         try tick(try A.add(n, A.multiply(k, 4)))
         var domain = [R](repeating: .whole, count: k)
         var global = [R](repeating: .zero, count: n)
         var residual = [R](repeating: .zero, count: k)
         var constantCharge = [Bool](repeating: true, count: k)
-        if autonomous {
-            guard n == k, base.sources.isEmpty, structure.dynamic.isEmpty, structure.algebraic.count == n
-                else { throw Failure.invalidBinding }
+        if scope != .conditional {
+            if scope == .algebraic {
+                guard n == k, base.sources.isEmpty, structure.dynamic.isEmpty, structure.algebraic.count == n
+                    else { throw Failure.invalidBinding }
+            } else {
+                for law in base.laws {
+                    try tick(1)
+                    let fact = law.sourceFact
+                    guard (fact.positiveRow == nil) != (fact.negativeRow == nil) else {
+                        return .inconclusive(.missingExteriorLaw)
+                    }
+                }
+                for term in base.terms {
+                    try tick(1)
+                    if term.plane != .charge { continue }
+                    guard term.column == term.row, Double(bitPattern: term.coefficientBits) > 0,
+                          let axis = try base.plan.reducedCoordinate(at: term.row),
+                          try base.plan.rootRow(at: term.row) == term.row else {
+                        return .inconclusive(.missingExteriorLaw)
+                    }
+                    constantCharge[axis] = false
+                }
+                for axis in structure.dynamic {
+                    try tick(1)
+                    if constantCharge[axis] { return .inconclusive(.missingExteriorLaw) }
+                }
+                for axis in structure.algebraic {
+                    try tick(1)
+                    guard constantCharge[axis] else { throw Failure.invalidBinding }
+                }
+            }
             for source in base.unselected {
                 try tick(1)
                 guard case .dc = source.waveform else { throw Failure.invalidBinding }
@@ -52,7 +82,7 @@ internal enum NativePrescribedVoltageExteriorCells {
                     tick: tick) { _, _, _ in try tick(1) }
             }
         }
-        for slot in structure.dynamic.indices {
+        for slot in structure.dynamic.indices where scope != .diagonal {
             try tick(1)
             let row = structure.dynamic[slot]
             let (lo, hi) = try A.bounds(dynamic[slot])
@@ -70,7 +100,10 @@ internal enum NativePrescribedVoltageExteriorCells {
         let zero = try E(center: .zero)
         let offsets = try base.reduction.lift(workspace: base.reduction.makeWorkspace(plan: base.plan, cancellation: cancellation),
             reducedCoordinates: [E](repeating: zero, count: k), sourceValues: base.voltages, cancellation: cancellation)
-        for axis in structure.algebraic {
+        let count = scope == .diagonal ? k : structure.algebraic.count
+        for slot in 0..<count {
+            let isDynamic = slot >= structure.algebraic.count
+            let axis = isDynamic ? structure.dynamic[slot - structure.algebraic.count] : structure.algebraic[slot]
             for side in 0...1 {
                 try tick(k)
                 // Use a superset of each exterior face, including the shared boundary.
@@ -85,6 +118,17 @@ internal enum NativePrescribedVoltageExteriorCells {
                     let (lo, hi) = try A.bounds(offsets.coordinate(at: row))
                     let coordinate = try base.plan.reducedCoordinate(at: row)
                     global[row] = R(lo.bounds.lower, hi.bounds.upper) + (coordinate.map { domain[$0] } ?? .zero)
+                }
+                if scope == .diagonal {
+                    // Replace any local phase information by the complete signed rail interval.
+                    for index in base.laws.indices {
+                        try tick(1)
+                        let fact = base.laws[index].sourceFact, input = base.sources[index]
+                        let range = R(min(input.zeroVoltage, input.oneVoltage), max(input.zeroVoltage, input.oneVoltage))
+                        if let positive = fact.positiveRow { global[positive] = range }
+                        else if let negative = fact.negativeRow { global[negative] = -range }
+                        else { throw Failure.invalidBinding }
+                    }
                 }
                 for term in base.terms {
                     try tick(1)
@@ -108,7 +152,9 @@ internal enum NativePrescribedVoltageExteriorCells {
                         if kind == 2 && value != .zero { constantCharge[row] = false }
                     }
                 }
-                var excluded = false
+                // With positive diagonal storage, a strict sign forces escape
+                // in forward or backward time for every point strictly outside.
+                var excluded = isDynamic && residual[axis].excludesZero
                 for row in structure.algebraic {
                     try tick(1)
                     if constantCharge[row] && residual[row].excludesZero { excluded = true; break }
@@ -117,6 +163,6 @@ internal enum NativePrescribedVoltageExteriorCells {
                 domain[axis] = .whole
             }
         }
-        return autonomous ? .uniformlyEnclosed : .conditionallyExcluded
+        return scope == .conditional ? .conditionallyExcluded : .uniformlyEnclosed
     }
 }

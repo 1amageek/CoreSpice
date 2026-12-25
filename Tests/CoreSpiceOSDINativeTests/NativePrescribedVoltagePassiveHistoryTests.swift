@@ -81,6 +81,9 @@ struct NativePrescribedVoltagePassiveHistoryTests {
         ], nodes: [.ground, p, d])
         let s = try await structure(owner, dimension: 3, reducedCount: 1, algebraic: [], sources: [source()])
         #expect(try check(owner, s, lower: [-2], upper: [0]) == .uniformlyEnclosed)
+        #expect(try check(owner, s, lower: [-3], upper: [1], method: .diagonalHistory) == .uniformlyEnclosed)
+        // The retained query is a singleton at -1. The original rails span [-2,0].
+        #expect(try check(owner, s, lower: [-1.25], upper: [-0.75], method: .diagonalHistory) == .inconclusive(.unprovedMargin))
         #expect(try check(owner, s, lower: [0], upper: [2]) == .inconclusive(.outsideTarget))
         try owner.close()
     }
@@ -181,6 +184,7 @@ struct NativePrescribedVoltagePassiveHistoryTests {
         let s = try await structure(owner, dimension: 3, reducedCount: 1, algebraic: [], sources: [source()])
         #expect(try check(owner, s, lower: [0], upper: [2], method: .coupledHistory) == .inconclusive(.outsideTarget))
         #expect(try check(owner, s, lower: [-3], upper: [5], method: .coupledHistory) == .uniformlyEnclosed)
+        #expect(try check(owner, s, lower: [-3], upper: [5], method: .diagonalHistory) == .inconclusive(.missingExteriorLaw))
         try owner.close()
     }
 

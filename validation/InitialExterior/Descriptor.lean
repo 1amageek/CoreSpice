@@ -92,3 +92,18 @@ theorem bound {S : Type} (le : S → S → Prop)
     (outward : le (path modal) radius) (fits : le radius target) : le deviation target :=
   trans _ _ _ edge (trans _ _ _ (mono _ _ filter) (trans _ _ _ outward fits))
 end Coupled
+
+namespace Escape
+/-- An outward ray with a uniform nonzero rate contradicts finite
+boundedness. The time increment here measures one unit of forced growth. -/
+theorem noBound (distance : Nat → Nat) (bound : Nat)
+    (grows : ∀ n, distance n + 1 ≤ distance (n+1))
+    (bounded : ∀ n, distance n ≤ bound) : False := by
+  have lower (n : Nat) : n ≤ distance n := by
+    induction n with
+    | zero => omega
+    | succ n ih => have := grows n; omega
+  have := lower (bound+1)
+  have := bounded (bound+1)
+  omega
+end Escape
