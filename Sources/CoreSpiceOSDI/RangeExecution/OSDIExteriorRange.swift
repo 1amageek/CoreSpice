@@ -51,6 +51,51 @@ package struct OSDIExteriorRange: Equatable, Sendable {
 
     private static func exact(_ value: Int32) -> Self { Self(Double(value), Double(value)) }
 
+    /// Bounds the diagonal product, including intervals straddling zero.
+    private var squared: Self {
+        if self == .one || self == .zero { return self }
+        let low = excludesZero ? min(abs(lower), abs(upper)) : 0
+        let high = max(abs(lower), abs(upper))
+        return Self(max(0, (low * low).nextDown), (high * high).nextUp)
+    }
+
+    /// Uses the signed long exponent domain of the native precision worker.
+    private func raised(to exponent: Self) -> Self? {
+        if exponent == .zero || self == .one { return .one }
+        if exponent.lower == exponent.upper, let n = Int64(exactly: exponent.lower) {
+            var base = self
+            if n < 0 {
+                guard let inverse = reciprocal else { return nil }
+                base = inverse
+            }
+            var bits = n.magnitude
+            var result = Self.one
+            while bits != 0 {
+                if bits & 1 != 0 { result = result * base }
+                bits >>= 1
+                if bits != 0 { base = base.squared }
+            }
+            return result
+        }
+        guard lower > 0 || (lower == 0 && exponent.lower > 0) else { return nil }
+        if self == .zero { return .zero }
+        let atLeastOne = (lower >= 1 && exponent.lower >= 0) || (upper <= 1 && exponent.upper <= 0)
+        let atMostOne = (upper <= 1 && exponent.lower >= 0) || (lower >= 1 && exponent.upper <= 0)
+        return Self(atLeastOne ? 1 : 0, atMostOne ? 1 : .infinity)
+    }
+
+    /// Shared register identity is additional input evidence, independent of interval equality.
+    static func diagonal(_ op: Int, _ value: Self?) -> Self? {
+        guard let value, value.valid else { return nil }
+        switch op {
+        case 45, 53, 54, 62: return .zero
+        case 46: return value.squared
+        case 47: return value.excludesZero ? .one : nil
+        case 55, 56, 58: return .one
+        default: return apply(op, value, value, nil)
+        }
+    }
+
     private func unary(_ op: Int) -> Self? {
         switch op {
         case 1: return integer.map { Self.exact(~$0) }
@@ -74,7 +119,12 @@ package struct OSDIExteriorRange: Equatable, Sendable {
         case 15: return Self(max(-1, lower), upper <= 0 ? 0 : .infinity)
         case 16, 18:
             guard lower > 0 else { return nil }
-            return Self(lower >= 1 ? 0 : -.infinity, upper <= 1 ? 0 : .infinity)
+            if self == .one { return .zero }
+            let lo = (1 - (1 / lower).nextUp).nextDown
+            let hi = (upper - 1).nextUp
+            let natural = Self(lower >= 1 ? max(0, lo) : lo, upper <= 1 ? min(0, hi) : hi)
+            if op == 16 { return natural }
+            return natural * Self((1.0 / 3.0).nextDown, 0.5)
         case 17 where lower > -1:
             return Self(lower >= 0 ? 0 : -.infinity, min(upper, upper <= 0 ? 0 : .infinity))
         case 20: return Self(lower.rounded(.down), upper.rounded(.down))
@@ -92,9 +142,9 @@ package struct OSDIExteriorRange: Equatable, Sendable {
     }
 
     /// A nil value propagates an undischarged obligation until a definite selection discards it.
-    // FIXME(INCOMPLETE_IMPLEMENTATION): A subset of non-integral power and transcendental
-    // laws lacks an unbounded extension. Demanded opaque results keep the
-    // exterior proof open until the remaining model operations are checked.
+    // FIXME(INCOMPLETE_IMPLEMENTATION): Cold replay only certifies tangent on the central
+    // interval [-1, 1]. Other pole-free intervals still need verified periodic reduction
+    // before a demanded result may discharge the corresponding exterior cell.
     static func apply(_ op: Int, _ x: Self?, _ y: Self?, _ other: Self?) -> Self? {
         guard let x, x.valid else { return nil }
         if op == 74 { return x == .one ? y : (x == .zero ? other : nil) }
@@ -132,19 +182,7 @@ package struct OSDIExteriorRange: Equatable, Sendable {
             return op <= 60 ? predicate(equal, apart) : predicate(apart, equal)
         case 65: return Self(0, .infinity)
         case 66: return x.excludesZero || y.excludesZero ? Self(-4, 4) : nil
-        case 67:
-            guard y.lower == y.upper, var exponent = Int32(exactly: y.lower) else {
-                return x.lower > 0 ? Self(0, .infinity) : nil
-            }
-            if exponent <= 0 && !x.excludesZero { return nil }
-            var power = x, result = Self.one
-            let inverse = exponent < 0
-            while exponent != 0 {
-                if exponent % 2 != 0 { result = result * power }
-                power = power * power
-                exponent /= 2
-            }
-            return inverse ? result.reciprocal : result
+        case 67: return x.raised(to: y)
         default: return nil
         }
     }

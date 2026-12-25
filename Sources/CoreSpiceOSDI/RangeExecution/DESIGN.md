@@ -674,3 +674,21 @@ normalization or case conversion. These slices never leave the metered
 operation. Charge for the larger typed registers and for compared bytes.
 Check empty, unequal, equal-offset/different-pool, malformed and poisoned
 selection cases in OSDIExteriorRangeTests.
+
+The cold evaluator follows the pinned worker's real power domain. A
+defined base to a singleton zero exponent is one. For signed 64-bit
+integer exponents first take a reciprocal for negative powers only on a
+zero-free interval. Use at most 64 iterations of repeated squaring, at most
+127 interval products and one reciprocal. Even powers retain nonnegativity.
+For positive bases and variable exponents split at base one and exponent
+zero. Zero bases allow strictly positive exponents. Monotonicity of real
+powers on each side gives closed bounds, including unbounded inputs.
+
+A validated instruction reading the same defined real register twice
+has an exact diagonal input relation. Preserve reflexive comparisons,
+cancellation, squares and zero-free quotients. Equal enclosures of
+different registers do not establish the premise. Bound natural logarithms
+by 1 − 1/x and x − 1, and log10 by division by ln(10) in [2, 3].
+These constant-work inequalities use only outward binary operations.
+Check the worker-domain edges and the distinction between identical and
+independent operands in OSDIExteriorRangeTests.

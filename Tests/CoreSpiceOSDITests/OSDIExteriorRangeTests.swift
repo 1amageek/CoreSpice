@@ -74,4 +74,44 @@ struct OSDIExteriorRangeTests {
         #expect(try V.apply(59, empty, nil, nil, tick: tick)?.interval == nil)
         #expect(throws: OSDIExteriorFailure.invalidBinding) { try P.scalar(4, key+1, pool: setup, table: 0) }
     }
+
+    @Test func checkedPowerDomainsAndLogarithmicSigns() throws {
+        #expect(R.apply(67, .whole, .zero, nil) == .one)
+        #expect(R.apply(67, .zero, R(0.5, 1), nil) == .zero)
+        #expect(R.apply(67, R(0, 1), R(0.5, 1), nil) == R(0, 1))
+        #expect(R.apply(67, R(0, 1), R(-1, 0), nil) == nil)
+        #expect(R.apply(67, .whole, R(-2, -2), nil) == nil)
+        #expect(R.apply(67, R(-1, 1), R(2, 2), nil)?.lower == 0)
+        let huge = Double(Int64.min)
+        #expect(R.apply(67, .one, R(huge, huge), nil) == .one)
+        #expect(R.apply(67, R(2, .infinity), R(0.5, 1), nil)?.lower == 1)
+        #expect(R.apply(67, R(2, .infinity), R(-0.5, -0.1), nil)?.upper == 1)
+        for op in [16, 18] {
+            let positive = try #require(R.apply(op, R(2, .infinity), nil, nil))
+            let negative = try #require(R.apply(op, R(0.1, 0.5), nil, nil))
+            let limit = op == 16 ? 0.694 : 0.302
+            #expect(positive.lower > 0 && positive.lower <= limit)
+            #expect(negative.upper < 0 && negative.upper >= -limit)
+            #expect(R.apply(op, .one, nil, nil) == .zero)
+        }
+    }
+
+    @Test func onlyDefinedIdenticalRegistersJustifyDiagonalGuards() throws {
+        typealias V = OSDIExteriorProgram.Value
+        func evaluate(_ op: Int, _ x: R?, same: Bool) throws -> R? {
+            let a = x.map(V.range)
+            let result = try V.apply(op, a, a, nil, sameRegister: same, tick: { _ in })
+            return result?.interval
+        }
+        for op in [45, 53, 54, 55, 56, 58, 62] {
+            let expected = [55, 56, 58].contains(op) ? R.one : R.zero
+            #expect(try evaluate(op, .whole, same: true) == expected)
+            #expect(try evaluate(op, .whole, same: false) != expected)
+            #expect(try evaluate(op, nil, same: true) == nil)
+        }
+        #expect(try evaluate(46, .whole, same: true)?.lower == 0)
+        #expect(try evaluate(46, .whole, same: false)?.lower == -.infinity)
+        #expect(try evaluate(47, .whole, same: true) == nil)
+        #expect(try evaluate(47, R(2, .infinity), same: true) == .one)
+    }
 }

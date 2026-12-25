@@ -28,4 +28,16 @@ theorem projection {X Y : Type} (lift : Y → X) (project : X → Y)
   · exact fun hx => ⟨project x, complete x hx⟩
   · rintro ⟨y, hy, rfl⟩
     exact sound y hy
+/-- Reflexive guards require a single demanded value for both reads. -/
+theorem sameRegister {X : Type} (read : Nat → Option X) (a b : Nat) (x y : X)
+    (same : a = b) (left : read a = some x) (right : read b = some y) : x = y := by
+  subst b
+  exact Option.some.inj (left.symm.trans right)
+
+/-- An interval power step uses squaring on the diagonal, not on two independent draws. -/
+theorem squareEnclosure {X : Type} (mul : X → X → X) (inside result : X → Prop)
+    (check : ∀ x, inside x → result (mul x x)) (x y : X)
+    (hx : inside x) (same : x = y) : result (mul x y) := by
+  subst y
+  exact check x hx
 end Boundaries

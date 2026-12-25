@@ -57,7 +57,7 @@ enum OSDIExteriorProgram {
         }
 
         static func apply(_ op: Int, _ a: Value?, _ b: Value?, _ c: Value?,
-            tick: (Int) throws -> Void) throws -> Value? {
+            sameRegister: Bool = false, tick: (Int) throws -> Void) throws -> Value? {
             if op == 12 { return a }
             if op == 74 {
                 guard let condition = a?.interval else { return nil }
@@ -68,6 +68,9 @@ enum OSDIExteriorProgram {
                 try tick(x.count == y.count ? x.count : 1)
                 let equal = x.count == y.count && x.elementsEqual(y)
                 return equal == (op == 59) ? .one : .zero
+            }
+            if sameRegister {
+                return R.diagonal(op, a?.interval).map(Value.range)
             }
             return R.apply(op, a?.interval, b?.interval, c?.interval).map(Value.range)
         }
@@ -215,10 +218,10 @@ enum OSDIExteriorProgram {
                     remaining -= 1
                     let ins = try p.row(5, j)
                     let op = try p.word(ins)
-                    try tick(op == 67 ? 65 : 1)
+                    try tick(op == 67 ? 128 : 1)
                     guard op != 73 else { throw Failure.modelStatus }
                     let a = try p.word(ins+8), b = try p.word(ins+12), c = try p.word(ins+16)
-                    let result = try Value.apply(op, get(a), get(b), get(c), tick: tick)
+                    let result = try Value.apply(op, get(a), get(b), get(c), sameRegister: a == b, tick: tick)
                     try set(p.word(ins+4), result)
                 }
                 let terminator = try p.word(b+20)

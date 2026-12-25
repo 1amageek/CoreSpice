@@ -713,6 +713,10 @@ residual sign on each cell or keep the full relation on unresolved cells.
 A model-local sign is insufficient without the other terms in that row.
 The ordinary finite OSDI worker profile remains finite. A mathematical
 exterior check has separate admission and no effect on accepted device state.
+Check identical operands by register identity with a defined value, never by
+matching outer bounds. Follow the admitted worker's zero exponent, signed
+integer exponent and nonnegative real power domains. Preserve poles and
+undischarged operands as explicit failures when demanded.
 
 Preserve affine families, including inconsistent and free directions, when
 solving linear differential-algebraic constraints. Verify source jets on the
