@@ -680,3 +680,20 @@ equations, floating-point bounds, accountant callbacks and storage lifetimes.
 
 These checks do not replace PR20 full original-equation continuation, all-model
 qualification, persistence or public API/CLI acceptance.
+
+## PR20 continuation admission
+
+For the same preparation and checked coordinate, source and charge inclusions,
+admit an adjacent pair only at the exact represented real sum of start and
+duration. Reject nonzero residuals even within a rounded enclosing interval.
+Carry one common input law through the whole chain. A conditional chain may
+omit families, but a family cannot change or appear or disappear at a join.
+A checked family quantifies restrictions of the same global signal. Concrete
+all-phase states at a cut must have matching ramp origin, duration and direction
+until the rail is reached. Plateaus can start or end at their rail. A constant
+history remains constant. Calendar time and each source root are immutable.
+
+Check the public RC path against hidden positive and negative gaps, a rounded
+exact sum, a changed clock phase, nonmatching phase states, missing families,
+cancellation, quota refusal and lease rollback. Check the mathematical join
+implication and the finite admission lifecycle separately from those tests.

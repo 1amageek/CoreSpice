@@ -2,17 +2,17 @@
 
 ## PR20 completion milestones
 
-**Open at `84bb0e8`.** [PR20](DESIGN.md#released-osdi-adoption-and-semiconductor-production-gates)
+**Open. Baseline at `84bb0e8`.** [PR20](DESIGN.md#released-osdi-adoption-and-semiconductor-production-gates)
 defines the product gate. [RangeExecution](Sources/CoreSpiceOSDI/RangeExecution/DESIGN.md#bounded-entire-response-contract)
 defines the response set on the entire real time axis. The checkboxes below
 split the remaining work in [the execution record](#execution-record).
 A milestone closes when every listed check passes for its stated scope.
-Dependencies govern completion. The first independent items are `GQ.P0.1`,
+Dependencies govern completion. The next independent items are
 `GQ.P1.1`, `GQ.P2.1` and the R52 admission checks under `GQ.3.4`.
 
 | Start or join | Work | Evidence required to advance |
 |---|---|---|
-| Ready together | P0 continuation, P1 circuit inventory, P2 model laws and the existing GQ.3 export work | Independent owner tests and contract review. Keep heavy source and PVT runs serialized under the existing resource owner. |
+| Ready together | P1 circuit inventory, P2 model laws and the existing GQ.3 export work | Independent owner tests and contract review. Keep heavy source and PVT runs serialized under the existing resource owner. |
 | Mathematical composition | P1 + P2 → P3, P1 → P4, P3 + P4 → P5, P0 + P3 + P4 → P6 | Independently checked exterior, initial-state and continuation evidence. |
 | Entire responses | P5 + P6 → P7 | Existence for each input and coverage of every admissible response. |
 | Actual circuits | GQ.3 + P7 → P8.1–P8.2, then join P9.1 → P8.3 → GQ.4.1 → GQ.4 | Original models, all required circuit conditions and all histories bound to the same candidate. |
@@ -44,14 +44,22 @@ in the execution record belong to their original attempts.
 
 Owner — NativeExecution [Continuation](Sources/CoreSpice/NativeExecution/PrescribedVoltageContinuation/DESIGN.md)
 and [InputFamily](Sources/CoreSpice/NativeExecution/PrescribedVoltageInputFamily/DESIGN.md).
-Specify the stronger PR20 joins before implementing them. The current finite
-contract checks outward time containment and per-slab family admission.
+Specify the stronger PR20 joins before implementing them. The baseline finite
+contract checked outward time containment and per-slab family admission.
 Both counterexamples below were accepted by the public two-slab RC path at
 `84bb0e8` with `requireAdmittedSourceFamilies` enabled. Preserve a passing
 same-clock, exactly adjacent pair in `NativePrescribedVoltageContinuationTests`.
 
-- [ ] GQ.P0.1 Require a shared exact boundary or proved time equality. Reject the gap from start `1/4 + 2^-60` and duration `1/64 + 2^-120` to `nextUp(17/64)`, plus overlaps and arithmetic overflow. Preserve exact adjacent joins even when intermediate floating-point sums round. `depends:GQ.2,GQ.4.0` `parallel:Continuation`
-- [ ] GQ.P0.2 Bind one history across joins. At `17/64` seconds, clocks rooted at 0 and 2 seconds with four one-second phases give `17/64` and `47/64`. Reject that splice, an interrupted ramp and incompatible remaining duration. Preserve valid ramps, plateaus, constants and conditional-only calls. Check cancellation and storage release on refusal. `depends:GQ.P0.1` `parallel:Continuation`
+- [x] GQ.P0.1 Require a shared exact boundary or proved time equality. Reject the gap from start `1/4 + 2^-60` and duration `1/64 + 2^-120` to `nextUp(17/64)`, plus overlaps and arithmetic overflow. Preserve exact adjacent joins even when intermediate floating-point sums round. `depends:GQ.2,GQ.4.0` `parallel:Continuation`
+- [x] GQ.P0.2 Bind one history across joins. At `17/64` seconds, clocks rooted at 0 and 2 seconds with four one-second phases give `17/64` and `47/64`. Reject that splice, an interrupted ramp and incompatible remaining duration. Preserve valid ramps, plateaus, constants and conditional-only calls. Check cancellation and storage release on refusal. `depends:GQ.P0.1` `parallel:Continuation`
+
+Evidence — the same public two-slab test first reproduced three false joins
+(gap, overlap, changed clock). The focused Continuation, InputFamily and Flow
+suites passed 20 tests on macOS arm64 with Swift 6.4.3. They cover the exact
+residual, full-phase cut relation, quotas, cancellation, storage and retained
+conditional behavior. Lean checked integer bin reduction and induction on
+common history restrictions. TLC checked 33 distinct lifecycle states.
+These are finite joins only. P5–P7 still own the initial and global obligations.
 
 ### P1 · Original circuit and acceptance scope
 

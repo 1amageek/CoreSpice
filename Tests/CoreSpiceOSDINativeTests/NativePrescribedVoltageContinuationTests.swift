@@ -7,7 +7,7 @@ import CoreSpiceParsedIR
 import Foundation
 import Synchronization
 import Testing
-import CoreSpice
+@testable import CoreSpice
 
 @Suite("Multi-slab prescribed-voltage continuation", .timeLimit(.minutes(1)))
 struct NativePrescribedVoltageContinuationTests {
@@ -219,5 +219,120 @@ struct NativePrescribedVoltageContinuationTests {
                 cancellation: token
             )
         }
+    }
+
+    private func pair(_ owner: borrowing PreparedNativeCircuit,
+        startLow: Double = 0, durationLow: Double = 0, next: CompensatedValue,
+        first: NativePrescribedVoltageInputFamily, second: NativePrescribedVoltageInputFamily?
+    ) async throws -> [NativePrescribedVoltageFlow] {
+        var result: [NativePrescribedVoltageFlow] = []
+        for i in 0...1 {
+            let y = try e(-0.5, 1.5)
+            let u = NativePrescribedVoltageFlowSource(deviceIndex: 0, zeroVoltage: 0, oneVoltage: 1,
+                timeOrigin: 0, timeScale: 2, initialNormalized: 0...1, normalized: 0...1,
+                normalizedDerivativePerSecond: -2...2, family: i == 0 ? first : second)
+            let r = try request(startTime: 0.25, initialCoords: [i == 0 ? e(0.4,0.6) : e(0.3,0.7), y],
+                windowCoords: [i == 0 ? e(0.3,0.7) : e(0.2,0.8), y],
+                charge: i == 0 ? 0.75...1.25 : 0.55...1.45, source: u)
+            let actual = try NativePrescribedVoltageFlowRequest(
+                originalLower: [-1.0,-4,-4,-10].map { try .init(high: $0) }, originalUpper: r.originalUpper,
+                startTime: i == 0 ? .init(high: 0.25, low: startLow) : next,
+                duration: i == 0 ? .init(high: 0.015625, low: durationLow) : r.duration,
+                sources: r.sources, algebraicRows: r.algebraicRows, dynamicInitialCoordinates: r.dynamicInitialCoordinates,
+                initial: r.initial, chargeBox: r.chargeBox, window: r.window)
+            result.append(try await owner.certifyPrescribedVoltageFlow(request: actual, capture: nil,
+                range: nil, limits: flowLimits(), cancellation: .init()))
+        }
+        return result
+    }
+
+    private func clock(_ origin: Double) -> NativePrescribedVoltageInputFamily {
+        .rootRelativeClock(riseStart: origin, riseDuration: 1, highDuration: 1, fallDuration: 1, lowDuration: 1)
+    }
+
+    @Test func exactBoundaryAndCommonHistory() async throws {
+        let resources = Resources()
+        let owner = try fixture(resources: resources)
+        let t = 17.0 / 64
+        for (next, changed) in [(t.nextUp, false), (t.nextDown, false), (t, true)] {
+            let slabs = try await pair(owner, startLow: changed ? 0 : 0x1p-60, durationLow: changed ? 0 : 0x1p-120,
+                next: .init(high: next), first: clock(0), second: clock(changed ? 2 : 0))
+            let live = resources.live, temporary = resources.temporary
+            do {
+                _ = try owner.certifyPrescribedVoltageContinuation(slabs: slabs, requireAdmittedSourceFamilies: true,
+                    limits: continuationLimits(), cancellation: .init())
+                Issue.record("Accepted a disconnected source or time at \(next)")
+            } catch NativePrescribedVoltageContinuationFailure.uncertified(let reason) {
+                #expect(reason == (changed ? .sourceHistoryMismatch(slabIndex: 0, sourceIndex: 0)
+                    : .timeGapOrMismatch(slabIndex: 0)))
+            }
+            #expect(resources.live == live && resources.temporary == temporary)
+        }
+        let good = try await pair(owner, startLow: 0x1p-60, durationLow: 0x1p-62,
+            next: .init(high: t, low: 0x1.4p-60), first: clock(0), second: clock(0))
+        let chain = try owner.certifyPrescribedVoltageContinuation(slabs: good, requireAdmittedSourceFamilies: true,
+            limits: continuationLimits(), cancellation: .init())
+        #expect(chain.hasAdmittedSourceFamilies)
+        try owner.close()
+    }
+
+    @Test func rampStateAndConditionalBoundaries() async throws {
+        let resources = Resources()
+        let owner = try fixture(resources: resources)
+        let t = try CompensatedValue(high: 17.0/64)
+        let family = NativePrescribedVoltageInputFamily.allPhaseLinearTransitions(riseDuration: 1...2, fallDuration: 1...2)
+        let slabs = try await pair(owner, next: t, first: family, second: family)
+        let chain = try owner.certifyPrescribedVoltageContinuation(slabs: slabs,
+            requireAdmittedSourceFamilies: true, limits: continuationLimits(), cancellation: .init())
+        func join(_ a: NativePrescribedVoltagePhase, _ b: NativePrescribedVoltagePhase) throws -> Bool {
+            try chain.admitsPhaseJoin(afterSlab: 0, sourceIndex: 0, from: a, to: b)
+        }
+        let up = NativePrescribedVoltagePhase.ramp(rising: true, start: .zero, duration: 1)
+        #expect(try join(up, up))
+        #expect(try !join(up, .plateau(high: false)))
+        #expect(try !join(up, .ramp(rising: true, start: .zero, duration: 2)))
+        #expect(try !join(up, .ramp(rising: true, start: t.negated(), duration: 2)))
+        #expect(try join(.constant(0.25), .constant(0.25)))
+        #expect(try !join(.constant(0.25), .constant(0.5)))
+        let end = NativePrescribedVoltagePhase.ramp(rising: true, start: try .init(high: -47.0/64), duration: 1)
+        #expect(try join(end, .plateau(high: true)))
+        #expect(try join(end, .ramp(rising: false, start: t, duration: 1)))
+        #expect(try !join(end, .ramp(rising: false, start: t, duration: 3)))
+        let mixed = try await pair(owner, next: t, first: family, second: nil)
+        for required in [false,true] {
+            do {
+                _ = try owner.certifyPrescribedVoltageContinuation(slabs: mixed, requireAdmittedSourceFamilies: required,
+                    limits: continuationLimits(), cancellation: .init())
+                Issue.record("Lost an admitted family during a join")
+            } catch NativePrescribedVoltageContinuationFailure.uncertified(let reason) {
+                #expect(reason == (required ? .missingAdmittedSourceFamilies(slabIndex: 1) :
+                    .sourceHistoryMismatch(slabIndex: 0, sourceIndex: 0)))
+            }
+        }
+        let live = resources.live, temp = resources.temporary
+        resources.arm(deny: true)
+        do {
+            _ = try owner.certifyPrescribedVoltageContinuation(slabs: slabs, limits: continuationLimits(), cancellation: .init())
+            Issue.record("Rejected storage was used")
+        } catch NativePrescribedVoltageContinuationFailure.resourceFailure(let cause) {
+            #expect(cause as? Refusal == .storage)
+        }
+        #expect(resources.live == live && resources.temporary == temp)
+        resources.arm()
+        try owner.close()
+    }
+
+    @Test func residualIncludesEveryBinaryDigitAndCannotOverflow() throws {
+        let v = try CompensatedValue(high: .greatestFiniteMagnitude)
+        let u = try CompensatedValue(high: .leastNonzeroMagnitude)
+        let next = try CompensatedValue(high: v.high, low: u.high)
+        let compare = NativePrescribedVoltageTime.compare
+        #expect(compare(v, v, v) > 0)
+        #expect(compare(v.negated(), v.negated(), v) < 0)
+        #expect(compare(v, u, next) == 0)
+        #expect(compare(v, u, v) > 0)
+        #expect(compare(v.negated(), u.negated(), v.negated()) < 0)
+        #expect(compare(next, v.negated(), u) == 0)
+        #expect(compare(try .init(high: 0x1p-12), u, try .init(high: 0x1p-12)) > 0)
     }
 }

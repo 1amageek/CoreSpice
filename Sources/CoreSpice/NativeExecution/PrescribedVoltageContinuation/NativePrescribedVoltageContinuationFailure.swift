@@ -6,6 +6,7 @@ public enum NativePrescribedVoltageContinuationFailure: Error, Sendable {
         case coordinateOutsideNextInitial(slabIndex: Int, coordinate: Int)
         case chargeOutsideNextInitial(slabIndex: Int, chargeIndex: Int)
         case sourceOutsideNextInitial(slabIndex: Int, sourceIndex: Int)
+        case sourceHistoryMismatch(slabIndex: Int, sourceIndex: Int)
         case branchMismatch(slabIndex: Int)
         case missingAdmittedSourceFamilies(slabIndex: Int)
     }

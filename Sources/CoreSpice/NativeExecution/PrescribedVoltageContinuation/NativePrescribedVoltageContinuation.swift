@@ -29,6 +29,19 @@ public final class NativePrescribedVoltageContinuation: Sendable {
         return payload.slabs[index]
     }
 
+    /// Tests one cut of a linear transition family. A clock already fixes all phases.
+    public func admitsPhaseJoin(afterSlab index: Int, sourceIndex: Int,
+        from left: NativePrescribedVoltagePhase, to right: NativePrescribedVoltagePhase
+    ) throws(NativePrescribedVoltageContinuationFailure) -> Bool {
+        guard index >= 0, index < slabCount - 1, (0..<selectedSourceCount).contains(sourceIndex),
+              let family = payload.slabs[index].payload.sources[sourceIndex].familyAdmission?.family,
+              case .allPhaseLinearTransitions = family else { throw .invalidInput }
+        do {
+            return try NativePrescribedVoltagePhase.joins(left, right,
+                at: payload.slabs[index + 1].payload.request.startTime, family: family)
+        } catch { throw .resourceFailure(error) }
+    }
+
     public func finalEndpointCharge(at index: Int) throws(NativePrescribedVoltageContinuationFailure) -> CompensatedEnclosure {
         guard let last = payload.slabs.last else { throw .invalidInput }
         do {
