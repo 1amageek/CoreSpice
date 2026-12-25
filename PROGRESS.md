@@ -156,6 +156,47 @@ inner equilibrium-only box, admits a wider bound and checks the exact
 signed charge. The four affected suites passed 34 tests. General
 time-dependent and nonlinear dynamic histories remain open.
 
+The [charge separation proof](Sources/CoreSpice/NativeExecution/PrescribedVoltageInitialCover/DESIGN.md#charge-separation-on-original-rows)
+now admits a nonlinear OSDI charge with a zero derivative at the origin.
+For Q(v) = v − tanh(v), F(v) = v² − 1, the actual model established a
+necessary enclosure of [−5, 5] with cuts at ±2. Overlapping charge
+enclosures at ±3 and an upper cut at the root 1 both remained inconclusive.
+The rule needs one original row with both a separated charge level and a
+uniform residual sign per direction. It does not recover arbitrary
+rank-changing relations, all reachable initial states or current histories.
+
+#### Native integration evidence through 9f9aad4
+
+On macOS arm64, Swift 6.4.3 and the pinned public swift-osdi 2.0.0,
+233 Swift tests in 38 suites passed with no reported skips. The union
+covers the native proof owners, their device and equation producers,
+range capture, original row reduction, global charge and the downstream
+conditional CLI. The two Python inventory controls passed on constructed
+inputs. The real R29 audit separately refused all three corners as
+reported under P1. No original 36-case run is established.
+
+```sh
+scripts/swift-test-timeout.sh 120 --disable-automatic-resolution --filter 'NativePrescribedVoltage.*Tests|NativeGlobalCharge(Kernel|OSDI)Tests|NativeLinearInitialRelationTests|OSDIExteriorRangeTests|OSDISmoothRangeCaptureTests|ContinuousEquation(LinearLaw|Structure)Tests|TransientEquationDecompositionTests|PrescribedVoltageReductionTests|IdealShortNativeExecutionTests|ConditionalFlowCommandTests'
+cd tools/PR20Verification
+PYTHONHASHSEED=0 timeout 20 python3.12 -B -m unittest discover -s tests -p test_case_inventory.py
+PYTHONHASHSEED=0 timeout 30 python3.12 -B case_inventory.py
+```
+
+The Swift run used the prepared SDK worker, thermal manifest and
+[three generated fixture images](Sources/CoreSpice/NativeExecution/PrescribedVoltageInitialCover/DESIGN.md#reproducible-actual-source-fixture-identity).
+Local generation receipts had SHA-256
+`4c9197bd44701c6e1537cbbfac8e7e02f96b89db96ce7d45ff13084bea14a8c3`
+(polynomial and hidden root) and
+`ca0f8b7369444005386f8e35ae2dd3caf4be2ec1504bdb1a6aa1929f95f0b106`
+(nonlinear charge). Neither receipt replaces the archived SDK 1.2.0
+worker and qualification receipt required by the four-family opt-in tests.
+Those tests were not run. The cold checks cover byte-exact string guards,
+same-register dependencies, signed power domains, log signs and translated
+tangent pole refusal. Unresolved guards or insufficient margins still
+leave the corresponding original equations open. Lean checked conditional
+lemmas and TLC checked the two finite lifecycle models. These are separate
+from an end-to-end proof of the solver or physical model.
+
 ### P6 · All branches and forward continuation
 
 Owner — NativeExecution [Flow](Sources/CoreSpice/NativeExecution/PrescribedVoltageFlow/DESIGN.md)
