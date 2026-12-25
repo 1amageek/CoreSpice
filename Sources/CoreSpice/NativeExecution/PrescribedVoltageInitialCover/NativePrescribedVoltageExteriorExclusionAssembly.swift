@@ -47,11 +47,13 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                     guard try finiteCover.coordinateLower(at: row) == lower[row],
                           try finiteCover.coordinateUpper(at: row) == upper[row] else { throw Failure.invalidBinding }
                 }
-                if case .boundedHistory = method {
+                switch method {
+                case .boundedHistory, .coupledHistory:
                     for index in base.sources.indices {
                         try tick()
                         guard try finiteCover.sourceRange(at: index) == 0...1 else { throw Failure.invalidBinding }
                     }
+                default: break
                 }
             }
 
@@ -80,7 +82,7 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                 let bytes = try NativePrescribedVoltageExteriorCells.workspaceBytes(base, tick: tick)
                 scratch = bytes.local
                 nested = bytes.lift
-            case .boundedHistory:
+            case .boundedHistory, .coupledHistory:
                 scratch = try NativePrescribedVoltagePassiveHistory.workspaceBytes(axisCount: n)
             }
             guard retained <= limits.maximumRetainedBytes,
@@ -134,10 +136,12 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                             OSDIExteriorFailure.modelStatus {
                         status = .inconclusive(.missingExteriorLaw)
                     }
-                case .boundedHistory:
+                case .boundedHistory, .coupledHistory:
                     if native {
+                        let coupled: Bool
+                        if case .coupledHistory = method { coupled = true } else { coupled = false }
                         status = try NativePrescribedVoltagePassiveHistory.check(devices: devices, structure: structure,
-                            base: base, lower: lower, upper: upper, tick: tick)
+                            base: base, lower: lower, upper: upper, coupled: coupled, tick: tick)
                     } else { status = .inconclusive(.missingExteriorLaw) }
                 }
             }

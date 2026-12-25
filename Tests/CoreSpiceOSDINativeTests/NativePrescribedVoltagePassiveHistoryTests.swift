@@ -36,10 +36,11 @@ struct NativePrescribedVoltagePassiveHistoryTests {
     }
 
     func check(_ owner: borrowing PreparedNativeCircuit, _ structure: NativePrescribedVoltageInitialStructure,
-        lower: [Double], upper: [Double]) throws -> Status {
+        lower: [Double], upper: [Double],
+        method: NativePrescribedVoltageExteriorExclusion.Method = .boundedHistory) throws -> Status {
         try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
             reducedLower: lower.map { try .init(high: $0) },
-            reducedUpper: upper.map { try .init(high: $0) }, method: .boundedHistory,
+            reducedUpper: upper.map { try .init(high: $0) }, method: method,
             limits: .init(maximumAxes: 64, maximumRetainedBytes: 1_048_576, maximumWorkspaceBytes: 1_048_576),
             cancellation: .init()).status
     }
@@ -125,6 +126,8 @@ struct NativePrescribedVoltagePassiveHistoryTests {
         ], nodes: [.ground, p, a, b])
         let s = try await structure(owner, dimension: 4, reducedCount: 2, algebraic: [], sources: [source()])
         #expect(try check(owner, s, lower: [0, 0], upper: [2, 2]) == .inconclusive(.unsupportedPassiveTopology))
+        #expect(try check(owner, s, lower: [-6,-6], upper: [8,8], method: .coupledHistory) == .uniformlyEnclosed)
+        #expect(try check(owner, s, lower: [-5,-6], upper: [8,8], method: .coupledHistory) == .inconclusive(.outsideTarget))
         try owner.close()
     }
 
@@ -166,6 +169,28 @@ struct NativePrescribedVoltagePassiveHistoryTests {
         ], nodes: [.ground, d, x], branches: [])
         let s = try await structure(owner, dimension: 2, reducedCount: 2, algebraic: [1])
         #expect(try check(owner, s, lower: [0, 0], upper: [0, 0]) == .uniformlyEnclosed)
+        try owner.close()
+    }
+
+    @Test func capacitiveFeedthroughNeedsBothPolarities() async throws {
+        let p = Node(id: 1), a = Node(id: 2)
+        let owner = try Fixture().prepare([
+            Fixture().voltage(positive: p, negative: .ground), resistor("R1", a, .ground),
+            capacitor("C1", a, p)
+        ], nodes: [.ground, p, a])
+        let s = try await structure(owner, dimension: 3, reducedCount: 1, algebraic: [], sources: [source()])
+        #expect(try check(owner, s, lower: [0], upper: [2], method: .coupledHistory) == .inconclusive(.outsideTarget))
+        #expect(try check(owner, s, lower: [-3], upper: [5], method: .coupledHistory) == .uniformlyEnclosed)
+        try owner.close()
+    }
+
+    @Test func coupledStorageCannotGroundAnUnanchoredVoltage() async throws {
+        let p = Node(id: 1), a = Node(id: 2)
+        let owner = try Fixture().prepare([
+            Fixture().voltage(positive: p, negative: .ground), capacitor("C1", p, a)
+        ], nodes: [.ground, p, a])
+        let s = try await structure(owner, dimension: 3, reducedCount: 1, algebraic: [], sources: [source()])
+        #expect(try check(owner, s, lower: [-20], upper: [20], method: .coupledHistory) == .provenNoncompact)
         try owner.close()
     }
 }

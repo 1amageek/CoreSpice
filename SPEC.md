@@ -739,3 +739,10 @@ at zero does not override a later incompatibility or unbounded terminal
 forcing. Require every left state to admit a right continuation at the
 same signed charge and flux. Expose the full pair relation at the origin.
 Refuse insufficient work or breakpoint capacity without truncation.
+
+Admit a separate uniform voltage enclosure for resistor-anchored passive
+networks with arbitrary positive two-terminal capacitances. Cover all
+continuous allowed input histories at the actual rails. Include singular
+storage and capacitive feedthrough without assuming a bound from a sampled
+slope. Refuse insufficient targets, incorrect storage masks and foreign
+laws. Keep the sharper grounded-capacitance test independent.

@@ -350,3 +350,34 @@ and total successor coverage at each knot, and equilibrium existence at
 the last constant segment before publication. Keep at most two additional
 descriptor relations and a joint elimination workspace, independent of
 the number of knots. No finite run or selected initial voltage is used.
+
+## Coupled passive voltage enclosure
+
+For k free voltages x, ground and independently grounded voltage inputs u,
+let G and C be the free conductance and capacitance blocks and B and D
+their respective free-to-boundary blocks. Require actual positive resistor
+and capacitor edges and an anchored resistor path for each free vertex.
+Then G is positive definite and C is positive semidefinite, possibly singular.
+Let h extend the instantaneous boundary values harmonically on the capacitor
+graph. Choose zero on components without a boundary. This linear extension
+stays in the global rail interval [l,r] including ground and satisfies
+C h + D u = 0. With z = x - h the full free charge is C z, so the equation
+is C z' + G z = f with f = -(G h + B u). This handles corners without
+differentiating a source slope. At a corner charge continuity preserves
+every positive storage mode. The zero modes obey the algebraic equation.
+
+Write S for the sum of all edge conductances, m for their positive minimum
+and W = r - l. Testing against any free vector with zero boundary and
+applying weighted Cauchy-Schwarz on edges gives
+|vᵀ f| ≤ √(vᵀ G v) √S W. Diagonalize G^(-1/2) C G^(-1/2) orthogonally.
+In these coordinates w of G^(1/2) z, each input component has magnitude
+at most √S W. Every positive eigenvalue gives a stable scalar filter with
+unit integral from the infinite past. A zero eigenvalue gives the input
+directly. Thus zᵀ G z ≤ k S W² for every bounded entire response. Along a
+simple path of at most k resistor edges to a boundary,
+|z_i|² ≤ (k/m) zᵀ G z. Each x_i therefore belongs to
+[l - k W √(S/m), r + k W √(S/m)]. Round every arithmetic upper bound
+outward. A zero rail span forces zero exactly. No array beyond the existing
+graph workspace is needed. This bound governs voltage containment only.
+An unanchored component still admits arbitrary constant shifts at constant
+inputs. Its capacitive edges carry no current along such solutions.

@@ -142,6 +142,10 @@ theorem or the implementation. The fixed continuous PWL path now checks
 both constant tails and every intermediate cut. Its 13 combined descriptor
 tests include terminal drift, incompatible intermediate slopes, a changing
 source current, a decaying terminal transient and breakpoint refusal.
+The coupled-capacitance energy estimate covers arbitrary continuous
+waveforms within the actual rails on anchored passive graphs. The three
+passive/exterior suites passed 29 tests, including singular differential
+storage, capacitive feedthrough, narrow targets and a floating node.
 General time-dependent and nonlinear dynamic histories remain open.
 
 ### P6 · All branches and forward continuation

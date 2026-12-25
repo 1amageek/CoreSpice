@@ -36,6 +36,8 @@ package final class NativePrescribedVoltageExteriorExclusion: Sendable {
         case algebraicHistory
         /// Checks all bounded entire responses over full normalized input histories.
         case boundedHistory
+        /// Uses a passive energy estimate including differential and feedthrough capacitances.
+        case coupledHistory
     }
 
     package enum InconclusiveReason: Sendable, Equatable {

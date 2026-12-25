@@ -23,7 +23,7 @@ internal enum NativePrescribedVoltagePassiveHistory {
     /// Uses the actual concrete producers, without sampling trajectories or restricting initial charge.
     static func check(devices: [any BoundDevice], structure: NativePrescribedVoltageInitialStructure,
         base: NativePrescribedVoltageValues.Payload, lower: [V], upper: [V],
-        tick: (Int) throws -> Void) throws -> Status {
+        coupled: Bool, tick: (Int) throws -> Void) throws -> Status {
         let n = base.plan.axisCount, k = base.plan.reducedCount
         let vertices = try A.add(n, 1)
         guard lower.count == k, upper.count == k, base.laws.count == base.sources.count else {
@@ -115,6 +115,7 @@ internal enum NativePrescribedVoltagePassiveHistory {
             else if !voltage[row], !selectedBranch[row] { return unsupported }
         }
 
+        var least = Double.infinity, sum = 0.0
         for device in devices {
             try tick(1)
             if let resistor = device as? BoundResistor {
@@ -151,8 +152,34 @@ internal enum NativePrescribedVoltagePassiveHistory {
                     }
                 }
                 guard valid else { return unsupported }
+                if coupled {
+                    least = min(least, conductance)
+                    sum = (sum + conductance).nextUp
+                }
                 try join(first, second)
             } else if let cap = device as? BoundCapacitor {
+                if coupled {
+                    let p = cap.positiveNode, q = cap.negativeNode
+                    guard p != q else { return unsupported }
+                    let expected = p == .ground || q == .ground ? 1 : 4
+                    var terms = 0, magnitude = 0.0, valid = true
+                    try cap.visitContinuousEquationLinearLaw(checkpoint: { try tick(1) }) { term in
+                        try tick(1)
+                        try term.validateJoin(variableMap: map, device: device.instance.name)
+                        let value = Double(bitPattern: term.coefficientBits)
+                        if terms == 0 { magnitude = value }
+                        let diagonal = term.row == term.column
+                        guard term.plane == .charge, voltage[term.row], voltage[term.column],
+                              magnitude.isFinite, magnitude > 0, value == (diagonal ? magnitude : -magnitude) else {
+                            valid = false
+                            return
+                        }
+                        if diagonal { capacitor[term.row] = true }
+                        terms += 1
+                    }
+                    guard valid, terms == expected else { return unsupported }
+                    continue
+                }
                 guard (cap.positiveNode == .ground) != (cap.negativeNode == .ground) else { return unsupported }
                 var count = 0, valid = true
                 try cap.visitContinuousEquationLinearLaw(checkpoint: { try tick(1) }) { term in
@@ -178,9 +205,15 @@ internal enum NativePrescribedVoltagePassiveHistory {
             if reduced[row] >= 0, capacitor[row] != dynamic[reduced[row]] { return unsupported }
         }
 
+        var left = 0.0, right = 0.0
         for row in 0..<vertices {
             try tick(1)
             guard boundary[row] else { continue }
+            if coupled {
+                // These endpoints were constructed directly from source binary64 values.
+                left = min(left, boundaryLower[row].high)
+                right = max(right, boundaryUpper[row].high)
+            }
             let component = try root(row)
             if !anchored[component] {
                 componentLower[component] = boundaryLower[row]
@@ -201,6 +234,28 @@ internal enum NativePrescribedVoltagePassiveHistory {
             try tick(1)
             guard reduced[row] >= 0 else { continue }
             if !anchored[try root(row)] { return .provenNoncompact }
+        }
+        if coupled {
+            let lo: V, hi: V
+            if left == right { lo = .zero; hi = .zero }
+            else {
+                guard least > 0, least.isFinite, let count = Double(exactly: k) else { return unsupported }
+                let span = (right - left).nextUp
+                let ratio = (sum / least).nextUp
+                let factor = ratio.squareRoot().nextUp
+                let margin = ((span * count).nextUp * factor).nextUp
+                let low = (left - margin).nextDown, high = (right + margin).nextUp
+                guard low.isFinite, high.isFinite else { throw NumericalStateError.arithmeticOverflow }
+                lo = try V(high: low)
+                hi = try V(high: high)
+            }
+            for j in 0..<k {
+                try tick(1)
+                guard A.ordered(lower[j], lo), A.ordered(hi, upper[j]) else {
+                    return .inconclusive(.outsideTarget)
+                }
+            }
+            return .uniformlyEnclosed
         }
         for row in 0..<n {
             try tick(1)

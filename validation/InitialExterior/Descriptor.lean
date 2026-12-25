@@ -80,3 +80,15 @@ theorem forward (adm : Nat → X → Prop) (jump : Nat → X → X → Prop)
     exact extend i x y (by omega) hj (ih (i+1) (by omega) y hy)
 
 end Knots
+
+namespace Coupled
+/-- Compose a modal energy estimate, a path estimate and a checked outward
+enclosure, in any ordered scalar implementation. -/
+theorem bound {S : Type} (le : S → S → Prop)
+    (trans : ∀ a b c, le a b → le b c → le a c)
+    (path : S → S) (mono : ∀ a b, le a b → le (path a) (path b))
+    (energy modal deviation radius target : S)
+    (filter : le energy modal) (edge : le deviation (path energy))
+    (outward : le (path modal) radius) (fits : le radius target) : le deviation target :=
+  trans _ _ _ edge (trans _ _ _ (mono _ _ filter) (trans _ _ _ outward fits))
+end Coupled
