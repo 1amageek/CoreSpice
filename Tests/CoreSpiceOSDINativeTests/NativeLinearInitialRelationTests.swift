@@ -217,4 +217,58 @@ struct NativeLinearInitialRelationTests {
         }
         #expect(resources.live == 0 && resources.temporary == 0)
     }
+
+    @Test func historyChecksBothTailsAndEveryIntermediateCut() throws {
+        for last in [0.0, 2.0] {
+            let current = Instance(name: "I1", typeName: "isource", nodes: [p,.ground],
+                parameters: ["pwl": .realVector([0,0,1,2,2,last])])
+            let owner = try cover.prepare([current,capacitor()], nodes: [.ground,p], branches: [])
+            let r = try owner.linearInitialRelation(.boundedEntirePWL, limits: limits, cancellation: .init())
+            #expect(r.status == (last == 0 ? .boundedEntire(free: 1) : .noBoundedEntireResponse))
+            try owner.close()
+        }
+        let transient = cover.voltage(positive: p, negative: .ground,
+            parameters: ["pwl": .realVector([0,0,1,0,2,1,3,0])])
+        let fixed = cover.voltage("V2", positive: p, negative: .ground, branch: .init(id: 1))
+        let conflict = try cover.prepare([transient,fixed], nodes: [.ground,p], branches: [b,.init(id: 1)])
+        let r = try conflict.linearInitialRelation(.boundedEntirePWL, limits: limits, cancellation: .init())
+        #expect(r.status == .noBoundedEntireResponse)
+        try conflict.close()
+    }
+
+    @Test func originJoinPreservesStorageAndAllowsChangingSourceCurrent() throws {
+        let ramp = cover.voltage(positive: p, negative: .ground, parameters: ["pwl": .realVector([0,1,1,3,2,1])])
+        let owner = try cover.prepare([ramp,capacitor()], nodes: [.ground,p])
+        let initial = try owner.linearInitialRelation(.boundedEntirePWL, limits: limits, cancellation: .init())
+        #expect(initial.status == .boundedEntire(free: 0))
+        #expect(try initial.coordinate(at: 1, free: [], cancellation: .init()) == 0)
+        let right = try owner.linearInitialRelation(.local(time: 0, side: .right), limits: limits, cancellation: .init())
+        #expect(try initial.admitsCorner(to: right, leftState: [1,0], leftVelocity: [0,0],
+            rightState: [1,-4], rightVelocity: [2,0], signedCharge: [2,0], cancellation: .init()))
+        #expect(try !initial.admitsCorner(to: right, leftState: [1,0], leftVelocity: [0,0],
+            rightState: [1,-4], rightVelocity: [2,0], signedCharge: [0,0], cancellation: .init()))
+        try owner.close()
+    }
+
+    @Test func stableRCPastDoesNotImposeTerminalEquilibriumAtEntry() throws {
+        let current = Instance(name: "I1", typeName: "isource", nodes: [p,.ground],
+            parameters: ["pwl": .realVector([0,-2,1,0])])
+        let owner = try cover.prepare([current,resistor(),capacitor()], nodes: [.ground,p], branches: [])
+        let r = try owner.linearInitialRelation(.boundedEntirePWL, limits: limits, cancellation: .init())
+        #expect(r.status == .boundedEntire(free: 0))
+        #expect(try r.coordinate(at: 0, free: [], cancellation: .init()) == 8)
+        #expect(try r.accepts(state: [8], velocity: [0], signedCharge: [16], cancellation: .init()))
+        try owner.close()
+    }
+
+    @Test func breakpointOverflowIsNotAHistoryConclusion() throws {
+        let points = (0...11).flatMap { [Double($0),Double($0 % 2)] }
+        let input = cover.voltage(positive: p, negative: .ground, parameters: ["pwl": .realVector(points)])
+        let owner = try cover.prepare([input,capacitor()], nodes: [.ground,p])
+        do {
+            _ = try owner.linearInitialRelation(.boundedEntirePWL, limits: limits, cancellation: .init())
+            Issue.record("The future was truncated")
+        } catch R.Failure.capacityExceeded {}
+        try owner.close()
+    }
 }

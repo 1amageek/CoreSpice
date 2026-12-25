@@ -178,6 +178,46 @@ package struct LinearDescriptor: Sendable {
         } catch Contradiction.inconsistent { return nil }
     }
 
+    /// Projects the signed-storage join and verifies totality over the original left relation.
+    package static func admitsAllSuccessors(from left: DescriptorRelation, to right: DescriptorRelation,
+        tick: (Int) throws -> Void) throws -> Bool {
+        let n = left.dimension
+        guard n == right.dimension else { throw Failure.invalidBinding }
+        let l = left.original, r = right.original
+        let past = left.basis, future = right.basis
+        var joint = try Table(rows: 3*n, variables: 2*n, tick: tick)
+        for i in 0..<n {
+            try tick(3*n + 1)
+            guard l.b[i] == r.b[i] else { throw Failure.invalidBinding }
+            for j in 0..<n {
+                let k = i*n+j
+                guard l.e[k] == r.e[k], l.a[k] == r.a[k], l.losses[k] == r.losses[k] else {
+                    throw Failure.invalidBinding
+                }
+                joint[i,j] = r.e[k]
+                joint[i,n+j] = try 0 - l.e[k]
+            }
+        }
+        for i in 0..<future.rank {
+            try tick(n+1)
+            for j in 0..<n { joint[n+i,j] = future[i,j] }
+            joint[n+i,2*n] = future[i,n]
+        }
+        for i in 0..<past.rank {
+            try tick(n+1)
+            let offset = n + future.rank + i
+            for j in 0..<n { joint[offset,n+j] = past[i,j] }
+            joint[offset,2*n] = past[i,n]
+        }
+        do { try joint.reduce(rows: n + future.rank + past.rank, tick: tick) }
+        catch Contradiction.inconsistent { return false }
+        try tick(n)
+        var projectedRank = 0
+        for j in n..<2*n where joint.pivots[j] >= 0 { projectedRank += 1 }
+        guard projectedRank == past.rank else { throw Failure.invalidBinding }
+        return true
+    }
+
     /// Original signed charge or flux coefficient for a checked axis pair.
     func storageCoefficient(_ row: Int, _ column: Int) -> S { e[row * dimension + column] }
 

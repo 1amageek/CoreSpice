@@ -731,3 +731,11 @@ and each certified root gives a constant entire response. Retain every
 included root, with its original axes. Reject an inner target missing a
 root, including the compiled hidden root at 100. Do not infer this
 conclusion for a dynamic model or by choosing one operating point.
+
+For an exact finite continuous PWL history, keep the complete initial
+relation immediately before time zero. Verify both infinite constant
+tails and every intervening affine segment and knot. A local DC solution
+at zero does not override a later incompatibility or unbounded terminal
+forcing. Require every left state to admit a right continuation at the
+same signed charge and flux. Expose the full pair relation at the origin.
+Refuse insufficient work or breakpoint capacity without truncation.

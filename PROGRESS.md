@@ -138,7 +138,11 @@ RC, lossless and damped LC, floating potential, ideal loop current, a
 current cutset and exact charge and flux replay. The proof in the component
 design uses the passive storage quotient. Descriptor.lean checks the
 conditional refinement and realization implications, not that analytic
-theorem or the implementation. General time-dependent histories remain open.
+theorem or the implementation. The fixed continuous PWL path now checks
+both constant tails and every intermediate cut. Its 13 combined descriptor
+tests include terminal drift, incompatible intermediate slopes, a changing
+source current, a decaying terminal transient and breakpoint refusal.
+General time-dependent and nonlinear dynamic histories remain open.
 
 ### P6 · All branches and forward continuation
 

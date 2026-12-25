@@ -236,3 +236,25 @@ axis, byte and cumulative operation limits. Two n-column blocks, at most
 3n rows, one previous basis and retained original matrices suffice. The
 caller reserves the workspace before construction and owns the result
 lease. No shared state is introduced.
+
+## Complete finite PWL forcing
+
+At a fixed knot eliminate right coordinates first from the right and left
+consistency constraints and E x_right = E x_left. Check identical original
+matrices and retain all branch currents. The projection onto the left
+is contained in its consistency set by construction. For fixed E and A
+the homogeneous consistent space is the same on both sides. The projection
+is therefore empty or all of the left set, since adding the same consistent
+homogeneous state on both sides preserves the join. Check the rank after
+elimination even when this follows analytically. A rank discrepancy fails
+admission. With a lossless restriction on the first left side the same
+argument holds by inclusion.
+
+On each finite smooth interval the tangent selector is affine with bounded
+coefficients and reaches the next cut. A solution bounded on the constant
+past can be extended boundedly under the same forcing by energy contraction
+after subtracting an equilibrium. Its set of left limits therefore equals
+the DC entire set. A final constant tail requires an equilibrium by averaging.
+If one exists, energy contraction and removal of zero-energy kernel terms
+give a bounded forward realization for every consistent entry. This last
+test must not impose losslessness on states entering the terminal tail.

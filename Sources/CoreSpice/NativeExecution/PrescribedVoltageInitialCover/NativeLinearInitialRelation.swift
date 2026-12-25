@@ -12,6 +12,8 @@ package final class NativeLinearInitialRelation: Sendable {
     package enum Scope: Sendable, Equatable {
         case local(time: Double, side: Side)
         case boundedEntireDC
+        /// All bounded responses to the actual finite DC/PWL history immediately before zero.
+        case boundedEntirePWL
     }
     package enum Status: Equatable, Sendable {
         case inconsistentSide, noBoundedEntireResponse
@@ -39,9 +41,9 @@ package final class NativeLinearInitialRelation: Sendable {
         self.lease = lease
         switch (scope, relation) {
         case (.local, nil): status = .inconsistentSide
-        case (.boundedEntireDC, nil): status = .noBoundedEntireResponse
+        case (.boundedEntireDC, nil), (.boundedEntirePWL, nil): status = .noBoundedEntireResponse
         case (.local, let result?): status = .consistent(free: result.freeCount)
-        case (.boundedEntireDC, let result?): status = .boundedEntire(free: result.freeCount)
+        case (.boundedEntireDC, let result?), (.boundedEntirePWL, let result?): status = .boundedEntire(free: result.freeCount)
         }
     }
 
@@ -68,8 +70,13 @@ package final class NativeLinearInitialRelation: Sendable {
     package func admitsCorner(to right: NativeLinearInitialRelation, leftState: [S], leftVelocity: [S],
         rightState: [S], rightVelocity: [S], signedCharge: [S], cancellation: CancellationToken) throws -> Bool {
         try control.checkpoint(workUnits: 0, cancellation: cancellation)
-        guard right.control === control, case .local(let time, .left) = scope,
-              right.scope == .local(time: time, side: .right) else { throw Failure.invalidBinding }
+        let time: Double
+        switch scope {
+        case .local(let cut, .left): time = cut
+        case .boundedEntirePWL: time = 0
+        default: throw Failure.invalidBinding
+        }
+        guard right.control === control, right.scope == .local(time: time, side: .right) else { throw Failure.invalidBinding }
         guard try accepts(state: leftState, velocity: leftVelocity, signedCharge: signedCharge,
             cancellation: cancellation) else { return false }
         return try right.accepts(state: rightState, velocity: rightVelocity, signedCharge: signedCharge,
@@ -177,6 +184,57 @@ package final class NativeLinearInitialRelation: Sendable {
         return rows
     }
 
+    /// Scans the retained source owners in place, counting simultaneous changes as one knot.
+    private static func nextKnot(after time: Double, devices: [any BoundDevice],
+        tick: (Int) throws -> Void) throws -> Double? {
+        var next: Double?
+        for device in devices {
+            try tick(1)
+            let source: Waveform
+            if let v = device as? BoundVoltageSource { source = try v.independentVoltageSourceFact().waveform }
+            else if let i = device as? BoundCurrentSource { source = i.descriptorBinding.waveform }
+            else { continue }
+            if case .pwl(let points) = source {
+                for point in points {
+                    try tick(1)
+                    if point.time <= time { continue }
+                    next = min(next ?? point.time, point.time)
+                    break
+                }
+            }
+        }
+        return next
+    }
+
+    /// Proves total continuation at all knots and bounded realizability at both infinite tails.
+    private static func entirePWL(_ devices: [any BoundDevice], record: NativeCircuitPreparationRecord,
+        tick: (Int) throws -> Void) throws -> DescriptorRelation? {
+        let past = try assemble(devices, record: record, scope: .local(time: 0, side: .left), tick: tick)
+        guard let initial = try past.solve(entireDC: true, tick: tick) else { return nil }
+        var time = 0.0, knots = 0
+        while true {
+            try tick(1)
+            let left: DescriptorRelation
+            if time == 0 { left = initial }
+            else {
+                let before = try assemble(devices, record: record, scope: .local(time: time, side: .left), tick: tick)
+                guard let relation = try before.solve(entireDC: false, tick: tick) else { return nil }
+                left = relation
+            }
+            let after = try assemble(devices, record: record, scope: .local(time: time, side: .right), tick: tick)
+            guard let right = try after.solve(entireDC: false, tick: tick),
+                  try LinearDescriptor.admitsAllSuccessors(from: left, to: right, tick: tick) else { return nil }
+            guard let next = try nextKnot(after: time, devices: devices, tick: tick) else {
+                // Entry may include decaying modes. Only existence of a terminal equilibrium is required.
+                guard try after.solve(entireDC: true, tick: tick) != nil else { return nil }
+                return initial
+            }
+            guard next > time, knots < record.numericalLimits.maximumBreakpoints else { throw Failure.capacityExceeded }
+            knots += 1
+            time = next
+        }
+    }
+
     // FIXME(INCOMPLETE_IMPLEMENTATION): Nonlinear mode and rank transitions remain
     // outside this original linear relation. They require a complete guarded
     // descriptor cover before arbitrary-circuit history admission.
@@ -192,9 +250,14 @@ package final class NativeLinearInitialRelation: Sendable {
             let bytes = try LinearDescriptor.storage(dimension: n)
             let retained = try NativePrescribedVoltageArithmetic.add(bytes.result,
                 MemoryLayout<(NativeCircuitPreparationRecord, Scope, Status, any Sendable, NativeConstitutivePreparationControl)>.stride)
+            let scratch: Int
+            if scope == .boundedEntirePWL {
+                let relations = try NativePrescribedVoltageArithmetic.multiply(2, bytes.result)
+                scratch = try NativePrescribedVoltageArithmetic.add(bytes.scratch, relations)
+            } else { scratch = bytes.scratch }
             let axisBytes = try NativePrescribedVoltageArithmetic.multiply(n, MemoryLayout<MNAVariable?>.stride)
             guard retained <= limits.maximumRetainedBytes,
-                  max(bytes.scratch, axisBytes + MemoryLayout<[MNAVariable?]>.stride) <= limits.maximumWorkspaceBytes
+                  max(scratch, axisBytes + MemoryLayout<[MNAVariable?]>.stride) <= limits.maximumWorkspaceBytes
             else { throw Failure.capacityExceeded }
             if let foreign = record.osdiPreparationRecords.first { throw Failure.unsupportedProducer(foreign.instanceName) }
             try NativeConstitutiveInspection.validate(record: record, devices: devices, cancellation: cancellation, linearDescriptor: true)
@@ -202,10 +265,14 @@ package final class NativeLinearInitialRelation: Sendable {
             let lease = try control.reserveNativeStorage(kind: .liveOwnedBytes, byteCount: UInt64(retained), cancellation: cancellation)
             let result: DescriptorRelation?
             do {
-                let workspace = try control.reserveStorage(byteCount: bytes.scratch, cancellation: cancellation)
+                let workspace = try control.reserveStorage(byteCount: scratch, cancellation: cancellation)
                 defer { withExtendedLifetime(workspace) {} }
-                let descriptor = try assemble(devices, record: record, scope: scope, tick: tick)
-                result = try descriptor.solve(entireDC: scope == .boundedEntireDC, tick: tick)
+                if scope == .boundedEntirePWL {
+                    result = try entirePWL(devices, record: record, tick: tick)
+                } else {
+                    let descriptor = try assemble(devices, record: record, scope: scope, tick: tick)
+                    result = try descriptor.solve(entireDC: scope == .boundedEntireDC, tick: tick)
+                }
             }
             try tick(0)
             return NativeLinearInitialRelation(scope: scope, preparation: record, relation: result, control: control, lease: lease)

@@ -336,3 +336,17 @@ constant solution with zero signed storage. Overlapping root certificates
 can refer to the same response. Expose the actual leaf witnesses without
 inferring a count of distinct solutions. The finite proof can prove absence
 only when every leaf is excluded and the exterior is checked as well.
+
+## Fixed input history at the origin
+
+The prepared waveform owns its exact ordered PWL points and constant
+extensions. Scan all producers for each next distinct positive knot under
+the preparation's cumulative work control and maximum breakpoint count.
+Check zero explicitly, even when the first knot is later. A constant source
+is valid throughout. Retain the bounded-past relation immediately before
+zero. The joined right relation consists of all right-side states accepted
+by the same owner and one shared storage vector. Check local consistency
+and total successor coverage at each knot, and equilibrium existence at
+the last constant segment before publication. Keep at most two additional
+descriptor relations and a joint elimination workspace, independent of
+the number of knots. No finite run or selected initial voltage is used.

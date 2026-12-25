@@ -54,3 +54,29 @@ theorem constantWitness {X T : Type} (root : X → Prop) (t : T) (x : X) :
     exact hx t ▸ hf t
 
 end Autonomous
+
+namespace Knots
+
+variable {X : Type}
+
+/-- Total one-step coverage composes for any finite number of admitted cuts. -/
+theorem forward (adm : Nat → X → Prop) (jump : Nat → X → X → Prop)
+    (total : ∀ i x, adm i x → ∃ y, jump i x y ∧ adm (i+1) y)
+    (n : Nat) (tail : X → Prop) (last : ∀ x, adm n x → tail x)
+    (back : Nat → X → Prop) (terminal : ∀ x, tail x → back n x)
+    (extend : ∀ i x y, i < n → jump i x y → back (i+1) y → back i x) :
+    ∀ x, adm 0 x → back 0 x := by
+  suffices h : ∀ k i, k+i = n → ∀ x, adm i x → back i x from h n 0 (by omega)
+  intro k
+  induction k with
+  | zero =>
+    intro i hi
+    have he : i = n := by omega
+    subst i
+    exact fun x hx => terminal x (last x hx)
+  | succ k ih =>
+    intro i hi x hx
+    obtain ⟨y,hj,hy⟩ := total i x hx
+    exact extend i x y (by omega) hj (ih (i+1) (by omega) y hy)
+
+end Knots
