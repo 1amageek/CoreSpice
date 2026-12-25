@@ -655,3 +655,28 @@ units and the existing failure and publication rules. This is a stateless
 format selection. It does not recover precision discarded before projection.
 Preserve the existing display default and 15-digit boundary regression.
 Reject duplicate CSV choices and incompatible tables without publication.
+
+## Initial exterior proof acceptance
+
+[InitialCover](Sources/CoreSpice/NativeExecution/PrescribedVoltageInitialCover/DESIGN.md#exterior-proof-authority)
+owns the package boundary. Accept conditional proofs only for their actual
+preparation, equations, strong plane, source and dynamic parameters, and exact
+reduced target. Untrusted scalar bounds confer no authority. A bounded-entire
+initial enclosure requires a separate derived history theorem. Preserve
+noncompact families and missing tail evidence as distinct outcomes.
+
+| Invariant | Regression |
+|---|---|
+| Affine uniqueness, scope, outward enclosure | NativePrescribedVoltageExteriorExclusionTests covers non-dominant resistor chains, a substituted source/owner, omitted roots, singular and subnormal cases |
+| History and finite coverage | Grounded RC versus isolated C, actual initial root, current residuals, charge evolution, incomplete and mismatched finite covers |
+| Foreign models | Actual polynomial OSDI refuses a global affine or passive certificate |
+| Cancellation and lifetime | NativePrescribedVoltageExteriorControlTests interrupts accountant callbacks, checks refusal causes, storage rollback and last-reference release |
+
+The [lifecycle model](validation/InitialExterior/ObservationLifecycle.tla) checks
+reservation, cancellation and release under both capacity configurations.
+The [Lean lemmas](validation/InitialExterior/ExteriorAlgebra.lean) establish the
+conditional algebraic implications. Runtime tests own the checks of actual
+equations, floating-point bounds, accountant callbacks and storage lifetimes.
+
+These checks do not replace PR20 full original-equation continuation, all-model
+qualification, persistence or public API/CLI acceptance.

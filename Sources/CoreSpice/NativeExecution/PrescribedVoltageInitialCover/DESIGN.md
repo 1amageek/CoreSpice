@@ -4,8 +4,8 @@
 
 Parent: [NativeExecution](../DESIGN.md). No children. Check a finite cover of all
 initial algebraic states in an explicit reduced-coordinate/source domain. The
-result is conditional on that domain. Physical model/PVT/history-derived global
-initial-set inclusion remains UNPROVED and is not manufactured by this component.
+result is conditional on that domain. The separate exterior proof below derives reduced initial containment only
+under its checked hypotheses. General PR20 completion remains separate.
 
 The package-only implementation follows this contract. Qualification is required
 before any successful runtime path is treated as complete.
@@ -202,3 +202,92 @@ The expected descriptor, single raw/active node, fixed source-bound program
 and all numerical/negative assertions remain unchanged. A newly generated image
 is recorded as new availability, never as reproduction of the historical image
 or new qualification of the compiler/worker/model families.
+
+### Exterior proof authority
+
+The separate package operation binds the checked structure, original domain D
+and singleton time, actual prepared model/PVT, source laws, reduced forest and
+B/L selectors. Its target Z has exact reduced endpoints. A finite D is a query
+domain, never a physical clamp. Only the private result constructor can retain
+the input evidence, exact target, method and checked conclusion together.
+There is no scalar certificate initializer or unscoped success Boolean.
+
+| Request | Antecedent | Guarantee |
+|---|---|---|
+| Affine root | Same retained Values identity and selectors, no foreign model, checked box inside Z | For every retained d0,U, every root is in Z |
+| Row dominance | Actual projected affine terms and explicit enclosed d0 inside Z | Conditional containment over precisely these d0,U, without an existence claim |
+| Bounded history | Actual passive graph and entire bounded responses | Every initial reduced voltage is in Z for the complete source class below, or proved noncompact, or inconclusive |
+
+An affine proof uses the exhaustive concrete linear producer check already
+performed by InitialStructure and InitialRoot. Affine native terms and the
+forest lift hold globally, including all DC offsets. For fixed p=(d0,U) and
+two roots of Hinit, their difference v satisfies v=(I-YJ)v. The checked
+infinity norm q<1 implies v=0. Strict Krawczyk inclusion supplies existence
+inside the checked box. Require checked box inside Z, independently of the
+opposite leaf-inside-checked-box test in finite coverage. Neither a local
+OSDI derivative nor failure to find a root proves exclusion.
+
+The independent sufficient row test projects every static term through P,A
+and forms the offset using the actual lifted source contributions, DC rows
+and dynamic intervals. For each algebraic row subtract an upper bound on
+absolute off-diagonal terms from a lower bound on the absolute diagonal.
+Only a strictly positive margin permits division. The coordinate of maximum
+absolute magnitude gives R = max_i upper(abs(offset_i)/margin_i). Use
+CompensatedEnclosure throughout, including division residuals and nonzero
+subnormal upper bounds. Require [-R,R] inside each algebraic target and
+all d0 intervals inside their dynamic targets. A missing margin or insufficient
+box is inconclusive. Overflow is a numerical failure. No approximate zero test.
+
+#### Entire bounded passive responses
+
+Apply the [bounded entire contract](../../../CoreSpiceOSDI/RangeExecution/DESIGN.md#bounded-entire-response-contract)
+to the actual positive resistor graph with positive grounded capacitances
+exactly on L, grounded independent prescribed inputs and free voltage axes.
+Use the full normalized [0,1] input range in both time directions even if a
+finite Values query covers one phase. This includes every allowed continuous
+piecewise-linear input and constant, independently per source. Other topologies
+need independent evidence. A query domain, sample, DC initialization, or
+invented initial charge cannot restrict the family.
+
+For each free resistor component with a path to a boundary, the Dirichlet
+Laplacian is positive definite by its sum of positive edge energies. Harmonic
+elimination of zero-charge nodes preserves nonnegative boundary weights and
+gives a positive definite Schur complement S with nonpositive off-diagonals.
+For positive diagonal C, -C^-1 S generates a positive exponentially stable
+flow by similarity to a symmetric negative definite matrix. The bounded
+entire solution is the past convolution since every bounded homogeneous
+term vanishes from the infinite past. Its nonnegative weights sum to one
+by the constant-one boundary solution. Harmonic reconstruction preserves
+the same bounds. This proves voltage containment from the checked network.
+An unanchored component instead admits every constant common voltage K
+with zero branch drops, also for isolated grounded C. The anchored components
+admit the bounded solution above, so this is constructive noncompactness.
+Neither conclusion grants complete original-current, continuation or release
+authority. Foreign OSDI tails without independent evidence are inconclusive.
+
+A checked join requires a complete finite cover of exactly the same Z,
+Values and B/L. History composition additionally requires full normalized
+source coverage. It establishes only the intersection with the cover's
+original D and source assumptions. The caller still owns original-state
+containment, branch continuation, seams and existence for every history.
+
+#### Failure, lifetime and bounds
+
+Validate before allocation. Bound axes, retained result/target and scratch
+with checked byte arithmetic. Reuse already charged immutable Values, root and
+optional cover. The same preparation control checks original, call and Task
+cancellation around every accounting callback and before publication. Abort
+after observed cancellation, preserve an external callback's thrown failure,
+roll back pending and temporary tickets, and retain result storage only through
+the last reference. Work remains cumulative. No callback runs under the mutex.
+Malformed scope, owner mismatch, capacity, arithmetic and cancellation are
+distinct from absence of proof. The component tests are mapped in [SPEC](../../../../SPEC.md#initial-exterior-proof-acceptance).
+
+Consumers obtain distinct non-forgeable Conditional, Uniform and Noncompact
+values from the checked result. Only enclosure evidence can expose a joined
+finite cover. A diagnostic status cannot satisfy a typed evidence requirement.
+Use n original axes for the local axis limit, k reduced endpoints and m sources.
+The passive check uses O(n) graph storage, union by size, a direct L mask and
+the source branch axis for selection. The sparse row test uses O(n+t) scratch
+for t retained native terms, including the lower lift leases and both sort
+buffers. All coordinates use unit scaling in their own SI unit.

@@ -634,3 +634,11 @@ resolves it with ordinary runtime selection before loading a model. Snapshot and
 point factories receive the exact same actual model/options; existing SDK setup
 digests bind those ordered simulation facts. The previous empty ordinary path is
 unchanged, and no model-visible nominal-temperature value is invented.
+
+### Consuming reduced initial containment
+
+[InitialCover](../../CoreSpice/NativeExecution/PrescribedVoltageInitialCover/DESIGN.md#exterior-proof-authority)
+distinguishes conditional affine containment, bounded-entire passive voltage
+containment and a proved unbounded family of initial states. A complete finite
+cover joined to those bounds still requires full original-domain and history
+evidence here. A foreign model requires independent tail evidence.

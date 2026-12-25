@@ -2083,3 +2083,12 @@ needed. Check cancellation at the empty stage boundary. Nonempty transformations
 continue to check every instance. This changes neither the public lifecycle nor
 the ownership of a prepared device. Recheck cold and reused extracted RC
 execution against the unchanged numerical and resource gates.
+
+### Initial exterior authority
+
+[InitialCover](PrescribedVoltageInitialCover/DESIGN.md#exterior-proof-authority)
+owns package-only affine and passive exterior evidence. A conditional root or
+row bound is scoped to its d0 and U. The independent passive bounded-history
+theorem covers reduced voltages only. [RangeExecution](../../CoreSpiceOSDI/RangeExecution/DESIGN.md#bounded-entire-response-contract)
+continues to own the complete response admission contract. The same preparation
+control and callback-level cancellation rules used by Flow observations apply.

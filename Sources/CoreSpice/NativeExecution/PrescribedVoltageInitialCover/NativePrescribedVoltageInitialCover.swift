@@ -18,7 +18,7 @@ package final class NativePrescribedVoltageInitialCover: Sendable {
     package var isComplete: Bool { unresolvedLeafCount == 0 }
     package var isProvedEmpty: Bool { isComplete && includedLeafCount == 0 }
     package var leafCount: Int { leaves.count }
-    private let structure: NativePrescribedVoltageInitialStructure
+    internal let structure: NativePrescribedVoltageInitialStructure
     private let lower: [CompensatedValue]
     private let upper: [CompensatedValue]
     private let initialNormalized: [ClosedRange<Double>]

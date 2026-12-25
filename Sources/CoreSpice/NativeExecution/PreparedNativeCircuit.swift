@@ -80,6 +80,19 @@ public struct PreparedNativeCircuit: ~Copyable, Sendable {
             limits: limits, cancellation: cancellation)
     }
 
+    /// Checks a reduced exterior against the retained equations and an optional complete finite cover.
+    package borrowing func checkPrescribedVoltageExteriorExclusion(
+        structure: NativePrescribedVoltageInitialStructure,
+        reducedLower: [CompensatedValue], reducedUpper: [CompensatedValue],
+        method: NativePrescribedVoltageExteriorExclusion.Method,
+        finiteCover: NativePrescribedVoltageInitialCover? = nil,
+        limits: NativePrescribedVoltageExteriorExclusionLimits, cancellation: CancellationToken
+    ) throws(NativePrescribedVoltageExteriorExclusionFailure) -> NativePrescribedVoltageExteriorExclusion {
+        try NativePrescribedVoltageExteriorExclusion.check(record: record, devices: devices, structure: structure,
+            lower: reducedLower, upper: reducedUpper, method: method, finiteCover: finiteCover,
+            limits: limits, cancellation: cancellation)
+    }
+
     /// Checks the actual initial B/L plane without requiring a root to exist.
     package borrowing func preparePrescribedVoltageInitialStructure(values: NativePrescribedVoltageValues,
         algebraicRows: [Int], capture: OSDIConstitutiveCaptureInputs?, limits: NativePrescribedVoltageChartLimits,
