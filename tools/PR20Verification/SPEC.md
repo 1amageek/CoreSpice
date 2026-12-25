@@ -218,3 +218,15 @@ associated sample log before staging. Only stage zero has a completed
 pair. The missing worker cursor reserves 31,893,256,346,000 including the
 supervisor. Add 50,408,073 post units once. Preserve the unissued R51
 exclusion, all eleven R51b projection digests and every launch floor.
+
+## Original case inventory
+
+The P1 inventory checker admits exactly four original subjects, three RC
+conditions and TT/SS/FF per subject. Pin the independent request manifest
+before comparison. Bind each subject/RC/PVT identity to its original design,
+SDC, parasitics, timing request, source and observation profiles, numerical
+limits, resource policy, exact PVT facts and selected cards. Distinct paths
+are availability, not content. Missing files, repeated identifiers, unknown
+fields, swapped pins and partial inventories refuse admission. Inspect the
+three retained R29 inputs independently of the full matrix. A matching R29
+input covers one finite calibration axis only.

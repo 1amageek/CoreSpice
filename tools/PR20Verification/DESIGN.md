@@ -198,3 +198,15 @@ R52 reuses the R51b writer and the corrected source-prefix review. Review
 the archived R51b execution before creating a new directory. Check the
 partial receipt and full debit at the preparation, launch and post gates.
 The previous partial stage cannot supply a restored source or SDK result.
+
+## Case identity
+
+The caller supplies an independently reviewed manifest digest. Validate a
+bounded JSON document with unique keys. Hash a versioned canonical vector of
+axes and ordered role pins for every case. Verify original files by streaming
+each declared extent within the caller's aggregate I/O limit. Location is
+relative to the supplied availability root. Compare the complete mapping
+before returning any accepted inventory. R29 historical paths may be
+relocated by exact content only. An incomplete R29 audit emits diagnostics
+and a failing exit status. Preserve PR02 and the original BSIM4.5 evidence
+as different model profiles.

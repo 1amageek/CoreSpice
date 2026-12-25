@@ -68,6 +68,14 @@ Owner — CoreSpiceCompile, CoreSpiceDevices, CoreSpiceOSDI and NativeExecution.
 - [ ] GQ.P1.1 Freeze the required subjects, model versions, exact cards, RC and PVT cases, source families, phase constraints, observations, numerical tolerances and resource profiles from the original requests. Give each required case a stable identity and reject missing, duplicated or substituted inputs. Keep the four PR02 model families distinct from the Sky130 BSIM4.5 calibration and from the four subjects in the execution matrix. `depends:GQ.4.0,GQ.2` `parallel:Circuit`
 - [ ] GQ.P1.2 Enumerate the full original differential-algebraic equations (DAE), incidence, constraints, guards, units, internal and thermal states, physical memory, charge, flux and branch currents. Verify raw → active → global mappings and reconstruct all original rows. Mutate one alias, sign, internal node and state update independently. Each mutation must fail. `depends:GQ.P1.1` `parallel:Circuit`
 
+Partial P1.1 — [case inventory](tools/PR20Verification/case_inventory.py)
+checks 36 unique cases and their role pins against an independently fixed
+request. Two controls cover replay, substitution, omissions and quota refusal.
+The local R29 calibration audit verified 15 of 22 roles per corner. Design,
+request, SDC, SPEF and the PVT admission and summary were unavailable. The
+original PEX lock differed. The three retained decks and their exact cards
+do not identify the other subjects. The actual inventory remains open.
+
 ### P2 · Nonlinear OSDI laws
 
 Owner — swift-osdi for program semantics and CoreSpiceOSDI for actual model binding.
