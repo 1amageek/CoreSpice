@@ -697,3 +697,14 @@ Cold autonomous storage evaluation enforces the same stateless and
 time-independent input inventory as autonomous algebraic evaluation.
 It delivers all signed Q rows to a separate charge separation proof.
 The algebraic and native diagonal methods still require zero raw Q.
+
+For the tangent domain choose a candidate integral multiple of π by
+rounded division, then independently check that the entire outward reduced
+interval lies strictly between −π/2 and π/2. A wrong candidate can only
+cause refusal. The binary64 interval [0x1.921fb54442d18p1, 0x1.921fb54442d19p1]
+contains π. This follows by applying the alternating arctangent series
+through terms 15 and 16 (zero based) to 16 atan(1/5) − 4 atan(1/239).
+On this branch tan(t) − t is increasing and zero at zero. For |t| ≤ 1
+also use |sin(t)| ≤ 1 and cos(t) ≥ 1 − t²/2. Check translated intervals
+with both signs, uncertain pole faces, wide and unbounded domains in
+OSDIExteriorRangeTests. Rounding uncertainty at a pole remains a refusal.

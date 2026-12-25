@@ -114,4 +114,17 @@ struct OSDIExteriorRangeTests {
         #expect(try evaluate(47, .whole, same: true) == nil)
         #expect(try evaluate(47, R(2, .infinity), same: true) == .one)
     }
+
+    @Test func tangentChecksTranslatedPoleFacesBeforeTakingASign() throws {
+        #expect(R.apply(24, .zero, nil, nil) == .zero)
+        for x in [R(1.1, 1.2), R(3.3, 4), R(-3, -2)] {
+            #expect(try #require(R.apply(24, x, nil, nil)).lower > 0)
+            #expect(try #require(R.apply(24, -x, nil, nil)).upper < 0)
+        }
+        #expect(R.apply(24, R(3, 3.5), nil, nil)?.excludesZero == false)
+        let half = 0x1.921fb54442d18p0
+        for x in [R(half, half.nextUp), R(4.7, 4.8), R(-8, 8), R(3, .infinity), .whole] {
+            #expect(R.apply(24, x, nil, nil) == nil)
+        }
+    }
 }

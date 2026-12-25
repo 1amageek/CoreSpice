@@ -96,6 +96,19 @@ package struct OSDIExteriorRange: Equatable, Sendable {
         }
     }
 
+    /// Uses the rounded period index only as a proposal, then verifies both pole faces.
+    private var tangent: Self? {
+        guard lower.isFinite, upper.isFinite else { return nil }
+        let pi = Self(0x1.921fb54442d18p1, 0x1.921fb54442d19p1)
+        let multiple = (lower / pi.lower).rounded()
+        let reduced = self + Self(-multiple, -multiple) * pi
+        let half = pi.lower / 2
+        guard reduced.lower > -half, reduced.upper < half else { return nil }
+        let lo = reduced.lower >= 0 ? reduced.lower : (reduced.lower >= -1 ? -2 : -Double.infinity)
+        let hi = reduced.upper <= 0 ? reduced.upper : (reduced.upper <= 1 ? 2 : Double.infinity)
+        return Self(lo, hi)
+    }
+
     private func unary(_ op: Int) -> Self? {
         switch op {
         case 1: return integer.map { Self.exact(~$0) }
@@ -108,7 +121,7 @@ package struct OSDIExteriorRange: Equatable, Sendable {
         case 19:
             guard let x = integer, x != 0 else { return nil }
             return Self.exact(Int32(32 - x.leadingZeroBitCount))
-        case 24 where lower >= -1 && upper <= 1: return Self(-2, 2)
+        case 24: return tangent
         case 2 where self == .zero: return .one
         case 2 where self == .one: return .zero
         case 3: return -self
@@ -142,9 +155,6 @@ package struct OSDIExteriorRange: Equatable, Sendable {
     }
 
     /// A nil value propagates an undischarged obligation until a definite selection discards it.
-    // FIXME(INCOMPLETE_IMPLEMENTATION): Cold replay only certifies tangent on the central
-    // interval [-1, 1]. Other pole-free intervals still need verified periodic reduction
-    // before a demanded result may discharge the corresponding exterior cell.
     static func apply(_ op: Int, _ x: Self?, _ y: Self?, _ other: Self?) -> Self? {
         guard let x, x.valid else { return nil }
         if op == 74 { return x == .one ? y : (x == .zero ? other : nil) }
