@@ -2092,3 +2092,16 @@ row bound is scoped to its d0 and U. The independent passive bounded-history
 theorem covers reduced voltages only. [RangeExecution](../../CoreSpiceOSDI/RangeExecution/DESIGN.md#bounded-entire-response-contract)
 continues to own the complete response admission contract. The same preparation
 control and callback-level cancellation rules used by Flow observations apply.
+
+## Controlled proof producer provenance
+
+A descriptor registered by the caller may rebind a different circuit under
+the original names and ports. The subsequent concrete device type alone
+does not certify that the actual factory consumed the designated parameters,
+model and operating conditions. During controlled preparation retain the
+first unsupported native descriptor index from the same immutable registry
+and compiled plan. Account its payload with the backing. Preserve ordinary
+preparation and simulation. The full constitutive inspection must refuse
+unattested descriptor semantics before publishing original-circuit evidence.
+The five linear native factories have built-in binding contracts. Actual
+foreign models retain their independent snapshot and worker checks.

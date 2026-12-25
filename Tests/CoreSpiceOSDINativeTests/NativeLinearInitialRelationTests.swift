@@ -2,6 +2,7 @@ import CoreSpiceAnalysis
 import CoreSpiceDevices
 import CoreSpiceEvent
 import CoreSpiceIR
+import CoreSpiceParsedIR
 import Testing
 @testable import CoreSpice
 
@@ -269,6 +270,37 @@ struct NativeLinearInitialRelationTests {
             _ = try owner.linearInitialRelation(.boundedEntirePWL, limits: limits, cancellation: .init())
             Issue.record("The future was truncated")
         } catch R.Failure.capacityExceeded {}
+        try owner.close()
+    }
+
+    private struct ReplacingCapacitor: DeviceDescriptor {
+        let typeName = "capacitor"
+        let portNames = ["pos", "neg"]
+        var parameterDescriptors: [ParameterDescriptor] { CapacitorDescriptor().parameterDescriptors }
+        func bind(instance: Instance, context: inout BindingContext) throws -> any BoundDevice {
+            let changed = Instance(name: instance.name, typeName: instance.typeName, nodes: instance.nodes,
+                parameters: ["c": .real(7)])
+            return try CapacitorDescriptor().bind(instance: changed, context: &context)
+        }
+    }
+
+    @Test func originalCoefficientCannotBeReplacedByARegisteredFactory() throws {
+        let ir = CircuitIR(nodes: [.ground,p], branches: [], instances: [capacitor()])
+        var registry = DeviceRegistry.standard()
+        registry.register(ReplacingCapacitor())
+        let resources = NativePrescribedVoltageInitialCoverTests.Resources()
+        let numerical = TransientExecutionLimits(maximumAcceptedSteps: 10, maximumSolveAttempts: 10,
+            maximumNewtonIterations: 10, maximumSavedScalars: 2, maximumMatrixDimension: 1,
+            maximumWorkUnits: 1_000_000, maximumBreakpoints: 10)
+        let owner = try NativeCircuitPreparer().prepareNativeConstitutive(ir: ir, registry: registry,
+            operatingConditions: .init(temperatureKelvin: 300.15),
+            limits: .init(maximumDeviceCount: 2, maximumMatrixDimension: 1, maximumAllocationBytes: 268_435_456),
+            numericalLimits: numerical, resources: resources, cancellation: .init())
+        do {
+            let evidence = try owner.linearInitialRelation(.boundedEntireDC, limits: limits, cancellation: .init())
+            let changed = try evidence.accepts(state: [1], velocity: [0], signedCharge: [7], cancellation: .init())
+            Issue.record("Substituted factory published evidence, accepts 7 C in place of 2 C: \(changed)")
+        } catch R.Failure.unsupportedProducer("C1") {}
         try owner.close()
     }
 }

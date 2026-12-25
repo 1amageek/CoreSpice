@@ -7,6 +7,19 @@ import CoreSpiceParsedIR
 /// Joins every actual producer to the complete original compiled inventory.
 internal enum NativeConstitutiveInspection {
     enum Failure: Error { case invalidBinding, unsupportedProducer(String), cancelled, capacityExceeded }
+    /// Only these standard binders have checked parameter, model and environment semantics.
+    static func verifiesFactory(for type: String, in registry: DeviceRegistry) -> Bool {
+        let descriptor = registry.descriptor(for: type)
+        switch type {
+        case "resistor": return descriptor is ResistorDescriptor
+        case "capacitor": return descriptor is CapacitorDescriptor
+        case "inductor": return descriptor is InductorDescriptor
+        case "vsource": return descriptor is VoltageSourceDescriptor
+        case "isource": return descriptor is CurrentSourceDescriptor
+        default: return false
+        }
+    }
+
     static func validate(record: NativeCircuitPreparationRecord, devices: [any BoundDevice],
         cancellation: CancellationToken, linearDescriptor: Bool = false) throws {
         let plan = record.plan, dimension = plan.topology.dimension
@@ -26,6 +39,10 @@ internal enum NativeConstitutiveInspection {
               devices.count == plan.ir.instances.count, devices.count == plan.deviceNames.count,
               plan.topology.variableMap.count == dimension,
               plan.topology.variableMap[.nodeVoltage(.ground)] == nil else { throw Failure.invalidBinding }
+        if let index = record.constitutiveBacking?.unverifiedProducer {
+            guard plan.ir.instances.indices.contains(index) else { throw Failure.invalidBinding }
+            throw Failure.unsupportedProducer(plan.ir.instances[index].name)
+        }
         let (payload, overflow) = UInt64(dimension).multipliedReportingOverflow(by: UInt64(MemoryLayout<MNAVariable?>.stride))
         let (bytes, headerOverflow) = payload.addingReportingOverflow(UInt64(MemoryLayout<[MNAVariable?]>.stride))
         guard !overflow, !headerOverflow else { throw Failure.capacityExceeded }

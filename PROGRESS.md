@@ -120,8 +120,12 @@ equations. Exact affine tangent closure handles singular constraints and
 one-sided PWL inputs. Nine original circuit tests and 47 device, mapping,
 reduction and passive-history checks passed on macOS arm64. The actual
 thermal mapping test used the preserved manifest with its relocated,
-digest-checked library. Nonlinear rank-changing DAEs and arbitrary source
-jets are not qualified.
+digest-checked library. A registered custom factory originally substituted a 7 F capacitor at
+the same name and ports as a 2 F input. A controlled proof now checks
+factory provenance in addition to bound device type and compiled rows.
+The regression changed from accepting 7 C at 1 V to explicit refusal,
+and 38 tests across five affected suites passed. Nonlinear rank-changing
+DAEs and arbitrary source jets are not qualified.
 
 ### P5 · Initial containment from the infinite past
 

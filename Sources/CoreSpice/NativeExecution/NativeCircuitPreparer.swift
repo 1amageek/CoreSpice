@@ -342,7 +342,7 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing, NativeConstitutiveC
         let backing: NativeConstitutivePreparationBacking?
         if let control = constitutiveControl {
             let bytes = try add(multiply(UInt64(osdiRecords.count), UInt64(MemoryLayout<OSDIPrecisionProgram>.stride)),
-                UInt64(MemoryLayout<[OSDIPrecisionProgram]>.stride))
+                UInt64(MemoryLayout<[OSDIPrecisionProgram]>.stride + MemoryLayout<Int?>.stride))
             let storage = try control.reserveNativeStorage(kind: .liveOwnedBytes, byteCount: bytes)
             guard let walk = Int(exactly: try add(UInt64(devices.count), UInt64(osdiRecords.count))) else {
                 throw SPICENativePreparationError.capacityExceeded
@@ -350,14 +350,27 @@ public struct NativeCircuitPreparer: NativeCircuitPreparing, NativeConstitutiveC
             try control.checkpoint(workUnits: walk)
             var programs: [OSDIPrecisionProgram] = []
             programs.reserveCapacity(osdiRecords.count)
-            for device in devices where device.instance.osdi != nil {
+            var unverifiedProducer: Int?
+            for index in devices.indices {
+                let original = plan.ir.instances[index]
+                if original.osdi == nil {
+                    // Use the same immutable registry used by bind. A custom descriptor
+                    // can return a builtin bound type while substituting its parameters.
+                    if unverifiedProducer == nil,
+                       !NativeConstitutiveInspection.verifiesFactory(for: original.typeName, in: registry) {
+                        unverifiedProducer = index
+                    }
+                    continue
+                }
+                let device = devices[index]
                 guard let program = try OSDIConstitutiveBoundDeviceAccess.snapshot(of: device) else {
                     throw SPICENativePreparationError.unsupportedCapability("Missing actual constitutive snapshot")
                 }
                 programs.append(program)
             }
             guard programs.count == osdiRecords.count else { throw SPICENativePreparationError.capacityExceeded }
-            backing = NativeConstitutivePreparationBacking(programs: programs, control: control, storage: storage)
+            backing = NativeConstitutivePreparationBacking(programs: programs, unverifiedProducer: unverifiedProducer,
+                control: control, storage: storage)
         } else { backing = nil }
         // Release ordinary construction scratch before folding only retained capacity.
         if constitutiveControl != nil { scratch = nil }

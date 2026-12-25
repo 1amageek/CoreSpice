@@ -753,3 +753,9 @@ free coordinate. Reject a substituted signed charge or a dropped direction.
 Require strict separation on the entire ray with other free axes unbounded,
 using full prescribed voltage rails. Distinguish this necessary enclosure
 from existence, forward coverage or a numerical integration result.
+
+A native registered factory must not substitute the circuit being certified.
+Exercise the public controlled preparation with a replacement descriptor
+returning a concrete built-in bound device at the original location but
+with changed physical parameters. Require explicit refusal by proofs.
+Keep ordinary execution and independent SDK device acquisition unchanged.
