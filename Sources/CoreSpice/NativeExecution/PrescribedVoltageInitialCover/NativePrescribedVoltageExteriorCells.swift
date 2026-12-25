@@ -27,7 +27,7 @@ internal enum NativePrescribedVoltageExteriorCells {
     }
 
     static func check(structure: NativePrescribedVoltageInitialStructure, base: Base, dynamic: [E],
-        lower: [V], upper: [V], cancellation: CancellationToken, tick: (Int) throws -> Void) throws -> Status {
+        lower: [V], upper: [V], autonomous: Bool = false, cancellation: CancellationToken, tick: (Int) throws -> Void) throws -> Status {
         let k = base.plan.reducedCount, n = base.plan.axisCount
         guard dynamic.count == structure.dynamic.count, base.captures.count == base.preparation.osdiPreparationRecords.count
             else { throw Failure.invalidBinding }
@@ -36,6 +36,22 @@ internal enum NativePrescribedVoltageExteriorCells {
         var global = [R](repeating: .zero, count: n)
         var residual = [R](repeating: .zero, count: k)
         var constantCharge = [Bool](repeating: true, count: k)
+        if autonomous {
+            guard n == k, base.sources.isEmpty, structure.dynamic.isEmpty, structure.algebraic.count == n
+                else { throw Failure.invalidBinding }
+            for source in base.unselected {
+                try tick(1)
+                guard case .dc = source.waveform else { throw Failure.invalidBinding }
+            }
+            // The strong native plane was checked from exact constant coefficients.
+            // Foreign Q must vanish globally, including at every root and across guards.
+            for row in global.indices { try tick(1); global[row] = .whole }
+            for capture in base.captures {
+                try tick(1)
+                try capture.checkExterior(global: global, initializing: false, requireAutonomous: true,
+                    tick: tick) { _, _, _ in try tick(1) }
+            }
+        }
         for slot in structure.dynamic.indices {
             try tick(1)
             let row = structure.dynamic[slot]
@@ -101,6 +117,6 @@ internal enum NativePrescribedVoltageExteriorCells {
                 domain[axis] = .whole
             }
         }
-        return .conditionallyExcluded
+        return autonomous ? .uniformlyEnclosed : .conditionallyExcluded
     }
 }

@@ -722,3 +722,12 @@ failure separately. Confirm isolated capacitor, forced capacitor, lossless
 LC, passive RC, pure algebraic, ideal source loops and parallel source
 current cases through the prepared circuit. A history conclusion requires
 a separate entire-time argument and the original state relation.
+
+An autonomous, purely algebraic response requires no eliminated currents,
+no storage derivatives, no native model memory, no time or analysis-mode
+dependence and no time-varying forcing. Require a complete finite cover at
+the same target and all exterior cells. Every time slice is then a root,
+and each certified root gives a constant entire response. Retain every
+included root, with its original axes. Reject an inner target missing a
+root, including the compiled hidden root at 100. Do not infer this
+conclusion for a dynamic model or by choosing one operating point.

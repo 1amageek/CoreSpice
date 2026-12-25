@@ -95,7 +95,12 @@ and joins both finite roots at the same target. The native voltage-source
 regression caught an attempted read of an eliminated current. Both it and
 the cold proof now pass in 37 tests across six suites (exterior arithmetic,
 smooth capture, finite covers, composition and control), Swift 6.4.3 arm64.
-The cubic counterexample is at the interval-rule level. Lean checked the
+The qualified OpenVAF image (64632e38) also compiled the hidden-root
+fixture (0ca9eefe). Its pinned program (f7a09462) certified the third
+root at 100 and rejected the short cover, including the equality face.
+The autonomous algebraic history check retained both quadratic roots and
+refused the positive-root-only cover. The updated six suites passed 38
+tests. Lean checked the
 partition and projection implications. TLC checked 189 distinct admission
 states. Arbitrary guarded programs, rank changes, noncompact nonlinear
 components and original case qualification remain open.

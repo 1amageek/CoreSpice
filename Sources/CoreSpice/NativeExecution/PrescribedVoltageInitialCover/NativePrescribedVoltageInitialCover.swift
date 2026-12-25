@@ -56,6 +56,12 @@ package final class NativePrescribedVoltageInitialCover: Sendable {
         guard leaves.indices.contains(index) else { throw NativePrescribedVoltageInitialCoverFailure.invalidInput }
         return leaves[index]
     }
+    /// The original witness for an included leaf. Distinct leaves may share a witness.
+    package func includedRoot(at index: Int) throws -> NativePrescribedVoltageInitialRoot? {
+        let entry = try leaf(at: index)
+        guard case .included(let root) = nodes[entry.nodeIndex] else { return nil }
+        return root
+    }
     package func coordinateLower(at index: Int) throws -> CompensatedValue {
         guard lower.indices.contains(index) else { throw NativePrescribedVoltageInitialCoverFailure.invalidInput }
         return lower[index]

@@ -38,7 +38,8 @@ extension OSDIConstitutiveCaptureRetention {
     }
 
     /// Rechecks outer laws on the actual retained program, with one caller-admitted scratch lease.
-    package func checkExterior(global: borrowing [OSDIExteriorRange], initializing: Bool, tick: (Int) throws -> Void,
+    package func checkExterior(global: borrowing [OSDIExteriorRange], initializing: Bool,
+        requireAutonomous: Bool = false, tick: (Int) throws -> Void,
         emit: (Int, Int, OSDIExteriorRange) throws -> Void) throws {
         let program = snapshot.program
         let capacity = try exteriorWorkspaceBytes()
@@ -49,6 +50,16 @@ extension OSDIConstitutiveCaptureRetention {
         let p = OSDIExteriorProgram.Records(bytes: program.programBytes, directory: 72)
         try tick(program.setupByteCount)
         let u = OSDIExteriorProgram.Records(bytes: program.setupBytes, directory: 32)
+        if requireAutonomous {
+            guard try p.word(36) == 0 else { throw OSDIExteriorFailure.unprovedDomain }
+            for i in 0..<(try p.count(2)) {
+                try tick(1)
+                switch try p.read(2, i, 2) {
+                case 1, 2, 3, 6, 7, 8, 10, 11, 12, 13, 14, 15: continue
+                default: throw OSDIExteriorFailure.unprovedDomain
+                }
+            }
+        }
         try withInventory { view in
             guard view.matrixDimension == global.count, view.rawGlobal.count == program.topology.nodes.count,
                   view.coordinateQuotient == source.coordinateQuotient else { throw OSDIExteriorFailure.invalidBinding }
@@ -64,6 +75,7 @@ extension OSDIConstitutiveCaptureRetention {
                     guard let row = try mapped(raw) else { return .zero }
                     return global[row]
                 }, tick: tick, emit: { kind, index, value in
+                    if requireAutonomous, kind == 2, value != .zero { throw OSDIExteriorFailure.unprovedDomain }
                     if let row = try mapped(index) { try emit(kind, row, value) }
                 })
         }

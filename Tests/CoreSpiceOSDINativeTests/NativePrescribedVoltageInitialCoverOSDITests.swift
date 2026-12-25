@@ -27,8 +27,11 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
         let directory: URL
         let provider: SPICEOSDILocalLibraryProvider
         let reference: ArtifactReference
-        init() throws {
-            let path = try #require(ProcessInfo.processInfo.environment["CORESPICE_INITIAL_COVER_POLYNOMIAL_LIBRARY"])
+        let hidden: Bool
+        init(hidden: Bool = false) throws {
+            self.hidden = hidden
+            let variable = hidden ? "CORESPICE_INITIAL_COVER_HIDDEN_LIBRARY" : "CORESPICE_INITIAL_COVER_POLYNOMIAL_LIBRARY"
+            let path = try #require(ProcessInfo.processInfo.environment[variable])
             directory = FileManager.default.temporaryDirectory.appendingPathComponent("initial-cover-polynomial-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
             do {
@@ -36,8 +39,9 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
                 let rootID = try ArtifactRootID(rawValue: UUID().uuidString)
                 reference = try LocalArtifactReferencer(digester: SHA256ContentDigester()).reference(
                     ArtifactLocator(location: ArtifactLocation(workspaceRelativePath: "polynomial.osdi"), role: .input, kind: .model, format: .raw), relativeTo: directory)
-                let declaredHash = ProcessInfo.processInfo.environment["CORESPICE_INITIAL_COVER_POLYNOMIAL_LIBRARY_SHA256"]
-                    ?? "566f89175f9b59ee572b7243db48331f3657f80c54f36dd3118738a09782ae7a"
+                let declaredHash = ProcessInfo.processInfo.environment[variable + "_SHA256"] ?? (hidden
+                    ? "0c008dcaaf02ca838c404831921a7f07fa1b06a6dd9f616bab228f49b3376d0d"
+                    : "566f89175f9b59ee572b7243db48331f3657f80c54f36dd3118738a09782ae7a")
                 guard reference.digest.hexadecimalValue == declaredHash else { throw FixtureFailure.imageIdentityMismatch }
                 let intent = try ArtifactAccessIntent(expectedReference: reference,
                     availability: .local(artifactID: reference.id, rootID: rootID, relativePath: ArtifactRelativePath(segments: ["polynomial.osdi"])),
@@ -65,7 +69,7 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
     func prepare(_ fixture: NativeGlobalChargeOSDIFixture, _ polynomial: Polynomial,
         resources: NativePrescribedVoltageInitialCoverTests.Resources) async throws -> PreparedNativeCircuit {
         let binding = try OSDIModelBinding(modelName: "polynomial", artifact: polynomial.reference, descriptorIndex: 0,
-            expectedDescriptorName: "initial_cover_polynomial", modelParameters: [])
+            expectedDescriptorName: polynomial.hidden ? "initial_cover_hidden_root" : "initial_cover_polynomial", modelParameters: [])
         let instance = try Instance(name: "Npoly", typeName: "osdi", nodes: [w], parameters: [:],
             osdi: .resolved(OSDIResolvedInstance(binding: binding, instanceParameters: [], previousState: [])))
         let runtime = try SPICEOSDIRuntimeInputs(provider: polynomial.provider,
@@ -80,7 +84,10 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
         do {
             let program = try #require(owner.record.constitutiveBacking?.programs.first)
             try #require(program.modelReference == polynomial.reference)
-            try #require(program.programDigest.hexadecimalValue == "c914f4a82cb431ddebc715c7b0f9686b17de9d6c5916bc3d249f413a3d5f04b4")
+            let expectedProgram = polynomial.hidden
+                ? "f7a09462e44721e06c46339a4359de70b3338e21c2f9a163ff2fb27cfda0bdfb"
+                : "c914f4a82cb431ddebc715c7b0f9686b17de9d6c5916bc3d249f413a3d5f04b4"
+            try #require(program.programDigest.hexadecimalValue == expectedProgram)
             try #require(program.topology.nodes.count == 1 && program.topology.activeUnknownCount == 1)
         } catch { try owner.close(); throw error }
         return consume owner
@@ -136,6 +143,31 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
                 method: .exteriorCells(dynamicInitialCoordinates: []),
                 finiteCover: result, limits: limits, cancellation: .init())
             #expect(global.status == .conditionallyExcluded)
+            let entire = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: -2)], reducedUpper: [.init(high: 2)], method: .algebraicHistory,
+                finiteCover: result, limits: limits, cancellation: .init())
+            #expect(entire.status == .uniformlyEnclosed)
+            let complete = try #require(entire.finiteCover)
+            var negative = false, positive = false
+            for leaf in 0..<complete.leafCount {
+                if let witness = try complete.includedRoot(at: leaf) {
+                    if witness === minus { negative = true }
+                    if witness === plus { positive = true }
+                }
+            }
+            #expect(negative && positive)
+            let inner = try check(owner, structure, lower: 0.75, upper: 1.25, nodes: [.included(plus)])
+            let refused = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                reducedLower: [.init(high: 0.75)], reducedUpper: [.init(high: 1.25)], method: .algebraicHistory,
+                finiteCover: inner, limits: limits, cancellation: .init())
+            #expect(refused.status == .inconclusive(.unprovedMargin))
+            #expect(refused.finiteCover == nil)
+            do {
+                _ = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                    reducedLower: [.init(high: -2)], reducedUpper: [.init(high: 2)], method: .algebraicHistory,
+                    limits: limits, cancellation: .init())
+                Issue.record("Unproved finite cells became history evidence")
+            } catch NativePrescribedVoltageExteriorExclusionFailure.invalidBinding {}
             let joined = global.finiteCover === result
             #expect(joined)
             for upper in [0.5, 1.0] {
@@ -214,6 +246,39 @@ struct NativePrescribedVoltageInitialCoverOSDITests {
             try owner.close()
         }
         #expect(resources.live == 0 && resources.temporary == 0)
+        try await fixture.close()
+    }
+
+    @Test func remoteCubicRootIsCertifiedAndNeverExcluded() async throws {
+        let fixture = try NativeGlobalChargeOSDIFixture(), polynomial = try Polynomial(hidden: true)
+        let resources = NativePrescribedVoltageInitialCoverTests.Resources()
+        do {
+            let owner = try await prepare(fixture, polynomial, resources: resources)
+            let local = try await values(owner, fixture, d: -3...3, z: -2.25...2.25)
+            let structure = try await owner.preparePrescribedVoltageInitialStructure(values: local, algebraicRows: [0],
+                capture: fixture.capture, limits: helpers.chartLimits(), cancellation: .init())
+            let remote = try await values(owner, fixture, d: 99...101, z: 99.75...100.25)
+            let range = OSDISmoothRangeCaptureInputs(preparer: OSDINativePrecisionSessionPreparer(stagingParentDirectory: fixture.directory),
+                worker: fixture.capture.worker, source: fixture.capture.source, numericProfile: fixture.capture.numericProfile,
+                options: fixture.capture.options)
+            let witness = try await owner.certifyPrescribedVoltageInitialRoot(values: remote, algebraicRows: [0],
+                dynamicInitialCoordinates: [], center: [.init(high: 100)],
+                inverse: SparseStructure(dimension: 1, rowPointers: [0,1], columnIndices: [0]),
+                inverseValues: [1.0 / 9999], capture: fixture.capture, range: range,
+                limits: helpers.chartLimits(), cancellation: .init())
+            helpers.contains(try witness.image(at: 0), 100)
+            for limit in [2.0, 100.0, 101.0] {
+                let check = try owner.checkPrescribedVoltageExteriorExclusion(structure: structure,
+                    reducedLower: [.init(high: -2)], reducedUpper: [.init(high: limit)],
+                    method: .exteriorCells(dynamicInitialCoordinates: []),
+                    limits: .init(maximumAxes: 4, maximumRetainedBytes: 65_536, maximumWorkspaceBytes: 65_536),
+                    cancellation: .init())
+                #expect(check.status == (limit == 101 ? .conditionallyExcluded : .inconclusive(.unprovedMargin)))
+            }
+            try owner.close()
+        }
+        #expect(resources.live == 0 && resources.temporary == 0)
+        try polynomial.close()
         try await fixture.close()
     }
 }

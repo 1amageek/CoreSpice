@@ -1,0 +1,6 @@
+// A remote third equilibrium invalidates a local two-branch cover.
+`include "disciplines.vams"
+module initial_cover_hidden_root(inout w);
+  electrical w;
+  analog I(w) <+ (V(w)*V(w)-1)*(V(w)-100);
+endmodule

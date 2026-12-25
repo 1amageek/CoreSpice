@@ -74,6 +74,12 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                 let bytes = try NativePrescribedVoltageExteriorCells.workspaceBytes(base, tick: tick)
                 scratch = bytes.local
                 nested = bytes.lift
+            case .algebraicHistory:
+                guard finiteCover != nil, structure.dynamic.isEmpty, base.sources.isEmpty, n == k
+                    else { throw Failure.invalidBinding }
+                let bytes = try NativePrescribedVoltageExteriorCells.workspaceBytes(base, tick: tick)
+                scratch = bytes.local
+                nested = bytes.lift
             case .boundedHistory:
                 scratch = try NativePrescribedVoltagePassiveHistory.workspaceBytes(axisCount: n)
             }
@@ -116,10 +122,14 @@ internal enum NativePrescribedVoltageExteriorExclusionAssembly {
                         (status, radius) = try Rows.check(structure: structure, base: base, dynamic: coordinates,
                             lower: lower, upper: upper, cancellation: cancellation, tick: tick)
                     } else { status = .inconclusive(.missingExteriorLaw) }
-                case .exteriorCells(let coordinates):
+                case .algebraicHistory, .exteriorCells:
+                    let coordinates: [E], autonomous: Bool
+                    if case .exteriorCells(let input) = method { coordinates = input; autonomous = false }
+                    else { coordinates = []; autonomous = true }
                     do {
                         status = try NativePrescribedVoltageExteriorCells.check(structure: structure, base: base,
-                            dynamic: coordinates, lower: lower, upper: upper, cancellation: cancellation, tick: tick)
+                            dynamic: coordinates, lower: lower, upper: upper, autonomous: autonomous,
+                            cancellation: cancellation, tick: tick)
                     } catch OSDIExteriorFailure.unprovedGuard, OSDIExteriorFailure.unprovedDomain,
                             OSDIExteriorFailure.modelStatus {
                         status = .inconclusive(.missingExteriorLaw)

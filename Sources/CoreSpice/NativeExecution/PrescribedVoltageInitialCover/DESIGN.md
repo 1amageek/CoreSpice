@@ -322,3 +322,17 @@ A local side has no infinite-past authority. Entire DC queries require
 constant source laws. Preserve cancellation and the original refusal cause.
 Nonlinear and unsupported sources must remain explicit obligations.
 NativeLinearInitialRelationTests owns this composition and its rollback.
+
+## Algebraic history from a complete cover
+
+With no selected source, every reduced coordinate is an original axis.
+Require every row algebraic, the original strong zero native charge plane,
+constant unselected sources and the autonomous all-space OSDI check from
+[RangeExecution](../../../CoreSpiceOSDI/RangeExecution/DESIGN.md#cold-exterior-proof-boundary).
+A finite target alone is insufficient. Require the joined complete partition,
+including no unresolved leaf, and strict exclusion on the full complement.
+At every cut the history is a root. Each retained root in turn gives a bounded
+constant solution with zero signed storage. Overlapping root certificates
+can refer to the same response. Expose the actual leaf witnesses without
+inferring a count of distinct solutions. The finite proof can prove absence
+only when every leaf is excluded and the exterior is checked as well.

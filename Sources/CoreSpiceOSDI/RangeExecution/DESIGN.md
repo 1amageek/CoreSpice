@@ -659,3 +659,9 @@ domain, unknown decision or missing rule yields no exclusion. Iterate all
 three stages with cumulative work, bounded control steps and cancellation.
 Release all copies on exit. A certificate stays tied to the capture's exact
 snapshot, quotient, setup, worker, options and numerical profile.
+
+For an autonomous algebraic history check, read the validated header and
+input kinds and reject native state, explicit time and analysis or integration
+flags. Evaluate over all coordinates and require every emitted Q contribution
+to vanish identically. These additional premises are separate from the
+conditional sign check on an exterior cell.

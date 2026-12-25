@@ -32,6 +32,8 @@ package final class NativePrescribedVoltageExteriorExclusion: Sendable {
         case rowDominance(dynamicInitialCoordinates: [CompensatedEnclosure])
         /// Rechecks full projected residuals on each unbounded exterior cell.
         case exteriorCells(dynamicInitialCoordinates: [CompensatedEnclosure])
+        /// Joins all roots of an autonomous, storage-free original system to constant histories.
+        case algebraicHistory
         /// Checks all bounded entire responses over full normalized input histories.
         case boundedHistory
     }
@@ -52,7 +54,7 @@ package final class NativePrescribedVoltageExteriorExclusion: Sendable {
         fileprivate init(_ proof: NativePrescribedVoltageExteriorExclusion) { self.proof = proof }
     }
 
-    /// Every bounded entire passive response has its reduced voltages in the target.
+    /// Every bounded entire response under the retained method's premises has its reduced voltages in the target.
     package struct Uniform: Sendable {
         package let proof: NativePrescribedVoltageExteriorExclusion
         fileprivate init(_ proof: NativePrescribedVoltageExteriorExclusion) { self.proof = proof }
